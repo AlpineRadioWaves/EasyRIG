@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 import aiohttp
+from aiohttp import web
 
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
@@ -140,6 +141,38 @@ class UpdateTest(unittest.TestCase):
     def test_not_installed(self):
         with self.assertRaises(update.UpdateError):
             update.Updater().install()
+
+
+class CheckTest(unittest.IsolatedAsyncioTestCase):
+    async def answer(self, status, body):
+        async def reply(request):
+            response = web.StreamResponse(status=status)
+            await response.prepare(request)
+            for start in range(0, len(body), 700):  # GitHub's answer arrives in pieces
+                await response.write(body[start:start + 700])
+                await asyncio.sleep(0.01)
+            return response
+        app = web.Application()
+        app.router.add_get("/", reply)
+        runner = web.AppRunner(app)
+        await runner.setup()
+        port = rig.free_port()
+        await web.TCPSite(runner, "127.0.0.1", port).start()
+        updater = update.Updater()
+        try:
+            with mock.patch("easyrig.update.URL", "http://127.0.0.1:%d/" % port):
+                await updater.check()
+        finally:
+            await runner.cleanup()
+        return updater.info()
+
+    async def test_answers(self):
+        info = await self.answer(200, update.CHANGES.read_bytes())
+        self.assertEqual((info["latest"], info["news"]), (easyrig.__version__, []))
+        for status, body, word in ((404, b"", "private"), (403, b"", "github"), (200, b"<html>", "github")):
+            with self.assertRaises(update.UpdateError) as caught:
+                await self.answer(status, body)
+            self.assertEqual(str(caught.exception), word)
 
 
 class EndTest(unittest.IsolatedAsyncioTestCase):

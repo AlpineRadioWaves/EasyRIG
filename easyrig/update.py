@@ -79,7 +79,11 @@ class Updater:
                         raise UpdateError("private")
                     if answer.status != 200:
                         raise UpdateError("github")
-                    raw = await answer.content.read(200_000)
+                    raw = b""
+                    async for part in answer.content.iter_chunked(65536):  # read(n) may stop early
+                        raw += part
+                        if len(raw) > 500_000:
+                            raise UpdateError("github")
             self.found = check_changes(json.loads(raw))
         except (aiohttp.ClientError, asyncio.TimeoutError, OSError):
             raise UpdateError("network")
