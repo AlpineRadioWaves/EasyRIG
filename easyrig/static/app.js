@@ -94,7 +94,7 @@ function connect() {
     if (data.error) { say(fail(data.error)); return; }
     Object.assign(rig, data.rig);
     const key = rig.status + JSON.stringify(rig.caps);
-    if (key !== capsKey) { capsKey = key; if (tab !== "settings") draw(); }
+    if (key !== capsKey) { capsKey = key; if (tab !== "settings" && tab !== "about") draw(); }
     update();
   };
   ws.onclose = async () => {
@@ -102,7 +102,9 @@ function connect() {
     connected = false;
     update();
     setTimeout(async () => {
+      const before = me.version;
       try { me = await api("GET", "me"); } catch { /* server restarts */ }
+      if (me.version !== before) { location.reload(); return; } // updated: the page itself is old now
       if (me.login) connect(); else draw();
     }, 2000);
   };
@@ -112,7 +114,7 @@ function connect() {
 
 function tabs() {
   return [["station", t("station")], ["digital", "FT8 / FT4 / FT2"], ["winlink", "Winlink"], ["cluster", "DX-Cluster"],
-    ["xota", "xOTA"], ["weather", t("wx")], ["log", t("logbook")], ["settings", t("settings")]];
+    ["xota", "xOTA"], ["weather", t("wx")], ["log", t("logbook")], ["settings", t("settings")], ["about", "ABOUT"]];
 }
 
 function languagePicker() {
@@ -125,7 +127,7 @@ function draw() {
   document.documentElement.lang = lang;
   receiver.canvas = null;
   if (!me.login) { receiver.on && receiver.stop(); app.replaceChildren(...gate()); return; }
-  const pages = { station: stationPage, log: logPage, settings: settingsPage };
+  const pages = { station: stationPage, log: logPage, settings: settingsPage, about: aboutPage };
   const status = h("span");
   live.push(() => { status.textContent = `${rig.name || "Transceiver"} ${t("st_" + (rig.status || "connecting"))}`; });
   const picker = languagePicker();
@@ -573,6 +575,52 @@ function passwordCard() {
   }, field(t("pwOld"), old), field(t("pwNew"), one), field(t("pwAgain"), two));
   box.append(h("div", null, h("button.b", { type: "button", onclick: async () => { await api("POST", "logout"); me.login = false; socket?.close(); draw(); } }, t("logout"))));
   return box;
+}
+
+// -- about -----------------------------------------------------------------
+
+function aboutPage() {
+  const status = h("p", { role: "status" }), note = h("p.error.note", { role: "alert" }), last = h("p"), news = h("div.changes"), keep = h("p", null, t("up_note"));
+  const search = h("button.b", { type: "button", onclick: () => check() }, t("up_check"));
+  const go = h("button.b.main", { type: "button", onclick: () => run("install") }, t("up_go"));
+  const history = h("section.panel", null, h("h2", null, t("up_news")));
+  const list = (entries) => entries.map((e) => h("div", null, h("h3", null, `${e.version} (${new Date(e.date + "T12:00:00").toLocaleDateString(lang)})`),
+    h("ul", null, (e.notes[lang] || e.notes.en || []).map((line) => h("li", null, line)))));
+  let timer = 0;
+  const show = (info) => {
+    const busy = info.state && info.state !== "failed", newer = info.news.length > 0;
+    status.className = newer || busy ? "" : "good";
+    status.textContent = busy ? `${t("up_run")} ${t("up_" + info.state)}` : newer ? `${t("up_new")} ${info.latest}` : info.latest ? t("up_ok") : "";
+    note.textContent = info.state === "failed" ? t("up_failed") : newer && !info.possible ? t("e_manual") : "";
+    last.textContent = info.checked ? `${t("up_last")} ${new Date(info.checked * 1000).toLocaleString(lang)}` : "";
+    news.replaceChildren(...list(info.news));
+    keep.hidden = go.hidden = !newer || !info.possible || busy;
+    search.hidden = busy;
+    history.replaceChildren(history.firstChild, h("div.changes", null, list(info.installed)));
+    clearTimeout(timer);
+    if (busy) timer = setTimeout(watch, 2000);
+  };
+  const watch = async () => {
+    if (!status.isConnected) return;
+    try { show(await api("GET", "update")); } catch { timer = setTimeout(watch, 2000); } // restarting
+  };
+  const run = async (what) => {
+    search.disabled = go.disabled = true;
+    try { show(await api("POST", "update/" + what)); }
+    catch (err) { status.textContent = ""; note.textContent = fail(err.message); }
+    search.disabled = go.disabled = false;
+  };
+  const check = () => { status.className = ""; status.textContent = t("up_busy"); note.textContent = ""; return run("check"); };
+  api("GET", "update").then((info) => {
+    show(info);
+    // Opening the tab looks for updates, but not more than once an hour.
+    if (!info.state && Date.now() / 1000 - info.checked > 3600) check();
+  }).catch(() => {});
+  return [h("main", null, h("h1", null, "ABOUT"), h("div.cols", null,
+    h("section.panel", null, h("div.brand", null, "Easy", h("span", null, "RIG")), h("p.big", null, `Version ${me.version}`), h("p", null, t("ab_what")),
+      h("p", null, t("ab_lic")), h("p", null, t("ab_uses")),
+      h("div", null, h("a.b", { href: "https://github.com/AlpineRadioWaves/EasyRIG", target: "_blank", rel: "noopener" }, t("ab_src")))),
+    h("section.panel", null, h("h2", null, "Updates"), status, news, keep, h("div.row", null, go, search), last, note), history))];
 }
 
 // -- start -----------------------------------------------------------------

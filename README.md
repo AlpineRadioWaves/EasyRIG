@@ -4,7 +4,7 @@ Remote control of an amateur radio station in the browser: a Raspberry Pi (or an
 
 *[Deutsch weiter unten](#deutsch)*
 
-**Version 0.1 only receives.** It contains no command that keys the transmitter. Transmitting follows together with the SWR stop and the other safeguards.
+**This version only receives.** It contains no command that keys the transmitter. Transmitting follows together with the SWR stop and the other safeguards.
 
 | Works now | Planned |
 |---|---|
@@ -34,7 +34,8 @@ The script installs the packages, builds Hamlib, sets up the service and finally
 
 | | |
 |---|---|
-| Update | run the same command again; settings and logbook stay |
+| Update | in the browser under ABOUT, or run the same script again: it fetches the latest version, settings and logbook stay |
+| Update while the repository is private | store a GitHub token with read access once: `sudo bash /opt/easyrig/install.sh --token` |
 | Forgotten password | `sudo bash /opt/easyrig/install.sh --reset-password` |
 | Remove | `sudo bash /opt/easyrig/install.sh --uninstall` (add `--purge` to delete the logbook too) |
 | Messages | `journalctl -u easyrig` |
@@ -74,7 +75,7 @@ Needs `aiohttp`, `openssl` and, for the radio tests, Hamlib. `tests/fake_ftdx10.
 
 Fernsteuerung einer Amateurfunkstation im Browser: Ein Raspberry Pi (oder ein beliebiger Linux-PC) steht beim Funkgerät, bedient wird alles über eine Webseite. Das Gerät bleibt gleichzeitig vor Ort bedienbar.
 
-**Version 0.1 empfängt nur.** Sie enthält keinen Befehl, der den Sender tastet. Senden folgt zusammen mit SWR-Stopp und den anderen Schutzfunktionen.
+**Diese Version empfängt nur.** Sie enthält keinen Befehl, der den Sender tastet. Senden folgt zusammen mit SWR-Stopp und den anderen Schutzfunktionen.
 
 ### Installation
 
@@ -92,7 +93,8 @@ sudo bash install.sh
 
 Am Ende zeigt das Script die Adresse und einen sechsstelligen Code. Adresse öffnen, Code eingeben, Passwort festlegen. Danach in den Einstellungen Transceiver, Anschluss und Soundkarte wählen.
 
-- **Aktualisieren:** denselben Befehl noch einmal ausführen, Einstellungen und Logbuch bleiben.
+- **Aktualisieren:** im Browser unter ABOUT oder dasselbe Script noch einmal starten. Es holt die neueste Version, Einstellungen und Logbuch bleiben.
+- **Aktualisieren, solange das Repo privat ist:** einmal ein GitHub-Token mit Leserecht hinterlegen: `sudo bash /opt/easyrig/install.sh --token`
 - **Passwort vergessen:** `sudo bash /opt/easyrig/install.sh --reset-password`
 - **Entfernen:** `sudo bash /opt/easyrig/install.sh --uninstall` (mit `--purge` auch das Logbuch)
 - **Meldungen:** `journalctl -u easyrig`

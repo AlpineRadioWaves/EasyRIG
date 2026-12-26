@@ -15,7 +15,8 @@ import aiohttp
 
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
-from easyrig import auth, hamlib, rig
+import easyrig
+from easyrig import auth, hamlib, rig, update
 from easyrig.app import Server
 from easyrig.bands import band_of
 from easyrig.certs import Certificates
@@ -111,11 +112,34 @@ class SmallTest(Folder):
                            check=True, stdout=subprocess.DEVNULL)
 
     def test_receive_only(self):
-        """Version 0.1 must not contain anything that keys the transmitter."""
+        """This version must not contain anything that keys the transmitter."""
         for path in Path(rig.__file__).parent.glob("*.py"):
             text = path.read_text()
             for word in ("set_ptt", "send_morse", "send_voice", "TUNE", "set_powerstat"):
                 self.assertNotIn(word, text, path.name)
+
+
+class UpdateTest(unittest.TestCase):
+    def test_changes_match_version(self):
+        updater = update.Updater()
+        self.assertEqual(updater.installed[0]["version"], easyrig.__version__)
+        for entry in updater.installed:
+            self.assertEqual({len(lines) for lines in entry["notes"].values()}, {len(entry["notes"]["en"])})
+            self.assertEqual(set(entry["notes"]), {"de", "en", "fr", "es", "pt"})
+
+    def test_newer(self):
+        updater = update.Updater()
+        updater.found = [{"version": v, "date": "2027-01-01", "notes": {}} for v in ("10.0.0", easyrig.__version__, "0.1.0")]
+        self.assertEqual([e["version"] for e in updater.info()["news"]], ["10.0.0"])
+
+    def test_bad_list(self):
+        for bad in ([], [{"version": "1.0; rm", "date": "2027-01-01", "notes": {}}]):
+            with self.assertRaises(ValueError):
+                update.check_changes(bad)
+
+    def test_not_installed(self):
+        with self.assertRaises(update.UpdateError):
+            update.Updater().install()
 
 
 class EndTest(unittest.IsolatedAsyncioTestCase):
@@ -169,7 +193,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.post("/api/setup", {"code": self.code, "password": PASSWORD}))[0], 200)
 
     async def test_locked_without_login(self):
-        for path in ("/api/settings", "/api/log", "/api/models", "/ws", "/ws/audio", "/api/log/export.adi"):
+        for path in ("/api/settings", "/api/log", "/api/models", "/api/update", "/ws", "/ws/audio", "/api/log/export.adi"):
             async with self.http.get(self.base + path) as r:
                 self.assertIn(r.status, (401, 403), path)
         async with self.http.get(self.base + "/") as r:

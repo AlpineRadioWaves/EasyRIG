@@ -88,6 +88,9 @@ th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid #30363c; f
 thead th { color: var(--quiet); }
 tbody th { font-family: "B612 Mono", monospace; color: var(--accent); }
 tbody tr:last-child > * { border-bottom: 0; }
+h3 { margin: 0; font-size: 14px; }
+.changes { display: flex; flex-direction: column; gap: 12px; }
+.changes ul { margin: 4px 0 0; padding-left: 20px; color: var(--quiet); }
 .finger { font-size: 12px; overflow-wrap: anywhere; }
 
 .gate { flex: 1; display: grid; place-items: center; }

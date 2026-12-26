@@ -16,6 +16,7 @@ from .config import Config
 from .logbook import Logbook, LogError
 from .rig import Rig, check_settings
 from .tasks import end
+from .update import Updater, UpdateError
 
 log = logging.getLogger("easyrig")
 STATIC = Path(__file__).parent / "static"
@@ -50,6 +51,7 @@ class Server:
         self.audio.device = self.config["audio"]["device"]
         self.sessions, self.throttle = auth.Sessions(), auth.Throttle()
         self.sockets, self.models, self._tasks = {}, [], []
+        self.updater = Updater()
         self.ssl = None
 
     # -- start and stop ---------------------------------------------------
@@ -75,6 +77,9 @@ class Server:
         r.add_get("/api/log/export.{kind:adi|csv}", self.export_log)
         r.add_post("/api/log/import", self.import_log)
         r.add_get("/api/easyrig-ca.crt", self.get_ca)
+        r.add_get("/api/update", self.get_update)
+        r.add_post("/api/update/check", self.check_update)
+        r.add_post("/api/update/install", self.install_update)
         r.add_get("/ws", self.ws_state)
         r.add_get("/ws/audio", self.ws_audio)
         r.add_static("/static/", STATIC)
@@ -304,6 +309,27 @@ class Server:
     async def get_ca(self, request):
         return web.Response(body=self.certs.ca.read_bytes(), headers={
             "Content-Type": "application/x-x509-ca-cert", "Content-Disposition": 'attachment; filename="easyrig-ca.crt"'})
+
+    # -- updates ----------------------------------------------------------
+
+    async def get_update(self, request):
+        return web.json_response(self.updater.info())
+
+    async def check_update(self, request):
+        try:
+            await self.updater.check()
+        except UpdateError as err:
+            return problem(str(err), 502)
+        return web.json_response(self.updater.info())
+
+    async def install_update(self, request):
+        if self.rig.state["ptt"]:
+            return problem("transmitting")
+        try:
+            self.updater.install()
+        except UpdateError as err:
+            return problem(str(err))
+        return web.json_response(self.updater.info())
 
     # -- logbook ----------------------------------------------------------
 

@@ -1,0 +1,59 @@
+[
+  {
+    "version": "0.2.0",
+    "date": "2026-12-27",
+    "notes": {
+      "de": [
+        "Neuer Tab ABOUT mit Version, Neuerungen und Updates",
+        "Updates lassen sich auf der Webseite suchen und installieren",
+        "Das Installationsscript holt bei einem Update immer die neueste Version",
+        "Startet eine neue Version nicht, kehrt EasyRIG zur bisherigen zurück"
+      ],
+      "en": [
+        "New ABOUT tab with version, changes and updates",
+        "Updates can be found and installed on the web page",
+        "The install script always fetches the latest version when updating",
+        "If a new version does not start, EasyRIG returns to the previous one"
+      ],
+      "fr": [
+        "Nouvel onglet ABOUT avec version, nouveautés et mises à jour",
+        "Recherche et installation des mises à jour depuis la page web",
+        "Le script d’installation récupère toujours la dernière version lors d’une mise à jour",
+        "Si une nouvelle version ne démarre pas, EasyRIG revient à la précédente"
+      ],
+      "es": [
+        "Nueva pestaña ABOUT con versión, novedades y actualizaciones",
+        "Las actualizaciones se buscan e instalan desde la página web",
+        "Al actualizar, el script de instalación descarga siempre la última versión",
+        "Si una versión nueva no arranca, EasyRIG vuelve a la anterior"
+      ],
+      "pt": [
+        "Novo separador ABOUT com versão, novidades e atualizações",
+        "As atualizações podem ser procuradas e instaladas na página web",
+        "Ao atualizar, o script de instalação obtém sempre a versão mais recente",
+        "Se uma versão nova não arrancar, o EasyRIG volta à anterior"
+      ]
+    }
+  },
+  {
+    "version": "0.1.0",
+    "date": "2026-12-26",
+    "notes": {
+      "de": [
+        "Erste Version: Transceiver-Steuerung, Empfang mit Wasserfall, Logbuch"
+      ],
+      "en": [
+        "First version: transceiver control, receive audio with waterfall, logbook"
+      ],
+      "fr": [
+        "Première version : commande de l’émetteur, réception avec cascade, journal"
+      ],
+      "es": [
+        "Primera versión: control del transceptor, recepción con cascada, log"
+      ],
+      "pt": [
+        "Primeira versão: controlo do transcetor, receção com cascata, log"
+      ]
+    }
+  }
+]

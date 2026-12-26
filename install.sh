@@ -2,6 +2,8 @@
 # Installs, updates or removes EasyRIG on Raspberry Pi OS, Debian, Ubuntu and Linux Mint.
 #
 #   sudo bash install.sh                    install or update; settings and logbook stay
+#   sudo bash install.sh --local            install exactly the files next to this script
+#   sudo bash install.sh --token            store a GitHub token, only while the repository is private
 #   sudo bash install.sh --reset-password   new code for the first login
 #   sudo bash install.sh --uninstall        remove the program, keep settings and logbook
 #   sudo bash install.sh --uninstall --purge   remove everything, the logbook too
@@ -16,13 +18,18 @@ BASE=/opt/easyrig
 DATA=/var/lib/easyrig
 CONF=/etc/easyrig.conf
 UNIT=/etc/systemd/system/easyrig.service
+UPDATER=/etc/systemd/system/easyrig-update
+TOKEN=/etc/easyrig.token
+STATE=/run/easyrig-update
 RULES=/etc/udev/rules.d/60-easyrig.rules
 HAMLIB=4.7.2
 HAMLIB_SHA=ae1fcf2dbc80ea0786ea8f047b09399c3f7737d1930442f61a031708ed33e88f
 
 # say "German" "English"
 say() { case "${LANG:-}" in de*) printf '%s\n' "$1" ;; *) printf '%s\n' "$2" ;; esac; }
-step() { printf '\n==> '; say "$@"; }
+# step word "German" "English"; the web page shows the word while it waits
+step() { state "$1"; shift; printf '\n==> '; say "$@"; }
+state() { mkdir -p $STATE; echo "$1" >$STATE/state; }
 die() { printf '\n'; say "Abbruch: $1" "Stopped: $2" >&2; exit 1; }
 
 # Keep long output away, but show its end when something goes wrong.
@@ -30,6 +37,25 @@ quiet() {
   "$@" >"$TMP/output" 2>&1 </dev/null && return
   tail -n 25 "$TMP/output"
   die "$1 ist fehlgeschlagen, siehe oben." "$1 failed, see above."
+}
+
+version() { sed -n 's/^__version__ = "\([0-9.]*\)"$/\1/p' "$1/easyrig/__init__.py" 2>/dev/null || true; }
+newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n 1)" = "$1" ]; }
+
+# Fetch the latest version from GitHub into $TMP/app.
+download() {
+  command -v curl >/dev/null || { quiet apt-get update; quiet apt-get install -y --no-install-recommends curl ca-certificates; }
+  local options=(-fL --retry 3 -sS -o "$TMP/app.tar.gz") url="https://github.com/$REPO/archive/refs/heads/main.tar.gz"
+  if [ -s $TOKEN ]; then
+    # Through a file, so that the token does not show up in the process list.
+    (umask 077; printf 'Authorization: Bearer %s\n' "$(cat $TOKEN)" >"$TMP/header")
+    options+=(-H "@$TMP/header")
+    url="https://api.github.com/repos/$REPO/tarball/main"
+  fi
+  curl "${options[@]}" "$url" || return 1
+  mkdir "$TMP/app"
+  tar -xzf "$TMP/app.tar.gz" -C "$TMP/app" --strip-components=1
+  [ -n "$(version "$TMP/app")" ] && [ -f "$TMP/app/install.sh" ]
 }
 
 check_system() {
@@ -42,10 +68,11 @@ check_system() {
 }
 
 install_packages() {
-  step "Benötigte Pakete installieren" "Installing the required packages"
+  step packages "Benötigte Pakete installieren" "Installing the required packages"
   export DEBIAN_FRONTEND=noninteractive
-  quiet apt-get update
-  quiet apt-get install -y --no-install-recommends python3 python3-aiohttp openssl ca-certificates curl \
+  # The system may be updating itself at this moment, so wait for the lock.
+  quiet apt-get -o DPkg::Lock::Timeout=600 update
+  quiet apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends python3 python3-aiohttp openssl ca-certificates curl \
     alsa-utils avahi-daemon avahi-utils iproute2
   /usr/bin/python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' ||
     die "Dieses System ist zu alt, EasyRIG braucht Python 3.9 oder neuer." "This system is too old, EasyRIG needs Python 3.9 or newer."
@@ -53,9 +80,9 @@ install_packages() {
 
 install_hamlib() {
   [ "$(cat $BASE/hamlib/.version 2>/dev/null || true)" = $HAMLIB ] && return
-  step "Hamlib $HAMLIB für die Transceiver bauen. Auf einem Raspberry Pi dauert das einige Minuten." \
+  step hamlib "Hamlib $HAMLIB für die Transceiver bauen. Auf einem Raspberry Pi dauert das einige Minuten." \
     "Building Hamlib $HAMLIB for the transceivers. This takes several minutes on a Raspberry Pi."
-  quiet apt-get install -y --no-install-recommends gcc make libc6-dev libusb-1.0-0-dev pkg-config
+  quiet apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends gcc make libc6-dev libusb-1.0-0-dev pkg-config
   curl -fL --retry 3 -sS -o "$TMP/hamlib.tar.gz" \
     "https://github.com/Hamlib/Hamlib/releases/download/$HAMLIB/hamlib-$HAMLIB.tar.gz"
   echo "$HAMLIB_SHA  $TMP/hamlib.tar.gz" | sha256sum -c --quiet - ||
@@ -70,16 +97,8 @@ install_hamlib() {
 }
 
 install_app() {
-  step "EasyRIG installieren" "Installing EasyRIG"
+  step install "EasyRIG installieren" "Installing EasyRIG"
   local here=$HERE
-  if [ -z "$here" ] || [ ! -f "$here/easyrig/__init__.py" ]; then
-    # Started with curl or from the installed copy: fetch the current version.
-    curl -fL --retry 3 -sS -o "$TMP/app.tar.gz" "https://github.com/$REPO/archive/refs/heads/main.tar.gz" ||
-      die "EasyRIG ließ sich nicht von GitHub laden." "EasyRIG could not be downloaded from GitHub."
-    mkdir "$TMP/app"
-    tar -xzf "$TMP/app.tar.gz" -C "$TMP/app" --strip-components=1
-    here=$TMP/app
-  fi
   rm -rf $BASE/app.new
   mkdir -p $BASE/app.new
   cp -R "$here/easyrig" "$here/LICENSE" $BASE/app.new/
@@ -114,6 +133,9 @@ After=network-online.target sound.target avahi-daemon.service
 
 [Service]
 EnvironmentFile=$CONF
+# The web page asks for an update by creating this file, see easyrig-update.path.
+Environment=EASYRIG_UPDATE=/run/easyrig/update
+RuntimeDirectory=easyrig
 WorkingDirectory=$BASE/app
 ExecStart=/usr/bin/python3 -m easyrig --data $DATA --https-port \${HTTPS_PORT} --http-port \${HTTP_PORT}
 User=easyrig
@@ -138,6 +160,45 @@ RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 [Install]
 WantedBy=multi-user.target
 EOF
+
+  cat >$UPDATER.path <<EOF
+[Unit]
+Description=Waits for an update request from the EasyRIG web page
+
+[Path]
+PathExists=/run/easyrig/update
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  cat >$UPDATER.service <<EOF
+[Unit]
+Description=EasyRIG update
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash $BASE/install.sh
+EOF
+}
+
+# Keep a token for the private repository. It only needs read access to the contents.
+set_token() {
+  local token
+  say "GitHub-Token eingeben (nur Leserecht auf $REPO). Leer lassen löscht den gespeicherten." \
+    "Enter the GitHub token (read access to $REPO only). Leave empty to delete the stored one."
+  read -rs token </dev/tty
+  if [ -z "$token" ]; then
+    rm -f $TOKEN
+    say "Kein Token gespeichert." "No token stored."
+    return
+  fi
+  id easyrig >/dev/null 2>&1 || die "Bitte zuerst EasyRIG installieren." "Please install EasyRIG first."
+  (umask 077; printf '%s\n' "$token" >$TOKEN)
+  chown root:easyrig $TOKEN
+  chmod 640 $TOKEN
+  say "Token gespeichert." "Token stored."
 }
 
 busy() { [ -n "$(ss -Hltn "sport = :$1")" ]; }
@@ -155,15 +216,22 @@ choose_ports() {
 }
 
 start_app() {
-  step "EasyRIG starten" "Starting EasyRIG"
+  step start "EasyRIG starten" "Starting EasyRIG"
   rm -rf $BASE/app.old
   if [ -d $BASE/app ]; then mv $BASE/app $BASE/app.old; fi
   mv $BASE/app.new $BASE/app
   systemctl daemon-reload
   systemctl enable -q easyrig
+  systemctl enable -q --now easyrig-update.path
   systemctl restart easyrig
   if ! wait_ready; then
     journalctl -u easyrig -n 20 --no-pager || true
+    if [ -d $BASE/app.old ]; then
+      rm -rf $BASE/app
+      mv $BASE/app.old $BASE/app
+      systemctl restart easyrig
+      die "Die neue Version startet nicht. Die bisherige läuft wieder." "The new version does not start. The previous one is running again."
+    fi
     die "EasyRIG startet nicht. Die Meldungen darüber zeigen den Grund." "EasyRIG does not start. The messages above show why."
   fi
   rm -rf $BASE/app.old
@@ -219,11 +287,11 @@ reset_password() {
 }
 
 uninstall() {
-  systemctl disable --now easyrig 2>/dev/null || true
-  rm -rf $BASE $UNIT $RULES
+  systemctl disable --now easyrig-update.path easyrig 2>/dev/null || true
+  rm -rf $BASE $UNIT $UPDATER.path $UPDATER.service $RULES $STATE
   systemctl daemon-reload
   if [ "$1" = yes ]; then
-    rm -rf $DATA $CONF
+    rm -rf $DATA $CONF $TOKEN
     userdel easyrig 2>/dev/null || true
     say "EasyRIG wurde samt Einstellungen und Logbuch entfernt." "EasyRIG was removed, including settings and logbook."
   else
@@ -233,12 +301,14 @@ uninstall() {
 }
 
 main() {
-  local action=install purge=no arg
+  local action=install purge=no source=auto arg
   for arg in "$@"; do
     case "$arg" in
       --uninstall) action=uninstall ;;
       --purge) purge=yes ;;
       --reset-password) action=reset ;;
+      --token) action=token ;;
+      --local) source=local ;;
       *) die "Unbekannte Option: $arg" "Unknown option: $arg" ;;
     esac
   done
@@ -248,16 +318,49 @@ main() {
   case $action in
     uninstall) uninstall $purge; return ;;
     reset) reset_password; return ;;
+    token) set_token; return ;;
   esac
+  rm -f /run/easyrig/update # the request from the web page, if there was one
   TMP=$(mktemp -d)
-  trap 'rm -rf "$TMP"' EXIT
+  trap 'finish $?' EXIT
+  local mine installed
+  mine=$(version "$HERE")
+  installed=$(version $BASE/app)
+  if [ $source = auto ] && { [ -z "$mine" ] || { [ -n "$installed" ] && ! newer "$mine" "$installed"; }; }; then
+    # Started with curl, by the web page or from an old folder: get the latest version and let its own
+    # installer do the work, because it knows what that version needs.
+    step download "Neueste Version laden" "Downloading the latest version"
+    if download; then
+      bash "$TMP/app/install.sh" --local
+      return
+    fi
+    say "EasyRIG ließ sich nicht von GitHub laden. Ist das Repository privat, hilft: sudo bash $BASE/install.sh --token" \
+      "EasyRIG could not be downloaded from GitHub. If the repository is private: sudo bash $BASE/install.sh --token" >&2
+    [ -n "$mine" ] && [ "$mine" = "$installed" ] || die "Es wurde nichts verändert." "Nothing was changed."
+    say "Es werden die Dateien aus diesem Ordner verwendet." "Using the files in this folder instead."
+  fi
+  [ -n "$mine" ] || die "Neben dem Script fehlt der Ordner easyrig." "The folder easyrig is missing next to the script."
+  if [ -n "$installed" ]; then
+    printf '\n'
+    if [ "$installed" = "$mine" ]; then
+      say "EasyRIG $mine wird neu eingerichtet." "Setting up EasyRIG $mine again."
+    else
+      say "Update: EasyRIG $installed wird zu $mine." "Update: EasyRIG $installed becomes $mine."
+    fi
+  fi
   install_packages
   mkdir -p $BASE
   install_hamlib
   install_app
   choose_ports
   start_app
+  state "done"
   show_result
+}
+
+finish() {
+  rm -rf "$TMP"
+  if [ "$1" != 0 ]; then state failed; fi
 }
 
 main "$@"
