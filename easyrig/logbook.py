@@ -1,0 +1,175 @@
+"""Logbook in SQLite with ADIF and CSV."""
+
+import csv
+import datetime
+import io
+import re
+import sqlite3
+from pathlib import Path
+
+from . import __version__
+from .bands import band_of
+
+# our column -> ADIF field
+FIELDS = {"call": "CALL", "name": "NAME", "band": "BAND", "mode": "MODE", "submode": "SUBMODE",
+          "rst_sent": "RST_SENT", "rst_rcvd": "RST_RCVD", "locator": "GRIDSQUARE",
+          "ref": "SIG_INFO", "comment": "COMMENT"}
+TEXT = list(FIELDS)
+ADIF_MODE = {"LSB": ("SSB", "LSB"), "USB": ("SSB", "USB"), "CWR": ("CW", ""), "RTTYR": ("RTTY", ""),
+             "AMN": ("AM", ""), "FMN": ("FM", ""), "FT4": ("MFSK", "FT4"), "FT2": ("MFSK", "FT2")}
+
+
+class LogError(ValueError):
+    pass
+
+
+def clean(entry, now=None):
+    """Check one QSO and bring it into the form we store."""
+    qso = {k: " ".join(str(entry.get(k) or "").split())[:200] for k in TEXT}
+    qso["call"] = qso["call"].upper()
+    if not re.fullmatch(r"[A-Z0-9/]{3,20}", qso["call"]) or not re.search(r"\d", qso["call"]):
+        raise LogError("call")
+    try:
+        qso["freq"] = int(entry.get("freq") or 0)
+    except (TypeError, ValueError):
+        raise LogError("freq")
+    stamp = entry.get("time")
+    if stamp:
+        try:
+            when = datetime.datetime.strptime(str(stamp)[:19], "%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            raise LogError("time")
+    else:
+        when = now or datetime.datetime.now(datetime.timezone.utc)
+    qso["time"] = when.strftime("%Y-%m-%d %H:%M:%S")
+    qso["band"] = band_of(qso["freq"]) or qso["band"]
+    mode = qso["mode"].upper()
+    if mode in ADIF_MODE:
+        mode, qso["submode"] = ADIF_MODE[mode]
+    qso["mode"], qso["submode"] = mode, qso["submode"].upper()
+    qso["locator"], qso["ref"] = qso["locator"].upper(), qso["ref"].upper()
+    return qso
+
+
+def parse_adif(text):
+    """Yield one dict per record. Lengths count characters or bytes, depending on the program."""
+    end = re.search(r"<eoh>", text, re.I)
+    pos, record = (end.end() if end else 0), {}
+    tag = re.compile(r"<([A-Za-z0-9_]+)(?::(\d+))?(?::[^>]*)?>")
+    while True:
+        m = tag.search(text, pos)
+        if not m:
+            return
+        name, size = m.group(1).upper(), m.group(2)
+        pos = m.end()
+        if name == "EOR":
+            if record:
+                yield record
+            record = {}
+        elif size is not None:
+            value = text[pos:pos + int(size)]
+            if not value.isascii() and "<" in value:
+                value = value.split("<")[0]
+            record[name] = value.strip()
+            pos += len(value)
+
+
+def from_adif(rec):
+    date, clock = rec.get("QSO_DATE", ""), (rec.get("TIME_ON", "") + "000000")[:6]
+    entry = {col: rec.get(name, "") for col, name in FIELDS.items()}
+    entry["band"] = re.sub(r"^([\d.]+)\s*(c?m)$", r"\1 \2", entry["band"].lower())
+    entry["ref"] = entry["ref"] or rec.get("SOTA_REF") or rec.get("POTA_REF") or rec.get("WWFF_REF") or ""
+    try:
+        entry["freq"] = round(float(rec.get("FREQ") or 0) * 1e6)
+    except ValueError:
+        entry["freq"] = 0
+    if len(date) != 8 or not (date + clock).isdigit():
+        raise LogError("time")
+    entry["time"] = "%s-%s-%s %s:%s:%s" % (date[:4], date[4:6], date[6:], clock[:2], clock[2:4], clock[4:])
+    return clean(entry)
+
+
+class Logbook:
+    def __init__(self, data_dir):
+        self.db = sqlite3.connect(Path(data_dir) / "logbook.sqlite3", check_same_thread=False)
+        self.db.row_factory = sqlite3.Row
+        self.db.execute("PRAGMA journal_mode=WAL")
+        with self.db:
+            self.db.execute("CREATE TABLE IF NOT EXISTS qso (id INTEGER PRIMARY KEY, time TEXT NOT NULL, "
+                            "freq INTEGER NOT NULL DEFAULT 0, %s)" % ", ".join("%s TEXT NOT NULL DEFAULT ''" % c for c in TEXT))
+            self.db.execute("CREATE INDEX IF NOT EXISTS qso_time ON qso(time)")
+            # Same station, minute, band and mode is the same QSO.
+            self.db.execute("CREATE UNIQUE INDEX IF NOT EXISTS qso_same ON qso(call, substr(time, 1, 16), band, mode, submode)")
+
+    def add(self, entry):
+        """Store one QSO. Returns its id, or None if it is already in the log."""
+        qso = clean(entry)
+        cols = ["time", "freq"] + TEXT
+        with self.db:
+            cur = self.db.execute("INSERT OR IGNORE INTO qso (%s) VALUES (%s)" % (", ".join(cols), ", ".join("?" * len(cols))),
+                                  [qso[c] for c in cols])
+        return cur.lastrowid if cur.rowcount else None
+
+    def delete(self, qso_id):
+        with self.db:
+            return self.db.execute("DELETE FROM qso WHERE id = ?", (qso_id,)).rowcount > 0
+
+    def find(self, call="", band="", mode="", start="", end="", limit=None):
+        where, args = ["1"], []
+        if call:
+            where.append("instr(call, ?) > 0")
+            args.append(call.upper())
+        if band:
+            where.append("band = ?")
+            args.append(band)
+        if mode:
+            where.append("(mode = ? OR submode = ?)")
+            args += [mode, mode]
+        if start:
+            where.append("time >= ?")
+            args.append(start)
+        if end:
+            where.append("time <= ?")
+            args.append(end + " 23:59:59")
+        sql = " FROM qso WHERE " + " AND ".join(where)
+        total = self.db.execute("SELECT count(*)" + sql, args).fetchone()[0]
+        rows = self.db.execute("SELECT *" + sql + " ORDER BY time DESC, id DESC" + (" LIMIT %d" % limit if limit else ""), args)
+        return total, [dict(r) for r in rows]
+
+    def adif(self, station, **filters):
+        def field(name, value):
+            value = str(value)
+            return "<%s:%d>%s" % (name, len(value.encode("utf-8")), value) if value else ""
+
+        out = ["EasyRIG log export", field("ADIF_VER", "3.1.4") + field("PROGRAMID", "EasyRIG")
+               + field("PROGRAMVERSION", __version__) + "<EOH>", ""]
+        for q in reversed(self.find(**filters)[1]):
+            rec = [field("QSO_DATE", q["time"][:10].replace("-", "")), field("TIME_ON", q["time"][11:].replace(":", ""))]
+            if q["freq"]:
+                rec.append(field("FREQ", "%.6f" % (q["freq"] / 1e6)))
+            rec += [field(name, q[col].replace(" ", "").upper() if col == "band" else q[col]) for col, name in FIELDS.items()]
+            rec += [field("STATION_CALLSIGN", station.get("call", "")), field("MY_GRIDSQUARE", station.get("locator", ""))]
+            out.append("".join(rec) + "<EOR>")
+        return "\n".join(out) + "\n"
+
+    def csv(self, **filters):
+        out = io.StringIO()
+        writer = csv.writer(out)
+        cols = ["time", "call", "freq", "band", "mode", "submode", "rst_sent", "rst_rcvd", "name", "locator", "ref", "comment"]
+        writer.writerow(cols)
+        for q in reversed(self.find(**filters)[1]):
+            # A leading = + - @ would be run as a formula by spreadsheet programs.
+            writer.writerow([("'" + str(q[c])) if c in ("name", "comment") and str(q[c])[:1] in "=+-@" and q[c] else q[c] for c in cols])
+        return out.getvalue()
+
+    def import_adif(self, text):
+        added = known = bad = 0
+        for rec in parse_adif(text):
+            try:
+                if self.add(from_adif(rec)) is None:
+                    known += 1
+                else:
+                    added += 1
+            except LogError:
+                bad += 1
+        return {"added": added, "known": known, "bad": bad}

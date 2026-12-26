@@ -1,0 +1,582 @@
+import { LANGS, TEXTS } from "/static/i18n.js";
+import { Receiver, TOP } from "/static/receiver.js";
+
+// -- helpers ---------------------------------------------------------------
+
+const store = {
+  get(key, fallback) { try { return localStorage.getItem("easyrig." + key) ?? fallback; } catch { return fallback; } },
+  set(key, value) { try { localStorage.setItem("easyrig." + key, value); } catch { /* private window */ } },
+};
+const known = Object.keys(LANGS);
+let lang = store.get("lang") || (navigator.languages || []).map((l) => l.slice(0, 2)).find((l) => known.includes(l)) || "en";
+const t = (key) => (TEXTS[key] || [key, key, key, key, key])[known.indexOf(lang)];
+const fail = (word) => t(TEXTS["e_" + word] ? "e_" + word : "e_other");
+
+/** h("div.class", { attributes, onclick }, children...) */
+function h(tag, attrs, ...children) {
+  const [name, ...classes] = tag.split(".");
+  const el = document.createElement(name);
+  if (classes.length) el.className = classes.join(" ");
+  for (const [key, value] of Object.entries(attrs || {})) {
+    if (key.startsWith("on")) el.addEventListener(key.slice(2), value);
+    else if (key === "value" || key === "checked" || key === "disabled" || key === "hidden") el[key] = value;
+    else if (value !== undefined && value !== null && value !== false) el.setAttribute(key, value === true ? "" : value);
+  }
+  el.append(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));
+  return el;
+}
+const field = (label, input) => h("label", null, label, input);
+const options = (list, value) => list.map(([v, text]) => h("option", { value: v, selected: String(v) === String(value) }, text));
+const press = (el, on) => el.setAttribute("aria-pressed", on ? "true" : "false");
+
+async function api(method, path, body) {
+  const raw = body instanceof Blob;
+  const answer = await fetch("/api/" + path, {
+    method, body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
+    headers: body === undefined || raw ? {} : { "Content-Type": "application/json" },
+  });
+  const data = await answer.json().catch(() => ({}));
+  if (answer.status === 401 && me.login) { me.login = false; draw(); }
+  if (!answer.ok) throw Object.assign(new Error(data.error || "other"), data);
+  return data;
+}
+
+// -- state -----------------------------------------------------------------
+
+const app = document.getElementById("app");
+const rig = {};
+let me = {}, tab = "station", live = [], socket = null, connected = false, capsKey = "", ticker = null;
+let message = "", messageTimer = 0, draft = { call: "", name: "", rst_sent: "59", rst_rcvd: "59", ref: "" };
+const receiver = new Receiver(() => update());
+receiver.volume = Number(store.get("volume", 0.6));
+
+const VOICE = ["USB", "LSB", "AM", "AMN", "FM", "FMN"];
+const MAIN = ["LSB", "USB", "CW", "AM", "FM", "RTTY", "PKTUSB"];
+const modeName = (m) => ({ PKTUSB: "DATA", PKTLSB: "DATA-L", CWR: "CW-R", RTTYR: "RTTY-R", PKTFM: "DATA-FM", PKTFMN: "DATA-FMN" }[m] || m);
+const showFreq = (hz) => {
+  const p = String(Math.floor(hz / 10)).padStart(6, "0");
+  return p.slice(0, -5) + "." + p.slice(-5, -2) + "." + p.slice(-2);
+};
+
+function say(text) {
+  message = text;
+  clearTimeout(messageTimer);
+  messageTimer = setTimeout(() => { message = ""; update(); }, 6000);
+  update();
+}
+function update() { for (const f of live) f(); }
+
+/** A value just changed here wins over the radio's answer for a moment, so controls do not jump back. */
+class Hold {
+  constructor() { this.until = 0; this.timer = null; this.sent = 0; }
+  active() { return Date.now() < this.until; }
+  send(make) {
+    this.until = Date.now() + 900;
+    clearTimeout(this.timer);
+    const go = () => { this.sent = Date.now(); command(make()); };
+    const wait = this.sent + 90 - Date.now();
+    if (wait <= 0) go(); else this.timer = setTimeout(go, wait);
+  }
+}
+const holds = {};
+const hold = (name) => (holds[name] ||= new Hold());
+
+function command(msg) {
+  if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg));
+}
+
+function connect() {
+  if (!me.login) return;
+  const ws = socket = new WebSocket(`wss://${location.host}/ws`);
+  ws.onopen = () => { connected = true; update(); };
+  ws.onmessage = (e) => {
+    const data = JSON.parse(e.data);
+    if (data.error) { say(fail(data.error)); return; }
+    Object.assign(rig, data.rig);
+    const key = rig.status + JSON.stringify(rig.caps);
+    if (key !== capsKey) { capsKey = key; if (tab !== "settings") draw(); }
+    update();
+  };
+  ws.onclose = async () => {
+    if (socket !== ws) return;
+    connected = false;
+    update();
+    setTimeout(async () => {
+      try { me = await api("GET", "me"); } catch { /* server restarts */ }
+      if (me.login) connect(); else draw();
+    }, 2000);
+  };
+}
+
+// -- frame -----------------------------------------------------------------
+
+function tabs() {
+  return [["station", t("station")], ["digital", "FT8 / FT4 / FT2"], ["winlink", "Winlink"], ["cluster", "DX-Cluster"],
+    ["xota", "xOTA"], ["weather", t("wx")], ["log", t("logbook")], ["settings", t("settings")]];
+}
+
+function languagePicker() {
+  return h("select.i", { "aria-label": t("lang"), style: null, onchange: (e) => { lang = e.target.value; store.set("lang", lang); draw(); } },
+    options(Object.entries(LANGS), lang));
+}
+
+function draw() {
+  live = [];
+  document.documentElement.lang = lang;
+  receiver.canvas = null;
+  if (!me.login) { receiver.on && receiver.stop(); app.replaceChildren(...gate()); return; }
+  const pages = { station: stationPage, log: logPage, settings: settingsPage };
+  const status = h("span");
+  live.push(() => { status.textContent = `${rig.name || "Transceiver"} ${t("st_" + (rig.status || "connecting"))}`; });
+  const picker = languagePicker();
+  picker.style.width = "auto";
+  const lost = h("div.banner", { role: "alert" }, t("lost"));
+  live.push(() => { lost.hidden = connected; });
+  app.replaceChildren(
+    h("header", null, h("div.brand", null, "Easy", h("span", null, "RIG")),
+      h("nav", null, tabs().map(([id, name]) => h("button", { type: "button", "aria-current": tab === id ? "page" : null, onclick: () => { tab = id; draw(); } }, name))),
+      h("div.status", null, me.sim && h("span.tag", null, t("sim")), status, picker)),
+    lost,
+    h("div.page", null, ...(pages[tab] || laterPage)()));
+  update();
+}
+
+function laterPage() {
+  const name = tabs().find(([id]) => id === tab)[1];
+  return [h("main", null, rigPanel(), h("section.panel.grow", null, h("h1", null, name), h("p", null, t("later")))), side(false)];
+}
+
+function gate() {
+  const note = h("p.error.note", { role: "alert" }), first = me.setup;
+  const input = (attrs) => h("input.i", { required: true, ...attrs });
+  const code = input({ inputmode: "numeric", autocomplete: "one-time-code", maxlength: 6 });
+  const one = input({ type: "password", autocomplete: first ? "new-password" : "current-password" });
+  const two = input({ type: "password", autocomplete: "new-password" });
+  const button = h("button.b.main", { type: "submit" }, t(first ? "start" : "login"));
+  const form = h("form.panel", {
+    onsubmit: async (e) => {
+      e.preventDefault();
+      if (first && one.value !== two.value) { note.textContent = t("e_same"); return; }
+      button.disabled = true;
+      try {
+        await api("POST", first ? "setup" : "login", first ? { code: code.value, password: one.value } : { password: one.value });
+        me = await api("GET", "me");
+        draw();
+        connect();
+      } catch (err) {
+        note.textContent = err.message === "wait" ? `${t("e_wait")} ${err.seconds}` : fail(err.message);
+        button.disabled = false;
+      }
+    },
+  },
+    h("div.row.apart", null, h("div.brand", null, "Easy", h("span", null, "RIG")), (() => { const p = languagePicker(); p.style.width = "auto"; return p; })()),
+    first && h("h1", null, t("firstT")), first && h("p", null, t("firstN")),
+    h("input", { type: "text", name: "username", value: "easyrig", autocomplete: "username", hidden: true }),
+    first && field(t("code"), code), field(t(first ? "pwNew" : "pw"), one), first && field(t("pwAgain"), two), note, button);
+  return [h("div.gate", null, form)];
+}
+
+// -- transceiver -----------------------------------------------------------
+
+function rigPanel() {
+  if (rig.status !== "online") {
+    const reason = h("p");
+    live.push(() => { reason.textContent = rig.status === "unset" ? t("noRigN") : t(rig.error ? "r_" + rig.error : "st_" + (rig.status || "connecting")); });
+    return h("section.panel", null, h("h1", null, t("noRig")), reason,
+      h("div", null, h("button.b.main", { type: "button", onclick: () => { tab = "settings"; draw(); } }, t("goSet"))));
+  }
+  const caps = rig.caps, note = h("p.error.note", { role: "status" });
+  live.push(() => { note.textContent = message; note.hidden = !message; });
+  return h("section.panel", { "aria-label": "Transceiver" },
+    h("div.top", null, frequency(), meters()),
+    h("div.row", { role: "group", "aria-label": t("band") }, caps.bands.map((name) => {
+      const b = h("button.b", { type: "button", onclick: () => command({ cmd: "band", value: name }) }, name);
+      live.push(() => press(b, rig.band === name));
+      return b;
+    })),
+    h("div.row.apart", null, modes(), vfos()),
+    knobs(), note);
+}
+
+function frequency() {
+  const head = h("div.quiet"), other = h("div.quiet"), box = h("div.freq", { tabindex: 0, role: "spinbutton", "aria-label": t("enterF"), title: t("tuneH") });
+  const edit = h("input.i", { type: "text", inputmode: "decimal", "aria-label": t("enterF"), placeholder: "kHz", hidden: true });
+  let shown = 0, step = 100;
+  const paint = () => {
+    const text = showFreq(shown).padStart(9, "0");
+    let power = 10, lead = true;
+    const place = [...text].reverse().map((c) => { if (c === ".") return 0; const p = power; power *= 10; return p; }).reverse();
+    box.replaceChildren(...[...text].map((c, i) => {
+      if (c !== "0" && c !== ".") lead = false;
+      const el = h("span" + (lead ? ".lead" : ""), null, c);
+      if (place[i]) el.dataset.step = place[i];
+      return el;
+    }));
+    box.setAttribute("aria-valuenow", shown);
+    box.setAttribute("aria-valuetext", (shown / 1000).toFixed(2) + " kHz");
+  };
+  const tune = (hz) => {
+    if (rig.ptt || hz < 10000) return;
+    shown = hz;
+    paint();
+    hold("freq").send(() => ({ cmd: "freq", value: shown }));
+  };
+  const turn = (by, size) => tune(shown + by * size);
+  box.addEventListener("wheel", (e) => {
+    const size = Number(e.target.dataset?.step);
+    if (!size) return;
+    e.preventDefault();
+    turn(e.deltaY < 0 ? 1 : -1, size);
+  }, { passive: false });
+  box.addEventListener("click", (e) => {
+    const size = Number(e.target.dataset?.step);
+    if (!size) return;
+    const r = e.target.getBoundingClientRect();
+    turn(e.clientY < r.top + r.height / 2 ? 1 : -1, step = size);
+  });
+  const open = (start) => { edit.hidden = false; box.hidden = true; edit.value = start; edit.focus(); };
+  const shut = () => { edit.hidden = true; box.hidden = false; };
+  box.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); turn(e.key === "ArrowUp" ? 1 : -1, step); }
+    else if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); step = Math.min(1e8, Math.max(10, e.key === "ArrowLeft" ? step * 10 : step / 10)); }
+    else if (/^[0-9]$/.test(e.key)) { e.preventDefault(); open(e.key); }
+    else if (e.key === "Enter") open("");
+  });
+  edit.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { shut(); box.focus(); }
+    if (e.key !== "Enter") return;
+    const khz = Number(edit.value.trim().replace(",", "."));
+    shut();
+    box.focus();
+    if (khz > 0) tune(Math.round(khz * 100) * 10);
+  });
+  edit.addEventListener("blur", shut);
+  live.push(() => {
+    if (!hold("freq").active() && shown !== rig.freq) { shown = rig.freq; paint(); }
+    head.textContent = [rig.caps.vfos && "VFO " + rig.vfo, modeName(rig.mode), rig.band].filter(Boolean).join(", ");
+    other.textContent = rig.other ? `VFO ${rig.vfo === "A" ? "B" : "A"} ${showFreq(rig.other.freq)}, ${modeName(rig.other.mode)}` : "";
+  });
+  return h("div" + (tab === "station" ? ".station" : ""), null,
+    h("div.row.apart", null, head, h("button.b.small", { type: "button", onclick: () => open("") }, "kHz")), box, edit, other);
+}
+
+const TICKS = [-48, -36, -18, 0, 40]; // S1, S3, S6, S9, S9+40 in dB relative to S9
+function smeterWidth(db) {
+  if (db <= TICKS[0]) return 0;
+  for (let i = 1; i < TICKS.length; i++) if (db <= TICKS[i]) return (i - 1 + (db - TICKS[i - 1]) / (TICKS[i] - TICKS[i - 1])) * 25;
+  return 100;
+}
+const smeterText = (db) => (db > 0 ? "S9+" + db : "S" + Math.max(0, Math.round(9 + db / 6)));
+
+function meters() {
+  const has = (name) => rig.caps.meters.includes(name);
+  const bar = h("div"), value = h("span.big");
+  bar.style.background = "var(--good)";
+  const receive = rig.caps.smeter
+    ? h("div", null, h("div.row.apart", null, h("span", null, "S-Meter"), value), h("div.track", null, bar),
+      h("div.scale", { "aria-hidden": true }, ["S1", "S3", "S6", "S9", "+40"].map((x) => h("span", null, x))))
+    : h("p", null, t("noS"));
+  // Only what this radio reports gets a bar.
+  const list = [
+    has("RFPOWER_METER_WATTS") ? ["RFPOWER_METER_WATTS", t("power"), "--bad", (v) => v, (v) => Math.round(v) + " W"]
+      : has("RFPOWER_METER") && ["RFPOWER_METER", t("power"), "--bad", (v) => v * 100, (v) => Math.round(v * 100) + " %"],
+    has("ALC") && ["ALC", "ALC", "--accent", (v) => v * 100, (v) => Math.round(v * 100) + " %"],
+    has("COMP_METER") && ["COMP_METER", t("comp"), "--blue", (v) => v * 5, (v) => Math.round(v) + " dB"],
+    has("SWR") && ["SWR", "SWR", "--good", (v) => (v - 1) * 25, (v) => v.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })],
+  ].filter(Boolean);
+  const send = h("div", null, h("div.error", null, t("localTx")), list.map(([key, name, color, width, text]) => {
+    const b = h("div"), v = h("strong");
+    b.style.background = `var(${color})`;
+    live.push(() => {
+      const x = rig.meters[key];
+      b.style.width = x === undefined ? 0 : Math.max(0, Math.min(100, width(x))) + "%";
+      v.textContent = x === undefined ? "" : text(x);
+      if (key === "SWR") b.style.background = x >= 3 ? "var(--bad)" : "var(--good)";
+    });
+    return h("div.tx", null, h("span", null, name), h("div.track", null, b), v);
+  }));
+  live.push(() => {
+    receive.hidden = rig.ptt;
+    send.hidden = !rig.ptt;
+    if (rig.s !== null && rig.s !== undefined) { bar.style.width = smeterWidth(rig.s) + "%"; value.textContent = smeterText(rig.s); }
+  });
+  return h("div.meter", null, receive, send);
+}
+
+function modes() {
+  const all = rig.caps.modes, set = (value) => command({ cmd: "mode", value });
+  const rest = all.filter((m) => !MAIN.includes(m));
+  const row = MAIN.filter((m) => all.includes(m)).map((m) => {
+    const b = h("button.b", { type: "button", onclick: () => set(m) }, modeName(m));
+    live.push(() => press(b, rig.mode === m));
+    return b;
+  });
+  let more = null;
+  if (rest.length) {
+    more = h("select.i", { "aria-label": t("moreM"), onchange: (e) => e.target.value && set(e.target.value) },
+      h("option", { value: "" }, t("moreM")), rest.map((m) => h("option", { value: m }, modeName(m))));
+    more.style.width = "auto";
+    live.push(() => { if (document.activeElement !== more) more.value = rest.includes(rig.mode) ? rig.mode : ""; });
+  }
+  return h("div.row", { role: "group", "aria-label": "Mode" }, row, more);
+}
+
+function vfos() {
+  if (!rig.caps.vfos) return null;
+  return h("div.row", { role: "group", "aria-label": "VFO" }, ["A", "B"].map((v) => {
+    const b = h("button.b", { type: "button", onclick: () => command({ cmd: "vfo", value: v }) }, "VFO " + v);
+    live.push(() => press(b, rig.vfo === v));
+    return b;
+  }), rig.caps.copy && h("button.b", { type: "button", title: t("copyVfo"), onclick: () => command({ cmd: "copy" }) }, "A=B"));
+}
+
+function knobs() {
+  const { levels, funcs, widths } = rig.caps, list = [];
+  const percent = (v) => Math.round(v * 100) + " %", hertz = (v) => Math.round(v) + " Hz", voice = () => VOICE.includes(rig.mode);
+  const level = (name, label, text, usable, func) => {
+    if (!levels[name]) return;
+    const { min, max } = levels[name], step = levels[name].step || (max - min) / 100;
+    // Some radios report 1..3200 in steps of 10; the slider should still stop at 1000, not at 1001.
+    list.push(knob({ name, label, min: step >= 1 ? Math.ceil(min / step) * step : min, max, step, func: funcs.includes(func) && func, usable, text,
+      read: () => rig.levels[name], write: (value) => ({ cmd: "level", name, value }) }));
+  };
+  level("MICGAIN", t("mic"), percent, voice);
+  level("COMP", t("comp"), percent, voice, "COMP");
+  level("RF", t("rfg"), percent, () => true);
+  if (Object.keys(widths).length) {
+    // The steps differ from mode to mode, the slider moves along the list.
+    const steps = () => widths[rig.mode] || [];
+    const nearest = () => steps().reduce((best, w, i, all) => (Math.abs(w - rig.width) < Math.abs(all[best] - rig.width) ? i : best), 0);
+    list.push(knob({ name: "width", label: t("flt"), min: 0, max: () => Math.max(1, steps().length - 1), step: 1, usable: () => steps().length > 1,
+      text: (i) => (hold("width").active() ? steps()[i] ?? rig.width : rig.width) + " Hz", read: nearest, write: (i) => ({ cmd: "width", value: steps()[i] }) }));
+  }
+  const filter = () => !!widths[rig.mode];
+  level("IF", "Shift", (v) => (v > 0 ? "+" : "") + hertz(v), filter);
+  level("NOTCHF", "Notch", hertz, filter, "MN");
+  return list.length ? h("div.knobs", null, list) : null;
+}
+
+function powerKnob() {
+  const limits = rig.caps?.levels.RFPOWER;
+  return limits ? knob({ name: "RFPOWER", label: t("pwr"), min: limits.min, max: limits.max, step: limits.step || 0.01, usable: () => true,
+    text: (v) => Math.round(v * 100) + " %", read: () => rig.levels.RFPOWER, write: (value) => ({ cmd: "level", name: "RFPOWER", value }) }) : null;
+}
+
+function knob({ name, label, min, max, step, func, usable, text, read, write }) {
+  const slider = h("input", { type: "range", min, max: typeof max === "function" ? max() : max, step, "aria-label": label });
+  const value = h("strong"), wait = hold(name);
+  const show = () => { value.textContent = text(Number(slider.value)); slider.setAttribute("aria-valuetext", value.textContent); };
+  slider.addEventListener("input", () => { wait.send(() => write(Number(slider.value))); show(); });
+  const check = func && h("input", { type: "checkbox", onchange: (e) => command({ cmd: "func", name: func, value: e.target.checked }) });
+  const box = h("div.knob", null, h("div", null, check ? h("label", null, check, label) : h("span", null, label), value), slider);
+  live.push(() => {
+    const ok = usable() && !rig.ptt;
+    box.classList.toggle("off", !ok);
+    if (check) { check.checked = !!rig.funcs[func]; check.disabled = !ok; }
+    slider.disabled = !ok || (check && !check.checked);
+    if (typeof max === "function") slider.max = max();
+    if (!wait.active() && read() !== undefined) { slider.value = read(); show(); }
+  });
+  return box;
+}
+
+// -- station ---------------------------------------------------------------
+
+function stationPage() {
+  const canvas = h("canvas", { width: 900, height: 300, role: "img", "aria-label": t("wf") }), hint = h("p");
+  receiver.canvas = canvas;
+  const button = h("button.b.main", { type: "button", onclick: () => (receiver.on ? receiver.stop() : receiver.start().catch(() => { receiver.stop(); say(fail("other")); })) });
+  const volume = h("input", { type: "range", "aria-label": t("vol"), min: 0, max: 1, step: 0.01, value: receiver.volume,
+    oninput: (e) => { receiver.setVolume(Number(e.target.value)); store.set("volume", e.target.value); } });
+  live.push(() => {
+    button.textContent = t(receiver.on ? "rxOff" : "rxOn");
+    button.classList.toggle("main", !receiver.on);
+    hint.hidden = receiver.on && !receiver.error;
+    hint.textContent = receiver.error ? t("a_" + receiver.error) : t("rxHint");
+  });
+  return [h("main", null, rigPanel(),
+    h("section.panel.grow", null, h("h2", null, t("wf")), h("div.fall", null, canvas, hint),
+      h("div.scale", { "aria-hidden": true }, [0, 1, 2, 3, 4].map((i) => h("span", null, i * TOP / 4 + " Hz")))),
+    h("section.panel", null, h("div.row.controls", null, button, h("div.knob.volume", null, h("div", null, t("vol")), volume), powerKnob()), h("p", null, t("txLater")))),
+  side(true)];
+}
+
+function side(form) {
+  const utc = h("strong"), local = h("strong"), utcDay = h("div.quiet"), localDay = h("div.quiet");
+  const day = { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" };
+  const tick = () => {
+    const now = new Date();
+    utc.textContent = now.toISOString().slice(11, 19);
+    local.textContent = [now.getHours(), now.getMinutes(), now.getSeconds()].map((n) => String(n).padStart(2, "0")).join(":");
+    utcDay.textContent = now.toLocaleDateString(lang, { ...day, timeZone: "UTC" });
+    localDay.textContent = now.toLocaleDateString(lang, day);
+  };
+  tick();
+  clearInterval(ticker);
+  ticker = setInterval(tick, 1000);
+  return h("aside", null, h("section.panel.clock", { "aria-label": t("clock") },
+    h("div", null, h("div.quiet", null, "UTC"), utc, utcDay), h("div", null, h("div.quiet", null, t("localT")), local, localDay)),
+  form && logForm());
+}
+
+function logForm() {
+  const note = h("p.note", { role: "status" });
+  const input = (key, attrs) => h("input.i", { value: draft[key], maxlength: 60, autocomplete: "off", ...attrs, oninput: (e) => { draft[key] = e.target.value; } });
+  return h("form.panel", {
+    onsubmit: async (e) => {
+      e.preventDefault();
+      try {
+        await api("POST", "log", draft);
+        const call = draft.call.toUpperCase();
+        draft = { ...draft, call: "", name: "", ref: "" };
+        const next = logForm();
+        e.target.replaceWith(next);
+        next.querySelector("[role=status]").textContent = `${t("logged")} ${call}`;
+        next.querySelector("[role=status]").classList.add("good");
+        next.querySelector("input").focus();
+      } catch (err) {
+        note.className = "note error";
+        note.textContent = fail(err.message);
+      }
+    },
+  }, h("h2", null, t("log")), h("div.two", null, field(t("callsign"), input("call", { required: true, autocapitalize: "characters" })), field(t("name"), input("name")),
+    field("RST " + t("sentL"), input("rst_sent")), field("RST " + t("rcvdL"), input("rst_rcvd")), (() => { const f = field(t("ref"), input("ref", { placeholder: "POTA, SOTA, BOTA, TOTA, WWFF" })); f.className = "wide"; return f; })()),
+  h("p", null, t("logNote")), note, h("div", null, h("button.b.main", { type: "submit" }, t("save"))));
+}
+
+// -- logbook ---------------------------------------------------------------
+
+const filter = { call: "", band: "", mode: "", start: "", end: "" };
+function logPage() {
+  const body = h("tbody"), info = h("p"), note = h("p.note", { role: "status" });
+  const query = () => new URLSearchParams(Object.entries(filter).filter(([, v]) => v)).toString();
+  const links = ["adi", "csv"].map((kind) => h("a.b" + (kind === "adi" ? ".main" : ""), { download: "" }, t(kind === "adi" ? "expA" : "expC")));
+  let turn = 0;
+  const load = async () => {
+    const mine = ++turn;
+    links.forEach((a, i) => { a.href = `/api/log/export.${["adi", "csv"][i]}?${query()}`; });
+    const data = await api("GET", "log?" + query());
+    if (mine !== turn) return; // a newer search is on its way
+    info.textContent = data.total ? `${data.total} ${t("count")}. ${data.total > data.rows.length ? t("first500") : ""}` : t("empty");
+    body.replaceChildren(...data.rows.map((q) => h("tr", null, h("td", null, q.time.slice(0, 16)), h("th", { scope: "row" }, q.call), h("td", null, q.name),
+      h("td", null, q.freq ? (q.freq / 1000).toFixed(1) : q.band), h("td", null, q.submode || q.mode), h("td", null, q.rst_sent), h("td", null, q.rst_rcvd), h("td", null, q.locator), h("td", null, q.ref),
+      h("td", null, h("button.b.small", { type: "button", "aria-label": `${t("del")}: ${q.call}`, onclick: async () => { if (confirm(`${q.call}, ${q.time.slice(0, 16)} UTC\n${t("delQ")}`)) { await api("DELETE", "log/" + q.id); load(); } } }, t("del"))))));
+  };
+  let timer = 0;
+  const later = (key) => (e) => { filter[key] = e.target.value; clearTimeout(timer); timer = setTimeout(load, 250); };
+  const file = h("input", { type: "file", accept: ".adi,.adif,.txt", hidden: true, onchange: async () => {
+    if (!file.files[0]) return;
+    try {
+      const r = await api("POST", "log/import", file.files[0]);
+      note.textContent = `${t("imp")} ${r.added} / ${r.known} / ${r.bad}`;
+      load();
+    } catch (err) { note.textContent = fail(err.message); }
+    file.value = "";
+  } });
+  const bands = ["160 m", "80 m", "60 m", "40 m", "30 m", "20 m", "17 m", "15 m", "12 m", "10 m", "6 m", "4 m", "2 m", "70 cm", "23 cm"];
+  const all = [["", t("all")]];
+  load();
+  return [h("main", null, rigPanel(),
+    h("div.row.apart", null, h("h1", null, t("logbook")), h("div.row", null, links, h("button.b", { type: "button", onclick: () => file.click() }, t("impA")), file)),
+    h("section.panel", null, h("div.fields", null, field(t("search"), h("input.i", { type: "search", value: filter.call, oninput: later("call") })),
+      field(t("band"), h("select.i", { onchange: later("band") }, options([...all, ...bands.map((b) => [b, b])], filter.band))),
+      field("Mode", h("select.i", { onchange: later("mode") }, options([...all, ...["SSB", "CW", "FT8", "FT4", "FT2", "RTTY", "AM", "FM"].map((m) => [m, m])], filter.mode))),
+      field(t("from"), h("input.i", { type: "date", value: filter.start, onchange: later("start") })), field(t("to"), h("input.i", { type: "date", value: filter.end, onchange: later("end") }))), info, note),
+    h("section.panel.grow.scroll", null, h("table", null, h("thead", null, h("tr", null, [t("time"), t("callsign"), t("name"), "kHz", "Mode", t("sent"), t("rcvd"), "Locator", t("ref"), ""].map((x) => h("th", { scope: "col" }, x)))), body))),
+  side(false)];
+}
+
+// -- settings --------------------------------------------------------------
+
+function settingsPage() {
+  const box = h("div.cols");
+  Promise.all([api("GET", "settings"), api("GET", "models")]).then(([s, models]) => {
+    box.replaceChildren(stationCard(s), rigCard(s, models), soundCard(s), accessCard(s), passwordCard());
+  }).catch((err) => box.replaceChildren(h("p.error", null, fail(err.message))));
+  return [h("main", null, h("h1", null, t("settings")), box)];
+}
+
+/** A card whose button saves and says how it went. */
+function card(title, label, action, ...content) {
+  const note = h("p.note", { role: "status" });
+  return h("form.panel", { onsubmit: async (e) => {
+    e.preventDefault();
+    try { note.textContent = (await action()) || t("saved"); note.className = "note good"; }
+    catch (err) { note.textContent = fail(err.message); note.className = "note error"; }
+  } }, h("h2", null, title), content, h("div.row", null, h("button.b.main", { type: "submit" }, label)), note);
+}
+
+function stationCard(s) {
+  const call = h("input.i", { value: s.station.call, autocapitalize: "characters", autocomplete: "off" }), loc = h("input.i", { value: s.station.locator, autocomplete: "off" });
+  return card(t("myStation"), t("save"), async () => {
+    const r = await api("PUT", "station", { call: call.value, locator: loc.value });
+    call.value = r.call;
+    loc.value = r.locator;
+  }, field(t("callsign"), call), field("Locator", loc), h("p", null, t("locN")));
+}
+
+function rigCard(s, models) {
+  const status = h("p");
+  live.push(() => { status.textContent = `${rig.name || "Transceiver"} ${t("st_" + (rig.status || "connecting"))}${rig.error ? ". " + t("r_" + rig.error) : ""}`; status.className = rig.status === "online" ? "good" : ""; });
+  if (me.sim) return h("section.panel", null, h("h2", null, "Transceiver, CAT"), h("p", null, t("simN")), status);
+  const makers = [...new Set(models.map((m) => m.maker))];
+  const now = models.find((m) => m.id === s.rig.model) || models.find((m) => m.maker === "Yaesu" && /FTDX-?10$/.test(m.name)) || models[0] || {};
+  const grade = (m) => (m.status === "Stable" ? "" : ` (${t(m.status === "Beta" ? "beta" : "alpha")})`);
+  const maker = h("select.i", { onchange: () => fill() }, options(makers.map((m) => [m, m]), now.maker));
+  const model = h("select.i", { onchange: () => speed() });
+  const icom = () => ["Icom", "Xiegu"].includes(maker.value);
+  const baud = h("select.i"), civ = h("input.i", { value: s.rig.civ.replace("0x", ""), placeholder: t("auto"), maxlength: 4 }), civBox = field(t("civ"), civ);
+  const speeds = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400];
+  const speed = async (value) => {
+    const top = value || (await api("GET", "models/" + model.value)).baud;
+    baud.replaceChildren(...options([[0, t("auto")], ...speeds.map((b) => [b, b])], top));
+  };
+  const fill = (id) => {
+    model.replaceChildren(...options(models.filter((m) => m.maker === maker.value).map((m) => [m.id, m.name + grade(m)]), id));
+    civBox.hidden = !icom();
+    speed(id && s.rig.model === id ? s.rig.baud : 0);
+  };
+  const listed = s.ports.some((p) => p.id === s.rig.port), free = s.rig.port && !listed;
+  const address = h("input.i", { value: free ? s.rig.port : "", placeholder: "/dev/ttyUSB0, 192.168.1.20:4532" }), addressBox = field(t("addr"), address);
+  const port = h("select.i", { onchange: () => { addressBox.hidden = port.value !== "?"; } }, options([["", t("choose")], ...s.ports.map((p) => [p.id, p.name]), ["?", t("other")]], free ? "?" : s.rig.port));
+  addressBox.hidden = !free;
+  if (now.id) fill(now.id);
+  return card("Transceiver, CAT", t("saveCon"), async () => {
+    await api("PUT", "rig", { model: Number(model.value), port: port.value === "?" ? address.value.trim() : port.value, baud: Number(baud.value), civ: icom() ? civ.value : "" });
+  }, h("p", null, `${models.length} ${t("models")}`), h("div.two", null, field(t("maker"), maker), field(t("model"), model)), field(t("port"), port), addressBox,
+  h("p", null, t("portN")), h("div.two", null, field(t("baud"), baud), civBox), status, h("div", null, h("button.b", { type: "button", onclick: () => draw() }, t("refresh"))));
+}
+
+function soundCard(s) {
+  if (me.sim) return "";
+  const missing = s.audio.device && !s.sounds.some((d) => d.id === s.audio.device) ? [[s.audio.device, s.audio.device]] : [];
+  const guess = s.audio.device || (s.sounds.find((d) => /codec/i.test(d.name)) || {}).id || "";
+  const pick = h("select.i", null, options([["", t("choose")], ...missing, ...s.sounds.map((d) => [d.id, d.name])], guess));
+  return card(t("sound"), t("save"), async () => { await api("PUT", "audio", { device: pick.value }); }, field(t("sound"), pick), h("p", null, t("soundN")), h("p", null, t("rigNote")));
+}
+
+function accessCard(s) {
+  const until = new Date(s.tls.until + "T12:00:00Z").toLocaleDateString(lang, { day: "2-digit", month: "2-digit", year: "numeric" });
+  return h("section.panel", null, h("h2", null, t("access")), h("p.good", null, t("tlsOn")), h("p", null, `${t("tlsUntil")} ${until}`),
+    h("p", null, `${t("valid")}: ${s.tls.names.filter((n) => !["localhost", "127.0.0.1", "::1"].includes(n)).join(", ")}`),
+    h("p", null, t("tlsNote")), h("div.row", null, h("a.b.main", { href: "/api/easyrig-ca.crt", download: "easyrig-ca.crt" }, t("tlsGet"))),
+    h("div", null, h("div.quiet", null, t("finger")), h("div.finger", null, s.tls.fingerprint)));
+}
+
+function passwordCard() {
+  const make = (kind) => h("input.i", { type: "password", autocomplete: kind, required: true }), old = make("current-password"), one = make("new-password"), two = make("new-password");
+  const box = card(t("pw"), t("pwChange"), async () => {
+    if (one.value !== two.value) throw new Error("same");
+    await api("POST", "password", { old: old.value, new: one.value });
+    old.value = one.value = two.value = "";
+    return t("pwDone");
+  }, field(t("pwOld"), old), field(t("pwNew"), one), field(t("pwAgain"), two));
+  box.append(h("div", null, h("button.b", { type: "button", onclick: async () => { await api("POST", "logout"); me.login = false; socket?.close(); draw(); } }, t("logout"))));
+  return box;
+}
+
+// -- start -----------------------------------------------------------------
+
+me = await api("GET", "me");
+draw();
+connect();

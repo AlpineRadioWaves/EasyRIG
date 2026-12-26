@@ -1,0 +1,57 @@
+"""Settings, kept in one JSON file that only the EasyRIG user can read."""
+
+import copy
+import json
+import os
+import secrets
+import tempfile
+from pathlib import Path
+
+DEFAULTS = {
+    "station": {"call": "", "locator": ""},
+    "rig": {"model": 0, "maker": "", "name": "", "port": "", "baud": 0, "civ": ""},
+    "audio": {"device": ""},
+    "auth": {},
+    "setup_code": "",
+    "band_memory": {},
+}
+
+
+class Config:
+    def __init__(self, data_dir):
+        self.dir = Path(data_dir)
+        self.dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.path = self.dir / "config.json"
+        self.data = copy.deepcopy(DEFAULTS)
+        if self.path.exists():
+            stored = json.loads(self.path.read_text("utf-8"))
+            for key, value in stored.items():
+                if isinstance(self.data.get(key), dict) and isinstance(value, dict):
+                    self.data[key].update(value)
+                else:
+                    self.data[key] = value
+        if not self.data["auth"] and not self.data["setup_code"]:
+            # Whoever sets the first password must know this code.
+            self.data["setup_code"] = "%06d" % secrets.randbelow(1_000_000)
+            self.save()
+
+    def __getitem__(self, key):
+        return self.data[key]
+
+    def __setitem__(self, key, value):
+        self.data[key] = value
+
+    def save(self):
+        """Write to a temporary file first, so a power cut cannot damage the settings."""
+        fd, tmp = tempfile.mkstemp(dir=self.dir, prefix=".config-")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(self.data, f, indent=2, ensure_ascii=False)
+                f.flush()
+                os.fsync(f.fileno())
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, self.path)
+        except BaseException:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+            raise

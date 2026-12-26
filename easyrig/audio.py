@@ -1,0 +1,142 @@
+"""Receive audio: one source, any number of listeners. 16 kHz, mono, 16 bit."""
+
+import array
+import asyncio
+import logging
+import math
+import random
+import re
+import shutil
+import sys
+
+from .tasks import end
+
+log = logging.getLogger("easyrig.audio")
+RATE = 16000
+CHUNK = 640  # samples, 40 ms
+
+
+def parse_cards(text):
+    """Read the output of `arecord -l`."""
+    cards = []
+    for m in re.finditer(r"^\w+ \d+: (\S+) \[(.*?)\], \w+ (\d+): .*?\[(.*?)\]", text, re.M):
+        cards.append({"id": "plughw:CARD=%s,DEV=%s" % (m.group(1), m.group(3)), "name": m.group(2)})
+    return cards
+
+
+async def list_devices():
+    if not shutil.which("arecord"):
+        return []
+    proc = await asyncio.create_subprocess_exec("arecord", "-l", env={"LC_ALL": "C", "PATH": "/usr/bin:/bin"},
+                                                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+    out, _ = await proc.communicate()
+    return parse_cards(out.decode(errors="replace"))
+
+
+def sim_loop(seconds=8):
+    """A few seconds of noise with something that looks like speech."""
+    rnd = random.Random(4)
+    data = array.array("h")
+    level, target, pitch = 0.0, 0.0, 130.0
+    formants = (500.0, 1500.0, 2400.0)
+    phases = [0.0] * 22
+    for n in range(seconds * RATE):
+        if n % 1600 == 0:
+            target = rnd.choice((0.0, 0.5, 0.8, 1.0))
+            pitch = rnd.uniform(105, 160)
+            formants = (rnd.uniform(350, 750), rnd.uniform(1000, 1900), rnd.uniform(2200, 2700))
+            weights = [sum(math.exp(-((k * pitch - f) / 160) ** 2) / (i + 1) for i, f in enumerate(formants)) for k in range(1, 23)]
+        level += (target - level) * 0.002
+        value = 0.0
+        for k in range(22):
+            if weights[k] > 0.03:
+                phases[k] += 2 * math.pi * (k + 1) * pitch / RATE
+                value += weights[k] * math.sin(phases[k])
+        data.append(int(max(-1, min(1, value * level * 0.16 + rnd.gauss(0, 0.012))) * 32000))
+    if sys.byteorder == "big":
+        data.byteswap()
+    return data.tobytes()
+
+
+class AudioHub:
+    """Starts the source with the first listener and stops it after the last."""
+
+    def __init__(self, sim=False):
+        self.sim, self.device, self.error = sim, "", ""
+        self._listeners, self._task, self._loop_data = set(), None, None
+
+    async def configure(self, device):
+        if device != self.device:
+            self.device = device
+            if self._task:
+                await self._stop()
+                self._start()
+
+    def listen(self):
+        queue = asyncio.Queue(maxsize=25)
+        self._listeners.add(queue)
+        if not self._task or self._task.done():
+            self._start()
+        return queue
+
+    async def leave(self, queue):
+        self._listeners.discard(queue)
+        if not self._listeners:
+            await self._stop()
+
+    async def close(self):
+        self._listeners.clear()
+        await self._stop()
+
+    def _start(self):
+        self._task = asyncio.ensure_future(self._run_sim() if self.sim else self._run_alsa())
+
+    async def _stop(self):
+        task, self._task = self._task, None
+        await end(task)
+
+    def _send(self, data):
+        for queue in self._listeners:
+            if queue.full():
+                queue.get_nowait()  # a slow connection loses audio, it must not lag behind
+            queue.put_nowait(data)
+
+    async def _run_sim(self):
+        loop = asyncio.get_running_loop()
+        if self._loop_data is None:
+            self._loop_data = await loop.run_in_executor(None, sim_loop)
+        size, pos, due = CHUNK * 2, 0, loop.time()
+        while True:
+            self._send(self._loop_data[pos:pos + size])
+            pos = (pos + size) % (len(self._loop_data) // size * size)
+            due += CHUNK / RATE
+            await asyncio.sleep(max(0, due - loop.time()))
+
+    async def _run_alsa(self):
+        while True:
+            if not self.device:
+                self.error = "no_device"
+                await asyncio.sleep(1)
+                continue
+            proc = None
+            try:
+                proc = await asyncio.create_subprocess_exec(
+                    "arecord", "-q", "-D", self.device, "-t", "raw", "-f", "S16_LE", "-c", "1", "-r", str(RATE),
+                    "--period-size=%d" % (CHUNK // 2), "--buffer-size=%d" % (CHUNK * 4),
+                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+                while True:
+                    data = await proc.stdout.readexactly(CHUNK * 2)
+                    self.error = ""
+                    self._send(data)
+            except asyncio.IncompleteReadError:
+                note = (await proc.stderr.read()).decode(errors="replace").strip()
+                self.error = "device"
+                log.warning("audio input %s stopped: %s", self.device, note[-300:])
+            except OSError as err:
+                self.error = "device"
+                log.warning("audio input: %s", err)
+            finally:
+                if proc and proc.returncode is None:
+                    proc.kill()
+                    await proc.wait()
+            await asyncio.sleep(3)

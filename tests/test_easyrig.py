@@ -1,0 +1,314 @@
+"""python3 -m unittest discover tests   (needs aiohttp and openssl; the radio test needs Hamlib)"""
+
+import asyncio
+import shutil
+import ssl
+import subprocess
+import tempfile
+import time
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import aiohttp
+
+sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
+
+from easyrig import auth, hamlib, rig
+from easyrig.app import Server
+from easyrig.bands import band_of
+from easyrig.certs import Certificates
+from easyrig.config import Config
+from easyrig.logbook import LogError, Logbook, clean
+from easyrig.tasks import end
+from fake_ftdx10 import FakeRadio
+
+PASSWORD = "correct horse"
+
+
+class Folder(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir, True)
+
+
+class LogTest(Folder):
+    def entry(self, **more):
+        return {"call": "oe1abc", "freq": 14205000, "mode": "USB", "rst_sent": "59", "rst_rcvd": "57", **more}
+
+    def test_round_trip(self):
+        one = Logbook(self.dir)
+        one.add(self.entry(name="Jörg", ref="OE/ST-123", time="2026-12-24 10:11:12"))
+        one.add(self.entry(call="DL1XYZ", freq=7074000, mode="FT8", time="2026-12-25 10:11:12"))
+        text = one.adif({"call": "OE4JHW", "locator": "JN87"})
+        self.assertIn("<CALL:6>OE1ABC", text)
+        other = self.dir / "b"
+        other.mkdir()
+        two = Logbook(other)
+        self.assertEqual(two.import_adif(text)["added"], 2)
+        self.assertEqual(two.import_adif(text)["known"], 2)
+        rows = two.find()[1]
+        self.assertEqual({r["call"] for r in rows}, {"OE1ABC", "DL1XYZ"})
+        self.assertIn("Jörg", [r["name"] for r in rows])
+
+    def test_bad_call(self):
+        with self.assertRaises(LogError):
+            clean(self.entry(call="<b>"))
+
+    def test_csv_has_no_formulas(self):
+        log = Logbook(self.dir)
+        log.add(self.entry(name='=HYPERLINK("http://x")'))
+        self.assertNotIn(',=HYP', log.csv())
+        self.assertNotIn(',"=HYP', log.csv())
+
+
+class SmallTest(Folder):
+    def test_bands(self):
+        self.assertEqual([band_of(f) for f in (14074000, 7074000, 50313000)], ["20 m", "40 m", "6 m"])
+
+    def test_password(self):
+        stored = auth.hash_password(PASSWORD)
+        self.assertTrue(auth.check_password(PASSWORD, stored))
+        self.assertFalse(auth.check_password(PASSWORD + "x", stored))
+
+    def test_throttle(self):
+        t = auth.Throttle()
+        for _ in range(8):
+            t.failed("a")
+        self.assertGreater(t.wait("a"), 0)
+        self.assertEqual(t.wait("b"), 0)
+
+    def test_settings_are_private(self):
+        Config(self.dir).save()
+        for path in self.dir.glob("*.json"):
+            self.assertEqual(path.stat().st_mode & 0o077, 0)
+
+    def test_radio_settings(self):
+        models = [{"id": 1042, "maker": "Yaesu", "name": "FTDX-10"}]
+        good = rig.check_settings({"model": 1042, "port": "/dev/ttyUSB0", "baud": 38400}, models)
+        self.assertEqual(good["maker"], "Yaesu")
+        for port in ("/dev/../etc/passwd", "-x", "/etc/passwd", "/dev/tty USB0"):
+            with self.assertRaises(ValueError):
+                rig.check_settings({"model": 1042, "port": port}, models)
+
+    def test_certificate(self):
+        certs = Certificates(self.dir)
+        certs.ensure()
+        tls = self.dir / "tls"
+        first = certs.info()["fingerprint"]
+        certs.ensure()
+        self.assertEqual(first, certs.info()["fingerprint"])  # stays, or every phone would warn again
+        for key in tls.glob("*key*"):
+            self.assertEqual(key.stat().st_mode & 0o077, 0)
+
+    def test_certificate_for_home_address(self):
+        with mock.patch("easyrig.certs.local_addresses", return_value=["192.168.1.50"]):
+            certs = Certificates(self.dir)
+            certs.ensure()
+        for check in (["-verify_ip", "192.168.1.50"], ["-verify_hostname", "easyrig.local"]):
+            subprocess.run(["openssl", "verify", "-x509_strict", "-CAfile", str(certs.ca), *check, str(certs.cert)],
+                           check=True, stdout=subprocess.DEVNULL)
+
+    def test_receive_only(self):
+        """Version 0.1 must not contain anything that keys the transmitter."""
+        for path in Path(rig.__file__).parent.glob("*.py"):
+            text = path.read_text()
+            for word in ("set_ptt", "send_morse", "send_voice", "TUNE", "set_powerstat"):
+                self.assertNotIn(word, text, path.name)
+
+
+class EndTest(unittest.IsolatedAsyncioTestCase):
+    async def test_swallowed_cancel(self):
+        async def stubborn():
+            try:
+                await asyncio.sleep(60)
+            except asyncio.CancelledError:
+                pass
+            await asyncio.sleep(60)
+        task = asyncio.ensure_future(stubborn())
+        await asyncio.sleep(0)
+        await asyncio.wait_for(end(task, None), 5)
+        self.assertTrue(task.done())
+
+
+class ServerTest(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.port = rig.free_port()
+        self.server = Server(str(self.dir), True, self.port, 0)
+        self.code = self.server.config["setup_code"]
+        self.task = asyncio.ensure_future(self.server.run())
+        for _ in range(100):
+            await asyncio.sleep(0.1)
+            if (self.dir / "tls").exists():
+                try:
+                    _, w = await asyncio.open_connection("127.0.0.1", self.port)
+                    w.close()
+                    break
+                except OSError:
+                    pass
+        # Checked against the installation's own CA, exactly as a browser does after the import.
+        ca = next(p for p in (self.dir / "tls").glob("ca*") if "key" not in p.name and p.suffix in (".crt", ".pem"))
+        self.tls = ssl.create_default_context(cafile=str(ca))
+        self.http = aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=self.tls), cookie_jar=aiohttp.CookieJar(unsafe=True))
+        self.base = "https://localhost:%d" % self.port
+        self.own = {"Origin": self.base}
+
+    async def asyncTearDown(self):
+        await self.http.close()
+        self.task.cancel()
+        await asyncio.gather(self.task, return_exceptions=True)
+        shutil.rmtree(self.dir, True)
+
+    async def post(self, path, data, **headers):
+        async with self.http.post(self.base + path, json=data, headers={**self.own, **headers}) as r:
+            return r.status, await r.json()
+
+    async def login(self):
+        self.assertEqual((await self.post("/api/setup", {"code": self.code, "password": PASSWORD}))[0], 200)
+
+    async def test_locked_without_login(self):
+        for path in ("/api/settings", "/api/log", "/api/models", "/ws", "/ws/audio", "/api/log/export.adi"):
+            async with self.http.get(self.base + path) as r:
+                self.assertIn(r.status, (401, 403), path)
+        async with self.http.get(self.base + "/") as r:
+            self.assertEqual(r.status, 200)
+            self.assertIn("default-src 'self'", r.headers["Content-Security-Policy"])
+
+    async def test_setup_only_once(self):
+        self.assertNotEqual((await self.post("/api/setup", {"code": "x", "password": PASSWORD}))[0], 200)
+        await self.login()
+        self.assertNotEqual((await self.post("/api/setup", {"code": self.code, "password": "something else"}))[0], 200)
+
+    async def test_foreign_origin(self):
+        await self.login()
+        self.assertEqual((await self.post("/api/log", {"call": "OE1ABC"}, Origin="https://evil.example"))[0], 403)
+        with self.assertRaises(aiohttp.WSServerHandshakeError):
+            await self.http.ws_connect(self.base + "/ws", headers={"Origin": "https://evil.example"})
+
+    async def test_tuning(self):
+        await self.login()
+        async with self.http.ws_connect(self.base + "/ws", headers=self.own) as ws:
+            state = {}
+
+            async def until(check):
+                end = time.monotonic() + 5
+                while not check():
+                    data = await ws.receive_json(timeout=max(0.1, end - time.monotonic()))
+                    if "error" in data:
+                        return data["error"]
+                    state.update(data["rig"])
+            await until(lambda: state.get("status") == "online" and state.get("freq"))
+            await ws.send_json({"cmd": "freq", "value": 7074000})
+            await until(lambda: state["freq"] == 7074000 and state["band"] == "40 m")
+            await ws.send_json({"cmd": "mode", "value": "PKTUSB"})
+            await until(lambda: state["mode"] == "PKTUSB")
+            await ws.send_json({"cmd": "ptt", "value": 1})
+            self.assertEqual(await until(lambda: False), "invalid")
+
+    async def test_audio(self):
+        await self.login()
+        async with self.http.ws_connect(self.base + "/ws/audio", headers=self.own) as ws:
+            await ws.receive(timeout=5)  # the simulation needs a moment to make its signal
+            begun, size = time.monotonic(), 0
+            while time.monotonic() - begun < 1.5:
+                size += len((await ws.receive(timeout=2)).data)
+        self.assertAlmostEqual(size / 1.5, 32000, delta=6400)  # 16 kHz, 16 bit
+
+
+@unittest.skipUnless(hamlib.tool("rigctld") and shutil.which(hamlib.tool("rigctld")), "Hamlib is missing")
+class HamlibTest(unittest.IsolatedAsyncioTestCase):
+    """The real rigctld with Hamlib's built-in dummy radio."""
+
+    async def test_dummy(self):
+        folder = tempfile.mkdtemp()
+        config = Config(folder)
+        config["rig"] = {**config["rig"], "model": 1, "maker": "Hamlib", "name": "Dummy"}
+        radio = rig.Rig(config)
+        radio.start()
+        try:
+            for _ in range(150):
+                await asyncio.sleep(0.1)
+                if radio.state["status"] == "online":
+                    break
+            self.assertEqual(radio.state["status"], "online", radio.state["error"])
+            self.assertEqual(await radio.command({"cmd": "freq", "value": 14074000}), "")
+            self.assertEqual(await radio.command({"cmd": "mode", "value": "USB"}), "")
+            self.assertEqual(await radio.command({"cmd": "vfo", "value": "B"}), "")
+            self.assertEqual(await radio.command({"cmd": "level", "name": "RF", "value": 0.5}), "")
+            await asyncio.sleep(3)
+            self.assertEqual(radio.state["vfo"], "B")
+            self.assertEqual(radio.state["levels"]["RF"], 0.5)
+            pid = radio._proc.pid
+            radio._proc.kill()  # cable pulled, rigctld died: EasyRIG has to come back by itself
+            for _ in range(200):
+                await asyncio.sleep(0.1)
+                if radio.state["status"] == "online" and radio._proc and radio._proc.pid != pid:
+                    break
+            self.assertEqual(radio.state["status"], "online")
+        finally:
+            await radio.stop()
+            shutil.rmtree(folder, True)
+
+    async def test_ftdx10(self):
+        """Hamlib's own FTDX10 driver, talking to a radio that only exists in software."""
+        folder, fake = tempfile.mkdtemp(), FakeRadio()
+        config = Config(folder)
+        config["rig"] = {**config["rig"], "model": 1042, "maker": "Yaesu", "name": "FTDX10", "port": fake.port, "baud": 38400}
+        radio = rig.Rig(config)
+        radio.start()
+        try:
+            for _ in range(200):
+                await asyncio.sleep(0.1)
+                if radio.state["status"] != "offline":
+                    break
+            self.assertEqual(radio.state["status"], "online", (radio.state["error"], fake.heard))
+            await asyncio.sleep(5)
+            self.assertEqual((radio.state["freq"], radio.state["mode"], radio.state["vfo"]), (14205000, "USB", "A"))
+            self.assertEqual(await radio.command({"cmd": "freq", "value": 14074000}), "")
+            self.assertEqual(fake.values["FA"], "014074000")
+            self.assertEqual(await radio.command({"cmd": "mode", "value": "PKTUSB"}), "")
+            self.assertEqual(fake.values["MD0"], "C")
+            for value, code in ((False, "1"), (True, "2")):
+                self.assertEqual(await radio.command({"cmd": "func", "name": "COMP", "value": value}), "")
+                self.assertEqual((fake.values["PR0"], radio.state["funcs"]["COMP"]), (code, value))
+            for name, value, key, code in (("MICGAIN", 0.3, "MG", "030"), ("COMP", 0.5, "PL", "050"), ("RFPOWER", 0.5, "PC", "050"),
+                                           ("RF", 0.5, "RG0", "127"), ("NOTCHF", 1500, "BP01", "150"), ("IF", 200, "IS0", "0+0200")):
+                self.assertEqual(await radio.command({"cmd": "level", "name": name, "value": value}), "", name)
+                self.assertEqual(fake.values[key], code, name)
+            self.assertEqual(await radio.command({"cmd": "mode", "value": "USB"}), "")
+            for width in rig.VOICE_STEPS:
+                self.assertEqual(await radio.command({"cmd": "width", "value": width}), "")
+                await radio._read_mode()
+                self.assertEqual(radio.state["width"], width)
+            self.assertEqual(await radio.command({"cmd": "copy"}), "")
+            self.assertEqual(await radio.command({"cmd": "vfo", "value": "B"}), "")
+            self.assertEqual(fake.values["VS"], "1")
+            self.assertEqual(await radio.command({"cmd": "freq", "value": 14230000}), "")
+            self.assertEqual((fake.values["FA"], fake.values["FB"]), ("014074000", "014230000"))
+            fake.values["TX"] = "2"  # somebody presses the microphone key at the radio
+            await asyncio.sleep(2)
+            self.assertTrue(radio.state["ptt"])
+            self.assertIn("SWR", radio.state["meters"])
+            self.assertEqual(await radio.command({"cmd": "freq", "value": 7074000}), "transmitting")
+            fake.values["TX"] = "0"
+            await asyncio.sleep(2)
+            self.assertFalse(radio.state["ptt"])
+            keyed = [c for c in fake.heard if c.startswith(("TX1", "TX2", "MX1", "AC00", "KY", "KM", "PB", "VX1", "QS")) and len(c) > 2]
+            self.assertEqual(keyed, [], "something keyed the transmitter")
+        finally:
+            await radio.stop()
+            fake.close()
+            shutil.rmtree(folder, True)
+
+    async def test_ftdx10_known(self):
+        models = await hamlib.list_models()
+        self.assertGreater(len(models), 200)
+        caps = rig.web_caps(await hamlib.model_caps(1042))
+        self.assertIn("20 m", caps["bands"])
+        self.assertIn("SWR", caps["meters"])
+
+
+if __name__ == "__main__":
+    unittest.main()
