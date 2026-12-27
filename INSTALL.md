@@ -75,13 +75,15 @@ Transmitting is locked at first. The very first time, connect a **dummy load** a
 
 **Yaesu FTDX10:** in SSB EasyRIG switches the audio source by itself while transmitting. Set the level in the radio menu under RADIO SETTING, MODE SSB, RPORT GAIN, so that the ALC only moves a little.
 
-**Yaesu FTDX101:** the same as with the FTDX10. In split EasyRIG also switches the SUB receiver on, so that you hear VFO A on the left and VFO B on the right.
+**Yaesu FTDX101:** the same as with the FTDX10. EasyRIG switches the receivers MAIN and SUB on and off. With both on, also in split, you hear MAIN on the left and SUB on the right.
 
-**Other radios with two receivers** (IC-7610, TS-990S ...): the sound card has to deliver MAIN on the left and SUB on the right channel, which is usually the default. If the right side stays silent in split, switch on the second receiver (Dualwatch) at the radio.
+**Other radios with two receivers** (IC-7610, TS-990S ...): the sound card has to deliver MAIN on the left and SUB on the right channel, which is usually the default. If the right side stays silent, switch on the second receiver (Dualwatch) at the radio.
 
 ### 7. DX cluster
 
 Switch it on under **DX-Cluster**. The Austrian node is filled in already, any other one works too. If your callsign is already signed in there with another program, enter a variant such as `OE1ABC-2`.
+
+The **xOTA** page fetches BOTA, POTA, TOTA and WWFF from the internet by itself. SOTA spots come from the DX cluster, so it has to be switched on for them.
 
 ### 8. FT8, FT4, FT2
 
@@ -206,13 +208,15 @@ Senden ist zunächst gesperrt. Beim allerersten Mal eine **Dummyload** anschlie�
 
 **Yaesu FTDX10:** In SSB schaltet EasyRIG die Tonquelle beim Senden selbst um. Den Pegel stellst du im Menü des Geräts unter RADIO SETTING, MODE SSB, RPORT GAIN so ein, dass die ALC nur leicht ausschlägt.
 
-**Yaesu FTDX101:** wie beim FTDX10. Bei Split schaltet EasyRIG außerdem den SUB-Empfänger ein, damit du links VFO A und rechts VFO B hörst.
+**Yaesu FTDX101:** wie beim FTDX10. EasyRIG schaltet die Empfänger MAIN und SUB ein und aus. Sind beide ein, auch bei Split, hörst du links MAIN und rechts SUB.
 
-**Andere Geräte mit zwei Empfängern** (IC-7610, TS-990S ...): Die Soundkarte muss MAIN auf dem linken und SUB auf dem rechten Kanal liefern, das ist meist ab Werk so. Bleibt die rechte Seite bei Split stumm, schalte am Gerät den zweiten Empfänger (Dualwatch) ein.
+**Andere Geräte mit zwei Empfängern** (IC-7610, TS-990S ...): Die Soundkarte muss MAIN auf dem linken und SUB auf dem rechten Kanal liefern, das ist meist ab Werk so. Bleibt die rechte Seite stumm, schalte am Gerät den zweiten Empfänger (Dualwatch) ein.
 
 ### 7. DX-Cluster
 
 Unter **DX-Cluster** einschalten. Der Knoten des ÖVSV ist schon eingetragen, jeder andere geht auch. Ist dein Rufzeichen dort schon mit einem anderen Programm angemeldet, trage eine Variante wie `OE1ABC-2` ein.
+
+Die Seite **xOTA** holt BOTA, POTA, TOTA und WWFF selbst aus dem Internet. SOTA-Spots kommen aus dem DX-Cluster, dafür muss er eingeschaltet sein.
 
 ### 8. FT8, FT4, FT2
 

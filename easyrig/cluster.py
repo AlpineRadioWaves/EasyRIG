@@ -209,7 +209,7 @@ class Cluster:
         prefixes = "OE DL F EA I G PA SM LA OH SP OK UR S5 9A YU LZ SV W K VE JA HL VK ZL PY LU CE ZS 5Z CN VU HS EP A6 4X TA CU EA8 KH6 KL7 C9 3B8".split()
         places = [("CW", 1000, 38000, ""), ("PHONE", 125000, 330000, ""), ("FT8", 74000, 74000, "FT8 -%d dB"), ("FT4", 80000, 80000, "FT4 -%d dB")]
         bands = {"80 m": 3500, "40 m": 7000, "20 m": 14000, "15 m": 21000, "10 m": 28000}
-        remarks = ["", "", "CQ", "tnx qso 73", "59 in EU", "loud", "up 2", "POTA", "CQ NA", "good signal"]
+        remarks = ["", "", "CQ", "tnx qso 73", "59 in EU", "loud", "up 2", "CQ NA", "good signal", "SOTA OE/NO-001", "SOTA DM/BW-042", "SOTA W7A/MN-001"]
 
         def one(age=0):
             name, start = rnd.choice(list(bands.items()))

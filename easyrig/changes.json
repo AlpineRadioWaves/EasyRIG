@@ -1,5 +1,137 @@
 [
   {
+    "version": "0.20.0",
+    "date": "2026-12-27",
+    "notes": {
+      "de": [
+        "Tab xOTA: Spots von BOTA, POTA, SOTA, TOTA und WWFF mit Filtern für Aktivität, Band, Mode und Kontinent. Ein Klick übernimmt Frequenz, Rufzeichen und Referenz",
+        "Neue Sprachen: Italienisch, Tschechisch, Polnisch, Kroatisch und Ungarisch, Auswahl alphabetisch sortiert",
+        "S-Meter mit voller Skala von S1 bis +60 und Peak Hold",
+        "Geräte mit zwei Empfängern: MAIN und SUB statt VFO A und B, beide gleichzeitig hörbar, MAIN links und SUB rechts",
+        "Neue Reihenfolge im Transceiver-Panel: VFO A, VFO B, A=B, SPLIT"
+      ],
+      "en": [
+        "Tab xOTA: spots of BOTA, POTA, SOTA, TOTA and WWFF with filters for activity, band, mode and continent. A click takes over frequency, callsign and reference",
+        "New languages: Italian, Czech, Polish, Croatian and Hungarian, the list is sorted alphabetically",
+        "S-meter with the full scale from S1 to +60 and peak hold",
+        "Radios with two receivers: MAIN and SUB instead of VFO A and B, both audible at the same time, MAIN left and SUB right",
+        "New order in the transceiver panel: VFO A, VFO B, A=B, SPLIT"
+      ],
+      "fr": [
+        "Onglet xOTA : spots BOTA, POTA, SOTA, TOTA et WWFF avec filtres par activité, bande, mode et continent. Un clic reprend fréquence, indicatif et référence",
+        "Nouvelles langues : italien, tchèque, polonais, croate et hongrois, liste triée par ordre alphabétique",
+        "S-mètre avec échelle complète de S1 à +60 et maintien de crête",
+        "Appareils à deux récepteurs : MAIN et SUB au lieu de VFO A et B, audibles ensemble, MAIN à gauche et SUB à droite",
+        "Nouvel ordre dans le panneau de l’émetteur-récepteur : VFO A, VFO B, A=B, SPLIT"
+      ],
+      "es": [
+        "Pestaña xOTA: spots de BOTA, POTA, SOTA, TOTA y WWFF con filtros por actividad, banda, modo y continente. Un clic toma frecuencia, indicativo y referencia",
+        "Nuevos idiomas: italiano, checo, polaco, croata y húngaro, lista en orden alfabético",
+        "S-meter con escala completa de S1 a +60 y retención de pico",
+        "Equipos con dos receptores: MAIN y SUB en lugar de VFO A y B, audibles a la vez, MAIN a la izquierda y SUB a la derecha",
+        "Nuevo orden en el panel del transceptor: VFO A, VFO B, A=B, SPLIT"
+      ],
+      "pt": [
+        "Separador xOTA: spots de BOTA, POTA, SOTA, TOTA e WWFF com filtros por atividade, banda, modo e continente. Um clique assume frequência, indicativo e referência",
+        "Novos idiomas: italiano, checo, polaco, croata e húngaro, lista por ordem alfabética",
+        "S-meter com escala completa de S1 a +60 e retenção de pico",
+        "Rádios com dois recetores: MAIN e SUB em vez de VFO A e B, audíveis ao mesmo tempo, MAIN à esquerda e SUB à direita",
+        "Nova ordem no painel do transcetor: VFO A, VFO B, A=B, SPLIT"
+      ],
+      "nl": [
+        "Tabblad xOTA: spots van BOTA, POTA, SOTA, TOTA en WWFF met filters voor activiteit, band, mode en continent. Een klik neemt frequentie, roepnaam en referentie over",
+        "Nieuwe talen: Italiaans, Tsjechisch, Pools, Kroatisch en Hongaars, lijst alfabetisch gesorteerd",
+        "S-meter met volledige schaal van S1 tot +60 en peak hold",
+        "Sets met twee ontvangers: MAIN en SUB in plaats van VFO A en B, tegelijk hoorbaar, MAIN links en SUB rechts",
+        "Nieuwe volgorde in het transceiverpaneel: VFO A, VFO B, A=B, SPLIT"
+      ],
+      "da": [
+        "Fanen xOTA: spots fra BOTA, POTA, SOTA, TOTA og WWFF med filtre for aktivitet, bånd, mode og kontinent. Et klik overtager frekvens, kaldesignal og reference",
+        "Nye sprog: italiensk, tjekkisk, polsk, kroatisk og ungarsk, listen er sorteret alfabetisk",
+        "S-meter med fuld skala fra S1 til +60 og peak hold",
+        "Radioer med to modtagere: MAIN og SUB i stedet for VFO A og B, begge kan høres samtidig, MAIN til venstre og SUB til højre",
+        "Ny rækkefølge i transceiverpanelet: VFO A, VFO B, A=B, SPLIT"
+      ],
+      "sv": [
+        "Fliken xOTA: spottar från BOTA, POTA, SOTA, TOTA och WWFF med filter för aktivitet, band, trafiksätt och kontinent. Ett klick för över frekvens, anropssignal och referens",
+        "Nya språk: italienska, tjeckiska, polska, kroatiska och ungerska, listan är alfabetiskt sorterad",
+        "S-meter med full skala från S1 till +60 och peak hold",
+        "Radioapparater med två mottagare: MAIN och SUB i stället för VFO A och B, hörs samtidigt, MAIN till vänster och SUB till höger",
+        "Ny ordning i transceiverpanelen: VFO A, VFO B, A=B, SPLIT"
+      ],
+      "nb": [
+        "Fanen xOTA: spotter fra BOTA, POTA, SOTA, TOTA og WWFF med filtre for aktivitet, bånd, modus og kontinent. Et klikk overtar frekvens, kallesignal og referanse",
+        "Nye språk: italiensk, tsjekkisk, polsk, kroatisk og ungarsk, listen er sortert alfabetisk",
+        "S-meter med full skala fra S1 til +60 og peak hold",
+        "Radioer med to mottakere: MAIN og SUB i stedet for VFO A og B, begge høres samtidig, MAIN til venstre og SUB til høyre",
+        "Ny rekkefølge i transceiverpanelet: VFO A, VFO B, A=B, SPLIT"
+      ],
+      "ru": [
+        "Вкладка xOTA: споты BOTA, POTA, SOTA, TOTA и WWFF с фильтрами по программе, диапазону, виду связи и континенту. Щелчок переносит частоту, позывной и номер",
+        "Новые языки: итальянский, чешский, польский, хорватский и венгерский, список отсортирован по алфавиту",
+        "S-метр с полной шкалой от S1 до +60 и удержанием пика",
+        "Аппараты с двумя приёмниками: MAIN и SUB вместо VFO A и B, слышны одновременно, MAIN слева, SUB справа",
+        "Новый порядок на панели трансивера: VFO A, VFO B, A=B, SPLIT"
+      ],
+      "zh": [
+        "xOTA 标签页：BOTA、POTA、SOTA、TOTA 和 WWFF 的 spot，可按活动、波段、模式和大洲筛选。点击即可带入频率、呼号和编号",
+        "新增语言：意大利语、捷克语、波兰语、克罗地亚语和匈牙利语，列表按字母排序",
+        "S 表显示 S1 至 +60 的完整刻度，并有峰值保持",
+        "双接收机电台：用 MAIN 和 SUB 代替 VFO A 和 B，可同时收听，左为 MAIN，右为 SUB",
+        "电台面板新顺序：VFO A、VFO B、A=B、SPLIT"
+      ],
+      "ja": [
+        "xOTA タブ：BOTA、POTA、SOTA、TOTA、WWFF のスポットを、アクティビティ、バンド、モード、大陸で絞り込み。クリックで周波数、コールサイン、リファレンスを転記",
+        "新しい言語：イタリア語、チェコ語、ポーランド語、クロアチア語、ハンガリー語。一覧はアルファベット順",
+        "S メーターに S1 から +60 までの全目盛りとピークホールド",
+        "2 受信機の無線機：VFO A / B の代わりに MAIN と SUB を表示、同時受信可、左が MAIN、右が SUB",
+        "トランシーバーパネルの新しい並び：VFO A、VFO B、A=B、SPLIT"
+      ],
+      "ko": [
+        "xOTA 탭: BOTA, POTA, SOTA, TOTA, WWFF 스팟을 활동, 밴드, 모드, 대륙으로 필터링. 클릭하면 주파수, 호출부호, 참조 번호를 가져옵니다",
+        "새 언어: 이탈리아어, 체코어, 폴란드어, 크로아티아어, 헝가리어. 목록은 알파벳순",
+        "S1부터 +60까지 전체 눈금과 피크 홀드가 있는 S미터",
+        "수신기가 두 개인 무전기: VFO A, B 대신 MAIN과 SUB, 동시에 청취 가능, 왼쪽 MAIN, 오른쪽 SUB",
+        "트랜시버 패널의 새 순서: VFO A, VFO B, A=B, SPLIT"
+      ],
+      "it": [
+        "Scheda xOTA: spot di BOTA, POTA, SOTA, TOTA e WWFF con filtri per attività, banda, modo e continente. Un clic riporta frequenza, nominativo e referenza",
+        "Nuove lingue: italiano, ceco, polacco, croato e ungherese, elenco in ordine alfabetico",
+        "S-meter con scala completa da S1 a +60 e mantenimento del picco",
+        "Radio con due ricevitori: MAIN e SUB al posto di VFO A e B, udibili insieme, MAIN a sinistra e SUB a destra",
+        "Nuovo ordine nel pannello del ricetrasmettitore: VFO A, VFO B, A=B, SPLIT"
+      ],
+      "cs": [
+        "Záložka xOTA: spoty BOTA, POTA, SOTA, TOTA a WWFF s filtry podle aktivity, pásma, druhu provozu a kontinentu. Kliknutí převezme kmitočet, značku a referenci",
+        "Nové jazyky: italština, čeština, polština, chorvatština a maďarština, seznam je řazen abecedně",
+        "S-metr s úplnou stupnicí od S1 do +60 a podržením špičky",
+        "Rádia se dvěma přijímači: MAIN a SUB místo VFO A a B, slyšitelné současně, MAIN vlevo a SUB vpravo",
+        "Nové pořadí v panelu transceiveru: VFO A, VFO B, A=B, SPLIT"
+      ],
+      "pl": [
+        "Karta xOTA: spoty BOTA, POTA, SOTA, TOTA i WWFF z filtrami aktywności, pasma, emisji i kontynentu. Kliknięcie przenosi częstotliwość, znak i referencję",
+        "Nowe języki: włoski, czeski, polski, chorwacki i węgierski, lista w porządku alfabetycznym",
+        "S-metr z pełną skalą od S1 do +60 i zatrzymaniem szczytu",
+        "Radia z dwoma odbiornikami: MAIN i SUB zamiast VFO A i B, słyszalne jednocześnie, MAIN po lewej, SUB po prawej",
+        "Nowa kolejność w panelu transceivera: VFO A, VFO B, A=B, SPLIT"
+      ],
+      "hr": [
+        "Kartica xOTA: spotovi BOTA, POTA, SOTA, TOTA i WWFF s filtrima po aktivnosti, opsegu, vrsti rada i kontinentu. Klik preuzima frekvenciju, pozivnu oznaku i referencu",
+        "Novi jezici: talijanski, češki, poljski, hrvatski i mađarski, popis je poredan abecedno",
+        "S-metar s punom ljestvicom od S1 do +60 i zadržavanjem vršne vrijednosti",
+        "Uređaji s dva prijamnika: MAIN i SUB umjesto VFO A i B, čuju se istodobno, MAIN lijevo i SUB desno",
+        "Novi redoslijed na ploči primopredajnika: VFO A, VFO B, A=B, SPLIT"
+      ],
+      "hu": [
+        "xOTA lap: BOTA-, POTA-, SOTA-, TOTA- és WWFF-spotok szűrése program, sáv, üzemmód és kontinens szerint. Egy kattintás átveszi a frekvenciát, a hívójelet és a referenciát",
+        "Új nyelvek: olasz, cseh, lengyel, horvát és magyar, a lista betűrendben van",
+        "S-mérő teljes skálával S1-től +60-ig és csúcsértéktartással",
+        "Két vevős rádiók: VFO A és B helyett MAIN és SUB, egyszerre hallhatók, a MAIN balról, a SUB jobbról",
+        "Új sorrend a rádiópanelen: VFO A, VFO B, A=B, SPLIT"
+      ]
+    }
+  },
+  {
     "version": "0.19.0",
     "date": "2026-12-27",
     "notes": {

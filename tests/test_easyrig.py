@@ -28,7 +28,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, bands, club, cluster, device, ft, ftx, hamlib, lookup, mail, origin, rig, rotor, sdr, sdr_worker, tx, ultrabeam, update, upload, weather
+from easyrig import audio, auth, bands, club, cluster, device, ft, ftx, hamlib, lookup, mail, origin, rig, rotor, sdr, sdr_worker, tx, ultrabeam, update, upload, weather, xota
 from easyrig.app import Server
 from easyrig.bands import band_of
 from easyrig.certs import Certificates
@@ -38,6 +38,7 @@ from easyrig.logbook import LogError, Logbook, clean
 from easyrig.tasks import end
 from fake_air import Air, Station
 from fake_noaa import FakeNoaa
+from fake_xota import FakeSpots
 from fake_devices import FakeMail, FakeRotator, FakeRtlTcp, FakeUltrabeam
 from fake_ftdx10 import FTDX101, FakeRadio
 
@@ -571,6 +572,46 @@ class GitUpdateTest(unittest.IsolatedAsyncioTestCase):
         await updater._task
         self.assertEqual((updater.state(), len(restarted)), ("failed", 1))  # nothing of the user is overwritten
         self.assertEqual((folder / "b" / "easyrig" / "changes.json").read_text(), "changed by hand")
+
+
+class XotaTest(unittest.IsolatedAsyncioTestCase):
+    async def test_report(self):
+        fake = FakeSpots()
+        sources = await fake.start(device.free_port())
+        self.addAsyncCleanup(fake.runner.cleanup)
+        now = time.time()
+        make_spot = cluster.make_spot
+        heard = [make_spot("OE3AAA", 14285.0, "OE5ABC/P", "SOTA OE/NO-001 cq", now - 60), make_spot("OE3AAA", 7032.0, "DL5ABC/P", "dm/bw-042", now - 90),
+                   make_spot("OE3AAA", 7033.0, "DL6ABC", "OE/NO-001 QRT", now - 90), make_spot("OE3AAA", 14195.0, "K1ABC", "59 in EU", now)]
+        with mock.patch.dict(xota.SOURCES, sources):
+            spots = xota.Xota()
+            got = await spots.report(heard)
+            found = {(s["program"], s["call"]): s for s in got["spots"]}
+            self.assertEqual((set(found), got["down"]), ({("pota", "OE1ABC/P"), ("pota", "KH6ABC"), ("wwff", "OE1ABC/P"), ("wwff", "PY2ABC"), ("bota", "M0ABC/P"), ("tota", "OK1ABC"), ("sota", "OE5ABC/P"), ("sota", "DL5ABC/P")}, []))
+            for key, wanted in {("pota", "OE1ABC/P"): (["AT-0001"], 14244.0, "20 m", "SSB", "AT", "EU"), ("pota", "KH6ABC"): (["US-0052"], 14066.5, "20 m", "CW", None, "OC"), ("wwff", "PY2ABC"): (["PYFF-0569"], 28074.0, "10 m", "FT8", "BR", "SA"),
+                                ("bota", "M0ABC/P"): (["B/G-2114", "B/G-2115"], 7160.0, "40 m", "SSB", None, "EU"), ("tota", "OK1ABC"): (["OKR-0502"], 145525.0, "2 m", "FM", "CZ", "EU"),
+                                ("sota", "OE5ABC/P"): (["OE/NO-001"], 14285.0, "20 m", "SSB", "AT", "EU"), ("sota", "DL5ABC/P"): (["DM/BW-042"], 7032.0, "40 m", "CW", "DE", "EU")}.items():
+                s = found[key]
+                self.assertEqual((s["refs"], s["khz"], s["band"], s["mode"], s["code"] if wanted[4] else None, s["cont"]), wanted, key)
+            self.assertAlmostEqual(found["tota", "OK1ABC"]["time"], now - 37 * 60, delta=61)
+            self.assertEqual(sorted(fake.asked), ["bota", "pota", "tota", "wwff"])
+            await spots.report([])
+            self.assertEqual(len(fake.asked), 4)  # not more than once a minute
+            fake.down, spots._asked = {"pota"}, time.monotonic() - 61
+            got = await spots.report([])
+            self.assertEqual((got["down"], any(s["program"] == "pota" for s in got["spots"])), (["pota"], True))
+
+    def test_time_without_a_date(self):
+        now = datetime.datetime(2026, 12, 27, 0, 10, tzinfo=datetime.timezone.utc)
+        raw = json.dumps({"spots": [{"time": "23:50", "call": "OK1ABC", "ref": "OKR-0502", "freq": "7144.000", "comment": "cq"}]})
+        self.assertEqual(xota.read("tota", raw, now.timestamp())[0]["time"], now.timestamp() - 20 * 60)
+
+    def test_nonsense(self):
+        for raw in ('{"a": 1}', '[1, null, {"activator": "<script>", "frequency": "14000", "reference": "AT-0001", "mode": "CW", "spotTime": "2026-12-27T10:00:00"}]'):
+            try:
+                self.assertEqual(xota.read("pota", raw, 0), [])
+            except (TypeError, KeyError):
+                pass  # handled by _load
 
 
 class WeatherTest(unittest.IsolatedAsyncioTestCase):
@@ -2306,7 +2347,16 @@ class HamlibTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((fake.values["VS"], radio.state["vfo"], radio.ears()), ("1", "B", 1))
 
                 # From B, with a leftover on 40 m and the second receiver muted.
+                self.assertEqual(fake.values["FR"], "10")  # only SUB is on
+                self.assertEqual(await radio.command({"cmd": "rx", "value": "AB"}), "")
+                self.assertEqual((fake.values["FR"], fake.values["VS"], radio.ears(), radio.main_ear()), ("00", "1", "stereo", 1))
                 self.assertEqual(await radio.command({"cmd": "vfo", "value": "A"}), "")
+                self.assertEqual((fake.values["FR"], radio.ears(), radio.main_ear()), ("00", "stereo", 0))  # both stay on
+                self.assertEqual(await radio.command({"cmd": "rx", "value": "x"}), "invalid")
+                fake.values["FR"] = "10"  # at the radio
+                await wait(lambda: radio.state["rx"] == "B")
+                self.assertEqual(await radio.command({"cmd": "rx", "value": "A"}), "")
+                self.assertEqual((fake.values["FR"], fake.values["VS"], radio.ears()), ("01", "0", 0))
                 begun = time.monotonic()
                 self.assertEqual(await radio.command({"cmd": "split", "value": True}), "")
                 self.assertLess(time.monotonic() - begun, 1.5)

@@ -30,6 +30,7 @@ SSB_AUDIO = {FTDX10: ("EX010113", "EX010114"), **dict.fromkeys(FTDX101, ("EX0101
 TWO_RECEIVERS = {1040, 1044, 1032, 1029, 1030, 1050, 1002, 1003, 1024, 1004, 1025,  # Yaesu FTDX101, FTDX5000, FT-2000, FTDX9000, FT-1000
                  3078, 3092, 3056, 3075,  # Icom IC-7610, IC-7760, IC-7800, IC-785x
                  2039, 2029, 2043, 2047, 16008}  # Kenwood TS-990S, Elecraft K3, K3S, K4, Ten-Tec Orion
+RECEIVERS = {"A": "01", "B": "10", "AB": "00"}  # FTDX101, command FR: main and sub, 0 = receive, 1 = mute
 LETTER = {"VFOA": "A", "Main": "A", "MainA": "A", "VFOB": "B", "Sub": "B", "MainB": "B"}
 METERS = ("RFPOWER_METER_WATTS", "RFPOWER_METER", "ALC", "COMP_METER", "SWR")
 VOICE_STEPS = [300, 400, 600, 850, 1100, 1200, 1500, 1650, 1800, 1950, 2100, 2200, 2300, 2400, 2500, 2600,
@@ -60,6 +61,8 @@ def web_caps(caps, model=0):
         "meters": [m for m in METERS if m in caps["get"]],
         "vfos": bool(pair), "pair": pair, "copy": caps["copy"] and bool(pair), "both": caps["both"],
         "split": bool(pair and caps.get("split")), "dual": bool(pair and model in TWO_RECEIVERS), "watch": "DUAL_WATCH" in caps["funcs"],
+        # Whether both receivers can be switched on and off from here, not only by the split.
+        "receivers": bool(pair and model in TWO_RECEIVERS and (model in FTDX101 or "DUAL_WATCH" in caps["funcs"])),
     }
 
 
@@ -73,7 +76,7 @@ class SimLink:
         freq = 14205000 if band == "20 m" else freq
         mode = mode if mode in caps["modes"] else (caps["modes"] or ["USB"])[0]
         self.a, self.b = caps["pair"] or ("VFOA", "VFOB")
-        self.vfo, self.split = self.a, False
+        self.vfo, self.split, self.both = self.a, False, False
         self.data = {self.a: [freq, mode, self._width(mode)], self.b: [freq + 20000, mode, self._width(mode)]}
         start = {"MICGAIN": 0.45, "COMP": 0.35, "RF": 1.0, "RFPOWER": 0.8, "IF": 0, "NOTCHF": 1000}
         self.level = {k: max(v["min"], min(v["max"], start[k])) for k, v in caps["levels"].items()}
@@ -162,7 +165,7 @@ class Rig(Device):
         conf = self.config["rig"]
         name = (conf["maker"] + " " + conf["name"]).strip() if conf["model"] or not self.sim else "Yaesu FTDX10"
         self.state = {"status": status, "error": error, "sim": self.sim, "name": name, "caps": None,
-                      "freq": 0, "band": "", "mode": "", "width": 0, "vfo": "A", "other": None, "split": False, "tx": "A", "ptt": False,
+                      "freq": 0, "band": "", "mode": "", "width": 0, "vfo": "A", "other": None, "split": False, "tx": "A", "rx": "", "ptt": False,
                       "s": None, "meters": {}, "levels": {}, "funcs": {}}
         self._note()
 
@@ -226,7 +229,40 @@ class Rig(Device):
         """What the listener gets: "stereo" with both receivers, otherwise the channel of the one in use, None without a second receiver."""
         if not self.caps or not self.caps["dual"]:
             return None
-        return "stereo" if self.state["split"] else "AB".index(self.state["vfo"])
+        if self.state["split"] or self.state["rx"] == "AB":
+            return "stereo"
+        return "AB".index(self.state["rx"] or self.state["vfo"])
+
+    def main_ear(self):
+        """The channel of the receiver on whose frequency we work, while both are heard."""
+        return 0 if self.state["split"] else "AB".index(self.state["vfo"])
+
+    async def _read_receivers(self):
+        """Which of the two receivers are on: A, B or AB."""
+        if not self.caps["receivers"]:
+            return ""
+        if self.sim:
+            found = "AB" if self._link.both else self.state["vfo"]
+        elif self.config["rig"]["model"] in FTDX101:
+            now = await self._get("send_cmd FR;", "Reply") or ""
+            found = next((k for k, v in RECEIVERS.items() if now == "FR%s;" % v), "")
+        else:
+            found = "AB" if await self._get("get_func DUAL_WATCH") == "1" else self.state["vfo"]
+        self._put("rx", found)
+        return found
+
+    async def _set_receivers(self, want):
+        """want: A, B or AB. If only one stays on, it is also the one in use."""
+        if self.sim:
+            self._link.both = want == "AB"
+        elif self.config["rig"]["model"] in FTDX101:
+            await self._menu("FR", RECEIVERS[want])
+        else:
+            await self._link.ask("set_func DUAL_WATCH %d" % (want == "AB"))
+        if want != "AB" and want != self.state["vfo"]:
+            await self._link.ask("set_vfo " + self.name(want))
+            await self._read_vfo(want)
+        self._put("rx", want)
 
     async def refresh(self):
         """Read again what decides about where we transmit: somebody may have turned a knob a moment ago."""
@@ -269,24 +305,17 @@ class Rig(Device):
         await self._read_vfo()
 
     async def _second_receiver(self, on):
-        """Both have to receive in split. Afterwards the second one is as it was before."""
-        if self.config["rig"]["model"] in FTDX101 and not self.sim:
-            if on:  # FR, main and sub: 0 = receive, 1 = mute
-                now = await self._get("send_cmd FR;", "Reply")
-                if now and re.fullmatch(r"FR\d\d;", now) and now != "FR00;":
-                    await self._menu("FR", "00")
-                    self._watched = now[2:4]
-            elif self._watched:
-                await self._menu("FR", self._watched)
-                self._watched = None
-        elif self.caps["watch"]:
-            if on:
-                if await self._get("get_func DUAL_WATCH") == "0":
-                    self._watched = "0"
-                await self._link.ask("set_func DUAL_WATCH 1")
-            elif self._watched:
-                await self._link.ask("set_func DUAL_WATCH 0")
-                self._watched = None
+        """Both have to receive in split. Afterwards they are as they were before."""
+        if not self.caps["receivers"]:
+            return
+        if on:
+            now = await self._read_receivers()
+            if now != "AB":
+                self._watched = now
+                await self._set_receivers("AB")
+        elif self._watched:
+            before, self._watched = self._watched, None
+            await self._set_receivers(before)
 
     # -- transmitting: only for tx.py --------------------------------------
 
@@ -410,6 +439,7 @@ class Rig(Device):
                 await self._read_slow(*slow[turn % len(slow)])
             if turn % 8 == 0 and self.caps["vfos"]:
                 await self._read_vfo()
+                await self._read_receivers()
             self._remember()
             turn += 1
             await asyncio.sleep(max(0.05, 0.2 - (time.monotonic() - begun)))
@@ -572,8 +602,17 @@ class Rig(Device):
         elif kind == "vfo":
             if not caps["vfos"] or msg["value"] not in ("A", "B") or self.state["split"]:
                 return "invalid"  # in split A receives and B transmits
+            if caps["receivers"] and self.state["rx"] != "AB":
+                try:
+                    await self._set_receivers(msg["value"])  # otherwise the other one would be in use, but silent
+                except RigError as err:
+                    log.info("receivers: %s", err)
             await ask("set_vfo " + self.name(msg["value"]))
             await self._read_vfo(msg["value"])
+        elif kind == "rx":
+            if not caps["receivers"] or msg["value"] not in RECEIVERS or self.state["split"]:
+                return "invalid"
+            await self._set_receivers(msg["value"])
         elif kind == "split":
             if not caps["split"]:
                 return "invalid"

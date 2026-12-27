@@ -24,6 +24,7 @@ from .rig import Rig, check_settings
 from .tasks import end
 from .system import System, characters, size
 from .weather import Weather
+from .xota import Xota
 from .update import RUNNING, Updater, UpdateError
 from .upload import Uploader, UploadError
 
@@ -31,7 +32,7 @@ log = logging.getLogger("easyrig")
 STATIC = Path(__file__).parent / "static"
 OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset", "/api/busy"}
 # All that the users of a club station may do, everything else is for the administrator.
-FOR_USERS = re.compile(r"GET (/ws|/ws/audio|/ws/spectrum|/ws/mic|/api/(spots|lines|worked|weather|settings|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt))"
+FOR_USERS = re.compile(r"GET (/ws|/ws/audio|/ws/spectrum|/ws/mic|/api/(spots|lines|worked|weather|xota|settings|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt))"
                        r"|POST /api/(log|log/import|log/\d+/send|password)|PUT /api/(operator|targets|services|log/\d+)|DELETE /api/log/\d+")
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; connect-src 'self' wss:; img-src 'self' data:; "
@@ -102,6 +103,7 @@ class Server:
         self.updater, self.system, self.origins = Updater(self._restart), System(), Origins()
         self.done, self.restart = asyncio.Event(), False
         self.lookup, self.weather = Lookup(self.config), Weather(self.config)
+        self.xota = Xota()
         self.uploader = None  # needs the running loop
         self.ssl = None
 
@@ -115,6 +117,7 @@ class Server:
         r.add_get("/api/me", self.me)
         r.add_get("/api/busy", self.busy)
         r.add_get("/api/weather", self.get_weather)
+        r.add_get("/api/xota", self.get_xota)
         r.add_get("/api/system", self.get_system)
         r.add_put("/api/remote", self.put_remote)
         r.add_post("/api/system/{action}", self.power)
@@ -665,6 +668,9 @@ class Server:
             elif any(club.is_admin(self.config, user) for _, user in self.people.values()):
                 busy = {"admin": True}  # he has no limit and does not keep others out
         return web.json_response({"busy": busy})
+
+    async def get_xota(self, request):
+        return web.json_response({**await self.xota.report(self.cluster.latest()), "cluster": bool(self.cluster.state["enabled"])})
 
     async def get_weather(self, request):
         report = await self.weather.report()

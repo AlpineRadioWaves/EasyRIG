@@ -307,7 +307,7 @@ class Digital:
                 channels, data = await queue.get()
                 samples = array.array("h", data)
                 if channels == 2:
-                    samples = samples[0::2]
+                    samples = samples[self.rig.main_ear()::2]
                 if not self.sim:  # invented messages need no decoder
                     self._buffer += change.feed(samples)
                     self._end = time.time()

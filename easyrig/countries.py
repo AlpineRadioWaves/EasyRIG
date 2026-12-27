@@ -4,7 +4,7 @@ import json
 import re
 from pathlib import Path
 
-_calls, _prefixes = {}, {}
+_calls, _prefixes, _codes = {}, {}, {}
 # Flags of the entities that are not a country of their own.
 FLAGS = {name: flag for flag, names in {
     "un": "ITU HQ|United Nations HQ", "mu": "Agalega & St. Brandon|Rodriguez Island", "gq": "Annobon Island", "fj": "Conway Reef|Rotuma Island", "bv": "Bouvet",
@@ -27,6 +27,8 @@ def _load():
     for c in json.loads((Path(__file__).parent / "countries.json").read_text("utf-8")):
         info = {k: c[k] for k in ("name", "code", "cq", "itu", "cont", "lat", "lon")}
         info["flag"] = FLAGS.get(c["name"]) or c["code"].lower()
+        if info["code"]:
+            _codes.setdefault(info["code"], info)
         _calls.update(dict.fromkeys(c["calls"].split(), info))
         _prefixes.update(dict.fromkeys(c["prefixes"].split(), info))
 
@@ -36,6 +38,13 @@ def _by_prefix(text):
         if text[:size] in _prefixes:
             return _prefixes[text[:size]]
     return None
+
+
+def by_code(code):
+    """The country with this ISO code, or None."""
+    if not _prefixes:
+        _load()
+    return _codes.get(code.upper())
 
 
 def country(call):

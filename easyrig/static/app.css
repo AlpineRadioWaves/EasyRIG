@@ -63,7 +63,7 @@ input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(-
 .freq span[data-step] { cursor: ns-resize; border-radius: 4px; }
 .freq span[data-step]:hover { background: var(--raised); }
 .freq .lead { opacity: .3; }
-.meter { flex: 1 1 260px; max-width: 420px; min-height: 76px; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; }
+.meter { flex: 1 1 300px; max-width: 460px; min-height: 76px; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; }
 .track { height: 14px; background: var(--track); border-radius: 2px; overflow: hidden; }
 .track div { height: 100%; width: 0; }
 .scale { display: flex; justify-content: space-between; color: #aab1b7; }
@@ -333,3 +333,26 @@ table.short.rates { min-width: 0; }
 .legend .lf { background: var(--accent); }
 .legend .lk { background: var(--blue); }
 .legend .lh { border: 1.5px dashed var(--quiet); }
+tr.pick { cursor: pointer; }
+tr.pick:hover td { background: var(--raised); }
+.ota .place { min-width: 170px; }
+.ota .place .quiet { font-size: 12px; }
+.nation { display: inline-flex; align-items: center; gap: 8px; }
+.prog { color: var(--ground); }
+.prog.bota { background: #b9c0c7; }
+.prog.pota { background: #6fd08c; }
+.prog.sota { background: #ffb454; }
+.prog.tota { background: #7cc4f0; }
+.prog.wwff { background: #c5e06a; }
+.sources a { color: var(--accent); }
+.vfo.second .freq { color: var(--text); }
+.vfo.second > .row > .quiet { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.strack { position: relative; }
+.peak { position: absolute; top: -2px; bottom: -2px; width: 3px; margin-left: -2px; background: var(--accent); border-radius: 1px; }
+.sscale { position: relative; height: 16px; font-size: 11px; color: #aab1b7; }
+.sscale span { position: absolute; top: 2px; transform: translateX(-50%); }
+.sscale .over { color: var(--bad-text); }
+@media (max-width: 500px) { .sscale { font-size: 9px; letter-spacing: -.3px; } }
+.b.tiny { min-height: 22px; padding: 0 7px; font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* B612 lacks many letters of these languages, a mixture would look worse than another font. */
+:root:lang(cs) body, :root:lang(hr) body, :root:lang(hu) body, :root:lang(pl) body { font-family: Verdana, "DejaVu Sans", sans-serif; }

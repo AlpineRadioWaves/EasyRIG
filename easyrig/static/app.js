@@ -11,8 +11,9 @@ const store = {
   set(key, value) { try { localStorage.setItem("easyrig." + key, value); } catch { /* private window */ } },
 };
 // One file per language under lang/; only English and the chosen one are loaded.
-const LANGS = { de: "Deutsch", en: "English", fr: "Français", es: "Español", pt: "Português", nl: "Nederlands", da: "Dansk",
-  sv: "Svenska", nb: "Norsk", ru: "Русский", zh: "中文", ja: "日本語", ko: "한국어" };
+// In the order of their own names, those with other letters at the end.
+const LANGS = { cs: "Čeština", da: "Dansk", de: "Deutsch", en: "English", es: "Español", fr: "Français", hr: "Hrvatski", it: "Italiano", hu: "Magyar",
+  nl: "Nederlands", nb: "Norsk", pl: "Polski", pt: "Português", sv: "Svenska", ru: "Русский", zh: "中文", ja: "日本語", ko: "한국어" };
 let lang = "en", texts = english;
 const t = (key) => texts[key] ?? english[key] ?? key;
 const fail = (word) => t(english["e_" + word] ? "e_" + word : "e_other");
@@ -227,7 +228,7 @@ function draw() {
   spectrum.wanted = false;
   setTimeout(() => { if (watched && !spectrum.wanted) spectrum.close(); });
   if (!me.login) { receiver.on && receiver.stop(); app.replaceChildren(...gate()); return; }
-  const pages = { station: stationPage, digital: digitalPage, cluster: clusterPage, log: logPage, weather: weatherPage, settings: settingsPage, about: aboutPage };
+  const pages = { station: stationPage, digital: digitalPage, cluster: clusterPage, log: logPage, weather: weatherPage, xota: xotaPage, settings: settingsPage, about: aboutPage };
   const status = h("span");
   live.push(() => { status.textContent = `${rig.name || "Transceiver"} ${t("st_" + (rig.status || "connecting"))}`; });
   const picker = languagePicker();
@@ -427,7 +428,7 @@ function slimRig(onBand, open) {
   live.push(() => {
     const m = rig.meters || {}, watts = m.RFPOWER_METER_WATTS, out = m.RFPOWER_METER;
     at.textContent = showFreq(sending().freq || rig.freq);
-    what.textContent = [rig.caps.vfos && "VFO " + (rig.split ? rig.tx : rig.vfo), modeName(rig.mode), rig.split && "SPLIT"].filter(Boolean).join(", ");
+    what.textContent = [rig.caps.vfos && vfoName(rig.split ? rig.tx : rig.vfo), modeName(rig.mode), rig.split && "SPLIT"].filter(Boolean).join(", ");
     if (document.activeElement !== pick) pick.value = rig.band;
     level.textContent = !rig.ptt ? (rig.caps.smeter && rig.s !== null && rig.s !== undefined ? smeterText(rig.s) : "")
       : ["TX", watts !== undefined ? Math.round(watts) + " W" : out !== undefined && Math.round(out * 100) + " %", m.SWR !== undefined && "SWR " + m.SWR.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })].filter(Boolean).join("  ");
@@ -464,8 +465,8 @@ function rigPanel(onBand, fold) {
 /** One VFO. Both have their fixed place; the one in use is highlighted and can be tuned, a click on the other switches to it, the mouse wheel tunes both. */
 function frequency(letter) {
   const used = () => !rig.caps.vfos || rig.vfo === letter;
-  const active = () => used() || rig.split; // in split A receives and B transmits, both are tuned directly
-  const head = h("div.quiet"), box = h("div.freq", { tabindex: 0, role: "spinbutton", "aria-label": t("enterF"), title: t("tuneH") });
+  const active = () => used() || rig.split || rig.rx === "AB"; // in split A receives and B transmits, both are tuned directly
+  const head = h("div.quiet", { onclick: () => { if (rig.rx === "AB" && !rig.split && !used()) command({ cmd: "vfo", value: letter }); } }), box = h("div.freq", { tabindex: 0, role: "spinbutton", "aria-label": t("enterF"), title: t("tuneH") });
   const edit = h("input.i", { type: "text", inputmode: "decimal", "aria-label": t("enterF"), placeholder: "kHz", hidden: true });
   let shown = 0, step = 100;
   const paint = () => {
@@ -528,29 +529,33 @@ function frequency(letter) {
     if (!now) return;
     if (!wait.active() && shown !== now.freq) { shown = now.freq; paint(); }
     el.classList.toggle("idle", !on);
+    // With both receivers on, mode, band, filter and S-meter belong to the one in orange. A click on the heading changes that.
+    const second = on && !used() && !rig.split;
+    el.classList.toggle("second", second);
+    head.title = second ? t("rxPick") : "";
     typing.classList.toggle("away", !on);
     box.title = t(on ? "tuneH" : "pickV");
-    head.replaceChildren([rig.caps.vfos && "VFO " + letter, modeName(now.mode), on && (used() ? rig.band : bandOf(now.freq / 1000))].filter(Boolean).join(", "),
+    head.replaceChildren([rig.caps.vfos && vfoName(letter), modeName(now.mode), on && (used() ? rig.band : bandOf(now.freq / 1000))].filter(Boolean).join(", "),
       ...(rig.split ? [" ", h("span.badge" + (rig.tx === letter ? ".sends" : ""), null, rig.tx === letter ? "TX" : "RX")] : []));
   });
   return el;
 }
 
-const TICKS = [-48, -36, -18, 0, 40]; // S1, S3, S6, S9, S9+40 in dB relative to S9
-function smeterWidth(db) {
-  if (db <= TICKS[0]) return 0;
-  for (let i = 1; i < TICKS.length; i++) if (db <= TICKS[i]) return (i - 1 + (db - TICKS[i - 1]) / (TICKS[i] - TICKS[i - 1])) * 25;
-  return 100;
-}
+// In dB relative to S9: six per S unit, above that steps of ten. The scale begins at S0, the marks at S1.
+const STEPS = [...Array.from({ length: 10 }, (_, i) => (i - 9) * 6), 10, 20, 30, 40, 50, 60], S_MARKS = STEPS.slice(1).map((db) => (db > 0 ? "+" + db : "S" + (9 + db / 6)));
+const smeterWidth = (db) => Math.max(0, Math.min(100, (db <= 0 ? 9 + db / 6 : 9 + db / 10) / 15.6 * 100));
 const smeterText = (db) => (db > 0 ? "S9+" + db : "S" + Math.max(0, Math.round(9 + db / 6)));
 
 function meters() {
   const has = (name) => rig.caps.meters.includes(name);
-  const bar = h("div"), value = h("span.big");
+  const bar = h("div"), value = h("span.big"), title = h("span"), peak = h("div.peak");
   bar.style.background = "var(--good)";
+  // Peak hold: the highest value stays for three seconds, latched until the button is released.
+  let top = null, since = 0;
+  const keep = h("button.b.tiny", { type: "button", title: t("peakN"), onclick: () => { store.set("peak", store.get("peak") === "1" ? "" : "1"); top = null; update(); } }, "PEAK HOLD");
+  const scale = h("div.sscale", { "aria-hidden": true }, S_MARKS.map((x, i) => { const s = h("span" + (x[0] === "+" ? ".over" : ""), null, x); s.style.left = (i + 1) / 15.6 * 100 + "%"; return s; }));
   const receive = rig.caps.smeter
-    ? h("div", null, h("div.row.apart", null, h("span", null, "S-Meter"), value), h("div.track", null, bar),
-      h("div.scale", { "aria-hidden": true }, ["S1", "S3", "S6", "S9", "+40"].map((x) => h("span", null, x))))
+    ? h("div", null, h("div.row.apart", null, title, h("div.row", null, keep, value)), h("div.strack", null, h("div.track", null, bar), peak), scale)
     : h("p", null, t("noS"));
   // Only what this radio reports gets a bar.
   const list = [
@@ -575,7 +580,16 @@ function meters() {
     receive.hidden = rig.ptt;
     send.firstChild.textContent = tx.on ? `${t("txOn")}: ${tx.user}` : t("localTx");
     send.hidden = !rig.ptt;
-    if (rig.s !== null && rig.s !== undefined) { bar.style.width = smeterWidth(rig.s) + "%"; value.textContent = smeterText(rig.s); }
+    title.textContent = rig.caps.dual ? "S-Meter " + vfoName(rig.vfo) : "S-Meter";
+    if (rig.s === null || rig.s === undefined || rig.ptt) return;
+    const latched = store.get("peak") === "1", now = performance.now();
+    if (top === null || rig.s >= top || (!latched && now - since > 3000)) { top = rig.s; since = now; }
+    press(keep, latched);
+    bar.style.width = smeterWidth(rig.s) + "%";
+    peak.style.left = smeterWidth(top) + "%";
+    peak.hidden = smeterWidth(top) <= 0;
+    value.textContent = smeterText(rig.s);
+    keep.textContent = "PEAK " + (latched ? "HOLD " : "") + smeterText(top);
   });
   return h("div.meter", null, receive, send);
 }
@@ -601,17 +615,28 @@ function modes() {
 /** The VFO that transmits: in split the other one. */
 const sending = () => (rig.split && rig.tx !== rig.vfo && rig.other) || rig;
 
+/** With a second receiver the two are called as at the radio. */
+const vfoName = (letter) => (rig.caps.dual ? { A: "MAIN", B: "SUB" }[letter] : "VFO " + letter);
+const vfoText = (key) => (rig.caps?.dual ? t(key).replaceAll("VFO A", "MAIN").replaceAll("VFO B", "SUB") : t(key));
+
 function vfos() {
   if (!rig.caps.vfos) return null;
+  const both = rig.caps.receivers;
   return h("div.equal", { role: "group", "aria-label": "VFO" }, ["A", "B"].map((v) => {
-    const b = h("button.b", { type: "button", onclick: () => command({ cmd: "vfo", value: v }) }, "VFO " + v);
-    live.push(() => { press(b, rig.vfo === v); b.disabled = !!rig.split; });
+    // Two receivers can be on at the same time, two VFOs of one receiver cannot.
+    const other = v === "A" ? "B" : "A", on = () => (both ? (rig.split ? "AB" : rig.rx || rig.vfo).includes(v) : rig.vfo === v);
+    const b = h("button.b", { type: "button", title: both ? t("rxBoth") : null, onclick: () => {
+      if (!both) command({ cmd: "vfo", value: v });
+      else if (!on()) command({ cmd: "rx", value: "AB" });
+      else if (rig.rx === "AB") command({ cmd: "rx", value: other });
+    } }, vfoName(v));
+    live.push(() => { press(b, on()); b.disabled = !!rig.split; });
     return b;
-  }), rig.caps.split && (() => {
-    const b = h("button.b", { type: "button", title: t("splitN"), onclick: () => command({ cmd: "split", value: !rig.split }) }, "SPLIT");
+  }), rig.caps.copy && h("button.b", { type: "button", title: t("copyVfo"), onclick: () => command({ cmd: "copy" }) }, rig.caps.dual ? "M=S" : "A=B"), rig.caps.split && (() => {
+    const b = h("button.b", { type: "button", title: vfoText("splitN"), onclick: () => command({ cmd: "split", value: !rig.split }) }, "SPLIT");
     live.push(() => press(b, !!rig.split));
     return b;
-  })(), rig.caps.copy && h("button.b", { type: "button", title: t("copyVfo"), onclick: () => command({ cmd: "copy" }) }, "A=B"));
+  })());
 }
 
 /** Microphone, transmit button, remaining time; after a stop the reason, which has to be confirmed. */
@@ -767,9 +792,9 @@ function audioView() {
     if (n === drawn) return;
     drawn = n;
     ears.hidden = n < 2;
-    ears.textContent = n < 2 ? "" : t("stereo");
+    ears.textContent = n < 2 ? "" : vfoText("stereo");
     const part = (steps) => steps.map((i) => h("span", null, i * TOP / 4 + " Hz"));
-    scale.replaceChildren(...(n < 2 ? part([0, 1, 2, 3, 4]) : ["A", "B"].map((v) => h("div.scale", null, h("strong", null, "VFO " + v), part([1, 2, 3, 4])))));
+    scale.replaceChildren(...(n < 2 ? part([0, 1, 2, 3, 4]) : ["A", "B"].map((v) => h("div.scale", null, h("strong", null, vfoName(v)), part([1, 2, 3, 4])))));
     scale.classList.toggle("two", n > 1);
   });
   return [h("div.fall", null, canvas, hint), scale, ears];
@@ -1191,22 +1216,97 @@ function wantedSpot(s) {
 /** The mode for a spot, as far as the radio has it. */
 function spotMode(s) {
   const side = s.khz < 10000 && s.band !== "60 m" ? "LSB" : "USB";
-  const want = s.mode === "CW" ? ["CW"] : s.mode === "PHONE" ? [s.band === "10 m" && s.khz > 29500 ? "FM" : side] : s.mode === "RTTY" ? ["RTTY", "PKTLSB"] : ["PKTUSB", "USB"];
+  const want = s.mode === "CW" ? ["CW"] : ["PHONE", "SSB"].includes(s.mode) ? [s.band === "10 m" && s.khz > 29500 ? "FM" : side] : ["AM", "FM"].includes(s.mode) ? [s.mode] : s.mode === "RTTY" ? ["RTTY", "PKTLSB"] : ["PKTUSB", "USB"];
   return want.find((m) => rig.caps?.modes.includes(m));
 }
 const spotKhz = (s) => s.khz.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false });
+/** Tune to a spot and prepare the log entry. */
+function takeSpot(s, more, note) {
+  if (rig.status !== "online" || rig.ptt) { say(t(rig.ptt ? "e_transmitting" : "e_offline")); return; }
+  command({ cmd: "freq", value: Math.round(s.khz * 1000) });
+  const mode = spotMode(s);
+  if (mode && mode !== rig.mode) command({ cmd: "mode", value: mode });
+  draft = { call: s.call, ...more };
+  note.textContent = `${[s.call, ...Object.entries(more).map(([key, refs]) => `${key.toUpperCase()} ${refs}`)].join(", ")}, ${spotKhz(s)} kHz: ${t("dxTaken")}`;
+}
+const lens = (call) => h("a.lens", { href: "https://www.qrz.com/db/" + encodeURIComponent(call), target: "_blank", rel: "noopener noreferrer", title: "QRZ.com: " + call, "aria-label": "QRZ.com: " + call, onclick: (e) => e.stopPropagation() },
+  g("svg", { viewBox: "0 0 24 24", width: 15, height: 15, fill: "none", stroke: "currentColor", "stroke-width": 2.4, "stroke-linecap": "round", "aria-hidden": "true" }, g("circle", { cx: 10, cy: 10, r: 6.5 }), g("path", { d: "M15 15l6 6" })));
+/** Buttons of which any number can be on; none means everything. */
+const chipRow = (label, list, chosen, changed) => h("div.chips", { role: "group", "aria-label": label }, h("span.quiet", null, label), h("div.row", null, list.map(([value, name]) => {
+  const b = h("button.b.small", { type: "button", "aria-pressed": String(chosen.includes(value)), onclick: () => {
+    const at = chosen.indexOf(value);
+    if (at < 0) chosen.push(value); else chosen.splice(at, 1);
+    press(b, at < 0);
+    changed();
+  } }, name);
+  return b;
+})));
+
+// -- portable stations -------------------------------------------------------
+
+const PROGRAMS = ["bota", "pota", "sota", "tota", "wwff"], OTA_MODES = ["CW", "SSB", "FM", "FT8", "FT4", "DIGI"];
+const ota = (() => {
+  const empty = { programs: [], bands: [], modes: [], conts: [], text: "" };
+  try { return { ...empty, ...JSON.parse(store.get("ota", "{}")) }; } catch { return empty; }
+})();
+function xotaPage() {
+  let list = [], down = [], cluster = true, loaded = false, known = null, fresh = new Set();
+  const rows = h("tbody"), info = h("p"), hint = h("p.quiet"), note = h("p.note.good", { role: "status" }), count = h("span.quiet");
+  const id = (s) => `${s.program} ${s.call} ${s.refs[0]}`;
+  const kind = (s) => (OTA_MODES.includes(s.mode) ? s.mode : s.mode === "AM" ? "SSB" : "DIGI");
+  const wanted = (s) => {
+    const one = (chosen, value) => !chosen.length || chosen.includes(value);
+    return one(ota.programs, s.program) && one(ota.bands, s.band) && one(ota.modes, kind(s)) && one(ota.conts, s.cont) &&
+      (!ota.text || `${s.call} ${s.refs.join(" ")} ${s.name} ${s.country} ${s.code ? countryName({ code: s.code }) : ""} ${s.text}`.toLowerCase().includes(ota.text.toLowerCase()));
+  };
+  const take = (s) => {
+    // Many are in two programs at once, for example POTA and WWFF: both references belong in the log.
+    const refs = {};
+    for (const x of [s, ...list.filter((x) => x.call === s.call && x.band === s.band && Math.abs(x.khz - s.khz) < 1)]) refs[x.program] ??= x.refs.join(",");
+    takeSpot(s, refs, note);
+  };
+  const row = (s) => h("tr.pick" + (fresh.has(id(s)) ? ".fresh" : ""), { title: t("oTake"), onclick: () => take(s) },
+    h("td", null, new Date(s.time * 1000).toISOString().slice(11, 16)), h("td", null, h("span.badge.prog." + s.program, null, s.program.toUpperCase())),
+    h("td.place", null, h("strong", null, s.refs.join(", ")), s.name && h("div.quiet", null, s.name)),
+    h("td", null, h("button.freqtag", { type: "button", onclick: (e) => { e.stopPropagation(); take(s); } }, spotKhz(s))), h("td", null, s.mode),
+    h("td", null, h("span.call", null, lens(s.call), h("strong", null, s.call))),
+    h("td", null, h("span.nation", null, s.flag && h("img.flag", { src: `/static/flags/${s.flag}.svg`, alt: "", loading: "lazy", width: 28, height: 21 }), s.code ? countryName(s) : s.country)), h("td.remark", null, s.text));
+  const show = () => {
+    store.set("ota", JSON.stringify(ota));
+    const found = list.filter(wanted);
+    rows.replaceChildren(...found.slice(0, 300).map(row));
+    count.textContent = loaded ? `${found.length} / ${list.length}` : "";
+    info.textContent = !loaded ? t("wxLoad") : !list.length ? t("oNone") : !found.length ? t("dxNoMatch") : "";
+    info.hidden = !info.textContent;
+    hint.textContent = [down.length && `${t("oDown")} ${down.map((p) => p.toUpperCase()).join(", ")}.`, (!ota.programs.length || ota.programs.includes("sota")) && t(cluster ? "oSota" : "oSotaOff")].filter(Boolean).join(" ");
+  };
+  const load = async () => {
+    try {
+      const got = await api("GET", "xota"), ids = got.spots.map(id);
+      fresh = new Set(known ? ids.filter((x) => !known.has(x)) : []);
+      known = new Set(ids);
+      ({ spots: list, down, cluster } = got);
+      loaded = true;
+    } catch { down = PROGRAMS.filter((p) => p !== "sota"); loaded = true; }
+    if (rows.isConnected) show();
+  };
+  setTimeout(load);
+  const timer = setInterval(() => { if (!rows.isConnected) clearInterval(timer); else if (!document.hidden) load(); }, 60000);
+  const search = h("input.i", { type: "search", value: ota.text, placeholder: t("dxSearch"), "aria-label": t("dxSearch"), oninput: () => { ota.text = search.value.trim(); show(); } });
+  const same = (values) => values.map((x) => [x, x]);
+  const filters = h("div.filters", null, chipRow(t("oActivity"), PROGRAMS.map((p) => [p, p.toUpperCase()]), ota.programs, show), chipRow(t("band"), same(DX_BANDS), ota.bands, show), chipRow("Mode", same(OTA_MODES), ota.modes, show),
+    chipRow(t("oWhere"), same(CONTINENTS), ota.conts, show),
+    h("div", null, h("button.b.small", { type: "button", onclick: () => { for (const key of ["programs", "bands", "modes", "conts"]) ota[key].length = 0; ota.text = ""; store.set("ota", JSON.stringify(ota)); draw(); } }, t("dxReset"))));
+  show();
+  const link = (name, url) => h("a", { href: url, target: "_blank", rel: "noreferrer" }, name);
+  return [h("main", null, rigPanel(), h("section.panel.tight.grow", null, h("div.row.apart", null, h("div.row", null, h("h2", null, "xOTA"), count), search), filters, note, info,
+    h("div.scroll", null, h("table.dx.ota", null, h("thead", null, h("tr", null, ["UTC", "", t("ref"), "kHz", "Mode", t("callsign"), t("ctry"), t("comment")].map((x) => h("th", { scope: "col" }, x)))), rows)),
+    hint, h("p.quiet.sources", null, t("wxSrc"), " ", link("WWBOTA", "https://wwbota.org/"), ", ", link("POTA", "https://pota.app/"), ", ", link("TOTA", "https://wwtota.com/"), ", ", link("WWFF", "https://wwff.co/")))), side()];
+}
+
 function clusterPage() {
   const rows = h("tbody"), info = h("p"), note = h("p.note.good", { role: "status" }), status = h("span.quiet"), count = h("span.badge");
-  const take = (s) => {
-    if (rig.status !== "online" || rig.ptt) { say(t(rig.ptt ? "e_transmitting" : "e_offline")); return; }
-    command({ cmd: "freq", value: Math.round(s.khz * 1000) });
-    const mode = spotMode(s);
-    if (mode && mode !== rig.mode) command({ cmd: "mode", value: mode });
-    draft = { call: s.call };
-    note.textContent = `${s.call}, ${spotKhz(s)} kHz: ${t("dxTaken")}`;
-  };
-  const lens = (call) => h("a.lens", { href: "https://www.qrz.com/db/" + encodeURIComponent(call), target: "_blank", rel: "noopener noreferrer", title: "QRZ.com: " + call, "aria-label": "QRZ.com: " + call },
-    g("svg", { viewBox: "0 0 24 24", width: 15, height: 15, fill: "none", stroke: "currentColor", "stroke-width": 2.4, "stroke-linecap": "round", "aria-hidden": "true" }, g("circle", { cx: 10, cy: 10, r: 6.5 }), g("path", { d: "M15 15l6 6" })));
+  const take = (s) => takeSpot(s, {}, note);
   const row = (s, fresh) => h("tr" + (fresh ? ".fresh" : ""), null,
     h("td", null, h("span.call", null, lens(s.de), s.de)),
     h("td", null, h("button.freqtag", { type: "button", title: t("dxTake"), onclick: () => take(s) }, spotKhz(s))),
@@ -1223,16 +1323,7 @@ function clusterPage() {
     count.textContent = active || "";
     count.hidden = !active;
   };
-  const chips = (label, list, chosen) => h("div.chips", { role: "group", "aria-label": label }, h("span.quiet", null, label), h("div.row", null, list.map(([value, name]) => {
-    const b = h("button.b.small", { type: "button", "aria-pressed": String(chosen.includes(value)), onclick: () => {
-      const at = chosen.indexOf(value);
-      if (at < 0) chosen.push(value); else chosen.splice(at, 1);
-      press(b, at < 0);
-      keepDx();
-      show();
-    } }, name);
-    return b;
-  })));
+  const chips = (label, list, chosen) => chipRow(label, list, chosen, () => { keepDx(); show(); });
   const same = (list) => list.map((x) => [x, x]);
   const lands = CONTINENTS.map((c) => [c, c]);
   const search = h("input.i", { type: "search", value: dx.text, placeholder: t("dxSearch"), "aria-label": t("dxSearch"), oninput: () => { dx.text = search.value.trim(); keepDx(); show(); } });

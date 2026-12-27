@@ -13,12 +13,13 @@ Remote control of an amateur radio station in the browser: a Raspberry Pi (or an
 | UltraBeam: follows the transceiver, moves by hand in steps of 25, 50 and 100 kHz, offset for ice on the antenna | |
 | Access from outside the local network can be switched off, for each user local, remote or both | |
 | Load, updates, restart, power off and a terminal for the computer, in the settings under SYSTEM | |
-| Both VFOs and split; at radios with a second receiver (FTDX101, IC-7610, TS-990S and others) split sounds in stereo, VFO A left and VFO B right | |
+| Both VFOs and split; at radios with a second receiver (FTDX101, IC-7610, TS-990S and others) they are called MAIN and SUB, can be switched on together and sound in stereo, MAIN left and SUB right | |
 | Transmitting voice with the microphone in the browser; stop at high SWR, maximum time, power limit, allowed bands, receive at once when the connection breaks | |
-| Frequency, band, mode, VFO A/B, A=B, filter, shift, notch, RF gain, mic gain, compressor, power, S-meter | |
+| Frequency, band, mode, VFO A/B, A=B, filter, shift, notch, RF gain, mic gain, compressor, power, S-meter with peak hold | |
 | ALC, compressor, power and SWR display while someone transmits at the radio | |
 | Receive audio and audio waterfall | Winlink with VARA |
-| Logbook with ADIF and CSV export and ADIF import | POTA / SOTA / BOTA / TOTA / WWFF |
+| Logbook with ADIF and CSV export and ADIF import | |
+| xOTA: spots of BOTA, POTA, SOTA, TOTA and WWFF with filters; a click tunes the radio and takes callsign and reference into the log | |
 | Space weather: rating of the HF bands for the own location, solar and geomagnetic values, history and 27-day forecast, data from NOAA SWPC | |
 | Warning close to and beyond the band limits, depending on the mode | |
 | DX cluster with filters; a click tunes the radio and takes over the callsign | |
@@ -27,7 +28,7 @@ Remote control of an amateur radio station in the browser: a Raspberry Pi (or an
 | Club station: several users with their own logbook and accounts and a common logbook under the club callsign, one at the station at a time, with a time limit | |
 | Name, location and locator from QRZ.com and HamQTH with your own accounts | |
 | QSO upload to Wavelog / Cloudlog and Club Log | |
-| German, English, French, Spanish, Portuguese, Dutch, Danish, Swedish, Norwegian, Russian, Chinese, Japanese, Korean | |
+| German, English, French, Spanish, Portuguese, Italian, Dutch, Danish, Swedish, Norwegian, Czech, Polish, Croatian, Hungarian, Russian, Chinese, Japanese, Korean | |
 
 ## Installation
 
