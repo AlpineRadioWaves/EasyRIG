@@ -20,18 +20,18 @@ from pathlib import Path
 
 import aiohttp
 
-VERSION = "1.1.0"
+VERSION = "1.0.1"  # 1.1.0 cannot connect by PACTOR (https://github.com/la5nta/pat/issues/591)
 URL = "https://github.com/la5nta/pat/releases/download/v%s/" % VERSION
 FILES = {
-    ("Linux", "x86_64"): ("pat_1.1.0_linux_amd64.tar.gz", "0154a384b251be7ea31ddcbaed13ccf1cd3732a29392e883970b7b3e4340755a"),
-    ("Linux", "aarch64"): ("pat_1.1.0_linux_arm64.tar.gz", "c41f4439cc54246fad161ff020ca110f9927c1e5448477d5dffe97a0d4016c9a"),
-    ("Linux", "armv7l"): ("pat_1.1.0_linux_armhf.deb", "e0a7a5b4dffd3f077fdb9c97ebf98763d83fc06159a6208350d66eed35544be1"),
+    ("Linux", "x86_64"): ("pat_1.0.1_linux_amd64.tar.gz", "af1febc55db4fbfaf316327770880f0a7cffab7cc189886053b07f7c91ac76d5"),
+    ("Linux", "aarch64"): ("pat_1.0.1_linux_arm64.tar.gz", "28f9dc654224e01a44932ac907baf9f0f53607100161704e8dd937bbe10bd11a"),
+    ("Linux", "armv7l"): ("pat_1.0.1_linux_armhf.deb", "df10de04905ee3f39896204f73236a95d276400de85655696bc9917268c3f4d3"),
     # Only for Intel. The one for Apple silicon comes with EasyRIG, see mac/build-pat.sh.
-    ("Darwin", "x86_64"): ("pat_1.1.0_darwin_amd64.pkg", "2e91cbcbfc307a1a37baa6cfc78d203934a2d16668b141ae70d864f4d142b849"),
+    ("Darwin", "x86_64"): ("pat_1.0.1_darwin_amd64.pkg", "dd057ce6987d2094d81a1a988d0b7c24a059952cdb09a358be26b4f82c2cd5ee"),
 }
 
 
-APPLE = (Path(__file__).parent.parent / "mac" / ("pat-%s-arm64.gz" % VERSION), "baded28cae4aa3dc8bceb20568c001f350b432a5a23f38635807f2b93025b91f")
+APPLE = (Path(__file__).parent.parent / "mac" / ("pat-%s-arm64.gz" % VERSION), "22bd0e516f3d4d5f26c9bc418d1ca19341998716c8fe50bfe9cd073def2d6334")
 
 
 class PatError(Exception):

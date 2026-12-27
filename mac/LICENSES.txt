@@ -1,4 +1,4 @@
-Pat 1.1.0 and the libraries it is made of
+Pat 1.0.1 and the libraries it is made of
 
 ==== dario.cat/mergo v1.0.2
 
@@ -478,7 +478,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-==== github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4
+==== github.com/gorilla/websocket v1.5.3
 
 Copyright (c) 2013 The Gorilla WebSocket Authors. All rights reserved.
 
@@ -962,7 +962,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
-==== github.com/la5nta/wl2k-go v1.0.2
+==== github.com/la5nta/wl2k-go v1.0.1
 
 The MIT License (MIT)
 

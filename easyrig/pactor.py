@@ -1,0 +1,220 @@
+"""PACTOR modems of SCS, from the PTC-II to the PXdragon.
+
+During a connection Pat talks to the modem. Here is the rest: which modem is there, its settings,
+and to silence it. That matters, because such a modem keys the transmitter by itself and goes on
+calling even when the program that told it to is gone.
+"""
+
+import asyncio
+import fcntl
+import json
+import logging
+import os
+import re
+import select
+import struct
+import sys
+import termios
+import time
+
+from .device import NoDevice, check_port, valid_port
+
+log = logging.getLogger("easyrig.pactor")
+# name, highest level, usual baud rate; the PTC-II family and the DR-9400 find it out by themselves
+MODELS = {
+    "ptc2": ("PTC-II", 3, 57600), "ptc2e": ("PTC-IIe", 3, 57600), "ptc2ex": ("PTC-IIex", 3, 57600), "ptc2pro": ("PTC-IIpro", 3, 57600),
+    "ptc2usb": ("PTC-IIusb", 3, 115200), "ptc3usb": ("PTC-IIIusb", 3, 115200),
+    "dr7400": ("P4dragon DR-7400", 4, 829440), "dr7800": ("P4dragon DR-7800", 4, 829440), "dr9400": ("PXdragon DR-9400", 4, 115200),
+}
+BAUDS = (115200, 829440, 57600, 38400, 19200, 9600)
+CHANNEL = 31  # as Pat uses it
+CENTRE = 1500  # Hz, middle of the tones; this far below the channel the radio is tuned in USB
+WIDTH = {1: 500, 2: 500, 3: 2400, 4: 2400}  # Hz on the air
+NAMES = re.compile(rb"PTC-?\s?(?:III|II)\w*|P[4X]\s?dragon[^\r\n]{0,20}|DR-?\d{4}|SCS[^\r\n]{0,30}", re.I)
+
+
+def check_settings(raw):
+    def number(key, low, high, usual):
+        value = int(raw.get(key) or usual)
+        if not low <= value <= high:
+            raise ValueError("invalid")
+        return value
+
+    model = str(raw.get("model") or "")
+    if model and model not in MODELS:
+        raise ValueError("invalid")
+    level = number("level", 1, 4, 3)
+    return {"enabled": bool(raw.get("enabled")), "model": model, "port": valid_port(raw.get("port")), "baud": number("baud", 2400, 1_000_000, MODELS[model][2] if model else 57600),
+            "level": min(level, MODELS[model][1]) if model else level, "psk": number("psk", 30, 3000, 140), "fsk": number("fsk", 30, 3000, 60)}
+
+
+def script(conf):
+    """What the modem is told before each connection, besides what Pat tells it. In mV, peak to peak."""
+    return "MYLevel %(level)d\nPSKAmpl %(psk)d\nFSKAmpl %(fsk)d\n" % conf
+
+
+# -- frames of the CRC hostmode, which Pat uses -------------------------------
+
+
+def frame(channel, code, text):
+    data = bytes([channel, code, len(text) - 1]) + text
+    data += struct.pack("<H", _crc(data))
+    return b"\xaa\xaa" + data.replace(b"\xaa", b"\xaa\x00")
+
+
+def _crc(data):
+    """CRC-16 as in X.25, the lowest bit first."""
+    crc = 0xFFFF
+    for byte in data:
+        crc ^= byte
+        for _ in range(8):
+            crc = crc >> 1 ^ 0x8408 if crc & 1 else crc >> 1
+    return crc ^ 0xFFFF
+
+
+class Line:
+    """A serial port with any baud rate. Everything here blocks, so it runs in a thread."""
+
+    def __init__(self, path, baud):
+        check_port(path)
+        try:
+            self.fd = os.open(path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+        except PermissionError:
+            raise NoDevice("rights")
+        except OSError as err:
+            raise NoDevice("busy" if err.errno == 16 else "cable")
+        try:
+            try:
+                fcntl.ioctl(self.fd, termios.TIOCEXCL)
+            except OSError:
+                pass
+            a = termios.tcgetattr(self.fd)
+            a[0] = a[1] = a[3] = 0
+            a[2] = termios.CS8 | termios.CREAD | termios.CLOCAL
+            a[4] = a[5] = termios.B9600
+            a[6][termios.VMIN], a[6][termios.VTIME] = 0, 0
+            termios.tcsetattr(self.fd, termios.TCSANOW, a)
+            self.speed(baud)
+            termios.tcflush(self.fd, termios.TCIOFLUSH)
+        except (termios.error, OSError):
+            os.close(self.fd)
+            raise NoDevice("silent")
+
+    def speed(self, baud):
+        usual = getattr(termios, "B%d" % baud, None)
+        if usual is not None:
+            a = termios.tcgetattr(self.fd)
+            a[4] = a[5] = usual
+            termios.tcsetattr(self.fd, termios.TCSANOW, a)
+        elif sys.platform == "darwin":
+            fcntl.ioctl(self.fd, 0x80085402, struct.pack("=Q", baud))  # IOSSIOSPEED
+        else:
+            data = bytearray(44)  # struct termios2: four flags, line, 19 characters, two speeds
+            fcntl.ioctl(self.fd, 0x802C542A, data)  # TCGETS2
+            flags = struct.unpack_from("=I", data, 8)[0] & ~0o10017 | 0o10000  # CBAUD away, BOTHER instead
+            struct.pack_into("=I", data, 8, flags)
+            struct.pack_into("=II", data, 36, baud, baud)
+            fcntl.ioctl(self.fd, 0x402C542B, bytes(data))  # TCSETS2
+
+    def write(self, data):
+        until = time.monotonic() + 2
+        while data:
+            if time.monotonic() > until or not select.select([], [self.fd], [], 1)[1]:
+                raise NoDevice("silent")
+            data = data[os.write(self.fd, data):]
+
+    def read(self, quiet=0.3, most=1.5):
+        """Everything that comes until it has been quiet for a while."""
+        found, until = b"", time.monotonic() + most
+        while time.monotonic() < until and select.select([self.fd], [], [], min(quiet if found else most, max(0, until - time.monotonic())))[0]:
+            data = os.read(self.fd, 4096)
+            if not data:
+                raise NoDevice("cable")
+            found += data
+        return found
+
+    def close(self):
+        os.close(self.fd)
+
+
+def _standby(line):
+    """From whatever the modem is doing to its prompt, at once and without a word to the other side."""
+    # Nobody knows which of the two counters is next, and a wrong one is only answered with the old reply.
+    for code in (0x01, 0x81):
+        line.write(frame(CHANNEL, code, b"DD"))
+        line.read(0.1, 0.3)
+    for code in (0x01, 0x81):
+        line.write(frame(0, code, b"JHOST0"))
+        line.read(0.1, 0.3)
+    line.write(b"\r\x1bDD\r")  # ESC, because without it this would be text during a connection
+    line.read(0.2, 0.5)
+    line.write(b"\r")
+    return b"cmd:" in line.read(0.2, 0.8)
+
+
+def _silence(port, baud):
+    line = Line(port, baud)
+    try:
+        return _standby(line) or _standby(line)
+    finally:
+        line.close()
+
+
+def _probe(port, baud):
+    """Find the modem at this port. Nothing is transmitted."""
+    for speed in dict.fromkeys([baud, *BAUDS]):
+        try:
+            line = Line(port, speed)
+        except NoDevice as err:
+            if str(err) == "silent" and speed != baud:
+                continue  # this adapter cannot do that baud rate
+            raise
+        try:
+            if not _standby(line):
+                continue
+            line.write(b"VERsion\r")
+            text = line.read(0.4, 2)
+            names = [n.decode("latin-1").strip() for n in NAMES.findall(text)]
+            lines = [" ".join("".join(chr(c) if 32 <= c < 127 else " " for c in part).split()) for part in re.split(rb"[\r\n]+", text)]
+            lines = [part for part in lines if part and part.lower() not in ("version", "cmd:")]
+            return {"baud": speed, "name": max(names, key=len) if names else "", "text": lines[:6]}
+        finally:
+            line.close()
+    raise NoDevice("silent")
+
+
+async def probe(port, baud):
+    return await asyncio.get_running_loop().run_in_executor(None, _probe, port, baud)
+
+
+async def silence(port, baud):
+    """True if the modem has answered with its prompt."""
+    try:
+        return await asyncio.get_running_loop().run_in_executor(None, _silence, port, baud)
+    except (NoDevice, OSError) as err:
+        log.error("the modem cannot be silenced: %s", err)
+        return False
+
+
+# -- after a crash ------------------------------------------------------------
+
+
+def remember(folder, conf):
+    """There is a connection now. Whoever starts EasyRIG again after a crash finds this note."""
+    (folder / "pactor-active").write_text(json.dumps({"port": conf["port"], "baud": conf["baud"]}))
+
+
+def forget(folder):
+    (folder / "pactor-active").unlink(missing_ok=True)
+
+
+async def recover(folder):
+    note = folder / "pactor-active"
+    if note.exists():
+        try:
+            conf = json.loads(note.read_text())
+            log.warning("the last connection was not ended properly, silencing the modem")
+            await silence(conf["port"], conf["baud"])
+        except (ValueError, KeyError):
+            pass
+        forget(folder)

@@ -18,7 +18,7 @@ const LANGS = { cs: "Čeština", da: "Dansk", de: "Deutsch", en: "English", es: 
   nl: "Nederlands", nb: "Norsk", pl: "Polski", pt: "Português", sv: "Svenska", ru: "Русский", zh: "中文", ja: "日本語", ko: "한국어" };
 let lang = "en", texts = english;
 const t = (key) => texts[key] ?? english[key] ?? key;
-const fail = (word) => t(english["e_" + word] ? "e_" + word : "e_other");
+const fail = (word) => t(["e_" + word, word, String(word).replace(/^md_/, "r_")].find((key) => /^(e|stop|r)_/.test(key) && english[key]) || "e_other");
 async function speak(code) {
   if (!LANGS[code]) return;
   texts = (await import(`/static/lang/${code}.js`)).default;
@@ -375,7 +375,7 @@ function trendPanel(w) {
 }
 
 function mailPage() {
-  return winlinkPage({ h, g, t, api, fail, field, options, press, store, winlink, coordinates, update, side, lang: () => lang, live: (f) => live.push(f), slim: rigPanel(null, "wlfold"),
+  return winlinkPage({ rotor, tx, command, km: (n) => `${Math.round(me.station.units === "mi" ? n / 1.609344 : n).toLocaleString(lang)} ${me.station.units === "mi" ? "mi" : "km"}`, h, g, t, api, fail, field, options, press, store, winlink, coordinates, update, side, lang: () => lang, live: (f) => live.push(f), slim: rigPanel(null, "wlfold"),
     openSettings: () => { tab = "settings"; setting = ["wl_loc"].includes(winlink.error) ? "me" : "wl"; draw(); } });
 }
 
@@ -1839,7 +1839,7 @@ let setting = "me";
 function settingsPage() {
   const side = h("nav.panel.side", { "aria-label": t("settings") }), body = h("div.body");
   Promise.all([api("GET", "settings"), me.admin ? api("GET", "models") : null]).then(([s, models]) => {
-    const kit = { h, t, api, card, field, visible, live, me };
+    const kit = { h, t, api, card, field, visible, live, me, options, fail, portPicker };
     const accounts = () => Object.keys(SERVICES).filter((k) => (k in { qrz: 1, hamqth: 1 } ? s.services[k].stored : s.services[k].ready)).map((k) => SERVICES[k]).join(", ") || t("st_unset");
     // A user of a club station only has what is his own.
     const pages = !me.admin ? [
@@ -1857,7 +1857,7 @@ function settingsPage() {
       ["tx", t("tTx"), () => (tx.enabled ? `SWR ${tx.swr.toLocaleString(lang, { minimumFractionDigits: 1 })}, ${tx.seconds} s` : t("txIsOff")), txCard(s)],
       ["third", "Third Party Integration", accounts, h("div.stack", null, thirdPartyCard(s, "own"), s.club_services && s.club.call && thirdPartyCard(s, "club"))],
       ["wl", "Winlink", () => s.winlink.call || t("st_unset"), winlinkCard(kit, s)],
-      ["modems", "Modems", () => (s.modems.telnet.enabled ? "Telnet" : t("none")), modemCards(kit, s)],
+      ["modems", "Modems", () => [s.modems.telnet.enabled && "Telnet", s.modems.pactor.enabled && "PACTOR"].filter(Boolean).join(", ") || t("none"), modemCards(kit, s)],
       ["dx", "DX-Cluster", () => (s.cluster.enabled ? s.cluster.host : cluster.enabled ? t("sim") : t("none")), clusterCard(s)],
       ["club", t("users"), () => (s.club.on ? String(s.club.users.length) : t("none")), clubCards(s)],
       ["remote", t("remT"), () => t(s.remote.enabled ? "remYes" : "remNo"), remoteCard(s)],

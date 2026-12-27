@@ -510,7 +510,7 @@ textarea.i { height: auto; min-height: 160px; padding: 10px 12px; resize: vertic
 @container (max-width: 860px) {
   .wlgrid { grid-template-columns: 212px minmax(0, 1fr); grid-template-rows: minmax(0, 300px) auto; height: auto; }
   .wlread { grid-column: 1 / -1; border-left: 0 !important; border-top: 1px solid var(--line); min-height: 200px; }
-  .wltools .wlgo { margin-left: 0; }
+  .wltools .wlgo { margin-left: 0; flex-wrap: wrap; }
 }
 @container (max-width: 520px) {
   .wlgrid { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; }
@@ -526,3 +526,12 @@ textarea.i { height: auto; min-height: 160px; padding: 10px 12px; resize: vertic
   .wladdr { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 620px) { .wlgrid { margin: 2px -16px 0; } }
+.b.low { align-self: flex-end; }
+.wlgate { max-height: min(420px, 46vh); overflow: auto; }
+.wlgate table.short { min-width: 520px; width: 100%; }
+.wlgate .link { padding: 0; }
+.wlgate thead th { position: sticky; top: 0; background: var(--panel); }
+.wlseek .i { width: auto; height: 36px; }
+.wlto > label { flex: 1 1 130px; width: auto; }
+.wlto .i { width: 100%; }
+.modem .form { align-items: end; }

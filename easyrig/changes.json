@@ -1,5 +1,119 @@
 [
   {
+    "version": "0.24.0",
+    "date": "2026-12-27",
+    "notes": {
+      "de": [
+        "Winlink über Funk mit PACTOR-Modems von SCS: PTC-II, IIe, IIex, IIpro, IIusb, IIIusb, DR-7400, DR-7800, DR-9400",
+        "„Modem prüfen“ in den Einstellungen unter Modems erkennt Modell und Baudrate, ohne zu senden",
+        "Liste der Winlink-Stationen mit Entfernung und Richtung; ein Klick wählt die Station oder dreht den Rotor",
+        "Schutz auch für PACTOR: Das Modem wird bei hohem SWR, falscher Frequenz oder verlassener Seite sofort abgeschaltet"
+      ],
+      "en": [
+        "Winlink over radio with PACTOR modems of SCS: PTC-II, IIe, IIex, IIpro, IIusb, IIIusb, DR-7400, DR-7800, DR-9400",
+        "“Check modem” in the settings under Modems finds model and baud rate without transmitting",
+        "List of the Winlink stations with distance and direction; a click chooses the station or turns the rotator",
+        "Protection for PACTOR, too: the modem is stopped at once at high SWR, on a wrong frequency or when the page is left"
+      ],
+      "fr": [
+        "Winlink par radio avec les modems PACTOR de SCS : PTC-II à IIIusb, DR-7400, DR-7800, DR-9400",
+        "« Vérifier le modem » trouve modèle et débit sans émettre",
+        "Liste des stations Winlink avec distance et direction ; un clic choisit la station ou tourne le rotor",
+        "Protection aussi pour PACTOR : le modem est arrêté aussitôt en cas de ROS élevé, de mauvaise fréquence ou de page quittée"
+      ],
+      "es": [
+        "Winlink por radio con módems PACTOR de SCS: PTC-II a IIIusb, DR-7400, DR-7800, DR-9400",
+        "«Comprobar módem» encuentra modelo y velocidad sin transmitir",
+        "Lista de estaciones Winlink con distancia y dirección; un clic elige la estación o gira el rotor",
+        "Protección también para PACTOR: el módem se detiene al instante con ROE alta, frecuencia errónea o página cerrada"
+      ],
+      "pt": [
+        "Winlink por rádio com modems PACTOR da SCS: PTC-II a IIIusb, DR-7400, DR-7800, DR-9400",
+        "“Verificar modem” encontra modelo e velocidade sem emitir",
+        "Lista das estações Winlink com distância e direção; um clique escolhe a estação ou roda o rotor",
+        "Proteção também para PACTOR: o modem é parado logo com ROE alta, frequência errada ou página fechada"
+      ],
+      "it": [
+        "Winlink via radio con i modem PACTOR di SCS: da PTC-II a IIIusb, DR-7400, DR-7800, DR-9400",
+        "«Controlla modem» trova modello e velocità senza trasmettere",
+        "Elenco delle stazioni Winlink con distanza e direzione; un clic sceglie la stazione o gira il rotore",
+        "Protezione anche per PACTOR: il modem viene fermato subito con ROS alto, frequenza sbagliata o pagina chiusa"
+      ],
+      "nl": [
+        "Winlink via radio met PACTOR-modems van SCS: PTC-II tot IIIusb, DR-7400, DR-7800, DR-9400",
+        "“Modem controleren” vindt model en baudrate zonder te zenden",
+        "Lijst met Winlink-stations met afstand en richting; een klik kiest het station of draait de rotor",
+        "Beveiliging ook voor PACTOR: het modem stopt meteen bij hoge SWR, verkeerde frequentie of verlaten pagina"
+      ],
+      "da": [
+        "Winlink over radio med PACTOR-modemer fra SCS: PTC-II til IIIusb, DR-7400, DR-7800, DR-9400",
+        "“Kontrollér modem” finder model og baudrate uden at sende",
+        "Liste over Winlink-stationer med afstand og retning; et klik vælger stationen eller drejer rotoren",
+        "Beskyttelse også for PACTOR: modemet stoppes straks ved højt SWR, forkert frekvens eller forladt side"
+      ],
+      "sv": [
+        "Winlink över radio med PACTOR-modem från SCS: PTC-II till IIIusb, DR-7400, DR-7800, DR-9400",
+        "”Kontrollera modem” hittar modell och hastighet utan att sända",
+        "Lista över Winlink-stationer med avstånd och riktning; ett klick väljer stationen eller vrider rotorn",
+        "Skydd även för PACTOR: modemet stoppas genast vid högt SWR, fel frekvens eller lämnad sida"
+      ],
+      "nb": [
+        "Winlink over radio med PACTOR-modemer fra SCS: PTC-II til IIIusb, DR-7400, DR-7800, DR-9400",
+        "«Kontroller modem» finner modell og hastighet uten å sende",
+        "Liste over Winlink-stasjoner med avstand og retning; et klikk velger stasjonen eller dreier rotoren",
+        "Beskyttelse også for PACTOR: modemet stoppes straks ved høy SWR, feil frekvens eller forlatt side"
+      ],
+      "cs": [
+        "Winlink přes rádio s modemy PACTOR od SCS: PTC-II až IIIusb, DR-7400, DR-7800, DR-9400",
+        "„Zkontrolovat modem“ zjistí model a rychlost bez vysílání",
+        "Seznam stanic Winlink se vzdáleností a směrem; klik vybere stanici nebo otočí rotátor",
+        "Ochrana i pro PACTOR: modem se ihned zastaví při vysokém PSV, špatném kmitočtu nebo opuštěné stránce"
+      ],
+      "pl": [
+        "Winlink przez radio z modemami PACTOR firmy SCS: PTC-II do IIIusb, DR-7400, DR-7800, DR-9400",
+        "„Sprawdź modem” znajduje model i prędkość bez nadawania",
+        "Lista stacji Winlink z odległością i kierunkiem; kliknięcie wybiera stację lub obraca rotor",
+        "Ochrona także dla PACTOR: modem jest natychmiast zatrzymywany przy wysokim SWR, złej częstotliwości lub opuszczonej stronie"
+      ],
+      "hr": [
+        "Winlink preko radija s PACTOR modemima tvrtke SCS: PTC-II do IIIusb, DR-7400, DR-7800, DR-9400",
+        "„Provjeri modem” pronalazi model i brzinu bez odašiljanja",
+        "Popis Winlink stanica s udaljenošću i smjerom; klik bira stanicu ili okreće rotor",
+        "Zaštita i za PACTOR: modem se odmah zaustavlja pri visokom SWR-u, krivoj frekvenciji ili napuštenoj stranici"
+      ],
+      "hu": [
+        "Winlink rádión az SCS PACTOR modemjeivel: PTC-II-től IIIusb-ig, DR-7400, DR-7800, DR-9400",
+        "A „Modem ellenőrzése” adás nélkül megtalálja a modellt és a sebességet",
+        "Winlink állomások listája távolsággal és iránnyal; kattintás kiválasztja az állomást vagy forgatja a rotort",
+        "Védelem PACTOR-nál is: a modem azonnal leáll magas SWR, rossz frekvencia vagy elhagyott oldal esetén"
+      ],
+      "ru": [
+        "Winlink по радио с модемами PACTOR фирмы SCS: от PTC-II до IIIusb, DR-7400, DR-7800, DR-9400",
+        "«Проверить модем» находит модель и скорость без передачи",
+        "Список станций Winlink с расстоянием и направлением; щелчок выбирает станцию или поворачивает антенну",
+        "Защита и для PACTOR: модем сразу останавливается при высоком КСВ, неверной частоте или закрытой странице"
+      ],
+      "zh": [
+        "使用 SCS 的 PACTOR 调制解调器通过无线电连接 Winlink：PTC-II 至 IIIusb、DR-7400、DR-7800、DR-9400",
+        "“检查调制解调器”无需发射即可识别型号和波特率",
+        "Winlink 电台列表，带距离和方向；点击可选择电台或转动天线",
+        "PACTOR 也有保护：驻波比过高、频率错误或离开页面时立即停止调制解调器"
+      ],
+      "ja": [
+        "SCS の PACTOR モデムで無線経由の Winlink：PTC-II～IIIusb、DR-7400、DR-7800、DR-9400",
+        "「モデムを確認」は送信せずに機種とボーレートを検出",
+        "距離と方向付きの Winlink 局一覧。クリックで局を選択、またはローテーターを回転",
+        "PACTOR にも保護：SWR が高い、周波数が違う、ページを離れた場合にモデムを直ちに停止"
+      ],
+      "ko": [
+        "SCS의 PACTOR 모뎀으로 무선 Winlink: PTC-II~IIIusb, DR-7400, DR-7800, DR-9400",
+        "‘모뎀 확인’은 송신 없이 모델과 속도를 찾습니다",
+        "거리와 방향이 있는 Winlink 무선국 목록. 클릭하면 무선국을 선택하거나 로테이터를 돌립니다",
+        "PACTOR도 보호: SWR이 높거나 주파수가 틀리거나 페이지를 떠나면 모뎀을 즉시 멈춥니다"
+      ]
+    }
+  },
+  {
     "version": "0.23.1",
     "date": "2026-12-27",
     "notes": {

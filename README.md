@@ -18,7 +18,7 @@ Remote control of an amateur radio station in the browser: a Raspberry Pi (or an
 | Frequency, band, mode, VFO A/B, A=B, filter, shift, notch, RF gain, mic gain, compressor, power, S-meter with peak hold | |
 | ALC, compressor, power and SWR display while someone transmits at the radio | |
 | Receive audio and audio waterfall | |
-| Winlink like a modern mail program: folders, search, attachments, address book, position report; connection over the internet (Telnet) with [Pat](https://getpat.io) | Winlink over radio: PACTOR from the PTC-II, packet radio, VARA HF and FM; Winlink forms |
+| Winlink like a modern mail program: folders, search, attachments, address book, position report; connection over the internet (Telnet) or with a PACTOR modem of SCS from the PTC-II on, with [Pat](https://getpat.io) (tested with an invented modem so far, not with a real one) | Winlink over packet radio, VARA HF and FM; Winlink forms |
 | Logbook with ADIF and CSV export and ADIF import | |
 | xOTA: spots of BOTA, POTA, SOTA, TOTA and WWFF with filters; a click tunes the radio and takes callsign and reference into the log, a click on the reference opens its page | |
 | Space weather: rating of the HF bands for the own location, solar and geomagnetic values, history and 27-day forecast, data from NOAA SWPC | |

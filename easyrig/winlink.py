@@ -5,6 +5,7 @@ tells about the progress on a WebSocket.
 """
 
 import asyncio
+import contextlib
 import json
 import logging
 import os
@@ -19,20 +20,25 @@ from urllib.parse import quote
 
 import aiohttp
 
-from . import mailbox, pat
+from . import mailbox, pactor, pat
+from .device import NoDevice
 from .mailbox import MailError, Mailbox, Message, compose
 from .tasks import end
 
 log = logging.getLogger("easyrig.winlink")
 CMS = "cms.winlink.org:8772"
+SLOW = 600  # the same by radio, where a large message at the lowest speed takes its time
 SILENCE = 180  # seconds without a sign of life, then the connection is ended
 MOST_FILES = 5_000_000  # bytes, far more than Winlink takes
-IDLE = {"phase": "idle", "modem": "", "since": 0, "now": None, "sent": 0, "received": 0, "ask": None, "log": [], "error": "", "detail": "", "seq": 0}
-MODEMS = ("telnet",)
+IDLE = {"phase": "idle", "modem": "", "since": 0, "now": None, "sent": 0, "received": 0, "ask": None, "log": [], "error": "", "detail": "", "station": "", "seq": 0}
+MODEMS = ("telnet", "pactor")
+RADIO = ("pactor",)  # these transmit
+ALONE = 60  # seconds without an open page of this user, then a connection by radio ends
+GOODBYE = {"telnet": 8, "pactor": 90}  # seconds that a polite end may take
 
 
 def check_modems(raw):
-    return {"telnet": {"enabled": bool((raw.get("telnet") or {}).get("enabled"))}}
+    return {"telnet": {"enabled": bool((raw.get("telnet") or {}).get("enabled"))}, "pactor": pactor.check_settings(raw.get("pactor") or {})}
 
 
 def base_call(call):
@@ -42,12 +48,14 @@ def base_call(call):
 
 
 class Winlink:
-    def __init__(self, config, main, sim, changed):
-        self.config, self.main, self.sim, self.changed = config, main, sim, changed
+    def __init__(self, config, main, sim, desk, user=None):
+        """desk: the server with the radio, the antenna and everybody who has the page open."""
+        self.config, self.main, self.sim, self.desk, self.user, self.changed = config, main, sim, desk, user, desk.rig.changed
         self.home = Path(config.dir) / "winlink"
         self.state = dict(IDLE)
         self._task = self._box = self._http = None
         self._base, self._answers, self._late = "", {}, None
+        self._cut = ""
 
     # -- account and mailbox ------------------------------------------------
 
@@ -66,10 +74,28 @@ class Winlink:
         """What the page offers. The simulation has an additional one without the internet."""
         return (["sim"] if self.sim else []) + [m for m in MODEMS if self.main["modems"][m]["enabled"]]
 
+    def keep_station(self, modem, raw):
+        """Callsign and channel of the other side, kept for the next time."""
+        raw = raw if isinstance(raw, dict) else {}
+        call = str(raw.get("call", "")).strip().upper()
+        try:
+            khz = float(raw.get("khz") or 0)
+        except (ValueError, TypeError):
+            khz = 0
+        if not re.fullmatch(mailbox.CALL, call) or not re.search(r"\d", call):
+            raise MailError("wl_station")
+        if not 1800 <= khz <= 30000:
+            raise MailError("wl_channel")
+        station = {"call": call, "khz": round(khz, 3)}
+        if self.config["winlink"]["stations"].get(modem) != station:
+            self.config["winlink"]["stations"] = {**self.config["winlink"]["stations"], modem: station}
+            self.config.save()
+        return station
+
     def info(self, since=0):
         mine = self.config["winlink"]
         return {"call": self.call, "own": mine["call"], "password": bool(mine["password"]), "folders": mine["folders"], "contacts": mine["contacts"], "modems": self.modems(),
-                "counts": self.box().counts(since), "locator": self.main["station"]["locator"]}
+                "stations": mine["stations"], "counts": self.box().counts(since), "locator": self.main["station"]["locator"]}
 
     def save_account(self, raw):
         call, password = str(raw.get("call", "")).strip().upper(), str(raw.get("password", "")).strip()
@@ -176,18 +202,22 @@ class Winlink:
         if self.busy():
             raise MailError("wl_wait")
 
-    def connect(self, modem, lang="en"):
+    def connect(self, modem, lang="en", station=None):
         self._free()
         if modem not in self.modems():
             raise MailError("invalid")
+        if modem in RADIO:
+            station = self.keep_station(modem, station)
+            if not self.sim and (not self.main["modems"][modem]["port"] or not self.main["modems"][modem]["model"]):
+                raise MailError("wl_modem")
         if modem != "sim":
             if not self.call:
                 raise MailError("wl_call")
             if len(self.main["station"]["locator"]) < 6:
                 raise MailError("wl_loc")
-        self.state.update({**IDLE, "seq": self.state["seq"], "phase": "start", "modem": modem, "since": int(time.time())})
-        self._answers = {}
-        self._task = asyncio.ensure_future(self._run(self._pretend(lang) if modem == "sim" else self._session(modem)))
+        self.state.update({**IDLE, "seq": self.state["seq"], "phase": "start", "modem": modem, "since": int(time.time()), "station": station["call"] if modem in RADIO else ""})
+        self._answers, self._cut = {}, ""
+        self._task = asyncio.ensure_future(self._run(self._pretend(lang, modem, station) if modem == "sim" or self.sim and modem in RADIO else self._by_radio(modem, station) if modem in RADIO else self._session(modem)))
         self.touch()
 
     async def _run(self, work):
@@ -196,8 +226,10 @@ class Winlink:
             error, detail = await work
         except (pat.PatError, MailError) as err:
             error = str(err)
+        except NoDevice as err:
+            error = "md_" + str(err)
         except asyncio.CancelledError:
-            error = "stopped"
+            error, detail = self._cut or "stopped", ""
         except Exception:
             log.exception("winlink")
         finally:
@@ -215,16 +247,25 @@ class Winlink:
         """The first time politely; whoever asks again does not want to wait."""
         if not self.busy():
             return
+        if self.state["modem"] in RADIO and self.state["phase"] == "dial":
+            self.cut("stopped")  # there is nobody to say goodbye to
+            return
         if self._http and self.state["phase"] in ("dial", "online"):
             self.touch(phase="ending")
             try:
                 async with self._http.post(self._base + "disconnect") as answer:
                     await answer.read()
-                self._late = asyncio.get_running_loop().call_later(8, self._task.cancel)  # Pat may wait for the other side much longer
+                self._late = asyncio.get_running_loop().call_later(GOODBYE.get(self.state["modem"], 8), self._task.cancel)  # Pat may wait for the other side much longer
                 return
             except (aiohttp.ClientError, asyncio.TimeoutError):
                 pass
         if self.busy():
+            self._task.cancel()
+
+    def cut(self, why=""):
+        """At once: something is wrong, or the user may not be at the station any more."""
+        if self.busy() and self.state["modem"] in RADIO:
+            self._cut = why
             self._task.cancel()
 
     async def close(self):
@@ -240,12 +281,109 @@ class Winlink:
         folder = Path(self.main.dir) / "pat"
         found = pat.find(folder)
         if not found:
-            self._note("l_load", "Pat " + pat.VERSION)
-            self.touch(phase="load")
+            if self.busy():  # not for the list of stations
+                self._note("l_load", "Pat " + pat.VERSION)
+                self.touch(phase="load")
             found = await pat.fetch(folder)
         return found
 
-    async def _session(self, modem):
+    async def _by_radio(self, modem, station):
+        """Tune the radio, guard it during the connection and leave everything as it was."""
+        desk, conf = self.desk, self.main["modems"][modem]
+        centre, half = round(station["khz"] * 1000), pactor.WIDTH[conf["level"]] // 2
+        dial, low, high = centre - pactor.CENTRE, centre - half, centre + half
+        word = desk.tx.may_lend(low, high)
+        if word:
+            raise MailError(word)
+        self._note("l_check", pactor.MODELS[conf["model"]][0])
+        if not await pactor.silence(conf["port"], conf["baud"]):
+            raise MailError("md_silent")
+        rig, folder = desk.rig, Path(self.main.dir)
+        before = {k: rig.state[k] for k in ("freq", "mode", "width")}
+        alone = None
+        try:
+            self._note("l_tune", "%.3f kHz" % station["khz"])
+            data = next((m for m in ("PKTUSB", "USB") if m in rig.caps["modes"]), None)
+            for msg in ({"cmd": "split", "value": False} if rig.state["split"] else None, {"cmd": "freq", "value": dial}, {"cmd": "mode", "value": data}):
+                word = await rig.command(msg) if msg else ""
+                if word:
+                    raise MailError(word)
+            widths = [w for w in rig.caps["widths"].get(data, []) if w >= 2 * half]
+            if widths and rig.state["width"] != min(widths):
+                await rig.command({"cmd": "width", "value": min(widths)})  # a narrow filter from CW would cut the signal
+            await self._antenna()
+            word = await desk.tx.lend(dial, low, high, self._stop_modem)
+            if word:
+                raise MailError(word)
+            pactor.remember(folder, conf)
+            alone = asyncio.ensure_future(self._alone())
+            return await self._session(modem, station)
+        finally:
+            back = asyncio.ensure_future(self._hand_back(conf, before, alone, folder))
+            while not back.done():  # whoever is in a hurry has to wait for this
+                try:
+                    await asyncio.shield(back)
+                except asyncio.CancelledError:
+                    pass
+
+    async def _hand_back(self, conf, before, alone, folder):
+        await end(alone)
+        # Also after a normal end: Pat may have gone in the middle of something.
+        if not await pactor.silence(conf["port"], conf["baud"]) and not await pactor.silence(conf["port"], conf["baud"]):
+            self._note("l_loud")
+        await self.desk.tx.take_back()
+        pactor.forget(folder)
+        for _ in range(30):  # the last burst may still be on the air
+            if not self.desk.rig.state["ptt"]:
+                break
+            await asyncio.sleep(0.1)
+        for key, cmd in (("freq", "freq"), ("mode", "mode"), ("width", "width")):
+            await self.desk.rig.command({"cmd": cmd, "value": before[key]})
+
+    def _stop_modem(self, why):
+        self.cut("stop_" + why if why else "stopped")
+
+    async def _antenna(self):
+        """The elements need some seconds after a change of the band."""
+        for turn in range(240):
+            state = self.desk.antenna.state
+            if turn > 6 and not (state["enabled"] and state["status"] == "online" and state["moving"]):
+                return
+            await asyncio.sleep(0.25)
+
+    async def _alone(self):
+        """Nobody transmits here unattended."""
+        since = time.monotonic()
+        while True:
+            await asyncio.sleep(1)
+            if any(user == self.user for _, user in self.desk.people.values()):
+                since = time.monotonic()
+            elif time.monotonic() - since > ALONE:
+                self.cut("wl_alone")
+                return
+
+    async def gateways(self, modem):
+        """The stations that Winlink lists for this modem; Pat knows how to ask for them."""
+        self._free()
+        if len(self.main["station"]["locator"]) < 6:
+            raise MailError("wl_loc")
+        try:
+            async with self._pat(None) as (http, _, _):
+                async with http.get(self._base + "rmslist", params={"mode": modem}, timeout=aiohttp.ClientTimeout(total=90)) as answer:
+                    if answer.status != 200:
+                        raise MailError("wl_list")
+                    rows = await answer.json(content_type=None)
+        except (aiohttp.ClientError, asyncio.TimeoutError):
+            raise MailError("wl_list")
+        found = []
+        for r in rows or []:
+            found.append({"call": str(r["callsign"])[:15], "khz": round(float(r["freq"]["khz"]), 3), "grid": str(r["gridsquare"])[:8], "modes": str(r["modes"])[:40],
+                          "km": round(r["distance"]) if r.get("distance") is not None else None, "deg": round(r["azimuth"]) % 360 if r.get("azimuth") is not None else None})
+        return sorted(found, key=lambda r: (r["km"] is None, r["km"], r["call"], r["khz"]))
+
+    @contextlib.asynccontextmanager
+    async def _pat(self, modem):
+        """Pat, running as long as somebody is in here. Gives the session for its web address, its last lines and its last sign of life."""
         program = await self._program()
         self.home.mkdir(parents=True, exist_ok=True, mode=0o700)
         work = Path(tempfile.mkdtemp(dir=self.home, prefix="run-"))
@@ -256,6 +394,10 @@ class Winlink:
                 port = s.getsockname()[1]
             settings = {"mycall": self.call, "secure_login_password": self.config["winlink"]["password"], "locator": self.main["station"]["locator"][:6],
                         "http_addr": "127.0.0.1:%d" % port, "auto_download_size_limit": -1, "version_reporting_disabled": True, "listen": []}
+            if modem == "pactor":
+                conf = self.main["modems"]["pactor"]
+                (work / "modem.txt").write_text(pactor.script(conf))
+                settings["pactor"] = {"path": conf["port"], "baudrate": conf["baud"], "custom_init_script": str(work / "modem.txt")}
             fd = os.open(work / "config.json", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(fd, "w") as f:
                 json.dump(settings, f)
@@ -270,7 +412,8 @@ class Winlink:
             except OSError as err:
                 log.error("Pat: %s", err)
                 raise pat.PatError("wl_start")
-            return await self._talk(process, port, modem)
+            async with self._open(process, port) as opened:
+                yield opened
         finally:
             self._http = None
             if process and process.returncode is None:
@@ -278,7 +421,8 @@ class Winlink:
                 await process.wait()
             shutil.rmtree(work, ignore_errors=True)
 
-    async def _talk(self, process, port, modem):
+    @contextlib.asynccontextmanager
+    async def _open(self, process, port):
         self._base, lines, alive = "http://127.0.0.1:%d/api/" % port, [], [time.monotonic()]
 
         async def listen():
@@ -296,24 +440,37 @@ class Winlink:
 
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=None, sock_connect=5)) as http:
             listener = asyncio.ensure_future(listen())
-            watcher = call = ws = None
             try:
                 for _ in range(150):
                     if process.returncode is not None:
                         break
                     try:
-                        ws = await http.ws_connect("http://127.0.0.1:%d/ws" % port)
-                        break
-                    except aiohttp.ClientError:
+                        async with http.get(self._base + "status") as answer:
+                            await answer.read()
+                        yield http, lines, alive
+                        return
+                    except aiohttp.ClientConnectorError:
                         await asyncio.sleep(0.1)
-                if not ws:
-                    log.error("Pat: %s", lines[-3:])
-                    raise pat.PatError("wl_start")
+                log.error("Pat: %s", lines[-3:])
+                raise pat.PatError("wl_start")
+            finally:
+                await end(listener)
+
+    def _target(self, modem, station):
+        if modem == "telnet":
+            return CMS.split(":")[0], "telnet://%s:CMSTelnet@%s/wl2k" % (quote(self.call, safe=""), CMS)
+        return "%s, %.1f kHz" % (station["call"], station["khz"]), "%s:///%s" % (modem, station["call"])
+
+    async def _session(self, modem, station=None):
+        async with self._pat(modem) as (http, lines, alive):
+            watcher = call = None
+            try:
+                ws = await http.ws_connect(self._base[:-4] + "ws")
                 self._http = http
                 watcher = asyncio.ensure_future(self._watch(ws, alive))
-                self._note("l_dial", CMS.split(":")[0])
+                name, target = self._target(modem, station)
+                self._note("l_dial", name)
                 self.touch(phase="dial")
-                target = "telnet://%s:CMSTelnet@%s/wl2k" % (quote(self.call, safe=""), CMS)
 
                 async def ring():
                     async with http.post(self._base + "connect", data={"url": target}) as answer:
@@ -324,7 +481,7 @@ class Winlink:
                     await asyncio.wait({call}, timeout=1)
                     if self.state["ask"]:
                         alive[0] = time.monotonic()
-                    if time.monotonic() - alive[0] > SILENCE:
+                    if time.monotonic() - alive[0] > (SLOW if modem in RADIO else SILENCE):
                         return "wl_silent", ""
                 try:
                     good = call.result()
@@ -332,7 +489,7 @@ class Winlink:
                     good = False
                 await asyncio.sleep(0.3)  # the last news may still be on their way
             finally:
-                await end(call, watcher, listener)
+                await end(call, watcher)
         text = [line[20:] if re.match(r"\d{4}/\d\d/\d\d \d\d:\d\d:\d\d ", line) else line for line in lines]
         return ("", "") if good else self._reason(text)
 
@@ -344,7 +501,9 @@ class Winlink:
         if re.search(r"secure login failed", whole, re.I):
             return "wl_login", ""
         for line in reversed(lines):
-            for start, error in (("Unable to establish connection to remote: ", "wl_net"), ("Exchange failed: ", "wl_lost")):
+            if line.startswith("pactor initialization failed: "):
+                return "md_silent", line[30:]
+            for start, error in (("Unable to establish connection to remote: ", "wl_noanswer" if self.state["modem"] in RADIO else "wl_net"), ("Exchange failed: ", "wl_lost")):
                 if line.startswith(start):
                     return error, line[len(start):]
         return "wl_lost", ""
@@ -391,10 +550,24 @@ class Winlink:
 
     # -- simulation -------------------------------------------------------------
 
-    async def _pretend(self, lang):
+    async def _pretend(self, lang, modem="sim", station=None):
         """An invented station that has mail. What is in the outbox stays there, nothing leaves this computer."""
+        if not station:
+            return await self._invented(lang, None)
+        rig = self.desk.rig  # the invented radio is really tuned, a modem that may be there is left alone
+        before = {k: rig.state[k] for k in ("freq", "mode", "width")}
+        try:
+            self._note("l_tune", "%.3f kHz" % station["khz"])
+            await rig.command({"cmd": "freq", "value": round(station["khz"] * 1000) - pactor.CENTRE})
+            await rig.command({"cmd": "mode", "value": "PKTUSB"})
+            return await self._invented(lang, station)
+        finally:
+            for key, value in before.items():
+                await rig.command({"cmd": key, "value": value})
+
+    async def _invented(self, lang, station):
         box, language = self.box(), "de" if lang == "de" else "en"
-        self._note("l_dial", "EasyRIG")
+        self._note("l_dial", "%s, %.1f kHz (Simulation)" % (station["call"], station["khz"]) if station else "EasyRIG")
         self.touch(phase="dial")
         await asyncio.sleep(1.5)
         self._note("l_online")

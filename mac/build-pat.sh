@@ -5,8 +5,8 @@
 # The same Go version gives exactly the same file.
 set -euo pipefail
 
-VERSION=1.1.0
-COMMIT=83966f5d19f38f71440b499b8bf8c5fb9c9a73bb
+VERSION=1.0.1
+COMMIT=2ad31e8fc1f1748ac1b00cac9d88da54e3e0efe2
 HERE=$(cd "$(dirname "$0")" && pwd)
 WORK=$(mktemp -d)
 trap 'chmod -R u+w "$WORK"; rm -rf "$WORK"' EXIT

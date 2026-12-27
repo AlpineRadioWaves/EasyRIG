@@ -21,6 +21,7 @@ import tarfile
 import tempfile
 import threading
 import time
+import types
 import sys
 import unittest
 from pathlib import Path
@@ -32,13 +33,14 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, bands, club, cluster, device, ft, ftx, hamlib, lookup, mail, mailbox, origin, pat, rig, rotor, sdr, sdr_worker, tx, ultrabeam, update, upload, weather, winlink, xota
+from easyrig import audio, auth, bands, club, cluster, device, ft, ftx, hamlib, lookup, mail, mailbox, origin, pactor, pat, rig, rotor, sdr, sdr_worker, tx, ultrabeam, update, upload, weather, winlink, xota
 from easyrig import app as server
 from easyrig.app import Server
 from easyrig.bands import band_of
 from easyrig.certs import Certificates
 from easyrig.config import Config
 from easyrig.countries import country
+from easyrig.device import NoDevice
 from easyrig.logbook import LogError, Logbook, clean
 from easyrig.tasks import end
 from fake_air import Air, Station
@@ -46,6 +48,7 @@ from fake_noaa import FakeNoaa
 from fake_xota import FakeSpots
 from fake_devices import FakeMail, FakeRotator, FakeRtlTcp, FakeUltrabeam
 from fake_ftdx10 import FTDX101, FakeRadio
+from fake_ptc import FakeModem
 
 PASSWORD = "correct horse"
 
@@ -728,6 +731,73 @@ class PatTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(pat.find(folder).read_bytes(), b"hello")
 
 
+QUIET = types.SimpleNamespace(state={"enabled": False, "status": "offline", "moving": False, "range": (0, 0), "khz": 0})
+
+
+class FakeRig:
+    """As much of a transceiver as a modem needs."""
+
+    def __init__(self):
+        self.changed, self.readings, self.log, self.locked = asyncio.Event(), 0, [], lambda: False
+        self.state = {"status": "online", "freq": 14205000, "mode": "USB", "width": 2400, "split": False, "ptt": False, "meters": {}, "levels": {"RFPOWER": 1.0}, "vfo": "A", "tx": "A", "other": None}
+        self.caps = {"modes": ["USB", "LSB", "PKTUSB"], "widths": {"PKTUSB": [500, 2400, 3000]}, "levels": {"RFPOWER": {"min": 0, "max": 1}}, "meters": ["SWR"]}
+
+    def sending(self):
+        return [{k: self.state[k] for k in ("freq", "mode", "width")}]
+
+    async def refresh(self):
+        pass
+
+    async def command(self, msg):
+        self.log.append(msg)
+        if msg["cmd"] == "level":
+            self.state["levels"][msg["name"]] = msg["value"]
+        elif self.locked():
+            return "tx_lent"
+        elif msg["cmd"] in ("freq", "mode", "width"):
+            self.state[msg["cmd"]] = msg["value"]
+        return ""
+
+
+class PactorTest(unittest.IsolatedAsyncioTestCase):
+    def modem(self):
+        modem = FakeModem()
+        self.addCleanup(modem.close)
+        return modem
+
+    def test_settings(self):
+        conf = pactor.check_settings({"enabled": True, "model": "ptc2pro", "port": "/dev/ttyUSB0", "level": 4})
+        self.assertEqual((conf["level"], conf["baud"], conf["psk"], conf["fsk"]), (3, 57600, 140, 60))  # a PTC-II knows no PACTOR 4
+        self.assertEqual(pactor.check_settings({"model": "dr9400", "level": 4})["level"], 4)
+        self.assertEqual(pactor.script(conf), "MYLevel 3\nPSKAmpl 140\nFSKAmpl 60\n")
+        for bad in ({"model": "kam"}, {"psk": 9999}, {"baud": 1}, {"level": 7}, {"port": "x\ny"}, {"psk": "a"}):
+            with self.assertRaises(ValueError, msg=bad):
+                pactor.check_settings(bad)
+
+    def test_frame(self):
+        self.assertEqual(pactor._crc(b"123456789"), 0x906E)  # the check value of CRC-16/X-25
+        self.assertEqual(pactor.frame(31, 0xAA, b"G")[:6], b"\xaa\xaa\x1f\xaa\0\0")
+
+    async def test_which_modem(self):
+        modem = self.modem()
+        found = await pactor.probe(modem.port, 9600)
+        self.assertEqual(found["name"], "SCS PTC-IIpro")
+        self.assertIn("PACTOR-III LICENSE: OK", found["text"])
+        self.assertFalse([c for c in modem.commands + modem.heard if c.upper().startswith(("C ", "CONNECT"))])
+        with self.assertRaises(NoDevice) as caught:
+            await pactor.probe("/dev/ttyNOTHING", 9600)
+        self.assertEqual(str(caught.exception), "cable")
+
+    async def test_after_a_crash(self):
+        """The modem was left in the middle of a connection, in hostmode."""
+        modem, folder = self.modem(), Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        modem.host = modem.linked = True
+        pactor.remember(folder, {"port": modem.port, "baud": 57600})
+        await pactor.recover(folder)
+        self.assertEqual((modem.host, modem.linked, list(folder.iterdir())), (False, False, []))
+
+
 class WinlinkTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.dir = Path(tempfile.mkdtemp())
@@ -738,7 +808,10 @@ class WinlinkTest(unittest.IsolatedAsyncioTestCase):
         program.parent.mkdir()
         program.write_text("#!%s\n%s" % (sys.executable, (Path(__file__).parent / "fake_pat.py").read_text()))
         program.chmod(0o755)
-        self.wl = winlink.Winlink(self.config, self.config, False, asyncio.Event())
+        self.rig = FakeRig()
+        self.tx = tx.Transmitter(self.config, False, self.rig, QUIET, types.SimpleNamespace(device=""), self.rig.changed)
+        self.desk = types.SimpleNamespace(rig=self.rig, tx=self.tx, antenna=QUIET, people={1: ("token", "admin")})
+        self.wl = winlink.Winlink(self.config, self.config, False, self.desk, "admin")
 
     async def asyncTearDown(self):
         await self.wl.close()
@@ -803,8 +876,97 @@ class WinlinkTest(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(mailbox.MailError):
                 self.wl.save_account(bad)
 
+    async def by_radio(self, kind, station=None, then=None):
+        """A connection with PACTOR; the modem is asked for its prompt before and after it."""
+        modem = FakeModem()
+        self.addCleanup(modem.close)
+        self.config["modems"]["pactor"].update(enabled=True, model="ptc2pro", port=modem.port)
+        self.config["station"]["iaru"] = 1
+        with mock.patch.dict("os.environ", {"FAKE_PAT": kind}), mock.patch.object(winlink, "ALONE", 1):
+            self.wl.connect("pactor", "de", station or {"call": "oe3xec", "khz": "3608.5"})
+            if then:
+                while self.wl.state["phase"] != "dial" and self.wl.busy():
+                    await asyncio.sleep(0.02)
+                await then()
+            await asyncio.wait_for(asyncio.shield(self.wl._task), 40)
+        self.assertFalse(modem.host or modem.linked or self.tx.lent())
+        self.assertFalse((self.dir / "pactor-active").exists())
+        self.assertEqual((self.rig.state["freq"], self.rig.state["mode"], self.rig.state["width"]), (14205000, "USB", 2400))
+        return self.wl.state["phase"], self.wl.state["error"]
+
+    async def test_pactor(self):
+        self.assertEqual(await self.by_radio("good"), ("failed", "tx_off"))
+        self.config["tx"].update(enabled=True, power=50)
+        self.wl.write({"to": "DL1XYZ", "subject": "Hi", "text": "x"}, [])
+        self.assertEqual(await self.by_radio("good"), ("done", ""))
+        self.assertIn({"cmd": "freq", "value": 3607000}, self.rig.log)
+        self.assertIn({"cmd": "mode", "value": "PKTUSB"}, self.rig.log)
+        self.assertEqual(self.rig.state["levels"]["RFPOWER"], 0.5)
+        self.assertEqual((self.wl.state["sent"], self.wl.state["received"], self.wl.state["station"]), (1, 1, "OE3XEC"))
+        seen = json.loads((self.dir / "winlink" / "mail" / "seen.json").read_text())
+        self.assertTrue(seen["url"].startswith("pactor:///OE3XEC"), seen["url"])
+        self.assertEqual(self.config["winlink"]["stations"]["pactor"], {"call": "OE3XEC", "khz": 3608.5})
+        self.rig.log.clear()
+        self.assertEqual(await self.by_radio("good", {"call": "OE3XEC", "khz": 3799.5}), ("failed", "tx_band"))  # one side of the signal is outside of the band
+        self.assertEqual([m for m in self.rig.log if m["cmd"] == "freq"], [])  # never tuned to it
+        for bad, word in (({"call": "../x", "khz": 3600}, "wl_station"), ({"call": "OE3XEC", "khz": "x"}, "wl_channel"), ({"call": "OE3XEC", "khz": 145000}, "wl_channel")):
+            with self.assertRaises(mailbox.MailError) as caught:
+                self.wl.connect("pactor", "de", bad)
+            self.assertEqual(str(caught.exception), word)
+
+    async def test_pactor_protections(self):
+        self.config["tx"].update(enabled=True)
+
+        async def bad_antenna():
+            self.assertEqual(await self.rig.command({"cmd": "freq", "value": 1}), "tx_lent")
+            self.assertEqual(self.tx.refusal(), "tx_lent")
+            self.rig.state["ptt"] = True
+            for _ in range(4):
+                self.rig.state["meters"] = {"SWR": 5.0}
+                self.rig.readings += 1
+                await asyncio.sleep(0.1)
+            self.rig.state["ptt"] = False
+        self.assertEqual(await self.by_radio("silent", then=bad_antenna), ("failed", "stop_swr"))
+        self.assertEqual(self.tx.state["stop"], {"why": "swr", "swr": 5.0})
+        self.assertEqual(await self.by_radio("good"), ("failed", "tx_locked"))
+        self.tx._put(stop=None)
+
+        async def knob():
+            self.rig.state["freq"] += 500
+        self.assertEqual(await self.by_radio("silent", then=knob), ("failed", "stop_moved"))
+        self.tx._put(stop=None)
+
+        async def endless():
+            self.rig.state["ptt"] = True
+            while not self.tx.state["stop"]:
+                await asyncio.sleep(0.05)
+            self.rig.state["ptt"] = False
+        with mock.patch.object(tx, "LONGEST", 0.5):
+            self.assertEqual(await self.by_radio("silent", then=endless), ("failed", "stop_stuck"))
+        self.tx._put(stop=None)
+
+        async def leave():
+            self.desk.people.clear()
+        self.assertEqual(await self.by_radio("silent", then=leave), ("failed", "wl_alone"))
+
+    async def test_stations(self):
+        rows = await self.wl.gateways("pactor")
+        self.assertEqual([(r["call"], r["khz"], r["km"], r["deg"]) for r in rows], [("OE6XPR", 3598.5, 38, 0), ("OE3XEC", 3608.5, 145, 326)])
+        self.assertEqual(self.wl.state["phase"], "idle")
+
+    async def test_simulation_of_pactor(self):
+        wl = winlink.Winlink(self.config, self.config, True, self.desk, "admin")
+        modem = FakeModem()
+        self.addCleanup(modem.close)
+        self.config["modems"]["pactor"].update(enabled=True, model="ptc2pro", port=modem.port)
+        sleep = asyncio.sleep
+        with mock.patch.object(winlink.asyncio, "sleep", lambda s: sleep(0)):
+            wl.connect("pactor", "de", {"call": "OE3XEC", "khz": 3608.5})
+            await wl._task
+        self.assertEqual((wl.state["phase"], modem.heard, modem.commands, self.rig.state["freq"], self.rig.state["mode"]), ("done", [], [], 14205000, "USB"))
+
     async def test_simulation_sends_nothing(self):
-        wl = winlink.Winlink(self.config, self.config, True, asyncio.Event())
+        wl = winlink.Winlink(self.config, self.config, True, self.desk, "admin")
         self.assertEqual(wl.modems(), ["sim", "telnet"])
         wl.write({"to": "SIMULATION", "subject": "Hi", "text": "x"}, [])
         sleep = asyncio.sleep
@@ -1690,6 +1852,14 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("Secret1", json.dumps([settings, (await self.call(user, "GET", "/api/winlink"))[1]]))
         self.assertEqual((await self.call(admin, "PUT", "/api/modems", {"telnet": {"enabled": False}}))[0], 200)
         self.assertEqual((await self.call(user, "POST", "/api/winlink/connect", {"modem": "telnet"}))[0], 400)
+        await self.call(admin, "PUT", "/api/rotor", {"enabled": True, "model": 603, "port": "/dev/ttyUSB7", "baud": 1200, "stop": 180, "offset": 0, "beam": 60})
+        for conf, word in (({"model": "ptc2pro"}, "port"), ({"port": "/dev/ttyUSB1"}, "model"), ({"model": "kam", "port": "/dev/ttyUSB1"}, "invalid"), ({"model": "ptc2pro", "port": "/dev/ttyUSB7"}, "port_used")):
+            self.assertEqual((await self.call(admin, "PUT", "/api/modems", {"pactor": {"enabled": True, **conf}}))[1], {"error": word})
+        self.assertEqual((await self.call(admin, "PUT", "/api/modems", {"pactor": {"enabled": True, "model": "dr9400", "port": "/dev/ttyUSB1", "level": 4}}))[0], 200)
+        self.assertEqual((await self.call(user, "GET", "/api/settings"))[1]["winlink"]["modems"], ["sim", "pactor"])
+        self.assertEqual((await self.call(user, "POST", "/api/winlink/station", {"modem": "pactor", "station": {"call": "oe3xec", "khz": 3608.5}}))[0], 200)
+        self.assertEqual((await self.call(user, "GET", "/api/winlink"))[1]["stations"], {"pactor": {"call": "OE3XEC", "khz": 3608.5}})
+        self.assertEqual((await self.call(user, "GET", "/api/gateways/telnet"))[0], 404)
         for bad in ({"items": [{"box": "out", "mid": "../../config"}], "to": "trash"}, {"items": [{"box": "in", "mid": mid}], "to": "out"}, {"items": 3}):
             self.assertEqual((await self.call(user, "POST", "/api/winlink/move", bad))[0], 400)
         self.assertEqual((await self.call(user, "POST", "/api/winlink/contacts", {"contacts": [{"name": "Max", "address": "max@example.org"}]}))[0], 200)
@@ -1729,7 +1899,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.person("Admin", PASSWORD))[1], 200)
 
         # Nothing of the station's settings, not even to read.
-        for method, path in (("PUT", "/api/rig"), ("PUT", "/api/rotor"), ("PUT", "/api/antenna"), ("PUT", "/api/audio"), ("GET", "/api/sdr"), ("PUT", "/api/sdr"), ("PUT", "/api/tx"), ("PUT", "/api/cluster"), ("PUT", "/api/modems"), ("POST", "/api/system/reboot"), ("POST", "/api/system/upgrade"), ("PUT", "/api/remote"), ("GET", "/api/system"), ("GET", "/ws/terminal"), ("PUT", "/api/station"), ("PUT", "/api/club"), ("POST", "/api/users"),
+        for method, path in (("PUT", "/api/rig"), ("PUT", "/api/rotor"), ("PUT", "/api/antenna"), ("PUT", "/api/audio"), ("GET", "/api/sdr"), ("PUT", "/api/sdr"), ("PUT", "/api/tx"), ("PUT", "/api/cluster"), ("PUT", "/api/modems"), ("POST", "/api/modems/probe"), ("POST", "/api/system/reboot"), ("POST", "/api/system/upgrade"), ("PUT", "/api/remote"), ("GET", "/api/system"), ("GET", "/ws/terminal"), ("PUT", "/api/station"), ("PUT", "/api/club"), ("POST", "/api/users"),
                              ("DELETE", "/api/users?name=Eva"), ("POST", "/api/club/end"), ("PUT", "/api/mail"), ("GET", "/api/models"), ("POST", "/api/update/install"), ("POST", "/api/update/check")):
             self.assertEqual(await self.call(one, method, path, {}), (403, {"error": "admin"}), path)
         self.assertEqual(set((await self.call(one, "GET", "/api/settings"))[1]), {"operator", "services", "winlink"})

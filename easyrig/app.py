@@ -17,11 +17,12 @@ from . import __version__, audio, auth, ft, hamlib
 from .certs import Certificates, host_label, local_addresses
 from .config import Config
 from .countries import country
+from .device import NoDevice
 from .lookup import SERVICES, Lookup
 from .origin import Origins
 from .logbook import Logbook, LogError
 from .mailbox import MailError
-from . import club, cluster, mail, rotor, sdr, tx, ultrabeam, winlink
+from . import club, cluster, mail, pactor, pat, rotor, sdr, tx, ultrabeam, winlink
 from .rig import Rig, check_settings
 from .tasks import end
 from .system import System, characters, size
@@ -34,7 +35,7 @@ log = logging.getLogger("easyrig")
 STATIC = Path(__file__).parent / "static"
 OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset", "/api/busy"}
 # All that the users of a club station may do, everything else is for the administrator.
-FOR_USERS = re.compile(r"GET (/ws|/ws/audio|/ws/spectrum|/ws/mic|/api/(spots|lines|worked|weather|xota|settings|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
+FOR_USERS = re.compile(r"GET (/ws|/ws/audio|/ws/spectrum|/ws/mic|/api/(spots|lines|worked|weather|xota|settings|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|gateways/\w+|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
                        r"|POST /api/(log|log/import|log/\d+/send|password|winlink/\w+)|PUT /api/(operator|targets|services|log/\d+)|DELETE /api/log/\d+")
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; connect-src 'self' wss:; img-src 'self' data:; "
@@ -109,6 +110,7 @@ class Server:
         self.club_book = None  # the same for the club station as a whole
         self.codes, self.mails, self._mailing = mail.Codes(), auth.Throttle(), set()
         self.sockets, self.models, self._tasks = {}, [], []
+        self._gateways = {}  # modem -> (when, stations, for which locator)
         self.updater, self.system, self.origins = Updater(self._restart), System(), Origins()
         self.done, self.restart = asyncio.Event(), False
         self.lookup, self.weather = Lookup(self.config), Weather(self.config)
@@ -174,6 +176,8 @@ class Server:
         r.add_get("/api/lookup", self.get_lookup)
         r.add_put("/api/services", self.put_services)
         r.add_put("/api/modems", self.put_modems)
+        r.add_post("/api/modems/probe", self.probe_modem)
+        r.add_get(r"/api/gateways/{modem:\w+}", self.get_gateways)
         r.add_get("/api/winlink", self.get_winlink)
         r.add_get(r"/api/winlink/{box:\w+}", self.get_mails)
         r.add_get(r"/api/winlink/{box:\w+}/{mid:[\w-]+}", self.get_mail)
@@ -215,10 +219,12 @@ class Server:
         self.ft.start()
         self.cluster = cluster.Cluster(self.config, self.sim, self.rig.changed)
         self.cluster.start()
+        if not self.sim:
+            await pactor.recover(Path(self.config.dir))
         for device in (self.rig, self.rotor, self.antenna):
             device.start()
         self.uploader = Uploader(self.config, self.log, self.sim)
-        self.winlink = winlink.Winlink(self.config, self.config, self.sim, self.rig.changed)
+        self.winlink = winlink.Winlink(self.config, self.config, self.sim, self, auth.ADMIN)
         self._members_lock = asyncio.Lock()
         await self._sync_members()
         await self.origins.refresh()
@@ -349,6 +355,8 @@ class Server:
 
     async def _send_away(self, user, over=False):
         """Log a user out everywhere. over: tell him that his time has run out."""
+        if user in self.members:
+            self.members[user].winlink.cut("over")
         self.sessions.drop_user(user)
         await self._hang_up(lambda token, who: who == user, over)
 
@@ -384,9 +392,9 @@ class Server:
                 await self.members.pop(name).close()
             for name in wanted:
                 if name not in self.members:
-                    self.members[name] = club.Member(self.config, name, self.sim, self.rig.changed)
+                    self.members[name] = club.Member(self.config, name, self.sim, self)
             if self.config["club"]["on"] and not self.club_book:
-                self.club_book = club.Member(self.config, None, self.sim, self.rig.changed)
+                self.club_book = club.Member(self.config, None, self.sim, self)
             elif self.club_book and not self.config["club"]["on"]:
                 old, self.club_book = self.club_book, None
                 await old.close()
@@ -756,7 +764,7 @@ class Server:
         info = await self._hash(self.certs.info)
         return web.json_response({
             "operator": None if mine is self else mine.config["station"], "station": self.config["station"], "rig": self.config["rig"], "rotor": self.config["rotor"], "antenna": self.config["antenna"], "rotors": self.rotors, "audio": self.config["audio"], "sdr": self.config["sdr"], "tx": self.config["tx"], "cluster": self._cluster_info(), "system": self.system.info(), "remote": self._remote(request), "services": services,
-            "ports": serial_ports(self.sim), "sounds": await audio.list_devices(self.sim), "tls": info, "club": self._club(), "mail": self._mail(), "modems": self.config["modems"], "winlink": self._account(mine),
+            "ports": serial_ports(self.sim), "sounds": await audio.list_devices(self.sim), "tls": info, "club": self._club(), "mail": self._mail(), "modems": self.config["modems"], "pactor_models": [{"id": k, "name": n, "level": l, "baud": b} for k, (n, l, b) in pactor.MODELS.items()], "winlink": self._account(mine),
             "club_services": {**self.club_book.lookup.info(), **self.club_book.uploader.info()} if self.club_book else None})
 
     async def put_operator(self, request):
@@ -1009,9 +1017,51 @@ class Server:
         return {"call": mine.winlink.call, "own": own["call"], "password": bool(own["password"]), "modems": mine.winlink.modems()}
 
     async def put_modems(self, request):
-        self.config["modems"] = winlink.check_modems(await request.json())
+        try:
+            new = winlink.check_modems(await request.json())
+        except (ValueError, TypeError, AttributeError) as err:
+            return problem("port" if str(err) == "port" else "invalid")
+        port = new["pactor"]["port"]
+        if port and port in {self.config[name]["port"] for name in ("rig", "rotor", "antenna")}:
+            return problem("port_used")
+        if new["pactor"]["enabled"] and not (port and new["pactor"]["model"]):
+            return problem("port" if not port else "model")
+        if any(w and w.busy() for w in [self.winlink, *(m.winlink for m in self.members.values())]):
+            return problem("wl_wait")
+        self.config["modems"] = new
         self.config.save()
         return web.json_response(self.config["modems"])
+
+    async def probe_modem(self, request):
+        """Ask the modem who it is; nothing is transmitted. Works in the simulation, too."""
+        data = await request.json()
+        try:
+            conf = winlink.check_modems({"pactor": data})["pactor"]
+            if not conf["port"]:
+                return problem("port")
+            if self.tx.lent() or any(w and w.busy() for w in [self.winlink, *(m.winlink for m in self.members.values())]):
+                return problem("wl_wait")
+            return web.json_response(await pactor.probe(conf["port"], conf["baud"]))
+        except NoDevice as err:
+            return problem("md_" + str(err))
+        except (ValueError, TypeError, AttributeError, OSError):
+            return problem("invalid")
+
+    async def get_gateways(self, request):
+        """Asked at most every six hours, the list is the same for everybody."""
+        modem = request.match_info["modem"]
+        if modem not in winlink.RADIO:
+            return problem("invalid", 404)
+        kept = self._gateways.get(modem)
+        if not kept or "fresh" in request.query or time.time() - kept[0] > 21600 or kept[2] != self.config["station"]["locator"]:
+            try:
+                rows = await self._mine(request).winlink.gateways(modem)
+            except (MailError, pat.PatError) as err:
+                return problem(str(err))
+            except (ValueError, KeyError, TypeError):
+                return problem("wl_list")
+            kept = self._gateways[modem] = (time.time(), rows, self.config["station"]["locator"])
+        return web.json_response({"time": int(kept[0]), "rows": kept[1]})
 
     @staticmethod
     def _since(request):
@@ -1071,7 +1121,11 @@ class Server:
             elif action == "account":
                 mine.save_account(data)
             elif action == "connect":
-                mine.connect(data.get("modem"), str(data.get("lang", "en")))
+                mine.connect(data.get("modem"), str(data.get("lang", "en")), data.get("station"))
+            elif action == "station":
+                if data.get("modem") not in winlink.RADIO:
+                    raise MailError("invalid")
+                mine.keep_station(data["modem"], data.get("station"))
             elif action == "disconnect":
                 await mine.disconnect()
             elif action == "answer":

@@ -72,6 +72,19 @@ async def connect(request):
     return web.json_response({"NumReceived": 1})
 
 
+async def status(_):
+    return web.json_response({"connected": False})
+
+
+async def rmslist(request):
+    """Two stations as Pat lists them, the closer one last."""
+    if request.query["mode"] != "pactor":
+        return web.Response(status=500)
+    freq = lambda khz: {"hz": int(khz * 1000), "khz": khz, "desc": ""}
+    return web.json_response([{"callsign": "OE3XEC", "gridsquare": "JN78LC", "distance": 145.2, "azimuth": 325.7, "modes": "Pactor 2,3,4", "freq": freq(3608.5), "dial": freq(3607)},
+                              {"callsign": "OE6XPR", "gridsquare": "JN76US", "distance": 38.4, "azimuth": 359.8, "modes": "Pactor 2,3", "freq": freq(3598.5), "dial": freq(3597)}])
+
+
 async def disconnect(request):
     stopped.append(1)
     return web.json_response({})
@@ -81,7 +94,7 @@ async def main():
     global answers
     answers = asyncio.Queue()
     app = web.Application()
-    app.add_routes([web.get("/ws", ws), web.post("/api/connect", connect), web.post("/api/disconnect", disconnect)])
+    app.add_routes([web.get("/ws", ws), web.post("/api/connect", connect), web.post("/api/disconnect", disconnect), web.get("/api/status", status), web.get("/api/rmslist", rmslist)])
     runner = web.AppRunner(app)
     await runner.setup()
     host, port = config["http_addr"].split(":")

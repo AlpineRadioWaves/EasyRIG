@@ -155,6 +155,7 @@ class Rig(Device):
         self.restore, self.unkeyed = [], 0  # menu items to set back; how often the radio denied that it transmits
         self.readings = 0  # how often the meters were read
         self.max_power = lambda: 1.0
+        self.locked = lambda: False  # while a modem uses the radio it has to stay where it is
         self._mark = config.dir / "transmitting"  # still there after a crash: the radio may be stuck
         self._watched = None  # how to switch the second receiver off again
         super().__init__(config, sim)
@@ -530,6 +531,8 @@ class Rig(Device):
             return "offline"
         if self.state["ptt"] and not (self.keyed and msg["cmd"] == "level" and msg.get("name") in ("MICGAIN", "COMP", "RFPOWER")):
             return "transmitting"
+        if self.locked() and msg["cmd"] not in ("level", "func"):
+            return "tx_lent"
         try:
             return await self._do(msg) or ""
         except RigError as err:
