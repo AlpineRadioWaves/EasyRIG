@@ -1,4 +1,4 @@
-import { LANGS, TEXTS } from "/static/i18n.js";
+import english from "/static/lang/en.js";
 import { Receiver, TOP } from "/static/receiver.js";
 
 // -- helpers ---------------------------------------------------------------
@@ -7,10 +7,18 @@ const store = {
   get(key, fallback) { try { return localStorage.getItem("easyrig." + key) ?? fallback; } catch { return fallback; } },
   set(key, value) { try { localStorage.setItem("easyrig." + key, value); } catch { /* private window */ } },
 };
-const known = Object.keys(LANGS);
-let lang = store.get("lang") || (navigator.languages || []).map((l) => l.slice(0, 2)).find((l) => known.includes(l)) || "en";
-const t = (key) => (TEXTS[key] || [key, key, key, key, key])[known.indexOf(lang)];
-const fail = (word) => t(TEXTS["e_" + word] ? "e_" + word : "e_other");
+// One file per language under lang/; only English and the chosen one are loaded.
+const LANGS = { de: "Deutsch", en: "English", fr: "Français", es: "Español", pt: "Português", nl: "Nederlands", da: "Dansk",
+  sv: "Svenska", nb: "Norsk", ru: "Русский", zh: "中文", ja: "日本語", ko: "한국어" };
+let lang = "en", texts = english;
+const t = (key) => texts[key] ?? english[key] ?? key;
+const fail = (word) => t(english["e_" + word] ? "e_" + word : "e_other");
+async function speak(code) {
+  if (!LANGS[code]) return;
+  texts = (await import(`/static/lang/${code}.js`)).default;
+  lang = code;
+}
+const wanted = () => (navigator.languages || []).map((l) => l.slice(0, 2).toLowerCase()).map((l) => (["no", "nn"].includes(l) ? "nb" : l)).find((l) => LANGS[l]);
 
 /** h("div.class", { attributes, onclick }, children...) */
 function h(tag, attrs, ...children) {
@@ -128,13 +136,16 @@ function tabs() {
 }
 
 function languagePicker() {
-  return h("select.i", { "aria-label": t("lang"), style: null, onchange: (e) => { lang = e.target.value; store.set("lang", lang); draw(); } },
+  return h("select.i", { "aria-label": t("lang"), style: null, onchange: async (e) => {
+    try { await speak(e.target.value); store.set("lang", lang); } catch { /* no connection: the language stays */ }
+    draw();
+  } },
     options(Object.entries(LANGS), lang));
 }
 
 function draw() {
   live = [];
-  document.documentElement.lang = lang;
+  document.documentElement.lang = lang === "zh" ? "zh-Hans" : lang; // decides which form of a character is drawn
   receiver.canvas = null;
   if (!me.login) { receiver.on && receiver.stop(); app.replaceChildren(...gate()); return; }
   const pages = { station: stationPage, log: logPage, settings: settingsPage, about: aboutPage };
@@ -210,7 +221,7 @@ function rigPanel() {
     knobs(), note);
 }
 
-/** One VFO. Both have their fixed place; the one in use is highlighted and can be tuned, a click on the other switches to it. */
+/** One VFO. Both have their fixed place; the one in use is highlighted and can be tuned, a click on the other switches to it, the mouse wheel tunes both. */
 function frequency(letter) {
   const active = () => !rig.caps.vfos || rig.vfo === letter;
   const head = h("div.quiet"), box = h("div.freq", { tabindex: 0, role: "spinbutton", "aria-label": t("enterF"), title: t("tuneH") });
@@ -229,16 +240,17 @@ function frequency(letter) {
     box.setAttribute("aria-valuenow", shown);
     box.setAttribute("aria-valuetext", (shown / 1000).toFixed(2) + " kHz");
   };
+  const wait = hold("freq" + letter);
   const tune = (hz) => {
-    if (rig.ptt || hz < 10000 || !active()) return;
+    if (rig.ptt || hz < 10000) return;
     shown = hz;
     paint();
-    hold("freq").send(() => ({ cmd: "freq", value: shown }));
+    wait.send(() => ({ cmd: "freq", value: shown, vfo: letter }));
   };
   const turn = (by, size) => tune(shown + by * size);
   box.addEventListener("wheel", (e) => {
     const size = Number(e.target.dataset?.step);
-    if (!size || !active()) return;
+    if (!size || !e.deltaY) return;
     e.preventDefault();
     turn(e.deltaY < 0 ? 1 : -1, size);
   }, { passive: false });
@@ -273,7 +285,7 @@ function frequency(letter) {
     const on = active(), now = on ? rig : rig.other;
     el.hidden = !now; // some radios only report the VFO in use
     if (!now) return;
-    if (!(on && hold("freq").active()) && shown !== now.freq) { shown = now.freq; paint(); }
+    if (!wait.active() && shown !== now.freq) { shown = now.freq; paint(); }
     el.classList.toggle("idle", !on);
     typing.classList.toggle("away", !on);
     box.title = t(on ? "tuneH" : "pickV");
@@ -357,7 +369,9 @@ function knobs() {
   const percent = (v) => Math.round(v * 100) + " %", hertz = (v) => Math.round(v) + " Hz", voice = () => VOICE.includes(rig.mode);
   const level = (name, label, text, usable, func) => {
     if (!levels[name]) return;
-    const { min, max } = levels[name], step = levels[name].step || (max - min) / 100;
+    const { min, max } = levels[name];
+    let step = levels[name].step || (max - min) / 100;
+    if (step < 1) step = (max - min) / Math.round((max - min) / step); // 0.003922 would end at 99.6 %, 1/255 reaches 100 %
     // Some radios report 1..3200 in steps of 10; the slider should still stop at 1000, not at 1001.
     list.push(knob({ name, label, min: step >= 1 ? Math.ceil(min / step) * step : min, max, step, func: funcs.includes(func) && func, usable, text,
       read: () => rig.levels[name], write: (value) => ({ cmd: "level", name, value }) }));
@@ -380,7 +394,7 @@ function knobs() {
 
 function powerKnob() {
   const limits = rig.caps?.levels.RFPOWER;
-  return limits ? knob({ name: "RFPOWER", label: t("pwr"), min: limits.min, max: limits.max, step: limits.step || 0.01, usable: () => true,
+  return limits ? knob({ name: "RFPOWER", label: t("pwr"), min: limits.min, max: limits.max, step: 0.01, usable: () => true,
     text: (v) => Math.round(v * 100) + " %", read: () => rig.levels.RFPOWER, write: (value) => ({ cmd: "level", name: "RFPOWER", value }) }) : null;
 }
 
@@ -401,6 +415,20 @@ function knob({ name, label, min, max, step, func, usable, text, read, write }) 
   });
   return box;
 }
+
+/** The mouse wheel moves the slider under the pointer, about one percent per notch. */
+let wheeled = 0;
+app.addEventListener("wheel", (e) => {
+  const slider = e.target.closest?.(".knob")?.querySelector("input[type=range]");
+  if (!slider || slider.disabled || !e.deltaY || e.ctrlKey) return; // Ctrl and wheel zooms the page
+  e.preventDefault();
+  if (e.timeStamp - wheeled < 30) return; // a trackpad sends far more events than a wheel has notches
+  wheeled = e.timeStamp;
+  const step = Number(slider.step) || 1, notch = Math.max(1, Math.round((slider.max - slider.min) / 100 / step)) * step;
+  const before = slider.value;
+  slider.value = Number(before) + (e.deltaY < 0 ? notch : -notch);
+  if (slider.value !== before) slider.dispatchEvent(new Event("input", { bubbles: true }));
+}, { passive: false });
 
 // -- station ---------------------------------------------------------------
 
@@ -827,8 +855,7 @@ function stationCard(s) {
   const where = h("p");
   const place = () => {
     const c = coordinates(f.locator.value.trim()), show = (n, plus, minus) => `${Math.abs(n).toLocaleString(lang, { minimumFractionDigits: c.digits, maximumFractionDigits: c.digits })}° ${n < 0 ? minus : plus}`;
-    const east = { de: "O" }[lang] || "E", west = ["fr", "es", "pt"].includes(lang) ? "O" : "W";
-    where.textContent = c ? `${t("llOk")} ${show(c.lat, "N", "S")}, ${show(c.lon, east, west)}` : f.locator.value.trim() ? t("llBad") : t("locN");
+    where.textContent = c ? `${t("llOk")} ${show(c.lat, t("cN"), t("cS"))}, ${show(c.lon, t("cE"), t("cW"))}` : f.locator.value.trim() ? t("llBad") : t("locN");
   };
   f.locator.addEventListener("input", place);
   place();
@@ -861,7 +888,7 @@ const stateLine = (device, name) => {
 function rotorCard(s) {
   const c = s.rotor, on = h("input", { type: "checkbox", checked: c.enabled, onchange: () => { rest.hidden = !on.checked; } });
   const number = (value, min, max) => h("input.i", { type: "number", value, min, max, step: 1 });
-  const makers = [...new Set(s.rotors.map((r) => r.maker))], now = s.rotors.find((r) => r.id === c.model) || s.rotors.find((r) => r.name === "GS-232A");
+  const makers = [...new Set(s.rotors.map((r) => r.maker))], now = s.rotors.find((r) => r.id === c.model) || s.rotors.find((r) => r.name === "GS-232B");
   const model = h("select.i"), fill = (id) => model.replaceChildren(...options(s.rotors.filter((r) => r.maker === maker.value).map((r) => [r.id, r.name]), id));
   const maker = h("select.i", { onchange: () => fill() }, options(makers.map((m) => [m, m]), now.maker));
   fill(now.id);
@@ -1040,6 +1067,7 @@ function aboutPage() {
 
 // -- start -----------------------------------------------------------------
 
+await speak(store.get("lang") || wanted()).catch(() => { /* English is always there */ });
 me = await api("GET", "me");
 draw();
 connect();

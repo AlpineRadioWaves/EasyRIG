@@ -1,5 +1,89 @@
 [
   {
+    "version": "0.8.0",
+    "date": "2026-12-27",
+    "notes": {
+      "de": [
+        "Acht neue Sprachen: Niederländisch, Dänisch, Schwedisch, Norwegisch, Russisch, Chinesisch, Japanisch, Koreanisch",
+        "Das Mausrad verstellt auch die Frequenz des zweiten, nicht aktiven VFO",
+        "Das Mausrad bewegt jeden Schieberegler unter dem Mauszeiger",
+        "Beim Rotor ist Yaesu GS-232B vorausgewählt"
+      ],
+      "en": [
+        "Eight new languages: Dutch, Danish, Swedish, Norwegian, Russian, Chinese, Japanese, Korean",
+        "The mouse wheel also tunes the second VFO that is not in use",
+        "The mouse wheel moves any slider under the pointer",
+        "Yaesu GS-232B is preselected for the rotator"
+      ],
+      "fr": [
+        "Huit nouvelles langues : néerlandais, danois, suédois, norvégien, russe, chinois, japonais, coréen",
+        "La molette règle aussi la fréquence du second VFO, non actif",
+        "La molette déplace tout curseur placé sous le pointeur",
+        "Yaesu GS-232B est présélectionné pour le rotor"
+      ],
+      "es": [
+        "Ocho idiomas nuevos: neerlandés, danés, sueco, noruego, ruso, chino, japonés, coreano",
+        "La rueda del ratón también sintoniza el segundo VFO, el no activo",
+        "La rueda del ratón mueve cualquier control deslizante bajo el puntero",
+        "Yaesu GS-232B está preseleccionado para el rotor"
+      ],
+      "pt": [
+        "Oito novos idiomas: neerlandês, dinamarquês, sueco, norueguês, russo, chinês, japonês, coreano",
+        "A roda do rato também sintoniza o segundo VFO, o não ativo",
+        "A roda do rato move qualquer controlo deslizante sob o ponteiro",
+        "Yaesu GS-232B está pré-selecionado para o rotor"
+      ],
+      "nl": [
+        "Acht nieuwe talen: Nederlands, Deens, Zweeds, Noors, Russisch, Chinees, Japans, Koreaans",
+        "Het muiswiel wijzigt ook de frequentie van de tweede, niet actieve VFO",
+        "Het muiswiel beweegt elke schuifregelaar onder de muisaanwijzer",
+        "Bij de rotor is Yaesu GS-232B vooraf gekozen"
+      ],
+      "da": [
+        "Otte nye sprog: hollandsk, dansk, svensk, norsk, russisk, kinesisk, japansk, koreansk",
+        "Musehjulet ændrer også frekvensen på den anden, ikke aktive VFO",
+        "Musehjulet flytter enhver skyder under markøren",
+        "Yaesu GS-232B er forvalgt til rotoren"
+      ],
+      "sv": [
+        "Åtta nya språk: nederländska, danska, svenska, norska, ryska, kinesiska, japanska, koreanska",
+        "Mushjulet ändrar även frekvensen på den andra, inaktiva VFO:n",
+        "Mushjulet flyttar varje reglage under pekaren",
+        "Yaesu GS-232B är förvald för rotorn"
+      ],
+      "nb": [
+        "Åtte nye språk: nederlandsk, dansk, svensk, norsk, russisk, kinesisk, japansk, koreansk",
+        "Musehjulet endrer også frekvensen på den andre, ikke aktive VFO-en",
+        "Musehjulet flytter enhver glidebryter under pekeren",
+        "Yaesu GS-232B er forhåndsvalgt for rotoren"
+      ],
+      "ru": [
+        "Восемь новых языков: нидерландский, датский, шведский, норвежский, русский, китайский, японский, корейский",
+        "Колесо мыши меняет частоту и второго, неактивного VFO",
+        "Колесо мыши двигает любой ползунок под указателем",
+        "Для поворотного устройства заранее выбран Yaesu GS-232B"
+      ],
+      "zh": [
+        "新增八种语言：荷兰语、丹麦语、瑞典语、挪威语、俄语、中文、日语、韩语",
+        "鼠标滚轮也可调节第二个未使用的 VFO 的频率",
+        "鼠标滚轮可移动指针下的任何滑块",
+        "旋转器默认选择 Yaesu GS-232B"
+      ],
+      "ja": [
+        "8 つの言語を追加：オランダ語、デンマーク語、スウェーデン語、ノルウェー語、ロシア語、中国語、日本語、韓国語",
+        "使用していないもう一方の VFO もマウスホイールで周波数を変更できます",
+        "マウスホイールで、ポインターの下のスライダーを動かせます",
+        "ローテーターの初期選択は Yaesu GS-232B です"
+      ],
+      "ko": [
+        "8개 언어 추가: 네덜란드어, 덴마크어, 스웨덴어, 노르웨이어, 러시아어, 중국어, 일본어, 한국어",
+        "사용 중이 아닌 두 번째 VFO의 주파수도 마우스 휠로 변경",
+        "마우스 휠로 포인터 아래의 슬라이더 이동",
+        "로테이터는 Yaesu GS-232B가 기본 선택됨"
+      ]
+    }
+  },
+  {
     "version": "0.7.0",
     "date": "2026-12-27",
     "notes": {

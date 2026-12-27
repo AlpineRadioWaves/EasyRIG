@@ -1,6 +1,8 @@
 """python3 -m unittest discover tests   (needs aiohttp and openssl; the radio test needs Hamlib)"""
 
 import asyncio
+import json
+import re
 import shutil
 import sqlite3
 import ssl
@@ -164,7 +166,27 @@ class UpdateTest(unittest.TestCase):
         self.assertEqual(updater.installed[0]["version"], easyrig.__version__)
         for entry in updater.installed:
             self.assertEqual({len(lines) for lines in entry["notes"].values()}, {len(entry["notes"]["en"])})
-            self.assertEqual(set(entry["notes"]), {"de", "en", "fr", "es", "pt"})
+            self.assertGreaterEqual(set(entry["notes"]), {"de", "en", "fr", "es", "pt"})
+        languages = {p.stem for p in (Path(easyrig.__file__).parent / "static" / "lang").glob("*.js")}
+        self.assertEqual(set(updater.installed[0]["notes"]), languages)
+
+    def test_every_text_in_every_language(self):
+        folder, found = Path(easyrig.__file__).parent / "static", {}
+        for path in (folder / "lang").glob("*.js"):
+            lines = path.read_text("utf-8").strip().splitlines()
+            self.assertEqual((lines[0], lines[-1]), ("export default {", "};"))
+            found[path.stem] = {}
+            for line in lines[1:-1]:
+                key, value = line.strip().rstrip(",").split(": ", 1)
+                self.assertNotIn(key, found[path.stem], path.name)
+                found[path.stem][key] = json.loads(value)
+                self.assertTrue(json.loads(value).strip(), (path.name, key))
+        code = (folder / "app.js").read_text("utf-8")
+        self.assertEqual(set(re.findall(r'(\w\w): "', code[code.index("const LANGS"):code.index("let lang")])), set(found))
+        for name, texts in found.items():
+            self.assertEqual(set(texts), set(found["en"]), name)
+        for key in re.findall(r'\bt\("(\w+)"\)', code):
+            self.assertIn(key, found["en"])
 
     def test_newer(self):
         updater = update.Updater()
@@ -718,6 +740,10 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
             await until(lambda: state.get("status") == "online" and state.get("freq"))
             await ws.send_json({"cmd": "freq", "value": 7074000})
             await until(lambda: state["freq"] == 7074000 and state["band"] == "40 m")
+            await until(lambda: state["other"])
+            await ws.send_json({"cmd": "freq", "value": 7100000, "vfo": "B"})
+            await until(lambda: state["other"]["freq"] == 7100000)
+            self.assertEqual((state["freq"], state["vfo"]), (7074000, "A"))
             await ws.send_json({"cmd": "mode", "value": "PKTUSB"})
             await until(lambda: state["mode"] == "PKTUSB")
             await ws.send_json({"cmd": "ptt", "value": 1})
@@ -798,8 +824,20 @@ class HamlibTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(await radio.command({"cmd": "width", "value": width}), "")
                 await radio._read_mode()
                 self.assertEqual(radio.state["width"], width)
+            for freq in (7080000, 21080000):  # the VFO not in use, also on another band
+                self.assertEqual(await radio.command({"cmd": "freq", "value": freq, "vfo": "B"}), "")
+                self.assertEqual((fake.values["FA"], int(fake.values["FB"]), fake.values["VS"]), ("014074000", freq, "0"))
+            self.assertEqual(await radio.command({"cmd": "freq", "value": 14075000, "vfo": "A"}), "")
+            self.assertEqual(await radio.command({"cmd": "freq", "value": 14075000, "vfo": "C"}), "invalid")
+            self.assertEqual((fake.values["FA"], fake.values["FB"]), ("014075000", "021080000"))
+            self.assertEqual(await radio.command({"cmd": "freq", "value": 14074000}), "")
+            await asyncio.sleep(3)
+            self.assertEqual((radio.state["freq"], radio.state["other"]["freq"], radio.state["vfo"]), (14074000, 21080000, "A"))
             self.assertEqual(await radio.command({"cmd": "copy"}), "")
             self.assertEqual(await radio.command({"cmd": "vfo", "value": "B"}), "")
+            self.assertEqual(await radio.command({"cmd": "freq", "value": 3700000, "vfo": "A"}), "")
+            self.assertEqual((fake.values["FA"], fake.values["VS"]), ("003700000", "1"))
+            self.assertEqual(await radio.command({"cmd": "freq", "value": 14074000, "vfo": "A"}), "")
             self.assertEqual(fake.values["VS"], "1")
             self.assertEqual(await radio.command({"cmd": "freq", "value": 14230000}), "")
             self.assertEqual((fake.values["FA"], fake.values["FB"]), ("014074000", "014230000"))

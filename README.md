@@ -16,7 +16,7 @@ Remote control of an amateur radio station in the browser: a Raspberry Pi (or an
 | HTTPS with a self-signed certificate, password login | Spectrum scope |
 | Name, location and locator from QRZ.com and HamQTH with your own accounts | |
 | QSO upload to Wavelog / Cloudlog and Club Log | |
-| German, English, French, Spanish, Portuguese | |
+| German, English, French, Spanish, Portuguese, Dutch, Danish, Swedish, Norwegian, Russian, Chinese, Japanese, Korean | |
 
 ## Installation
 

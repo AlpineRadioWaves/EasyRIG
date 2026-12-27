@@ -71,6 +71,10 @@ class SimLink:
     def close(self):
         pass
 
+    async def ask_vfo(self, command):
+        _, vfo, freq = command.split()  # only set_freq so far
+        self.data[vfo][0] = int(freq)
+
     async def ask(self, command, timeout=0):
         await asyncio.sleep(0.002)
         name, *arg = command.split()
@@ -290,8 +294,15 @@ class Rig(Device):
             freq = int(msg["value"])
             if not 10_000 <= freq <= 100_000_000_000:
                 return "invalid"
-            await ask("set_freq %d" % freq)
-            self._put("freq", freq)
+            vfo = msg.get("vfo", self.state["vfo"])
+            if caps["vfos"] and vfo != self.state["vfo"]:  # the one not in use: set it without switching
+                if vfo not in ("A", "B") or not self.state["other"]:
+                    return "invalid"
+                await self._link.ask_vfo("set_freq VFO%s %d" % (vfo, freq))
+                self._put("other", {**self.state["other"], "freq": freq})
+            else:
+                await ask("set_freq %d" % freq)
+                self._put("freq", freq)
         elif kind == "band":
             if msg["value"] not in caps["bands"]:
                 return "invalid"

@@ -146,30 +146,42 @@ class Rigctld:
     async def ask(self, command, timeout=8):
         """Send one command, return its answer as a dict; plain values are under ''."""
         async with self._lock:
+            return await self._ask(command, timeout)
+
+    async def ask_vfo(self, command):
+        """Send a command that names its VFO, so that the other one can be set without switching to it."""
+        async with self._lock:
+            await self._ask("set_vfo_opt 1")
             try:
-                self._out.write(("+\\" + command + "\n").encode())
-                await self._out.drain()
-                result, first = {}, True
-                while True:
-                    raw = await asyncio.wait_for(self._in.readline(), timeout)
-                    if not raw:
-                        raise ConnectionError("rigctld closed the connection")
-                    line = raw.decode("utf-8", "replace").strip()
-                    end = re.search(r"RPRT (-?\d+)$", line)
-                    if end:
-                        if int(end.group(1)):
-                            raise RigError(int(end.group(1)))
-                        if line.startswith("Reply:"):  # send_cmd puts its answer on the same line
-                            result["Reply"] = line[6:end.start()].strip("\0 ")
-                        return result
-                    if first:
-                        first = False  # the echoed command
-                    elif ": " in line:
-                        key, value = line.split(": ", 1)
-                        result[key] = value
-                    elif line:
-                        result[""] = line
-            except asyncio.TimeoutError:
-                # A late answer would be taken for the next one, so this connection is done.
-                self._out.close()
-                raise ConnectionError("rigctld does not answer")
+                return await self._ask(command)
+            finally:
+                await self._ask("set_vfo_opt 0")
+
+    async def _ask(self, command, timeout=8):
+        try:
+            self._out.write(("+\\" + command + "\n").encode())
+            await self._out.drain()
+            result, first = {}, True
+            while True:
+                raw = await asyncio.wait_for(self._in.readline(), timeout)
+                if not raw:
+                    raise ConnectionError("rigctld closed the connection")
+                line = raw.decode("utf-8", "replace").strip()
+                end = re.search(r"RPRT (-?\d+)$", line)
+                if end:
+                    if int(end.group(1)):
+                        raise RigError(int(end.group(1)))
+                    if line.startswith("Reply:"):  # send_cmd puts its answer on the same line
+                        result["Reply"] = line[6:end.start()].strip("\0 ")
+                    return result
+                if first:
+                    first = False  # the echoed command
+                elif ": " in line:
+                    key, value = line.split(": ", 1)
+                    result[key] = value
+                elif line:
+                    result[""] = line
+        except asyncio.TimeoutError:
+            # A late answer would be taken for the next one, so this connection is done.
+            self._out.close()
+            raise ConnectionError("rigctld does not answer")
