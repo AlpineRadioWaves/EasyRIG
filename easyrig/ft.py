@@ -124,6 +124,9 @@ class Digital:
             await self._monitor(False)
             self._took = {}
             self._put(mode=value)
+            if self._tasks:  # it would first wait for the end of a period of the old mode
+                await end(self._tasks[0])
+                self._tasks[0] = asyncio.ensure_future(self._periods())
             if on:
                 await self._monitor(True)
         return await self._go(self.rig.state["band"])

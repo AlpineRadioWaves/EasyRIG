@@ -1869,6 +1869,13 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
 
             await do("mode", "FT2")
             await wait(lambda: self.server.rig.state["freq"] == 14084000 and self.server.rig.state["mode"] == "PKTUSB")
+            begun, period = [], self.server.ft._period
+
+            async def count(number, start):
+                begun.append(number)
+                await period(number, start)
+            with mock.patch.object(self.server.ft, "_period", count):
+                await wait(lambda: begun, 4.5)  # not only when the period of FT8 is over
             await do("cq")
             while True:
                 answer = await page.receive_json(timeout=5)

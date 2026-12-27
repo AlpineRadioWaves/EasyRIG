@@ -361,11 +361,12 @@ class Ultrabeam:
         if self._done is None and near:
             self._done = khz + self.state["khz"] - self._target(khz)
             return
-        error = await self._set(self._target(khz))
-        if error:
+        # Noted before, because somebody can switch the offset off while the controller answers.
+        before, self._done, self._shift = (self._done, self._shift), khz, 0
+        if await self._set(self._target(khz)):
             self._pause = now + 10
-        else:
-            self._done, self._shift = khz, 0
+            if (self._done, self._shift) == (khz, 0):
+                self._done, self._shift = before
 
     # -- commands ---------------------------------------------------------
 

@@ -1,5 +1,83 @@
 [
   {
+    "version": "0.21.1",
+    "date": "2026-12-27",
+    "notes": {
+      "de": [
+        "FT8/FT4/FT2: Nach dem Wechsel der Betriebsart beginnt der erste Durchgang sofort statt bis zu 15 Sekunden später",
+        "UltraBeam: Offset ausschalten wirkt jetzt auch, wenn die Antenne gerade einen Fahrbefehl bekommt"
+      ],
+      "en": [
+        "FT8/FT4/FT2: after changing the mode the first period begins at once instead of up to 15 seconds later",
+        "UltraBeam: switching the offset off now also works while the antenna is just getting a command to move"
+      ],
+      "fr": [
+        "FT8/FT4/FT2 : après un changement de mode, la première période commence aussitôt et non jusqu’à 15 secondes plus tard",
+        "UltraBeam : désactiver l’offset fonctionne aussi pendant que l’antenne reçoit un ordre de déplacement"
+      ],
+      "es": [
+        "FT8/FT4/FT2: tras cambiar de modo, el primer periodo empieza enseguida y no hasta 15 segundos después",
+        "UltraBeam: desactivar el offset funciona también mientras la antena recibe una orden de movimiento"
+      ],
+      "pt": [
+        "FT8/FT4/FT2: após mudar de modo, o primeiro período começa logo e não até 15 segundos depois",
+        "UltraBeam: desligar o offset funciona também enquanto a antena recebe uma ordem de movimento"
+      ],
+      "nl": [
+        "FT8/FT4/FT2: na het wisselen van mode begint de eerste periode meteen in plaats van tot 15 seconden later",
+        "UltraBeam: offset uitschakelen werkt nu ook terwijl de antenne net een opdracht krijgt"
+      ],
+      "da": [
+        "FT8/FT4/FT2: efter skift af mode begynder den første periode straks i stedet for op til 15 sekunder senere",
+        "UltraBeam: offset kan nu også slås fra, mens antennen lige får en kommando"
+      ],
+      "sv": [
+        "FT8/FT4/FT2: efter byte av trafiksätt börjar första perioden genast i stället för upp till 15 sekunder senare",
+        "UltraBeam: offset kan nu slås av även när antennen just får ett kommando"
+      ],
+      "nb": [
+        "FT8/FT4/FT2: etter bytte av modus begynner første periode straks i stedet for opptil 15 sekunder senere",
+        "UltraBeam: offset kan nå slås av også mens antennen nettopp får en kommando"
+      ],
+      "ru": [
+        "FT8/FT4/FT2: после смены режима первый период начинается сразу, а не с задержкой до 15 секунд",
+        "UltraBeam: отключение смещения теперь действует и в момент, когда антенна получает команду"
+      ],
+      "zh": [
+        "FT8/FT4/FT2：切换模式后，第一个周期立即开始，不再延迟最多 15 秒",
+        "UltraBeam：天线正在接收移动命令时，关闭偏移现在也会生效"
+      ],
+      "ja": [
+        "FT8/FT4/FT2：モード変更後、最初の周期が最大 15 秒遅れず、すぐに始まります",
+        "UltraBeam：アンテナが移動命令を受けている最中でもオフセットの解除が有効になりました"
+      ],
+      "ko": [
+        "FT8/FT4/FT2: 모드를 바꾸면 첫 주기가 최대 15초 늦지 않고 바로 시작됩니다",
+        "UltraBeam: 안테나가 이동 명령을 받는 중에도 오프셋 끄기가 적용됩니다"
+      ],
+      "it": [
+        "FT8/FT4/FT2: dopo il cambio di modo il primo periodo inizia subito e non fino a 15 secondi dopo",
+        "UltraBeam: disattivare l’offset funziona anche mentre l’antenna riceve un comando"
+      ],
+      "cs": [
+        "FT8/FT4/FT2: po změně druhu provozu začne první perioda hned, ne až o 15 sekund později",
+        "UltraBeam: vypnutí posunu funguje i ve chvíli, kdy anténa právě dostává příkaz"
+      ],
+      "pl": [
+        "FT8/FT4/FT2: po zmianie emisji pierwszy okres zaczyna się od razu, a nie do 15 sekund później",
+        "UltraBeam: wyłączenie przesunięcia działa też wtedy, gdy antena właśnie otrzymuje polecenie"
+      ],
+      "hr": [
+        "FT8/FT4/FT2: nakon promjene vrste rada prvi period počinje odmah, a ne do 15 sekundi kasnije",
+        "UltraBeam: isključivanje pomaka djeluje i dok antena upravo prima naredbu"
+      ],
+      "hu": [
+        "FT8/FT4/FT2: üzemmódváltás után az első időrés azonnal kezdődik, nem akár 15 másodperccel később",
+        "UltraBeam: az eltolás kikapcsolása akkor is hat, amikor az antenna éppen parancsot kap"
+      ]
+    }
+  },
+  {
     "version": "0.21.0",
     "date": "2026-12-27",
     "notes": {
