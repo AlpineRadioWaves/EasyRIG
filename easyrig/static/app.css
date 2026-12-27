@@ -127,6 +127,26 @@ header nav button { text-transform: uppercase; }
 }
 
 .panel.tight { padding: 14px 20px; gap: 10px; }
+.bandrow { gap: 8px 24px; }
+.bandrow > .equal { margin-left: auto; }
+/* Transceiver: bands and modes share a line; with enough room the VFO buttons move up between VFO B and the S meter. */
+.head { container-type: inline-size; }
+.headin { display: flex; flex-direction: column; gap: 10px; }
+.edgeline:not(:has(> :not([hidden]))) { display: none; }
+@container (min-width: 1210px) {
+  .headin { flex-flow: row wrap; align-items: flex-end; gap: 10px 20px; }
+  .headin > .top, .headin > .bandrow { display: contents; }
+  .headin .equal { order: 1; margin: 0 auto; }
+  .headin .meter { order: 2; }
+  .headin .vfo + .vfo { margin-left: 20px; }
+  .headin .edgeline, .headin::before { order: 3; flex: 1 0 100%; }
+  .headin::before { content: ""; margin-bottom: -10px; }
+  .headin .edgeline { display: block; }
+  .headin .edgeline:not(:has(> :not([hidden]))) { display: none; }
+  .bandrow > .row { order: 4; }
+  .bandrow > .flip { order: 5; }
+  .bandrow > .row .b { padding: 0 10px; }
+}
 .equal { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
 .equal .b { white-space: nowrap; }
 .entry { display: grid; gap: 8px 12px; }

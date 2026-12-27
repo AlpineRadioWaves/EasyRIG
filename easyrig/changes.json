@@ -1,5 +1,65 @@
 [
   {
+    "version": "0.22.2",
+    "date": "2026-12-27",
+    "notes": {
+      "de": [
+        "Transceiver-Feld: Betriebsarten rechts neben den Bändern, auf breiten Fenstern stehen die VFO-Tasten neben den Frequenzen. Das spart eine Zeile"
+      ],
+      "en": [
+        "Transceiver panel: modes to the right of the bands, in wide windows the VFO buttons are beside the frequencies. This saves a line"
+      ],
+      "fr": [
+        "Panneau de l’émetteur-récepteur : modes à droite des bandes et, dans les fenêtres larges, touches VFO à côté des fréquences. Cela économise une ligne"
+      ],
+      "es": [
+        "Panel del transceptor: modos a la derecha de las bandas y, en ventanas anchas, los botones VFO junto a las frecuencias. Así se ahorra una línea"
+      ],
+      "pt": [
+        "Painel do transcetor: modos à direita das bandas e, em janelas largas, botões VFO ao lado das frequências. Poupa-se uma linha"
+      ],
+      "nl": [
+        "Transceiverpaneel: modes rechts naast de banden, in brede vensters staan de VFO-knoppen naast de frequenties. Dat scheelt een regel"
+      ],
+      "da": [
+        "Transceiverpanelet: modes til højre for båndene, i brede vinduer står VFO-knapperne ved siden af frekvenserne. Det sparer en linje"
+      ],
+      "sv": [
+        "Transceiverpanelen: trafiksätt till höger om banden, i breda fönster står VFO-knapparna bredvid frekvenserna. Det sparar en rad"
+      ],
+      "nb": [
+        "Transceiverpanelet: modus til høyre for båndene, i brede vinduer står VFO-knappene ved siden av frekvensene. Det sparer en linje"
+      ],
+      "ru": [
+        "Панель трансивера: виды модуляции справа от диапазонов, в широких окнах кнопки VFO рядом с частотами. Это экономит одну строку"
+      ],
+      "zh": [
+        "收发信机面板：模式位于波段右侧，宽窗口中 VFO 按钮位于频率旁边，可节省一行"
+      ],
+      "ja": [
+        "トランシーバーパネル：モードをバンドの右に配置。幅の広いウィンドウでは VFO ボタンが周波数の横に並び、1 行節約できます"
+      ],
+      "ko": [
+        "트랜시버 패널: 모드를 밴드 오른쪽에 배치하고, 넓은 창에서는 VFO 버튼이 주파수 옆에 놓여 한 줄이 절약됩니다"
+      ],
+      "it": [
+        "Pannello del ricetrasmettitore: modi a destra delle bande e, nelle finestre larghe, tasti VFO accanto alle frequenze. Si risparmia una riga"
+      ],
+      "cs": [
+        "Panel transceiveru: druhy provozu vpravo vedle pásem, v širokých oknech jsou tlačítka VFO vedle kmitočtů. Ušetří se jeden řádek"
+      ],
+      "pl": [
+        "Panel transceivera: emisje po prawej stronie pasm, w szerokich oknach przyciski VFO obok częstotliwości. Oszczędza to jeden wiersz"
+      ],
+      "hr": [
+        "Ploča primopredajnika: vrste rada desno od opsega, u širokim prozorima tipke VFO su uz frekvencije. Tako se štedi jedan red"
+      ],
+      "hu": [
+        "Adóvevő panel: az üzemmódok a sávok jobb oldalán, széles ablakban a VFO gombok a frekvenciák mellett. Ez egy sort takarít meg"
+      ]
+    }
+  },
+  {
     "version": "0.22.1",
     "date": "2026-12-27",
     "notes": {

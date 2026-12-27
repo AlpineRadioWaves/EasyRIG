@@ -500,13 +500,12 @@ function rigPanel(onBand, fold) {
   const caps = rig.caps, note = h("p.error.note", { role: "status" });
   live.push(() => { note.textContent = messageOf === "rig" ? message : ""; note.hidden = !note.textContent; });
   return h("section.panel.tight", { "aria-label": "Transceiver" },
-    h("div.top", null, frequency("A"), caps.vfos && frequency("B"), meters()), edgeNote(),
-    h("div.row", { role: "group", "aria-label": t("band") }, caps.bands.map((name) => {
+    h("div.head", null, h("div.headin", null, h("div.top", null, frequency("A"), caps.vfos && frequency("B"), meters()), h("div.edgeline", null, edgeNote()),
+    h("div.row.bandrow", null, h("div.row", { role: "group", "aria-label": t("band") }, caps.bands.map((name) => {
       const b = h("button.b", { type: "button", onclick: () => (onBand ? onBand(name) : command({ cmd: "band", value: name })) }, name);
       live.push(() => press(b, rig.band === name));
       return b;
-    }), flip),
-    h("div.row.apart", null, modes(), vfos()),
+    })), modes(), vfos(), flip))),
     knobs(), tx.enabled && !onBand && transmitBar(), note);
 }
 
