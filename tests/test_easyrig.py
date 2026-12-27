@@ -34,7 +34,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, bands, club, cluster, device, forms, ft, ftx, hamlib, lookup, mail, mailbox, origin, packet, pactor, pat, rig, rotor, sdr, sdr_worker, tx, ultrabeam, update, upload, vara, weather, winlink, xota
+from easyrig import audio, auth, bands, club, cluster, device, forms, ft, ftx, hamlib, lookup, mail, mailbox, origin, packet, pactor, pat, rig, rotor, sdr, sdr_worker, steppir, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import app as server
 from easyrig.app import Server
 from easyrig.bands import band_of
@@ -48,7 +48,7 @@ from easyrig.tasks import end
 from fake_air import Air, Station
 from fake_noaa import FakeNoaa
 from fake_xota import FakeSpots
-from fake_devices import FakeMail, FakeRotator, FakeRtlTcp, FakeUltrabeam
+from fake_devices import FakeMail, FakeRotator, FakeRcu06, FakeRtlTcp, FakeSteppir, FakeUltrabeam
 from fake_ftdx10 import FTDX101, FakeRadio
 from fake_ptc import FakeModem
 
@@ -1887,8 +1887,8 @@ class DeviceTest(unittest.IsolatedAsyncioTestCase):
             await asyncio.sleep(0.05)
         self.fail("took too long")
 
-    async def beam(self, **conf):
-        fake, radio = FakeUltrabeam(), StubRig()
+    async def beam(self, kind=FakeUltrabeam, **conf):
+        fake, radio = kind(), StubRig()
         self.addCleanup(fake.close)
         self.config["antenna"].update({"enabled": True, "port": fake.port, **conf})
         antenna = ultrabeam.Ultrabeam(self.config, False, radio, self.changed)
@@ -1977,6 +1977,82 @@ class DeviceTest(unittest.IsolatedAsyncioTestCase):
         for bad in (33, "25", None, [25]):
             self.assertEqual(await antenna.command({"cmd": "nudge", "value": bad}), "invalid")
 
+    async def test_rcu06(self):
+        antenna, fake, radio = await self.beam(FakeRcu06, follow=False, range="40")
+        self.assertEqual((antenna.state["model"], antenna.state["range"], antenna.state["dir"]), ("Ultrabeam RCU-06", [14000, 52999], 0))
+        radio.state["freq"] = 7100000
+        self.assertEqual(await antenna.command({"cmd": "tune"}), "ant_range")
+        radio.state["freq"] = 21300000
+        self.assertEqual(await antenna.command({"cmd": "tune"}), "")
+        self.assertEqual((fake.khz, antenna.state["moving"], antenna.state["progress"]), (21300, True, 50))
+        # Slow, but it counts as moving and is not asked again once somebody transmits.
+        fake.deaf = 1
+        radio.state["freq"] = 28400000
+        self.assertEqual(await antenna.command({"cmd": "tune"}), "")
+        self.assertEqual(fake.khz, 28400)
+        await self.until(lambda: not antenna.state["moving"])
+        fake.deaf, fake.heard = 9, []
+        radio.state["freq"] = 24900000
+        task = asyncio.ensure_future(antenna.command({"cmd": "tune"}))
+        await asyncio.sleep(0.6)
+        self.assertTrue(antenna.state["moving"])
+        radio.state["ptt"] = True
+        self.assertEqual(await task, "ant_tx")
+        self.assertEqual((len(fake.heard), fake.khz), (1, 28400))
+        radio.state["ptt"], fake.deaf = False, 0
+        self.assertEqual(await antenna.command({"cmd": "retract"}), "")
+        self.assertEqual((fake.khz, fake.asked), (0, {1, 2, 3, 10}))  # nothing else, like calibrating
+
+    def test_steppir_packets(self):
+        self.assertEqual(steppir.command(21347, 1, steppir.MOVE), bytes.fromhex("4041002092AC004031300D"))  # the example of SteppIR
+        for khz in (3400, 13900, 16705, 33539, 54000):  # some contain the end of a packet or its beginning
+            packet = steppir.command(khz, 2, steppir.MOVE)
+            for n in range(len(packet)):
+                first, rest = steppir.frames(b"\r@A" + packet[:n])
+                second, rest = steppir.frames(rest + packet[n:] + b"@")
+                self.assertEqual((first + second, rest), ([packet], b"@"))
+            self.assertEqual((steppir.status(packet)["khz"], steppir.status(packet)["dir"]), (khz, 2))
+
+    async def test_steppir(self):
+        antenna, fake, radio = await self.beam(FakeSteppir, ctl="sir", range="40")
+        self.assertEqual((antenna.state["model"], self.config["antenna"]["baud"], antenna.state["khz"]), ("SteppIR", 4800, 14200))
+        radio.state["freq"] = 21200000
+        antenna._hold, antenna._base = True, None
+        await self.until(lambda: antenna.state["note"] == "wait")
+        await asyncio.sleep(1.5)
+        self.assertEqual(fake.heard, [])  # nothing moves by itself
+        radio.state["freq"] = 21300000
+        await self.until(lambda: fake.hz == 21300000)
+        self.assertEqual([d[8:9] for d in fake.heard], [b"R", b"1"])
+        self.assertEqual(await antenna.command({"cmd": "dir", "value": 1}), "")
+        self.assertEqual((fake.hz, fake.dir, antenna.state["dir"], antenna.state["moving"]), (21300000, 0x40, 1, True))
+        await self.until(lambda: not antenna.state["moving"])
+        self.assertEqual(await antenna.command({"cmd": "dir", "value": 3}), "invalid")
+        heard = len(fake.heard)
+        radio.state["ptt"] = True
+        for msg in ({"cmd": "tune"}, {"cmd": "dir", "value": 0}, {"cmd": "retract"}):
+            self.assertEqual(await antenna.command(msg), "ant_tx")
+        self.assertEqual(len(fake.heard), heard)
+        radio.state["ptt"], fake.stubborn = False, True
+        self.assertEqual(await antenna.command({"cmd": "dir", "value": 2}), "ant_steppir")
+        fake.stubborn = False
+        self.assertEqual(await antenna.command({"cmd": "retract"}), "")
+        self.assertEqual((fake.hz, fake.track, antenna.state["khz"]), (0, False, 0))
+        await self.until(lambda: antenna.state["note"] == "retracted")
+        self.assertEqual(await antenna.command({"cmd": "tune"}), "")
+        self.assertEqual((fake.hz, fake.track), (21300000, True))
+
+    async def test_steppir_vertical(self):
+        antenna, fake, radio = await self.beam(FakeSteppir, ctl="sir", vert=True, baud=4800, follow=False)
+        fake.dir = 0x40  # chosen at the controller, but this antenna cannot do it
+        await self.until(lambda: antenna.state["dir"] == 1)
+        radio.state["freq"] = 18100000
+        self.assertEqual(await antenna.command({"cmd": "tune"}), "")
+        self.assertEqual((fake.hz, fake.dir), (18100000, 0))
+        self.assertEqual(await antenna.command({"cmd": "dir", "value": 3}), "")
+        self.assertEqual(fake.dir, 0x20)
+        self.assertEqual(await antenna.command({"cmd": "dir", "value": 1}), "invalid")
+
     def test_beam_packets(self):
         for data in (b"", bytes(range(240, 256)), b"\xf5\xfa\xf6"):
             self.assertEqual(ultrabeam.Decoder().feed(b"xx" + ultrabeam.pack(5, 3, data)), [(5, 3, data)])
@@ -2027,7 +2103,9 @@ class DeviceTest(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):
                 rotor.check_settings({"enabled": True, **bad}, rotors, False)
         with self.assertRaises(ValueError):
-            ultrabeam.check_settings({"enabled": True, "port": "/dev/ttyUSB0", "range": "80", "step": 50}, False)
+            ultrabeam.check_settings({"enabled": True, "port": "/dev/ttyUSB0", "range": "160", "step": 50}, False)
+        with self.assertRaises(ValueError):
+            ultrabeam.check_settings({"enabled": True, "ctl": "x", "port": "/dev/ttyUSB0", "range": "80", "step": 50}, False)
 
 
 class EndTest(unittest.IsolatedAsyncioTestCase):

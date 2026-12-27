@@ -228,7 +228,7 @@ export default {
   follow: "跟随电台",
   retract: "收回",
   hasRotor: "有旋转器",
-  hasUb: "有 Ultrabeam",
+  hasUb: "有 Ultrabeam / SteppIR",
   proto: "协议",
   stopAt: "限位方向",
   step: "跟随步进",
@@ -820,4 +820,9 @@ export default {
   e_fo_zip: "此文件不包含可用的 Winlink 表单。",
   e_fo_load: "无法加载表单。计算机已连接互联网吗？",
   e_fo_gone: "此处没有该表单。",
+  antCtl: "控制器",
+  antVert: "垂直天线",
+  antUb: "EasyRIG 会自动识别旧款 Ultrabeam 控制器和 RCU-06。RCU-06 只需一根 USB 线。",
+  antSir: "注意：“Data Out”插座只连接第 2、3、5 脚，且 2 和 3 交叉。其他引脚可能带电。波特率由 EasyRIG 自动查找。",
+  e_ant_steppir: "SteppIR 控制器未执行该命令。天线是否覆盖此频率？AUTOTRACK 是否可用？",
 };

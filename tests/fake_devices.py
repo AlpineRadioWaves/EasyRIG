@@ -1,4 +1,4 @@
-"""A GS-232A rotator and an UltraBeam RCU-01 at the end of virtual serial lines."""
+"""A GS-232A rotator and controllers of Ultrabeam and SteppIR at the end of virtual serial lines."""
 
 import base64
 import email.policy
@@ -12,6 +12,7 @@ import struct
 import threading
 import time
 import tty
+import termios
 
 from easyrig.ultrabeam import Decoder, pack
 
@@ -81,6 +82,77 @@ class FakeUltrabeam(Line):
             else:
                 result = 1
             os.write(self.master, pack(seq, result, out))
+
+
+class FakeRcu06(Line):
+    """Twelve bytes, limits of its own (14 to 52 MHz), more bits beside the direction, sometimes slow."""
+
+    def __init__(self):
+        self.khz, self.dir, self.since, self.deaf, self.asked, self.dec = 14200, 0, 0.0, 0, set(), Decoder()
+        super().__init__()
+
+    def got(self, data):
+        for seq, com, d in self.dec.feed(data):
+            result, out = 0, b""
+            self.asked.add(com)
+            if com == 1:
+                busy = 5 if time.monotonic() - self.since < 1.5 else 0
+                out = bytes([41, 4, 0, self.khz & 255, self.khz >> 8, 0, 0x30 | self.dir, 0, 0, busy, 14, 52, 9, 9])
+            elif com == 2:
+                self.khz, self.since = 0, time.monotonic()
+            elif com == 3:
+                self.heard.append(d)
+                if self.deaf:
+                    self.deaf -= 1
+                    continue
+                if 14000 <= d[0] | d[1] << 8 <= 52999:
+                    self.khz, self.dir, self.since = d[0] | d[1] << 8, d[2], time.monotonic()
+                else:
+                    result = 2
+            elif com == 10:
+                out = bytes([0x84, 3, 30, 0])
+            os.write(self.master, pack(seq, result, out))
+
+
+class FakeSteppir(Line):
+    """After the description by SteppIR: fixed baud rate, answers in two pieces, commands take effect later."""
+
+    def __init__(self, baud=termios.B4800):
+        self.hz, self.dir, self.since, self.invalid = 14_200_000, 0, 0.0, 0.0
+        self.track, self.stubborn, self.baud, self.buffer = False, False, baud, b""
+        super().__init__()
+
+    def got(self, data):
+        if termios.tcgetattr(self._slave)[4] != self.baud:
+            self.buffer = b""
+            return
+        self.buffer += data
+        while self.buffer:
+            size = 3 if self.buffer[:1] == b"?" else 11
+            if len(self.buffer) < size:
+                return
+            d, self.buffer = self.buffer[:size], self.buffer[size:]
+            now = time.monotonic()
+            if d == b"?A\r":
+                busy = 0xFF if now < self.invalid else 0x3C if now - self.since < 1 else 1
+                answer = b"@A\0" + (0 if busy == 0xFF else self.hz // 10).to_bytes(3, "big") + bytes([busy, self.dir | (4 if self.track else 0)]) + b"05\r"
+                os.write(self.master, answer[:5])
+                time.sleep(0.02)
+                os.write(self.master, answer[5:])
+                continue
+            assert d[:3] == b"@A\0" and d[6] == 0 and d[9:] == b"0\r", d
+            self.heard.append(d)
+            self.invalid = now + 0.4
+            threading.Timer(0.3, self.obey, (d,)).start()
+
+    def obey(self, d):
+        what = d[8:9]
+        if what == b"R":
+            self.track = True
+        elif what == b"S":
+            self.hz, self.track, self.since = 0, False, time.monotonic()
+        elif what == b"1" and self.track and not self.stubborn:
+            self.hz, self.dir, self.since = int.from_bytes(d[3:6], "big") * 10, d[7], time.monotonic()
 
 
 class FakeMail:

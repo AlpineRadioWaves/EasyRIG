@@ -228,7 +228,7 @@ export default {
   follow: "Podąża za transceiverem",
   retract: "Wsuń",
   hasRotor: "Mam rotor",
-  hasUb: "Mam Ultrabeam",
+  hasUb: "Mam Ultrabeam / SteppIR",
   proto: "Protokół",
   stopAt: "Ogranicznik przy",
   step: "Krok śledzenia",
@@ -820,4 +820,9 @@ export default {
   e_fo_zip: "Ten plik nie zawiera użytecznych formularzy Winlink.",
   e_fo_load: "Nie udało się wczytać formularzy. Czy komputer ma połączenie z internetem?",
   e_fo_gone: "Tego formularza tu nie ma.",
+  antCtl: "Sterownik",
+  antVert: "Antena pionowa",
+  antUb: "EasyRIG sam rozpoznaje stary sterownik Ultrabeam i RCU-06. RCU-06: wystarczy kabel USB.",
+  antSir: "Uwaga: w gnieździe „Data Out” podłącz tylko piny 2, 3 i 5, piny 2 i 3 skrzyżowane. Na innych pinach może być napięcie. Prędkość EasyRIG znajduje sam.",
+  e_ant_steppir: "Sterownik SteppIR nie wykonał polecenia. Czy antena obejmuje tę częstotliwość i czy AUTOTRACK jest możliwy?",
 };

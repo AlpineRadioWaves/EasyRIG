@@ -2,7 +2,7 @@
 
 The microphone page holds one connection. Transmitting lasts as long as audio arrives there, so a
 broken network, a closed page or a crashed browser end it within a second. On top of that come the
-stop at high SWR, the maximum time, the band limits, the UltraBeam and the check that the radio
+stop at high SWR, the maximum time, the band limits, the antenna and the check that the radio
 really does what it was told.
 """
 

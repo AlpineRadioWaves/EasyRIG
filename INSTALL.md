@@ -52,10 +52,18 @@ Plug everything in by USB, switch it on and open the settings:
 
 1. **My station:** callsign, locator and IARU region. The rating of the bands under Propagation needs the locator, the warning at the band limits the region.
 2. **Transceiver:** manufacturer, model, port and baud rate, then **Save and connect**.
-3. **Rotor** and **Antenna:** only if you have them.
+3. **Rotor** and **Antenna:** only if you have them. For the cable of the antenna see [Ultrabeam and SteppIR](#ultrabeam-and-steppir).
 4. **Audio and spectrum:** choose the sound card, and an external SDR if you have one.
 
 **Yaesu FTDX10:** one USB cable is enough. Take the "Enhanced COM Port" (usually the entry with `if00`), the baud rate set as CAT RATE in the radio, and "USB Audio CODEC" as sound card.
+
+#### Ultrabeam and SteppIR
+
+- **Ultrabeam, old controller:** normal 9-pin serial cable with all wires and a USB to RS-232 adapter, on the RS-232 socket for the radio or PC, not on the port for firmware upgrades. Adapter and cable must carry DTR (pin 4).
+- **Ultrabeam RCU-06:** a USB cable is enough. EasyRIG recognizes the controller and its limits.
+- **SteppIR SDA 100 and SDA 2000:** socket **Data Out**, USB to RS-232 adapter and a cable with three wires. ⚠️ **Connect only pins 2, 3 and 5**, with 2 and 3 crossed. Other pins can carry voltage, a fully wired cable can cause damage. On the SDA 2000 the type of radio must not be OFF. EasyRIG finds the baud rate and switches AUTOTRACK on when it sets a frequency. A radio on **Data In** would move the antenna, too, so use only one of the two.
+
+RCU-06 and SteppIR were built from the published descriptions and only tested with simulated controllers so far. Reports are welcome.
 
 ### 5. Optional
 
@@ -242,10 +250,18 @@ Alles per USB anstecken, einschalten und die Einstellungen öffnen:
 
 1. **Meine Station:** Rufzeichen, Locator und IARU-Region. Die Bewertung der Bänder unter Funkwetter braucht den Locator, die Warnung an den Bandgrenzen die Region.
 2. **Transceiver:** Hersteller, Modell, Anschluss und Baudrate, dann **Speichern und verbinden**.
-3. **Rotor** und **Antenne:** nur, wenn vorhanden.
+3. **Rotor** und **Antenne:** nur, wenn vorhanden. Zum Kabel der Antenne siehe [Ultrabeam und SteppIR](#ultrabeam-und-steppir).
 4. **Audio und Spektrum:** die Soundkarte wählen, und ein externes SDR, falls du eines hast.
 
 **Yaesu FTDX10:** Ein USB-Kabel genügt. Den „Enhanced COM Port“ nehmen (meist der Eintrag mit `if00`), dazu die Baudrate, die im Gerät als CAT RATE eingestellt ist, und als Soundkarte „USB Audio CODEC“.
+
+#### Ultrabeam und SteppIR
+
+- **Ultrabeam, alter Controller:** normales 9-poliges serielles Kabel mit allen Adern und USB-RS-232-Adapter, an der RS-232-Buchse für Funkgerät oder PC, nicht am Anschluss für Firmware-Upgrades. Adapter und Kabel müssen DTR (Pin 4) führen.
+- **Ultrabeam RCU-06:** Ein USB-Kabel genügt. EasyRIG erkennt den Controller und seine Grenzen.
+- **SteppIR SDA 100 und SDA 2000:** Buchse **Data Out**, USB-RS-232-Adapter und ein Kabel mit drei Adern. ⚠️ **Nur Pin 2, 3 und 5 verbinden**, 2 und 3 gekreuzt. Andere Pins können Spannung führen, ein voll belegtes Kabel kann Schaden anrichten. Beim SDA 2000 darf der Funkgerätetyp nicht auf OFF stehen. Die Baudrate findet EasyRIG selbst, und AUTOTRACK schaltet es beim Einstellen einer Frequenz ein. Ein Funkgerät an **Data In** würde die Antenne ebenfalls bewegen, daher nur eines von beiden verwenden.
+
+RCU-06 und SteppIR sind nach den veröffentlichten Beschreibungen gebaut und bisher nur mit nachgebildeten Controllern getestet. Rückmeldungen sind willkommen.
 
 ### 5. Nach Bedarf
 

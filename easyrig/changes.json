@@ -1,5 +1,101 @@
 [
   {
+    "version": "0.28.0",
+    "date": "2026-12-27",
+    "notes": {
+      "de": [
+        "Antenne: neben dem alten Ultrabeam-Controller auch RCU-06 sowie SteppIR SDA 100 und SDA 2000",
+        "Antennen für 6-80 m wählbar, Vertikalantennen von SteppIR mit 3/4 λ",
+        "Solange ein Fahrbefehl nicht bestätigt ist, bleibt das Senden gesperrt"
+      ],
+      "en": [
+        "Antenna: besides the old Ultrabeam controller also the RCU-06 and SteppIR SDA 100 and SDA 2000",
+        "Antennas for 6-80 m can be chosen, vertical antennas of SteppIR with 3/4 λ",
+        "Transmitting stays locked until a command to move is confirmed"
+      ],
+      "fr": [
+        "Antenne : en plus de l’ancien contrôleur Ultrabeam, le RCU-06 et les SteppIR SDA 100 et SDA 2000",
+        "Antennes 6-80 m au choix, antennes verticales SteppIR avec 3/4 λ",
+        "L’émission reste bloquée tant qu’un mouvement n’est pas confirmé"
+      ],
+      "es": [
+        "Antena: además del antiguo controlador Ultrabeam, el RCU-06 y los SteppIR SDA 100 y SDA 2000",
+        "Antenas de 6-80 m seleccionables, verticales SteppIR con 3/4 λ",
+        "La transmisión queda bloqueada hasta que se confirma un movimiento"
+      ],
+      "pt": [
+        "Antena: além do antigo controlador Ultrabeam, o RCU-06 e os SteppIR SDA 100 e SDA 2000",
+        "Antenas de 6-80 m à escolha, verticais SteppIR com 3/4 λ",
+        "A emissão fica bloqueada até um movimento ser confirmado"
+      ],
+      "it": [
+        "Antenna: oltre al vecchio controller Ultrabeam anche RCU-06 e SteppIR SDA 100 e SDA 2000",
+        "Antenne 6-80 m selezionabili, verticali SteppIR con 3/4 λ",
+        "La trasmissione resta bloccata finché un movimento non è confermato"
+      ],
+      "nl": [
+        "Antenne: naast de oude Ultrabeam-controller ook de RCU-06 en SteppIR SDA 100 en SDA 2000",
+        "Antennes voor 6-80 m te kiezen, verticale antennes van SteppIR met 3/4 λ",
+        "Zenden blijft geblokkeerd tot een beweging is bevestigd"
+      ],
+      "da": [
+        "Antenne: ud over den gamle Ultrabeam-styring også RCU-06 samt SteppIR SDA 100 og SDA 2000",
+        "Antenner til 6-80 m kan vælges, vertikalantenner fra SteppIR med 3/4 λ",
+        "Sending er spærret, indtil en bevægelse er bekræftet"
+      ],
+      "sv": [
+        "Antenn: utöver den gamla Ultrabeam-styrningen även RCU-06 samt SteppIR SDA 100 och SDA 2000",
+        "Antenner för 6-80 m kan väljas, vertikalantenner från SteppIR med 3/4 λ",
+        "Sändning är spärrad tills en rörelse har bekräftats"
+      ],
+      "nb": [
+        "Antenne: i tillegg til den gamle Ultrabeam-styringen også RCU-06 samt SteppIR SDA 100 og SDA 2000",
+        "Antenner for 6-80 m kan velges, vertikalantenner fra SteppIR med 3/4 λ",
+        "Sending er sperret til en bevegelse er bekreftet"
+      ],
+      "cs": [
+        "Anténa: kromě staré jednotky Ultrabeam také RCU-06 a SteppIR SDA 100 a SDA 2000",
+        "Lze zvolit antény 6-80 m, vertikální antény SteppIR s 3/4 λ",
+        "Vysílání zůstává blokováno, dokud není pohyb potvrzen"
+      ],
+      "pl": [
+        "Antena: oprócz starego sterownika Ultrabeam także RCU-06 oraz SteppIR SDA 100 i SDA 2000",
+        "Do wyboru anteny 6-80 m, anteny pionowe SteppIR z 3/4 λ",
+        "Nadawanie jest zablokowane, dopóki ruch nie zostanie potwierdzony"
+      ],
+      "hr": [
+        "Antena: uz stari upravljač Ultrabeam i RCU-06 te SteppIR SDA 100 i SDA 2000",
+        "Mogu se odabrati antene za 6-80 m, vertikalne antene SteppIR s 3/4 λ",
+        "Odašiljanje je blokirano dok pomak nije potvrđen"
+      ],
+      "hu": [
+        "Antenna: a régi Ultrabeam vezérlő mellett az RCU-06, valamint a SteppIR SDA 100 és SDA 2000 is",
+        "6-80 m-es antennák is választhatók, SteppIR vertikális antennák 3/4 λ-val",
+        "Az adás tiltva marad, amíg egy mozgás nincs megerősítve"
+      ],
+      "ru": [
+        "Антенна: кроме старого контроллера Ultrabeam также RCU-06 и SteppIR SDA 100 и SDA 2000",
+        "Можно выбрать антенны 6-80 м, вертикальные антенны SteppIR с 3/4 λ",
+        "Передача заблокирована, пока движение не подтверждено"
+      ],
+      "zh": [
+        "天线：除旧款 Ultrabeam 控制器外，还支持 RCU-06 以及 SteppIR SDA 100 和 SDA 2000",
+        "可选 6-80 m 天线，SteppIR 垂直天线支持 3/4 λ",
+        "移动命令得到确认之前禁止发射"
+      ],
+      "ja": [
+        "アンテナ：旧型 Ultrabeam コントローラーに加え、RCU-06 と SteppIR SDA 100、SDA 2000 に対応",
+        "6-80 m のアンテナを選択可能、SteppIR の垂直アンテナは 3/4 λ に対応",
+        "動作コマンドが確認されるまで送信はロック"
+      ],
+      "ko": [
+        "안테나: 구형 Ultrabeam 제어기 외에 RCU-06과 SteppIR SDA 100, SDA 2000 지원",
+        "6-80 m 안테나 선택 가능, SteppIR 수직 안테나는 3/4 λ 지원",
+        "이동 명령이 확인될 때까지 송신 잠금"
+      ]
+    }
+  },
+  {
     "version": "0.27.0",
     "date": "2026-12-27",
     "notes": {

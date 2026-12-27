@@ -228,7 +228,7 @@ export default {
   follow: "Követi a rádiót",
   retract: "Behúzás",
   hasRotor: "Van forgatóm",
-  hasUb: "Van Ultrabeam antennám",
+  hasUb: "Van Ultrabeam / SteppIR antennám",
   proto: "Protokoll",
   stopAt: "Végállás itt",
   step: "Követési lépés",
@@ -820,4 +820,9 @@ export default {
   e_fo_zip: "A fájl nem tartalmaz használható Winlink-űrlapokat.",
   e_fo_load: "Az űrlapokat nem sikerült betölteni. Van a számítógépnek internetkapcsolata?",
   e_fo_gone: "Ez az űrlap itt nem létezik.",
+  antCtl: "Vezérlő",
+  antVert: "Vertikális antenna",
+  antUb: "Az EasyRIG magától felismeri a régi Ultrabeam vezérlőt és az RCU-06-ot. RCU-06: elég egy USB-kábel.",
+  antSir: "Figyelem: a „Data Out” aljzaton csak a 2-es, 3-as és 5-ös érintkezőt kösd be, a 2-est és 3-ast keresztezve. Más érintkezőkön feszültség lehet. A sebességet az EasyRIG megkeresi.",
+  e_ant_steppir: "A SteppIR vezérlő nem hajtotta végre a parancsot. Lefedi az antenna a frekvenciát, és lehetséges az AUTOTRACK?",
 };

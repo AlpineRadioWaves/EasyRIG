@@ -228,7 +228,7 @@ export default {
   follow: "Suit l’émetteur",
   retract: "Rentrer",
   hasRotor: "J’ai un rotor",
-  hasUb: "J’ai une Ultrabeam",
+  hasUb: "J’ai une Ultrabeam / SteppIR",
   proto: "Protocole",
   stopAt: "Butée à",
   step: "Pas de suivi",
@@ -820,4 +820,9 @@ export default {
   e_fo_zip: "Ce fichier ne contient pas de formulaires Winlink utilisables.",
   e_fo_load: "Impossible de charger les formulaires. L’ordinateur est-il connecté à Internet ?",
   e_fo_gone: "Ce formulaire n’existe pas ici.",
+  antCtl: "Contrôleur",
+  antVert: "Antenne verticale",
+  antUb: "EasyRIG reconnaît seul l’ancien contrôleur Ultrabeam et le RCU-06. RCU-06 : un câble USB suffit.",
+  antSir: "Attention : ne reliez que les broches 2, 3 et 5 de la prise « Data Out », 2 et 3 croisées. D’autres broches peuvent être sous tension. EasyRIG trouve seul le débit.",
+  e_ant_steppir: "Le contrôleur SteppIR n’a pas exécuté la commande. L’antenne couvre-t-elle la fréquence et AUTOTRACK est-il possible ?",
 };

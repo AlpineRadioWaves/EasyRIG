@@ -1,7 +1,7 @@
-"""UltraBeam antenna with the RCU-01 controller (and the RCU-06, which speaks the same protocol).
+"""Antennas with adjustable elements: Ultrabeam (old controller and RCU-06) and SteppIR (steppir.py).
 
-Protocol and rules come from UltraBeam-RCU-01-Controller by OE4JHW:
-https://github.com/AlpineRadioWaves/UltraBeam-RCU-01-Controller
+Protocol and rules come from the app of OE4JHW:
+https://github.com/AlpineRadioWaves/UltraBeam-SteppIR-App
 
 The elements never start to move while the radio transmits. After connecting they stay
 where they are until the frequency of the radio changes.
@@ -15,17 +15,23 @@ import struct
 import termios
 import time
 
+from . import steppir
 from .device import NoDevice, check_port, valid_port
 from .tasks import end
 
 log = logging.getLogger("easyrig.ultrabeam")
 STX, ETX, DLE = 0xF5, 0xFA, 0xF6
-RANGES = {"20": (13900, 54000), "40": (6900, 54000)}  # kHz: 6-20 m and 6-40 m
+RANGES = {"20": (13900, 54000), "40": (6900, 54000), "80": (3400, 54000)}  # kHz: 6-20 m, 6-40 m and 6-80 m
 STEPS = (0, 25, 50, 100)  # kHz, 0 = at once
 NUDGES = (-100, -50, -25, 25, 50, 100)  # kHz, by hand
 MOST = 1000  # kHz, largest offset
 # Two stop bits, RTS, pause per byte. DTR is always on, it switches the controller to this protocol.
 VARIANTS = ((True, True, 0), (False, True, 0), (True, True, 0.005), (True, False, 0))
+SLOW = (1.5, 1.5, 6)  # seconds: the RCU-06 rarely needs long, when it stores something
+
+
+class OnAir(Exception):
+    """Somebody began to transmit before the command was sent again."""
 
 
 def checksum(data):
@@ -81,15 +87,15 @@ class SerialPort:
         self._received = received
         asyncio.get_running_loop().add_reader(self.fd, self._read)
 
-    def setup(self, stop2, rts):
+    def setup(self, stop2, rts, dtr=True, baud=19200):
         a = termios.tcgetattr(self.fd)
         a[0] = a[1] = a[3] = 0
         a[2] = termios.CS8 | termios.CREAD | termios.CLOCAL | (termios.CSTOPB if stop2 else 0)
-        a[4] = a[5] = termios.B19200
+        a[4] = a[5] = getattr(termios, "B%d" % baud)
         a[6][termios.VMIN], a[6][termios.VTIME] = 0, 0
         termios.tcsetattr(self.fd, termios.TCSANOW, a)
         try:
-            for bit, on in ((termios.TIOCM_DTR, True), (termios.TIOCM_RTS, rts)):
+            for bit, on in ((termios.TIOCM_DTR, dtr), (termios.TIOCM_RTS, rts)):
                 fcntl.ioctl(self.fd, termios.TIOCMBIS if on else termios.TIOCMBIC, struct.pack("i", bit))
         except OSError:
             pass  # a virtual port has no such lines
@@ -124,15 +130,16 @@ class SerialPort:
 
 
 class SimPort:
-    """A controller that needs four seconds for each move."""
+    """An RCU-06 that needs four seconds for each move."""
 
     TIME = 4
 
-    def __init__(self, received):
+    def __init__(self, received, low=6900):
+        self.low = low
         self.khz, self.dir, self.since = 14200, 0, 0
         self._dec, self._received = Decoder(), received
 
-    def setup(self, stop2, rts):
+    def setup(self, *line):
         pass
 
     def close(self):
@@ -142,12 +149,12 @@ class SimPort:
         for seq, com, d in self._dec.feed(data):
             t, result, out = time.monotonic() - self.since, 0, b""
             if com == 1:
-                out = struct.pack("<BBBHBBBBBBB", 32, 1, 0, self.khz, 0, self.dir, 0, 0, 7 if t < self.TIME else 0, 14, 54)
+                out = struct.pack("<BBBHBBBBBBB", 32, 1, 0, self.khz, 0, self.dir, 0, 0, 7 if t < self.TIME else 0, self.low // 1000, 54)
             elif com == 2:
                 self.khz, self.since = 0, time.monotonic()
             elif com == 3 and len(d) in (2, 3):
                 khz = d[0] | d[1] << 8
-                if 6900 <= khz <= 54000:
+                if self.low <= khz <= 54000:
                     self.khz, self.since = khz, time.monotonic()
                     self.dir = d[2] if len(d) == 3 else self.dir
                 else:
@@ -164,12 +171,18 @@ class Ultrabeam:
         self.config, self.sim, self.rig, self.changed = config, sim, rig, changed
         self._task = self._port = None
         self._seq, self._gap, self._replies, self._busy = 0, 0, asyncio.Queue(), asyncio.Lock()
-        self._dec = Decoder()
+        self._dec, self._rest = Decoder(), b""
+        self._turn = asyncio.Lock()  # commands one after the other
+        self._pending = False  # a command is on its way to the elements
+        self._track = False  # SteppIR: AUTOTRACK
         self._reset("offline")
 
     def _reset(self, status, error=""):
         conf = self.config["antenna"]
-        self.state = {"enabled": conf["enabled"], "status": status, "error": error, "khz": 0, "dir": 0, "moving": False, "progress": None,
+        self._sir, self._new = conf["ctl"] == "sir", False  # _new: RCU-06
+        self._pending = False
+        name = "SteppIR" if self._sir else "Ultrabeam"
+        self.state = {"name": name, "model": name, "dirs": [0, 3] if self._sir and conf["vert"] else [0, 1, 2], "enabled": conf["enabled"], "status": status, "error": error, "khz": 0, "dir": 0, "moving": False, "progress": None,
                       "follow": conf["follow"], "offset": conf["offset"], "offset_on": conf["offset_on"], "note": "", "range": list(RANGES[conf["range"]])}
         self._hold, self._base, self._done = True, None, None  # move only after the radio changed its frequency
         self._shift = 0  # by hand since the antenna last followed the radio
@@ -212,7 +225,7 @@ class Ultrabeam:
             except asyncio.CancelledError:
                 raise
             except Exception as err:
-                log.warning("UltraBeam: %s", err)
+                log.warning("antenna: %s", err)
                 self._close()
                 self._reset("offline", str(err) if isinstance(err, NoDevice) else "silent")
             await asyncio.sleep(5)
@@ -220,14 +233,21 @@ class Ultrabeam:
     # -- protocol ---------------------------------------------------------
 
     def _received(self, data):
+        if self._sir:
+            found, self._rest = steppir.frames(self._rest + data)
+            for answer in found:
+                self._replies.put_nowait(answer)
+            return
         for packet in self._dec.feed(data):
             self._replies.put_nowait(packet)
 
-    async def request(self, com, dat=b"", timeout=1.0, tries=2):
+    async def request(self, com, dat=b"", timeouts=(1, 1), moves=False):
         """Send a packet and wait for the answer with the same number."""
         async with self._busy:
             self._seq = (self._seq + 1) & 0x7F
-            for _ in range(tries):
+            for n, timeout in enumerate(timeouts):
+                if n and moves and self._transmitting():
+                    raise OnAir()
                 while not self._replies.empty():
                     self._replies.get_nowait()
                 if not self._port:
@@ -243,17 +263,60 @@ class Ultrabeam:
                         return code, data
         return None
 
-    async def _read(self, tries=1):
-        got = await self.request(1, tries=tries)
+    async def _ask_steppir(self):
+        async with self._busy:
+            while not self._replies.empty():
+                self._replies.get_nowait()
+            if not self._port:
+                raise OSError("not connected")
+            await self._port.write(steppir.ASK, 0)
+            try:
+                answer = await asyncio.wait_for(self._replies.get(), 1)
+            except asyncio.TimeoutError:
+                return False
+            await asyncio.sleep(steppir.PAUSE)
+        got = steppir.status(answer)
+        if got["khz"] is not None:
+            self._put("khz", got["khz"])
+            self._put("dir", got["dir"])
+        self._put("moving", got["moving"] or self._pending)
+        self._track = got["track"]
+        return True
+
+    async def _send_steppir(self, khz, direction, what):
+        async with self._busy:
+            if not self._port:
+                raise OSError("not connected")
+            if self._transmitting():
+                raise OnAir()
+            await self._port.write(steppir.command(khz, direction, what), 0)
+            await asyncio.sleep(steppir.PAUSE)
+
+    def _limits(self, low, high):
+        """The RCU-06 knows its own limits, in MHz."""
+        a, b = RANGES[self.config["antenna"]["range"]]
+        if 0 < low < high:
+            a, b = max(a, low * 1000), min(b, high * 1000 + 999)
+        if a < b:
+            self._put("range", [a, b])
+
+    async def _read(self):
+        if self._sir:
+            return await self._ask_steppir()
+        got = await self.request(1, timeouts=(1,))
         if not got or got[0] or len(got[1]) < 7:
             return False
         d = got[1] + bytes(12 - min(12, len(got[1])))  # the old controller may report less
+        self._new = len(got[1]) >= 12
+        self._put("model", "Ultrabeam RCU-06" if self._new else "Ultrabeam")
+        if self._new:
+            self._limits(d[10], d[11])
         self._put("khz", d[3] | d[4] << 8)
         self._put("dir", d[6] & 15)
-        self._put("moving", d[9] != 0)
+        self._put("moving", d[9] != 0 or self._pending)
         progress = None
-        if d[9] and len(got[1]) >= 12:  # only described for the RCU-06
-            more = await self.request(10, tries=1)
+        if d[9] and self._new:  # only described for the RCU-06
+            more = await self.request(10, timeouts=(1,))
             if more and more[0] == 0 and len(more[1]) >= 4:
                 progress = min(100, round((more[1][2] | more[1][3] << 8) * 100 / 60))
         self._put("progress", progress)
@@ -263,7 +326,7 @@ class Ultrabeam:
         """Open the port and try the variants; this only reads the status."""
         conf = self.config["antenna"]
         if self.sim:
-            self._port = SimPort(self._received)
+            self._port = steppir.SimPort(self._received) if self._sir else SimPort(self._received, RANGES[conf["range"]][0])
         else:
             if not conf["port"]:
                 raise NoDevice("cable")
@@ -272,6 +335,9 @@ class Ultrabeam:
                 self._port = SerialPort(conf["port"], self._received)
             except OSError:
                 raise NoDevice("busy")
+        self._rest = b""
+        if self._sir:
+            return await self._find_steppir(conf)
         best = conf["variant"]
         for n in sorted(range(len(VARIANTS)), key=lambda i: i != best):
             stop2, rts, self._gap = VARIANTS[n]
@@ -287,6 +353,21 @@ class Ultrabeam:
                     return
         raise NoDevice("silent")
 
+    async def _find_steppir(self, conf):
+        """The baud rate is set in the controller. DTR and RTS stay off, only pins 2, 3 and 5 are connected."""
+        for baud in sorted(steppir.BAUDS, key=lambda b: b != conf["baud"]):
+            self._port.setup(False, False, False, baud)
+            self._rest = b""
+            await asyncio.sleep(0.2)
+            for _ in range(2):
+                if await self._read():
+                    if conf["baud"] != baud and not self.sim:
+                        conf["baud"] = baud
+                        self.config.save()
+                    self._put("status", "online")
+                    return
+        raise NoDevice("silent")
+
     async def _poll(self):
         lost = 0
         while True:
@@ -295,7 +376,8 @@ class Ultrabeam:
             if lost >= 5:
                 raise NoDevice("silent")
             if not lost:
-                await self._follow()
+                async with self._turn:
+                    await self._follow()
 
     # -- following the radio ----------------------------------------------
 
@@ -370,22 +452,50 @@ class Ultrabeam:
 
     # -- commands ---------------------------------------------------------
 
-    async def _move(self, com, dat=b""):
+    async def _move(self, khz, direction=0):
+        """Moves the elements, khz 0 retracts them. Until the controller confirms they count as moving."""
         if self._transmitting():
             return "ant_tx"
-        got = await self.request(com, dat)
-        if got is None:
-            return "ant_offline"
-        if got[0]:
-            return "ant_refused"
+        self._pending = True
+        self._put("moving", True)
+        try:
+            error = await (self._move_steppir if self._sir else self._move_ultrabeam)(khz, direction)
+        except OnAir:
+            error = "ant_tx"
+        finally:
+            self._pending = False
         await self._read()
-        return ""
+        return error
+
+    async def _move_ultrabeam(self, khz, direction):
+        com, dat = (3, struct.pack("<HB", khz, direction)) if khz else (2, b"")
+        got = await self.request(com, dat, SLOW if self._new else (1, 1), True)
+        return "ant_offline" if got is None else "ant_refused" if got[0] else ""
+
+    async def _move_steppir(self, khz, direction):
+        if not khz:
+            await self._send_steppir(0, direction, steppir.HOME)
+        else:
+            if not self._track:
+                await self._send_steppir(0, direction, steppir.REMOTE)
+            await self._send_steppir(khz, direction, steppir.MOVE)
+        # Commands are not confirmed; the status follows up to a second later.
+        seen = False
+        for _ in range(8):
+            await asyncio.sleep(0.25)
+            if await self._read():
+                seen = True
+                if abs(self.state["khz"] - khz) <= 5 and (not khz or self.state["dir"] == direction):
+                    return ""
+        return "ant_steppir" if seen else "ant_offline"
 
     async def _set(self, khz, direction=None):
         low, high = self.state["range"]
         if not low <= khz <= high:
             return "ant_range"
-        error = await self._move(3, struct.pack("<HB", khz, self.state["dir"] if direction is None else direction))
+        if direction is None:
+            direction = self.state["dir"] if self.state["dir"] in self.state["dirs"] else 0  # set differently at the controller
+        error = await self._move(khz, direction)
         if not error:
             self._goal = khz
         return error
@@ -438,6 +548,10 @@ class Ultrabeam:
             self._shift = moved
 
     async def command(self, msg):
+        async with self._turn:
+            return await self._command(msg)
+
+    async def _command(self, msg):
         try:
             if msg["cmd"] == "follow":
                 self.config["antenna"]["follow"] = bool(msg["value"])
@@ -453,7 +567,7 @@ class Ultrabeam:
             if msg["cmd"] == "nudge":
                 return await self._nudge(msg["value"]) if msg["value"] in NUDGES else "invalid"
             if msg["cmd"] == "dir":
-                if msg["value"] not in (0, 1, 2):
+                if msg["value"] not in self.state["dirs"]:
                     return "invalid"
                 if not self.state["khz"]:
                     return "ant_retracted"
@@ -470,7 +584,7 @@ class Ultrabeam:
                 return error
             if msg["cmd"] == "retract":
                 self._shift = 0
-                return await self._move(2)
+                return await self._move(0)
         except (KeyError, TypeError, ValueError):
             pass
         except OSError:
@@ -482,6 +596,8 @@ def check_settings(raw, sim):
     enabled, port = bool(raw.get("enabled")), valid_port(raw.get("port"))
     if enabled and not sim and not port.startswith("/dev/"):
         raise ValueError("port")
+    if raw.get("ctl", "ub") not in ("ub", "sir"):
+        raise ValueError("invalid")
     if raw.get("range") not in RANGES or raw.get("step") not in STEPS:
         raise ValueError("invalid")
-    return {"enabled": enabled, "port": port, "range": raw["range"], "step": raw["step"]}
+    return {"enabled": enabled, "ctl": raw.get("ctl", "ub"), "vert": bool(raw.get("vert")), "port": port, "range": raw["range"], "step": raw["step"]}

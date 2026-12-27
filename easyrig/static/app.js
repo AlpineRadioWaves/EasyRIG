@@ -190,7 +190,7 @@ function connect() {
     askLog();
     if (data.spots) { spots = [...data.spots.reverse(), ...spots].slice(0, 1000); newSpots?.(); }
     receiver.mute(!!tx.on);
-    const key = [rig.status, JSON.stringify(rig.caps), rotor.enabled, antenna.enabled, sdr.enabled, tx.enabled, cluster.enabled].join();
+    const key = [rig.status, JSON.stringify(rig.caps), rotor.enabled, antenna.enabled, antenna.name, sdr.enabled, tx.enabled, cluster.enabled].join();
     if (key !== capsKey) { capsKey = key; if (tab !== "settings" && tab !== "about") draw(); }
     update();
   };
@@ -929,7 +929,7 @@ function side() {
 /** A line under a panel: what went wrong with the last command. */
 function panelNote(dev) {
   const note = h("p.error", { role: "status" });
-  live.push(() => { note.textContent = messageOf === dev ? message : ""; note.hidden = !note.textContent; });
+  live.push(() => { note.textContent = messageOf === dev ? (dev === "antenna" ? message.replace(/ultrabeam/i, antenna.name) : message) : ""; note.hidden = !note.textContent; });
   return note;
 }
 const reasonOf = (device) => t(device.error === "silent" ? "o_silent" : device.error ? "r_" + device.error : "st_" + (device.status || "connecting"));
@@ -1001,9 +1001,9 @@ function antennaPanel() {
   const at = h("span"), info = h("p"), off = h("p"), bar = h("div"), track = h("div.track", null, bar);
   bar.className = "fill";
   const send = (cmd, value) => command({ dev: "antenna", cmd, value });
-  const sides = [["Normal", 0], ["180°", 1], ["Bi", 2]].map(([name, value]) => {
+  const sides = [["Normal", 0], ["180°", 1], ["Bi", 2], ["3/4 \u03bb", 3]].map(([name, value]) => {
     const b = h("button.b", { type: "button", onclick: () => send("dir", value) }, name);
-    live.push(() => { press(b, antenna.khz > 0 && antenna.dir === value); b.disabled = !antenna.khz || rig.ptt; });
+    live.push(() => { press(b, antenna.khz > 0 && antenna.dir === value); b.disabled = !antenna.khz || rig.ptt; b.hidden = !antenna.dirs.includes(value); });
     return b;
   });
   const follow = h("input", { type: "checkbox", onchange: (e) => send("follow", e.target.checked) });
@@ -1016,7 +1016,7 @@ function antennaPanel() {
   });
   const fixed = h("input", { type: "checkbox", onchange: (e) => send("offset", e.target.checked) }), much = h("strong");
   const retract = h("button.b", { type: "button", onclick: () => confirm(t("antAsk")) && send("retract") }, t("retract"));
-  const body = h("div.stack.close", null, h("div.equal", { role: "group", "aria-label": "Ultrabeam" }, sides), h("div.equal.nudges", { role: "group", "aria-label": "kHz" }, nudges), h("div.row.apart", { title: t("antOffN") }, h("label.row", null, fixed, "Offset"), much), track, info, h("div.row.apart", null, h("label.row", null, follow, t("follow")), h("div.row", null, tune, retract)));
+  const body = h("div.stack.close", null, h("div.equal", { role: "group", "aria-label": antenna.name }, sides), h("div.equal.nudges", { role: "group", "aria-label": "kHz" }, nudges), h("div.row.apart", { title: t("antOffN") }, h("label.row", null, fixed, "Offset"), much), track, info, h("div.row.apart", null, h("label.row", null, follow, t("follow")), h("div.row", null, tune, retract)));
   live.push(() => {
     const online = antenna.status === "online", khz = Math.round((sending().freq || 0) / 1000);
     body.hidden = !online;
@@ -1038,7 +1038,7 @@ function antennaPanel() {
     tune.textContent = `${t("antTune")} ${(goal / 1000).toFixed(3)}`;
     retract.disabled = !antenna.khz || !!rig.ptt;
   });
-  return h("section.panel.tight", { "aria-label": "Ultrabeam" }, h("div.row.apart", null, h("h2", null, "Ultrabeam"), at), off, body, panelNote("antenna"));
+  return h("section.panel.tight", { "aria-label": antenna.name }, h("div.row.apart", null, h("h2", null, antenna.name), at), off, body, panelNote("antenna"));
 }
 
 const LOG_MODES = ["LSB", "USB", "CW", "AM", "FM", "RTTY", "FT8", "FT4", "FT2", "PSK31", "SSTV", "JS8", "DMR", "C4FM", "DSTAR"];
@@ -1853,7 +1853,7 @@ function settingsPage() {
       ["me", t("myStation"), () => s.station.call, h("div.stack", null, s.operator && operatorCard(s), stationCard(s))],
       ["rig", "Transceiver", () => rig.name || t("st_unset"), rigCard(s, models)],
       ["rotor", "Rotor", () => (rotor.enabled ? rotor.name || t("st_unset") : t("none")), h("div.stack", null, rotorCard(s), targetsCard())],
-      ["ant", t("antenna"), () => (antenna.enabled ? "Ultrabeam" : t("none")), antennaCard(s)],
+      ["ant", t("antenna"), () => (antenna.enabled ? antenna.name : t("none")), antennaCard(s)],
       ["snd", t("tSnd"), () => [me.sim ? t("sim") : (s.sounds.find((d) => d.id === s.audio.device) || {}).name || t("st_unset"), sdr.enabled && sdr.name].filter(Boolean).join(", "), h("div.stack", null, soundCard(s), sdrCard(s))],
       ["tx", t("tTx"), () => (tx.enabled ? `SWR ${tx.swr.toLocaleString(lang, { minimumFractionDigits: 1 })}, ${tx.seconds} s` : t("txIsOff")), txCard(s)],
       ["third", "Third Party Integration", accounts, h("div.stack", null, thirdPartyCard(s, "own"), s.club_services && s.club.call && thirdPartyCard(s, "club"))],
@@ -2078,12 +2078,15 @@ function rotorCard(s) {
 
 function antennaCard(s) {
   const c = s.antenna, on = h("input", { type: "checkbox", checked: c.enabled, onchange: () => { rest.hidden = !on.checked; } });
-  const range = h("select.i", null, options([["20", "Ultrabeam 6-20 m"], ["40", "Ultrabeam 6-40 m"]], c.range)), port = portPicker(s.ports, c.port);
+  const range = h("select.i", null, options([["20", "6-20 m"], ["40", "6-40 m"], ["80", "6-80 m"]], c.range)), port = portPicker(s.ports, c.port);
   const step = h("select.i", null, options([[0, t("now")], [25, "25 kHz"], [50, "50 kHz"], [100, "100 kHz"]], c.step));
-  const rest = h("div.stack.close", { hidden: !c.enabled }, h("div.fields", null, field(t("antT"), range), field(t("step"), step)), h("div.fields", null, port.box), me.sim && h("p", null, `${t("antSim")} ${t("simP")}`), h("p", null, t("antN")));
+  const maker = h("select.i", { onchange: () => fit() }, options([["ub", "Ultrabeam"], ["sir", "SteppIR SDA 100 / SDA 2000"]], c.ctl)), vertical = h("input", { type: "checkbox", checked: c.vert });
+  const upright = h("label.row", null, vertical, t("antVert")), hint = h("p"), fit = () => { const sir = maker.value === "sir"; upright.hidden = !sir; hint.textContent = t(sir ? "antSir" : "antUb"); hint.className = sir ? "warn" : ""; };
+  fit();
+  const rest = h("div.stack.close", { hidden: !c.enabled }, h("div.fields", null, field(t("antCtl"), maker), field(t("antT"), range), field(t("step"), step)), h("div.fields", null, port.box), hint, upright, me.sim && h("p", null, `${t("antSim")} ${t("simP")}`), h("p", null, t("antN")));
   return card(t("antenna"), t("saveCon"), async () => {
-    s.antenna = await api("PUT", "antenna", { enabled: on.checked, range: range.value, step: Number(step.value), port: port.value() });
-  }, h("p", null, t("showN")), h("label.row", null, on, t("hasUb")), rest, stateLine(antenna, () => "Ultrabeam"));
+    s.antenna = await api("PUT", "antenna", { enabled: on.checked, ctl: maker.value, vert: vertical.checked, range: range.value, step: Number(step.value), port: port.value() });
+  }, h("p", null, t("showN")), h("label.row", null, on, t("hasUb")), rest, stateLine(antenna, () => antenna.model));
 }
 
 function rigCard(s, models) {

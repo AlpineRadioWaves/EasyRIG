@@ -228,7 +228,7 @@ export default {
   follow: "Prati primopredajnik",
   retract: "Uvuci",
   hasRotor: "Imam rotator",
-  hasUb: "Imam Ultrabeam",
+  hasUb: "Imam Ultrabeam / SteppIR",
   proto: "Protokol",
   stopAt: "Krajnji graničnik na",
   step: "Korak praćenja",
@@ -820,4 +820,9 @@ export default {
   e_fo_zip: "Ova datoteka ne sadrži upotrebljive Winlink obrasce.",
   e_fo_load: "Obrasci se nisu mogli učitati. Je li računalo spojeno na internet?",
   e_fo_gone: "Ovog obrasca ovdje nema.",
+  antCtl: "Upravljač",
+  antVert: "Vertikalna antena",
+  antUb: "EasyRIG sam prepoznaje stari upravljač Ultrabeam i RCU-06. RCU-06: dovoljan je USB kabel.",
+  antSir: "Oprez: na utičnici „Data Out” spoji samo pinove 2, 3 i 5, s križanim pinovima 2 i 3. Drugi pinovi mogu biti pod naponom. Brzinu EasyRIG nalazi sam.",
+  e_ant_steppir: "Upravljač SteppIR nije izvršio naredbu. Pokriva li antena tu frekvenciju i je li AUTOTRACK moguć?",
 };

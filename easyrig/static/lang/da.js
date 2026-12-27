@@ -228,7 +228,7 @@ export default {
   follow: "Følger transceiveren",
   retract: "Træk ind",
   hasRotor: "Rotor findes",
-  hasUb: "Ultrabeam findes",
+  hasUb: "Ultrabeam / SteppIR findes",
   proto: "Protokol",
   stopAt: "Endestop ved",
   step: "Følgetrin",
@@ -820,4 +820,9 @@ export default {
   e_fo_zip: "Denne fil indeholder ingen brugbare Winlink-formularer.",
   e_fo_load: "Formularerne kunne ikke hentes. Er computeren forbundet til internettet?",
   e_fo_gone: "Denne formular findes ikke her.",
+  antCtl: "Styreenhed",
+  antVert: "Vertikalantenne",
+  antUb: "EasyRIG genkender selv den gamle Ultrabeam-styring og RCU-06. RCU-06: et USB-kabel er nok.",
+  antSir: "Pas på: forbind kun ben 2, 3 og 5 på stikket “Data Out”, med ben 2 og 3 krydset. Andre ben kan føre spænding. EasyRIG finder selv baudraten.",
+  e_ant_steppir: "SteppIR-styringen udførte ikke kommandoen. Dækker antennen frekvensen, og er AUTOTRACK mulig?",
 };

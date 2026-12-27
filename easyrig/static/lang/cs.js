@@ -228,7 +228,7 @@ export default {
   follow: "Sleduje transceiver",
   retract: "Zasunout",
   hasRotor: "Mám rotátor",
-  hasUb: "Mám Ultrabeam",
+  hasUb: "Mám Ultrabeam / SteppIR",
   proto: "Protokol",
   stopAt: "Koncový doraz na",
   step: "Krok sledování",
@@ -820,4 +820,9 @@ export default {
   e_fo_zip: "Soubor neobsahuje použitelné formuláře Winlink.",
   e_fo_load: "Formuláře se nepodařilo načíst. Je počítač připojen k internetu?",
   e_fo_gone: "Tento formulář zde není.",
+  antCtl: "Řídicí jednotka",
+  antVert: "Vertikální anténa",
+  antUb: "EasyRIG sám rozpozná starou jednotku Ultrabeam i RCU-06. RCU-06: stačí kabel USB.",
+  antSir: "Pozor: ze zásuvky „Data Out“ připojte jen piny 2, 3 a 5, piny 2 a 3 překřížené. Na jiných pinech může být napětí. Rychlost najde EasyRIG sám.",
+  e_ant_steppir: "Jednotka SteppIR příkaz neprovedla. Pokrývá anténa tuto frekvenci a je možný AUTOTRACK?",
 };

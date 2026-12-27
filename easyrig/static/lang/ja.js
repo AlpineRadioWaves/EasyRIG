@@ -228,7 +228,7 @@ export default {
   follow: "無線機に追従",
   retract: "収納",
   hasRotor: "ローテーターあり",
-  hasUb: "Ultrabeam あり",
+  hasUb: "Ultrabeam / SteppIR あり",
   proto: "プロトコル",
   stopAt: "ストッパー位置",
   step: "追従ステップ",
@@ -820,4 +820,9 @@ export default {
   e_fo_zip: "このファイルには使える Winlink フォームがありません。",
   e_fo_load: "フォームを読み込めませんでした。コンピューターはインターネットに接続されていますか？",
   e_fo_gone: "このフォームはここにありません。",
+  antCtl: "コントローラー",
+  antVert: "垂直アンテナ",
+  antUb: "旧型 Ultrabeam コントローラーと RCU-06 は自動で判別します。RCU-06 は USB ケーブルだけで接続できます。",
+  antSir: "注意：「Data Out」端子は 2、3、5 番ピンだけを接続し、2 番と 3 番は交差させてください。他のピンには電圧がかかっていることがあります。ボーレートは自動で検出します。",
+  e_ant_steppir: "SteppIR コントローラーがコマンドを実行しませんでした。アンテナはこの周波数に対応していますか？AUTOTRACK は使用できますか？",
 };

@@ -1396,6 +1396,17 @@ class Server:
         self._arrive(ws, request)
         await ws.send_json(self._turn())
         await self._push(ws, last)
+        slow = set()
+
+        async def run(data):
+            if data.get("dev") == "ft":
+                error = await self.ft.command(data, request["user"], *self._on_air(request["user"], data.get("log")))
+            else:
+                error = await {"rotor": self.rotor, "antenna": self.antenna, "sdr": self.sdr, "tx": self.tx}.get(str(data.get("dev")), self.rig).command(data)
+            if error and not ws.closed:
+                last.clear()  # show the real state again
+                await ws.send_json({"error": error, "dev": str(data.get("dev") or "rig")[:10]})
+                await self._push(ws, last)
         try:
             async for msg in ws:
                 if msg.type != WSMsgType.TEXT:
@@ -1405,14 +1416,11 @@ class Server:
                 except ValueError:
                     continue
                 if isinstance(data, dict) and isinstance(data.get("cmd"), str):
-                    if data.get("dev") == "ft":
-                        error = await self.ft.command(data, request["user"], *self._on_air(request["user"], data.get("log")))
+                    if data.get("dev") == "antenna":  # its controller may take seconds, and STOP must not wait for that
+                        slow.add(asyncio.ensure_future(run(data)))
+                        slow = {task for task in slow if not task.done()}
                     else:
-                        error = await {"rotor": self.rotor, "antenna": self.antenna, "sdr": self.sdr, "tx": self.tx}.get(str(data.get("dev")), self.rig).command(data)
-                    if error:
-                        last.clear()  # show the real state again
-                        await ws.send_json({"error": error, "dev": str(data.get("dev") or "rig")[:10]})
-                        await self._push(ws, last)
+                        await run(data)
         finally:
             self.sockets.pop(ws, None)
             self.people.pop(ws, None)

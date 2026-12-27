@@ -228,7 +228,7 @@ export default {
   follow: "무전기 따라가기",
   retract: "접기",
   hasRotor: "로테이터 있음",
-  hasUb: "Ultrabeam 있음",
+  hasUb: "Ultrabeam / SteppIR 있음",
   proto: "프로토콜",
   stopAt: "정지점",
   step: "추종 간격",
@@ -820,4 +820,9 @@ export default {
   e_fo_zip: "이 파일에는 쓸 수 있는 Winlink 양식이 없습니다.",
   e_fo_load: "양식을 불러오지 못했습니다. 컴퓨터가 인터넷에 연결되어 있습니까?",
   e_fo_gone: "이 양식은 여기에 없습니다.",
+  antCtl: "제어기",
+  antVert: "수직 안테나",
+  antUb: "EasyRIG가 구형 Ultrabeam 제어기와 RCU-06을 자동으로 인식합니다. RCU-06은 USB 케이블만 있으면 됩니다.",
+  antSir: "주의: “Data Out” 소켓은 2, 3, 5번 핀만 연결하고 2번과 3번은 교차하세요. 다른 핀에는 전압이 걸려 있을 수 있습니다. 전송 속도는 EasyRIG가 자동으로 찾습니다.",
+  e_ant_steppir: "SteppIR 제어기가 명령을 실행하지 않았습니다. 안테나가 이 주파수를 지원하고 AUTOTRACK을 사용할 수 있습니까?",
 };
