@@ -19,7 +19,8 @@ DEFAULTS = {
                  "clublog": {"email": "", "password": "", "call": "", "key": "", "auto": True, "stopped": ""}},
     "auth": {},
     "remembered": {},
-    "club": {"on": False, "minutes": 60, "pause": 15, "users": []},
+    "club": {"on": False, "minutes": 60, "pause": 15, "call": "", "users": []},
+    "mail": {"host": "", "port": 465, "security": "tls", "user": "", "password": "", "sender": ""},
     "setup_code": "",
     "band_memory": {},
 }

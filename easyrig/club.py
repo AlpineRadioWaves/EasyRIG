@@ -42,22 +42,24 @@ class UserConfig(Config):
     """A user's own settings. The station itself is the same for all, only call and name are his own."""
 
     def __init__(self, main, name):
-        self.main = main
-        path = folder(main, name)
+        self.main, self.club = main, name is None  # None: the common logbook of the club station
+        path = Path(main.dir) / "club" if self.club else folder(main, name)
         fresh = not (path / "config.json").exists()
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         super().__init__(path, setup=False)
         if fresh:
-            self.data["station"]["call"] = name if is_call(name) else ""
+            self.data["station"]["call"] = name if not self.club and is_call(name) else ""
             self.save()
 
     def __getitem__(self, key):
         own = self.data[key]
-        return {**self.main["station"], "call": own["call"], "name": own["name"]} if key == "station" else own
+        if key != "station":
+            return own
+        return {**self.main["station"], "call": self.main["club"]["call"] if self.club else own["call"], "name": own["name"]}
 
 
 class Member:
-    """Everything that belongs to one user: settings, logbook, callbook access and uploads."""
+    """Everything that belongs to one user or, without a name, to the club: settings, logbook, callbook access and uploads."""
 
     def __init__(self, main, name, sim):
         self.config = UserConfig(main, name)
@@ -84,7 +86,17 @@ def check_settings(raw):
             raise ValueError("invalid")
         return value
 
-    return {"on": bool(raw.get("on")), "minutes": whole("minutes"), "pause": whole("pause")}
+    call = str(raw.get("call") or "").strip().upper()
+    if call and not (re.fullmatch(r"[A-Z0-9/]{3,20}", call) and is_call(call)):
+        raise ValueError("call")
+    return {"on": bool(raw.get("on")), "minutes": whole("minutes"), "pause": whole("pause"), "call": call}
+
+
+LOGS = {"own": ["own"], "both": ["own", "club"], "club": ["club"]}  # which logbooks a user may use
+
+
+def logs_of(user):
+    return LOGS[user.get("log", "own")]
 
 
 class Turns:

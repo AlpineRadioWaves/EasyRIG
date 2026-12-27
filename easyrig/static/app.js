@@ -42,6 +42,17 @@ function g(tag, attrs, ...children) {
 }
 const field = (label, input) => h("label", null, label, input);
 const options = (list, value) => list.map(([v, text]) => h("option", { value: v, selected: String(v) === String(value) }, text));
+/** A password field with a button that shows what has been typed. */
+function visible(input) {
+  const eye = h("button.b.small", { type: "button", "aria-pressed": "false", onclick: () => {
+    const show = input.type === "password";
+    input.type = show ? "text" : "password";
+    press(eye, show);
+    eye.textContent = t(show ? "hide" : "show");
+    input.focus();
+  } }, t("show"));
+  return h("span.secret", null, input, eye);
+}
 const press = (el, on) => el.setAttribute("aria-pressed", on ? "true" : "false");
 
 async function api(method, path, body) {
@@ -124,6 +135,19 @@ const refusal = (e) => {
   if (word === "pause") return `${t("e_pause")} ${minutes(e.seconds)}.`;
   return word === "password" && me.club ? t("s_password") : fail(word);
 };
+// The logbook in use: the own one or that of the club station, as far as the user may.
+const logNow = () => { const all = me.logs || [], id = store.get("log." + me.user); return all.find((l) => l.id === id) || all[0] || { id: "own", call: "" }; };
+const inLog = (path) => path + (path.includes("?") ? "&" : "?") + "log=" + logNow().id;
+function logPicker() {
+  if (!me.club) return null;
+  const name = (l) => l.call || me.user;
+  if (me.logs.length < 2) return h("span.quiet", null, `${t("logbook")}: ${name(logNow())}`);
+  const pick = h("select.i", { "aria-label": t("logbook"), onchange: () => { store.set("log." + me.user, pick.value); draw(); } },
+    options(me.logs.map((l) => [l.id, `${name(l)} (${t(l.id === "own" ? "lOwn" : "lClub1")})`]), logNow().id));
+  pick.style.width = "auto";
+  pick.classList.add("slim");
+  return pick;
+}
 const secondsLeft = () => (turn && turn.left !== null ? Math.max(0, turn.left - (performance.now() - turnAt) / 1000) : null);
 
 function connect() {
@@ -205,7 +229,36 @@ function laterPage() {
   return [h("main", null, rigPanel(), h("section.panel.grow", null, h("h1", null, name), h("p", null, t("later")))), side()];
 }
 
+/** Two steps for a forgotten password: ask for a code by mail, then enter it with the new password. */
+let forgotten = "";
+function forgotPage() {
+  const note = h("p.error.note", { role: "alert" }), input = (attrs) => h("input.i", { required: true, ...attrs });
+  const who = input({ type: "text", autocomplete: "username", autocapitalize: "none", spellcheck: "false", value: forgotten === "ask" ? "" : forgotten });
+  const code = input({ inputmode: "numeric", autocomplete: "one-time-code", maxlength: 12 }), one = input({ type: "password", autocomplete: "new-password" });
+  const asking = forgotten === "ask", button = h("button.b.main", { type: "submit" }, t(asking ? "sendCode" : "pwChange"));
+  const leave = (why) => { forgotten = ""; me.why = why; draw(); };
+  const picker = languagePicker();
+  picker.style.width = "auto";
+  return [h("div.gate", null, h("form.panel", { onsubmit: async (e) => {
+    e.preventDefault();
+    button.disabled = true;
+    try {
+      if (asking) {
+        await api("POST", "forgot", { user: who.value, lang });
+        forgotten = who.value.trim();
+        draw();
+      } else {
+        await api("POST", "reset", { user: forgotten, code: code.value, password: one.value });
+        leave({ done: true });
+      }
+    } catch (err) { note.textContent = refusal(err); button.disabled = false; }
+  } }, h("div.row.apart", null, h("div.brand", null, "Easy", h("span", null, "RIG")), picker), h("h1", null, t("forgot")), h("p", null, t(asking ? "forgotN" : "codeSent")),
+  asking ? field(t("nameOrMail"), who) : [field(t("code"), code), field(t("pwNew"), visible(one))], note, button,
+  h("button.b", { type: "button", onclick: () => leave() }, t("back"))))];
+}
+
 function gate() {
+  if (forgotten && me.reset && !me.setup) return forgotPage();
   const note = h("p.error.note", { role: "alert" }), first = me.setup;
   const input = (attrs) => h("input.i", { required: true, ...attrs });
   const code = input({ inputmode: "numeric", autocomplete: "one-time-code", maxlength: 6 });
@@ -214,6 +267,7 @@ function gate() {
   const button = h("button.b.main", { type: "submit" }, t(first ? "start" : "login"));
   const user = input({ type: "text", name: "username", autocomplete: "username", autocapitalize: "none", spellcheck: "false" }), stay = h("input", { type: "checkbox" });
   if (me.why?.error && me.why.error !== "login") note.textContent = refusal(me.why);
+  if (me.why?.done) { note.textContent = t("pwDone"); note.className = "note good"; }
   const form = h("form.panel", {
     onsubmit: async (e) => {
       e.preventDefault();
@@ -226,6 +280,7 @@ function gate() {
         connect();
       } catch (err) {
         note.textContent = refusal(err);
+        note.className = "error note";
         button.disabled = false;
       }
     },
@@ -233,7 +288,8 @@ function gate() {
     h("div.row.apart", null, h("div.brand", null, "Easy", h("span", null, "RIG")), (() => { const p = languagePicker(); p.style.width = "auto"; return p; })()),
     first && h("h1", null, t("firstT")), first && h("p", null, t("firstN")),
     me.club ? field(t("tpUser"), user) : h("input", { type: "text", name: "username", value: "easyrig", autocomplete: "username", hidden: true }),
-    first && field(t("code"), code), field(t(first ? "pwNew" : "pw"), one), first && field(t("pwAgain"), two), h("label.row", null, stay, t("stay")), note, button);
+    first && field(t("code"), code), field(t(first ? "pwNew" : "pw"), visible(one)), first && field(t("pwAgain"), visible(two)), h("label.row", null, stay, t("stay")), note, button,
+    !first && me.reset && h("button.link", { type: "button", onclick: () => { forgotten = "ask"; draw(); } }, t("forgot")));
   return [h("div.gate", null, form)];
 }
 
@@ -697,7 +753,7 @@ function logPanels() {
       const mine = turn;
       again = setTimeout(async () => {
         if (mine !== turn || !rows.isConnected) return;
-        const log = await api("GET", "log?limit=5" + (search ? "&call=" + encodeURIComponent(base) : "")).catch(() => null);
+        const log = await api("GET", inLog("log?limit=5" + (search ? "&call=" + encodeURIComponent(base) : ""))).catch(() => null);
         if (log && mine === turn) fill(log, base, search);
       }, 3000);
     }
@@ -705,8 +761,8 @@ function logPanels() {
   const history = async () => {
     const name = typed(), base = name.split("/").reduce((a, b) => (b.length > a.length ? b : a), ""), mine = ++turn, search = name.length > 2;
     try {
-      const [info, log] = await Promise.all([name ? api("GET", "call?call=" + encodeURIComponent(name)).catch(() => ({})) : {},
-        api("GET", "log?limit=5" + (search ? "&call=" + encodeURIComponent(base) : ""))]);
+      const [info, log] = await Promise.all([name ? api("GET", inLog("call?call=" + encodeURIComponent(name))).catch(() => ({})) : {},
+        api("GET", inLog("log?limit=5" + (search ? "&call=" + encodeURIComponent(base) : "")))]);
       if (mine !== turn) return; // a newer callsign is on its way
       country = info.country || null;
       source = "";
@@ -745,7 +801,7 @@ function logPanels() {
     const entry = { call: typed(), mode: mode.value, freq: Math.round(Number(freq.value.replace(",", ".")) * 1000) || 0 };
     for (const [key, input] of [...Object.entries(f), ...Object.entries(rst), ...refs]) entry[key] = input.value;
     try {
-      await api("POST", "log", entry);
+      await api("POST", inLog("log"), entry);
       clear();
       note.className = "note good";
       note.textContent = `${t("logged")} ${entry.call}`;
@@ -758,7 +814,7 @@ function logPanels() {
     e.preventDefault();
     note.textContent = "";
     clear();
-  } }, h("div.row.apart", null, h("h2", null, t("log")), h("div.row.about-row", null, about, toDx, links)),
+  } }, h("div.row.apart", null, h("div.row", null, h("h2", null, t("log")), logPicker()), h("div.row.about-row", null, about, toDx, links)),
   h("div.entry.first", null, field(t("callsign"), call), field(t("dateU"), day), field(t("timeU"), clock), field("Mode", mode), field(t("band"), band), field("kHz", freq),
     field("RST " + t("sentL"), rst.rst_sent), field("RST " + t("rcvdL"), rst.rst_rcvd)),
   h("div.entry.second", null, field(t("name"), f.name), field(t("place"), f.qth), field("Locator", f.locator), field(t("comment"), f.comment)),
@@ -785,17 +841,18 @@ function logPage() {
   const links = ["adi", "csv"].map((kind) => h("a.b" + (kind === "adi" ? ".main" : ""), { download: "" }, t(kind === "adi" ? "expA" : "expC")));
   let turn = 0;
   let again = 0, services = {};
+  const common = logNow().id === "club"; // the logbook of the club station, everybody deletes only his own QSOs there
   const stop = h("p.error", { role: "alert", hidden: true });
   // By hand: an older QSO, one that was refused, or one from the simulation.
   const sendTo = (q) => ["wavelog", "clublog"].filter((key) => services[key]?.ready && !["ok", "wait"].includes((q.uploads[key] || [])[0]) && !(me.sim && key === "clublog")).map((key) =>
     h("button.b.small", { type: "button", onclick: async () => {
-      try { await api("POST", `log/${q.id}/send`, { service: key }); note.textContent = ""; } catch (err) { note.textContent = fail(err.message); }
+      try { await api("POST", inLog(`log/${q.id}/send`), { service: key }); note.textContent = ""; } catch (err) { note.textContent = fail(err.message); }
       load();
     } }, `${t("upSend")} ${key === "wavelog" ? "Wavelog" : "Club Log"}`));
   const load = async () => {
     const mine = ++turn;
-    links.forEach((a, i) => { a.href = `/api/log/export.${["adi", "csv"][i]}?${query()}`; });
-    const data = await api("GET", "log?" + query());
+    links.forEach((a, i) => { a.href = `/api/log/export.${["adi", "csv"][i]}?${query()}&log=${logNow().id}`; });
+    const data = await api("GET", "log?" + query() + "&log=" + logNow().id);
     if (mine !== turn) return; // a newer search is on its way
     stop.textContent = stoppedText(data.stopped);
     stop.hidden = !stop.textContent;
@@ -803,16 +860,16 @@ function logPage() {
     if (data.rows.some((q) => Object.values(q.uploads).some(([state]) => state === "wait"))) again = setTimeout(() => { if (body.isConnected) load(); }, 3000);
     info.textContent = data.total ? `${data.total} ${t("count")}. ${data.total > data.rows.length ? t("first500") : ""}` : t("empty");
     body.replaceChildren(...data.rows.map((q) => h("tr", null, h("td", null, q.time.slice(0, 16)), h("th", { scope: "row" }, q.call), h("td", null, q.name),
-      h("td", null, q.freq ? (q.freq / 1000).toFixed(1) : q.band), h("td", null, q.submode || q.mode), h("td", null, q.rst_sent), h("td", null, q.rst_rcvd), h("td", null, q.country), h("td", null, q.locator), h("td", null, REFS.concat("ref").map((k) => q[k]).filter(Boolean).join(", ")),
+      h("td", null, q.freq ? (q.freq / 1000).toFixed(1) : q.band), h("td", null, q.submode || q.mode), h("td", null, q.rst_sent), h("td", null, q.rst_rcvd), h("td", null, q.country), common && h("td", null, q.operator || q.owner), h("td", null, q.locator), h("td", null, REFS.concat("ref").map((k) => q[k]).filter(Boolean).join(", ")),
       h("td", null, uploadState(q)),
-      h("td", null, h("div.row", null, sendTo(q), h("button.b.small", { type: "button", "aria-label": `${t("del")}: ${q.call}`, onclick: async () => { if (confirm(`${q.call}, ${q.time.slice(0, 16)} UTC\n${t("delQ")}`)) { await api("DELETE", "log/" + q.id); load(); } } }, t("del")))))));
+      h("td", null, h("div.row", null, sendTo(q), (!common || me.admin || q.owner === me.user) && h("button.b.small", { type: "button", "aria-label": `${t("del")}: ${q.call}`, onclick: async () => { if (confirm(`${q.call}, ${q.time.slice(0, 16)} UTC\n${t("delQ")}`)) { await api("DELETE", inLog("log/" + q.id)); load(); } } }, t("del")))))));
   };
   let timer = 0;
   const later = (key) => (e) => { filter[key] = e.target.value; clearTimeout(timer); timer = setTimeout(load, 250); };
   const file = h("input", { type: "file", accept: ".adi,.adif,.txt", hidden: true, onchange: async () => {
     if (!file.files[0]) return;
     try {
-      const r = await api("POST", "log/import", file.files[0]);
+      const r = await api("POST", inLog("log/import"), file.files[0]);
       note.textContent = `${t("imp")} ${r.added} / ${r.known} / ${r.bad}`;
       load();
     } catch (err) { note.textContent = fail(err.message); }
@@ -820,14 +877,14 @@ function logPage() {
   } });
   const bands = BANDS.map(([name]) => name);
   const all = [["", t("all")]];
-  api("GET", "settings").then((x) => { services = x.services; }).catch(() => {}).then(load);
+  api("GET", "settings").then((x) => { services = common ? x.club_services || {} : x.services; }).catch(() => {}).then(load);
   return [h("main", null, rigPanel(),
-    h("div.row.apart", null, h("h1", null, t("logbook")), h("div.row", null, links, h("button.b", { type: "button", onclick: () => file.click() }, t("impA")), file)),
+    h("div.row.apart", null, h("div.row", null, h("h1", null, t("logbook")), logPicker()), h("div.row", null, links, (!common || me.admin) && h("button.b", { type: "button", onclick: () => file.click() }, t("impA")), file)),
     h("section.panel", null, h("div.fields", null, field(t("search"), h("input.i", { type: "search", value: filter.call, oninput: later("call") })),
       field(t("band"), h("select.i", { onchange: later("band") }, options([...all, ...bands.map((b) => [b, b])], filter.band))),
       field("Mode", h("select.i", { onchange: later("mode") }, options([...all, ...["SSB", "CW", "FT8", "FT4", "FT2", "RTTY", "AM", "FM"].map((m) => [m, m])], filter.mode))),
       field(t("from"), h("input.i", { type: "date", value: filter.start, onchange: later("start") })), field(t("to"), h("input.i", { type: "date", value: filter.end, onchange: later("end") }))), info, stop, note),
-    h("section.panel.grow.scroll", null, h("table", null, h("thead", null, h("tr", null, [t("time"), t("callsign"), t("name"), "kHz", "Mode", t("sent"), t("rcvd"), t("ctry"), "Locator", t("refs"), t("upCol"), ""].map((x) => h("th", { scope: "col" }, x)))), body))),
+    h("section.panel.grow.scroll", null, h("table", null, h("thead", null, h("tr", null, [t("time"), t("callsign"), t("name"), "kHz", "Mode", t("sent"), t("rcvd"), t("ctry"), ...(common ? [t("sMe")] : []), "Locator", t("refs"), t("upCol"), ""].map((x) => h("th", { scope: "col" }, x)))), body))),
   side()];
 }
 
@@ -842,7 +899,7 @@ function settingsPage() {
     // A user of a club station only has what is his own.
     const pages = !me.admin ? [
       ["me", t("sMe"), () => s.station.call, operatorCard(s)],
-      ["third", "Third Party Integration", accounts, thirdPartyCard(s)],
+      ["third", "Third Party Integration", accounts, thirdPartyCard(s, me.logs.some((l) => l.id === "own") ? "own" : "ask")],
       ["wl", "Winlink, VARA", () => t("soon"), soon("Winlink, VARA", "l_wl")],
       ["acc", t("pw"), () => me.user, passwordCard()],
     ] : [
@@ -852,7 +909,7 @@ function settingsPage() {
       ["ant", t("antenna"), () => (antenna.enabled ? "Ultrabeam" : t("none")), antennaCard(s)],
       ["snd", t("tSnd"), () => (me.sim ? t("sim") : (s.sounds.find((d) => d.id === s.audio.device) || {}).name || t("st_unset")), soundCard(s)],
       ["tx", t("tTx"), () => t("soon"), soon(t("tTx"), "l_tx")],
-      ["third", "Third Party Integration", accounts, thirdPartyCard(s)],
+      ["third", "Third Party Integration", accounts, h("div.stack", null, thirdPartyCard(s, "own"), me.logs.length > 1 && s.club_services && thirdPartyCard(s, "club"))],
       ["wl", "Winlink, VARA", () => t("soon"), soon("Winlink, VARA", "l_wl")],
       ["dx", "DX-Cluster", () => t("soon"), soon("DX-Cluster", "l_dx")],
       ["club", t("users"), () => (s.club.on ? String(s.club.users.length) : t("none")), clubCards(s)],
@@ -949,26 +1006,43 @@ function operatorCard(s) {
 function clubCards(s) {
   const c = s.club, on = h("input", { type: "checkbox", checked: c.on, onchange: () => { rest.hidden = !on.checked; } });
   const number = (value) => h("input.i", { type: "number", value, min: 0, max: 1440, step: 1, required: true }), limit = number(c.minutes), pause = number(c.pause);
-  const rest = h("div.stack.close", { hidden: !c.on }, h("p", null, t("clubN")), h("div.fields", null, field(t("maxT"), limit), field(t("pause"), pause)), h("p", null, t("maxN")));
-  const list = h("div.users"), name = h("input.i", { required: true, maxlength: 20, autocomplete: "off", autocapitalize: "none", spellcheck: "false" });
-  const word = () => h("input.i", { type: "password", autocomplete: "new-password", required: true }), one = word(), two = word();
+  const text = (value, attrs) => h("input.i", { value: value || "", maxlength: 200, autocomplete: "off", autocapitalize: "none", spellcheck: "false", ...attrs });
+  const call = text(c.call, { maxlength: 20, autocapitalize: "characters" });
+  const rest = h("div.stack.close", { hidden: !c.on }, h("p", null, t("clubN")), h("div.fields", null, field(t("clubCall"), call), field(t("maxT"), limit), field(t("pause"), pause)),
+    h("p", null, t("clubCallN")), h("p", null, t("maxN")));
+
+  // One form for new users and for changes.
+  const list = h("div.users"), name = text("", { required: true, maxlength: 20 }), email = text("", { type: "email" });
+  const books = h("select.i", null, options([["own", t("lOwn")], ["both", t("lBoth")], ["club", t("lClub")]], "own"));
+  const word = () => h("input.i", { type: "password", autocomplete: "new-password" }), one = word(), two = word();
+  const edit = (user) => {
+    name.value = user?.name || "";
+    name.readOnly = !!user;
+    email.value = user?.email || "";
+    books.value = user?.log || "own";
+    for (const input of [one, two]) { input.value = ""; input.required = !user; input.placeholder = user ? t("tpKept") : ""; }
+  };
   const show = (club) => {
     s.club = club;
-    people.hidden = now.hidden = !club.on;
-    list.replaceChildren(...club.users.map((user) => h("div.row.apart", null, h("strong", null, user), h("div.row", null,
-      h("button.b.small", { type: "button", onclick: () => { name.value = user; one.focus(); } }, t("usrPw")),
-      h("button.b.small", { type: "button", "aria-label": `${t("del")}: ${user}`, onclick: async () => {
-        if (confirm(`${user}\n${t("usrDelQ")}`)) show(await api("DELETE", "users?name=" + encodeURIComponent(user)));
-      } }, t("del"))))));
+    people.hidden = now.hidden = post.hidden = !club.on;
+    list.replaceChildren(...club.users.map((user) => h("div.row.apart", null,
+      h("div", null, h("strong", null, user.name), h("div.quiet", null, [t({ own: "lOwn", both: "lBoth", club: "lClub" }[user.log]), user.email].filter(Boolean).join(", "))), h("div.row", null,
+        h("button.b.small", { type: "button", "aria-label": `${t("edit")}: ${user.name}`, onclick: () => { edit(user); email.focus(); } }, t("edit")),
+        h("button.b.small", { type: "button", "aria-label": `${t("del")}: ${user.name}`, onclick: async () => {
+          if (confirm(`${user.name}\n${t("usrDelQ")}`)) { show(await api("DELETE", "users?name=" + encodeURIComponent(user.name))); edit(); }
+        } }, t("del"))))));
     if (!club.users.length) list.replaceChildren(h("p", null, t("noneYet")));
-    me.club = club.on;
     update();
   };
   const people = card(h("h2", null, t("users")), t("usrAdd"), async () => {
     if (one.value !== two.value) throw new Error("same");
-    show(await api("POST", "users", { name: name.value, password: one.value }));
-    name.value = one.value = two.value = "";
-  }, list, h("div.fields", null, field(t("tpUser"), name), field(t("pwNew"), one), field(t("pwAgain"), two)), h("p", null, t("usrN")));
+    show(await api("POST", "users", { name: name.value, email: email.value, log: books.value, password: one.value }));
+    edit();
+  }, list, h("div.fields", null, field(t("tpUser"), name), field(t("tpMail"), email), field(t("logbook"), books)), h("p", null, t("usrN")),
+  h("div.fields", null, field(t("pwNew"), visible(one)), field(t("pwAgain"), visible(two))), h("p", null, t("usrKeep")));
+  people.querySelector("[type=submit]").after(h("button.b", { type: "button", onclick: () => edit() }, t("clear")));
+  edit();
+
   const who = h("p"), stop = h("button.b", { type: "button", onclick: () => api("POST", "club/end").catch(() => {}) }, t("endS"));
   live.push(() => {
     const left = secondsLeft();
@@ -976,11 +1050,27 @@ function clubCards(s) {
     stop.hidden = !turn?.user;
   });
   const now = h("section.panel", null, h("h2", null, t("nowOn")), who, h("div", null, stop));
+
+  const m = s.mail, host = text(m.host, { placeholder: "smtp.example.org" }), port = h("input.i", { type: "number", value: m.port, min: 1, max: 65535 });
+  const security = h("select.i", { onchange: () => { port.value = security.value === "tls" ? 465 : 587; } }, options([["tls", "SSL/TLS"], ["starttls", "STARTTLS"]], m.security));
+  const login = text(m.user), secret = h("input.i", { type: "password", autocomplete: "new-password", placeholder: m.stored ? t("tpKept") : "" }), sender = text(m.sender, { type: "email" });
+  const post = card(h("h2", null, t("mailT")), t("mailTest"), async () => {
+    s.mail = await api("PUT", "mail", { host: host.value, port: port.value, security: security.value, user: login.value, password: secret.value, sender: sender.value, lang });
+    secret.value = "";
+    secret.placeholder = s.mail.stored ? t("tpKept") : "";
+    return s.mail.host ? `${t("mailOk")} ${s.mail.sender}` : t("saved");
+  }, h("p", null, t("mailN")), h("div.fields", null, field(t("mailHost"), host), field(t("mailSec"), security), field("Port", port)),
+  h("div.fields", null, field(t("tpUser"), login), field(t("pw"), visible(secret)), field(t("mailFrom"), sender)));
+
   const main = card(t("users"), t("save"), async () => {
-    show(await api("PUT", "club", { on: on.checked, minutes: limit.value, pause: pause.value }));
+    const before = s.club, club = await api("PUT", "club", { on: on.checked, minutes: limit.value, pause: pause.value, call: call.value });
+    call.value = club.call;
+    show(club);
+    // Other pages depend on these two, so build everything anew.
+    if (club.on !== before.on || club.call !== before.call) { me = await api("GET", "me"); draw(); }
   }, h("label.row", null, on, t("clubOn")), rest);
   show(c);
-  return h("div.stack", null, main, now, people);
+  return h("div.stack", null, main, now, people, post);
 }
 
 /** Choice of the serial ports found, or any other address. */
@@ -1062,21 +1152,22 @@ function soundCard(s) {
 
 const SERVICES = { qrz: "QRZ.com", hamqth: "HamQTH", wavelog: "Wavelog / Cloudlog", clublog: "Club Log" };
 /** Named as in Wavelog, in every language. */
-function thirdPartyCard(s) {
+function thirdPartyCard(s, kind) { // own, club: the common logbook, ask: only QRZ.com and HamQTH
+  const part = kind === "club" ? "club_services" : "services", call = kind === "club" ? s.club.call : s.station.call;
   const text = (value, attrs) => h("input.i", { value: value || "", maxlength: 200, autocomplete: "off", autocapitalize: "none", spellcheck: "false", ...attrs });
   // Not a login to EasyRIG: the browser must not offer or overwrite its password.
   const secret = () => text("", { type: "password", autocomplete: "new-password" });
   const tick = (on) => h("input", { type: "checkbox", checked: on });
   const results = Object.fromEntries(Object.keys(SERVICES).map((key) => [key, h("p.note", { role: "status" })]));
-  const now = s.services;
+  const now = s[part];
   const callbook = Object.fromEntries(["qrz", "hamqth"].map((key) => [key, { user: text(now[key].user, { maxlength: 60 }), password: secret() }]));
   const wavelog = { url: text(now.wavelog.url, { placeholder: "https://log.example.org", inputmode: "url" }), key: secret(), station: h("select.i"), auto: tick(now.wavelog.auto) };
-  const clublog = { email: text(now.clublog.email, { type: "text", inputmode: "email" }), password: secret(), call: text(now.clublog.call || s.station.call, { maxlength: 20, autocapitalize: "characters" }), key: secret(), auto: tick(now.clublog.auto) };
+  const clublog = { email: text(now.clublog.email, { type: "text", inputmode: "email" }), password: secret(), call: text(now.clublog.call || call, { maxlength: 20, autocapitalize: "characters" }), key: secret(), auto: tick(now.clublog.auto) };
   const location = field(t("tpLoc"), wavelog.station);
   const show = () => {
     const kept = (input, stored) => { input.value = ""; input.placeholder = stored ? t("tpKept") : ""; };
-    for (const key of ["qrz", "hamqth"]) kept(callbook[key].password, s.services[key].stored);
-    const w = s.services.wavelog, c = s.services.clublog;
+    for (const key of ["qrz", "hamqth"]) kept(callbook[key].password, s[part][key].stored);
+    const w = s[part].wavelog, c = s[part].clublog;
     kept(wavelog.key, w.stored);
     kept(clublog.password, c.stored);
     kept(clublog.key, c.key_stored);
@@ -1087,10 +1178,10 @@ function thirdPartyCard(s) {
   show();
   const send = (input) => h("label.row", null, input, t("tpAuto"));
   const account = (key) => [h("h2", null, SERVICES[key]), h("div.fields", null, field(t("tpUser"), callbook[key].user), field(t("pw"), callbook[key].password)), key === "qrz" && h("p", null, t("tpQrz")), results[key]];
-  return card("Third Party Integration", t("tpSave"), async () => {
+  return card(kind === "club" ? `Third Party Integration, ${call}` : "Third Party Integration", t("tpSave"), async () => {
     const values = (part) => Object.fromEntries(Object.entries(part).map(([key, input]) => [key, input.type === "checkbox" ? input.checked : input.value]));
-    const answer = await api("PUT", "services", { qrz: values(callbook.qrz), hamqth: values(callbook.hamqth), wavelog: values(wavelog), clublog: values(clublog) });
-    s.services = answer.services;
+    const answer = await api("PUT", "services?log=" + (kind === "club" ? "club" : "own"), { qrz: values(callbook.qrz), hamqth: values(callbook.hamqth), ...(kind === "ask" ? {} : { wavelog: values(wavelog), clublog: values(clublog) }) });
+    s[part] = answer.services;
     show();
     for (const [key, note] of Object.entries(results)) {
       const word = answer.result[key];
@@ -1099,9 +1190,9 @@ function thirdPartyCard(s) {
     }
     update();
   }, h("p", null, t("tpN")), account("qrz"), account("hamqth"),
-  h("h2", null, SERVICES.wavelog), h("div.fields", null, field(t("tpUrl"), wavelog.url), field(t("tpKey"), wavelog.key), location), send(wavelog.auto), h("p", null, t("tpWl")), results.wavelog,
-  h("h2", null, SERVICES.clublog), h("div.fields", null, field(t("tpMail"), clublog.email), field(t("tpApp"), clublog.password), field(t("callsign"), clublog.call), field(t("tpKey"), clublog.key)), send(clublog.auto), h("p", null, t("tpCl")), results.clublog,
-  me.sim && h("p", null, t("tpSim")), h("p", null, `${t("tpStore")} ${t("tpDel")}`));
+  kind !== "ask" && [h("h2", null, SERVICES.wavelog), h("div.fields", null, field(t("tpUrl"), wavelog.url), field(t("tpKey"), wavelog.key), location), send(wavelog.auto), h("p", null, t("tpWl")), results.wavelog,
+  h("h2", null, SERVICES.clublog), h("div.fields", null, field(t("tpMail"), clublog.email), field(t("tpApp"), clublog.password), field(t("callsign"), clublog.call), field(t("tpKey"), clublog.key)), send(clublog.auto), h("p", null, t("tpCl")), results.clublog],
+  me.sim && kind !== "ask" && h("p", null, t("tpSim")), h("p", null, `${t("tpStore")} ${t("tpDel")}`));
 }
 
 /** Where a QSO has been sent, for the tables. */
@@ -1126,7 +1217,7 @@ function passwordCard() {
     await api("POST", "password", { old: old.value, new: one.value });
     old.value = one.value = two.value = "";
     return t("pwDone");
-  }, field(t("pwOld"), old), field(t("pwNew"), one), field(t("pwAgain"), two));
+  }, field(t("pwOld"), visible(old)), field(t("pwNew"), visible(one)), field(t("pwAgain"), visible(two)));
   return box;
 }
 

@@ -1,5 +1,10 @@
 """A GS-232A rotator and an UltraBeam RCU-01 at the end of virtual serial lines."""
 
+import base64
+import email.policy
+import email
+import socket
+import ssl
 import os
 import pty
 import re
@@ -76,3 +81,68 @@ class FakeUltrabeam(Line):
             else:
                 result = 1
             os.write(self.master, pack(seq, result, out))
+
+
+class FakeMail:
+    """A small SMTP server with encryption and login; keeps (recipient, text) of every mail."""
+
+    def __init__(self, certs, security):
+        self.security, self.mails, self.server, self.port = security, [], None, 0
+        self.tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        self.tls.load_cert_chain(certs.cert, certs.key)
+
+    async def start(self):
+        # The TLS layer of asyncio cannot be added later on old Python versions, so this runs in threads.
+        listener = socket.create_server(("127.0.0.1", 0))
+        self.server, self.port = listener, listener.getsockname()[1]
+        threading.Thread(target=self._accept, daemon=True).start()
+
+    async def stop(self):
+        self.server.close()
+
+    def _accept(self):
+        while True:
+            try:
+                peer, _ = self.server.accept()
+            except OSError:
+                return
+            threading.Thread(target=self._talk, args=(peer,), daemon=True).start()
+
+    def _talk(self, peer):
+        try:
+            safe = self.security == "tls"
+            if safe:
+                peer = self.tls.wrap_socket(peer, server_side=True)
+            lines, login, to = peer.makefile("rb"), False, ""
+            say = lambda text: peer.sendall(text.encode() + b"\r\n")
+            say("220 test")
+            while True:
+                line = lines.readline().decode().strip()
+                word = line.upper()
+                if not line or word == "QUIT":
+                    return
+                if word.startswith("EHLO"):
+                    say("250-test\r\n250 " + ("AUTH PLAIN" if safe else "STARTTLS"))
+                elif word == "STARTTLS":
+                    say("220 go")
+                    peer = self.tls.wrap_socket(peer, server_side=True)
+                    lines, safe = peer.makefile("rb"), True
+                elif word.startswith("AUTH PLAIN"):
+                    login = base64.b64decode(line.split()[2]) == b"\0robot\0mail secret"
+                    say("235 ok" if login else "535 no")
+                elif word.startswith("RCPT TO"):
+                    to = line[line.index("<") + 1:line.index(">")]
+                    say("250 ok" if login and safe else "530 login first")
+                elif word == "DATA":
+                    say("354 go")
+                    raw = b""
+                    while not raw.endswith(b"\r\n.\r\n"):
+                        raw += lines.readline()
+                    self.mails.append((to, email.message_from_bytes(raw[:-3], policy=email.policy.default).get_content()))
+                    say("250 ok")
+                else:
+                    say("250 ok")
+        except OSError:
+            pass
+        finally:
+            peer.close()

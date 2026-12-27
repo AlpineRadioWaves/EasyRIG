@@ -1,5 +1,76 @@
 [
   {
+    "version": "0.10.0",
+    "date": "2026-12-27",
+    "notes": {
+      "de": [
+        "Passwörter lassen sich beim Eintippen anzeigen",
+        "Klubstation mit eigenem Rufzeichen und gemeinsamem Logbuch; je Benutzer wählbar: eigenes, beide oder nur das der Klubstation",
+        "Benutzer mit E-Mail-Adresse können ein vergessenes Passwort selbst zurücksetzen"
+      ],
+      "en": [
+        "Passwords can be shown while typing",
+        "Club station with its own callsign and a common logbook; for each user: own, both or only that of the club station",
+        "Users with an email address can reset a forgotten password themselves"
+      ],
+      "fr": [
+        "Les mots de passe peuvent être affichés pendant la saisie",
+        "Station de club avec indicatif et journal commun ; par utilisateur : journal personnel, les deux ou seulement celui du club",
+        "Les utilisateurs avec une adresse e-mail peuvent réinitialiser eux-mêmes un mot de passe oublié"
+      ],
+      "es": [
+        "Las contraseñas se pueden mostrar al escribirlas",
+        "Estación de club con indicativo propio y libro común; por usuario: el propio, ambos o solo el del club",
+        "Los usuarios con correo electrónico pueden restablecer ellos mismos una contraseña olvidada"
+      ],
+      "pt": [
+        "As palavras-passe podem ser mostradas ao escrever",
+        "Estação de clube com indicativo próprio e livro comum; por utilizador: o próprio, ambos ou só o do clube",
+        "Utilizadores com e-mail podem repor eles próprios uma palavra-passe esquecida"
+      ],
+      "nl": [
+        "Wachtwoorden kunnen tijdens het typen getoond worden",
+        "Clubstation met eigen roepletters en gezamenlijk logboek; per gebruiker: eigen, beide of alleen dat van het clubstation",
+        "Gebruikers met een e-mailadres kunnen een vergeten wachtwoord zelf opnieuw instellen"
+      ],
+      "da": [
+        "Adgangskoder kan vises under indtastning",
+        "Klubstation med eget kaldesignal og fælles logbog; pr. bruger: egen, begge eller kun klubstationens",
+        "Brugere med e-mailadresse kan selv nulstille en glemt adgangskode"
+      ],
+      "sv": [
+        "Lösenord kan visas medan man skriver",
+        "Klubbstation med egen anropssignal och gemensam loggbok; per användare: egen, båda eller endast klubbstationens",
+        "Användare med e-postadress kan själva återställa ett glömt lösenord"
+      ],
+      "nb": [
+        "Passord kan vises mens man skriver",
+        "Klubbstasjon med eget kallesignal og felles loggbok; per bruker: egen, begge eller bare klubbstasjonens",
+        "Brukere med e-postadresse kan selv tilbakestille et glemt passord"
+      ],
+      "ru": [
+        "Пароль можно показать при вводе",
+        "Клубная станция со своим позывным и общим журналом; для каждого пользователя: свой, оба или только клубный",
+        "Пользователи с адресом e-mail могут сами сбросить забытый пароль"
+      ],
+      "zh": [
+        "输入时可显示密码",
+        "俱乐部电台拥有自己的呼号和公共日志；可为每位用户选择：个人日志、两者或仅俱乐部日志",
+        "登记了电子邮箱的用户可以自行重置忘记的密码"
+      ],
+      "ja": [
+        "入力中のパスワードを表示できます",
+        "クラブ局専用のコールサインと共通ログブック。ユーザーごとに自分用、両方、クラブ局のみを選択可能",
+        "メールアドレスを登録したユーザーは、忘れたパスワードを自分で再設定できます"
+      ],
+      "ko": [
+        "입력 중인 비밀번호를 표시할 수 있음",
+        "자체 호출부호와 공동 로그북을 갖춘 클럽 무선국. 사용자별로 내 로그북, 둘 다, 클럽 로그북만 선택 가능",
+        "이메일 주소가 있는 사용자는 잊어버린 비밀번호를 직접 재설정할 수 있음"
+      ]
+    }
+  },
+  {
     "version": "0.9.0",
     "date": "2026-12-27",
     "notes": {

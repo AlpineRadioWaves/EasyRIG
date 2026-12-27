@@ -14,12 +14,12 @@ from .countries import country
 # our column -> ADIF field
 FIELDS = {"call": "CALL", "name": "NAME", "band": "BAND", "mode": "MODE", "submode": "SUBMODE",
           "rst_sent": "RST_SENT", "rst_rcvd": "RST_RCVD", "locator": "GRIDSQUARE",
-          "comment": "COMMENT", "qth": "QTH", "country": "COUNTRY",
+          "comment": "COMMENT", "qth": "QTH", "country": "COUNTRY", "operator": "OPERATOR",
           "iota": "IOTA", "sota": "SOTA_REF", "wwff": "WWFF_REF", "pota": "POTA_REF"}
 # ADIF has no fields of their own for these; they share SIG and SIG_INFO.
 SIGS = {"bota": "WWBOTA", "tota": "TOTA"}
 REFS = ("iota", "sota", "wwff", "pota", "bota", "tota", "ref")
-TEXT = list(FIELDS) + ["bota", "tota", "ref"]
+TEXT = list(FIELDS) + ["bota", "tota", "ref", "owner"]  # owner: the EasyRIG user, in the log of a club station
 ADIF_MODE = {"LSB": ("SSB", "LSB"), "USB": ("SSB", "USB"), "CWR": ("CW", ""), "RTTYR": ("RTTY", ""),
              "AMN": ("AM", ""), "FMN": ("FM", ""), "FT4": ("MFSK", "FT4"), "FT2": ("MFSK", "FT2")}
 
@@ -54,7 +54,7 @@ def clean(entry, now=None):
     if mode in ADIF_MODE:
         mode, qso["submode"] = ADIF_MODE[mode]
     qso["mode"], qso["submode"] = mode, qso["submode"].upper()
-    for key in ("locator",) + REFS:
+    for key in ("locator", "operator") + REFS:
         qso[key] = qso[key].upper()
     if not qso["country"]:
         qso["country"] = (country(qso["call"]) or {}).get("name", "")
@@ -131,6 +131,10 @@ class Logbook:
 
     def close(self):
         self.db.close()
+
+    def owner(self, qso_id):
+        row = self.db.execute("SELECT owner FROM qso WHERE id = ?", (qso_id,)).fetchone()
+        return row["owner"] if row else None
 
     def delete(self, qso_id):
         with self.db:
@@ -211,11 +215,11 @@ class Logbook:
         out = io.StringIO()
         writer = csv.writer(out)
         cols = ["time", "call", "freq", "band", "mode", "submode", "rst_sent", "rst_rcvd", "name", "qth", "country", "locator",
-                *REFS, "comment"]
+                *REFS, "comment", "operator"]
         writer.writerow(cols)
         for q in reversed(self.find(**filters)[1]):
             # A leading = + - @ would be run as a formula by spreadsheet programs.
-            writer.writerow([("'" + str(q[c])) if c in ("name", "qth", "country", "comment", *REFS) and str(q[c])[:1] in "=+-@" and q[c] else q[c] for c in cols])
+            writer.writerow([("'" + str(q[c])) if c in ("name", "qth", "country", "comment", "operator", *REFS) and str(q[c])[:1] in "=+-@" and q[c] else q[c] for c in cols])
         return out.getvalue()
 
     def import_adif(self, text):
