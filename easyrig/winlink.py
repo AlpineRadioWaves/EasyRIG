@@ -269,7 +269,7 @@ class Winlink:
                     env={**{k: v for k, v in os.environ.items() if not k.startswith("EASYRIG")}, **own}, cwd=str(work))
             except OSError as err:
                 log.error("Pat: %s", err)
-                raise pat.PatError("wl_rosetta" if err.errno == 86 else "wl_start")
+                raise pat.PatError("wl_start")
             return await self._talk(process, port, modem)
         finally:
             self._http = None

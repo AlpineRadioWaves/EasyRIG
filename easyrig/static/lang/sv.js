@@ -725,7 +725,6 @@ export default {
   e_wl_nopat: "Pat finns inte för den här datorn.",
   e_wl_load: "Pat kunde inte hämtas från GitHub. Har datorn internet?",
   e_wl_start: "Pat kunde inte startas.",
-  e_wl_rosetta: "Pat behöver Rosetta på den här Mac-datorn. Skriv i programmet ”Terminal”: softwareupdate --install-rosetta",
   e_wl_silent: "Den andra sidan svarar inte längre.",
   e_wl_login: "Winlink godtog inte lösenordet.",
   e_wl_net: "Ingen anslutning till Winlink. Har datorn internet?",

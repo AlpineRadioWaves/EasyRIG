@@ -725,7 +725,6 @@ export default {
   e_wl_nopat: "Ehhez a számítógéphez nincs Pat.",
   e_wl_load: "A Pat nem tölthető le a GitHubról. Van internet ezen a számítógépen?",
   e_wl_start: "A Pat nem indult el.",
-  e_wl_rosetta: "A Patnak ezen a Macen Rosetta kell. Írd be a „Terminál” programba: softwareupdate --install-rosetta",
   e_wl_silent: "A másik oldal már nem válaszol.",
   e_wl_login: "A Winlink elutasította a jelszót.",
   e_wl_net: "Nincs kapcsolat a Winlinkkel. Van internet ezen a számítógépen?",

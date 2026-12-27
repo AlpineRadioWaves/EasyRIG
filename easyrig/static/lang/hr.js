@@ -725,7 +725,6 @@ export default {
   e_wl_nopat: "Pat ne postoji za ovo računalo.",
   e_wl_load: "Pat se nije mogao preuzeti s GitHuba. Ima li ovo računalo internet?",
   e_wl_start: "Pat se nije mogao pokrenuti.",
-  e_wl_rosetta: "Pat na ovom Macu treba Rosettu. U program „Terminal” upiši: softwareupdate --install-rosetta",
   e_wl_silent: "Druga strana više ne odgovara.",
   e_wl_login: "Winlink je odbio lozinku.",
   e_wl_net: "Nema veze s Winlinkom. Ima li ovo računalo internet?",

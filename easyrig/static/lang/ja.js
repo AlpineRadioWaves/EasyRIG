@@ -725,7 +725,6 @@ export default {
   e_wl_nopat: "このコンピューター用の Pat はありません。",
   e_wl_load: "GitHub から Pat をダウンロードできませんでした。このコンピューターはインターネットに接続していますか？",
   e_wl_start: "Pat を起動できませんでした。",
-  e_wl_rosetta: "この Mac では Pat に Rosetta が必要です。「ターミナル」で入力してください：softwareupdate --install-rosetta",
   e_wl_silent: "相手が応答しなくなりました。",
   e_wl_login: "Winlink がパスワードを拒否しました。",
   e_wl_net: "Winlink に接続できません。このコンピューターはインターネットに接続していますか？",

@@ -1,5 +1,65 @@
 [
   {
+    "version": "0.23.1",
+    "date": "2026-12-27",
+    "notes": {
+      "de": [
+        "Winlink am Mac: Pat läuft jetzt direkt auf Apple Silicon, Rosetta ist nicht mehr nötig"
+      ],
+      "en": [
+        "Winlink on a Mac: Pat now runs directly on Apple silicon, Rosetta is no longer needed"
+      ],
+      "fr": [
+        "Winlink sur Mac : Pat fonctionne désormais directement sur Apple silicon, Rosetta n’est plus nécessaire"
+      ],
+      "es": [
+        "Winlink en Mac: Pat funciona ahora directamente en Apple silicon, Rosetta ya no hace falta"
+      ],
+      "pt": [
+        "Winlink no Mac: o Pat corre agora diretamente em Apple silicon, o Rosetta já não é necessário"
+      ],
+      "nl": [
+        "Winlink op de Mac: Pat draait nu rechtstreeks op Apple silicon, Rosetta is niet meer nodig"
+      ],
+      "da": [
+        "Winlink på Mac: Pat kører nu direkte på Apple silicon, Rosetta er ikke længere nødvendig"
+      ],
+      "sv": [
+        "Winlink på Mac: Pat körs nu direkt på Apple silicon, Rosetta behövs inte längre"
+      ],
+      "nb": [
+        "Winlink på Mac: Pat kjører nå direkte på Apple silicon, Rosetta trengs ikke lenger"
+      ],
+      "ru": [
+        "Winlink на Mac: Pat теперь работает прямо на Apple silicon, Rosetta больше не нужна"
+      ],
+      "zh": [
+        "Mac 上的 Winlink：Pat 现在直接在 Apple 芯片上运行，不再需要 Rosetta"
+      ],
+      "ja": [
+        "Mac の Winlink：Pat が Apple シリコンで直接動作し、Rosetta は不要になりました"
+      ],
+      "ko": [
+        "Mac의 Winlink: 이제 Pat이 Apple 실리콘에서 바로 실행되어 Rosetta가 필요 없습니다"
+      ],
+      "it": [
+        "Winlink su Mac: Pat ora funziona direttamente su Apple silicon, Rosetta non serve più"
+      ],
+      "cs": [
+        "Winlink na Macu: Pat nyní běží přímo na Apple silicon, Rosetta už není potřeba"
+      ],
+      "pl": [
+        "Winlink na Macu: Pat działa teraz bezpośrednio na Apple silicon, Rosetta nie jest już potrzebna"
+      ],
+      "hr": [
+        "Winlink na Macu: Pat sada radi izravno na Apple siliconu, Rosetta više nije potrebna"
+      ],
+      "hu": [
+        "Winlink Macen: a Pat már közvetlenül fut Apple siliconon, a Rosettára nincs többé szükség"
+      ]
+    }
+  },
+  {
     "version": "0.23.0",
     "date": "2026-12-27",
     "notes": {

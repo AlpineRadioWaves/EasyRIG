@@ -725,7 +725,6 @@ export default {
   e_wl_nopat: "Pat no está disponible para este ordenador.",
   e_wl_load: "No se pudo descargar Pat de GitHub. ¿Tiene Internet este ordenador?",
   e_wl_start: "No se pudo iniciar Pat.",
-  e_wl_rosetta: "En este Mac, Pat necesita Rosetta. Escribe en el programa «Terminal»: softwareupdate --install-rosetta",
   e_wl_silent: "El otro lado ya no responde.",
   e_wl_login: "Winlink rechazó la contraseña.",
   e_wl_net: "Sin conexión con Winlink. ¿Tiene Internet este ordenador?",

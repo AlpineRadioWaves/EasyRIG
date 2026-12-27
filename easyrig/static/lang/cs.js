@@ -725,7 +725,6 @@ export default {
   e_wl_nopat: "Pro tento počítač Pat neexistuje.",
   e_wl_load: "Pat se nepodařilo stáhnout z GitHubu. Má tento počítač internet?",
   e_wl_start: "Pat se nepodařilo spustit.",
-  e_wl_rosetta: "Pat na tomto Macu potřebuje Rosettu. V programu „Terminál“ zadejte: softwareupdate --install-rosetta",
   e_wl_silent: "Protistrana už neodpovídá.",
   e_wl_login: "Winlink heslo odmítl.",
   e_wl_net: "Není spojení s Winlinkem. Má tento počítač internet?",

@@ -678,11 +678,26 @@ def secrets_like(size):
 class PatTest(unittest.IsolatedAsyncioTestCase):
     def test_which_file(self):
         for system, machine, bits, name in (("Linux", "x86_64", 8, "linux_amd64.tar.gz"), ("Linux", "aarch64", 8, "linux_arm64.tar.gz"), ("Linux", "aarch64", 4, "linux_armhf.deb"),
-                                            ("Linux", "armv7l", 4, "linux_armhf.deb"), ("Darwin", "arm64", 8, "darwin_amd64.pkg")):
+                                            ("Linux", "armv7l", 4, "linux_armhf.deb"), ("Darwin", "x86_64", 8, "darwin_amd64.pkg")):
             with mock.patch("platform.system", return_value=system), mock.patch("platform.machine", return_value=machine), mock.patch.object(pat.struct, "calcsize", return_value=bits):
                 self.assertTrue(pat.wanted()[0].endswith(name), name)
         with mock.patch("platform.system", return_value="Linux"), mock.patch("platform.machine", return_value="armv6l"), self.assertRaises(pat.PatError):
             pat.wanted()
+
+    async def test_apple_silicon(self):
+        """The program for it comes along, without a download and without Rosetta."""
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        (folder / ("pat-" + pat.VERSION)).write_text("the one for Intel")
+        for machine, kernel in (("arm64", "Darwin Kernel"), ("x86_64", "Darwin Kernel Version 26.1.0: RELEASE_ARM64_T6000")):
+            with mock.patch("platform.system", return_value="Darwin"), mock.patch("platform.machine", return_value=machine), mock.patch("platform.version", return_value=kernel):
+                (folder / ("pat-" + pat.VERSION)).touch(0o755)
+                self.assertTrue(pat.apple())
+                self.assertIsNone(pat.find(folder))
+                with mock.patch.object(pat, "_download", side_effect=AssertionError):
+                    path = await pat.fetch(folder)
+                self.assertEqual((path.read_bytes()[:8], pat.find(folder), len(list(folder.iterdir()))), (b"\xcf\xfa\xed\xfe\x0c\0\0\1", path, 1))  # Mach-O, ARM64
+                path.unlink()
 
     async def test_only_the_right_file(self):
         """Something else under the address must never be started."""

@@ -105,7 +105,7 @@ Transmitting ends by itself when nobody has the page open, after six minutes wit
 
 So far the connection goes over the internet (Telnet). PACTOR, packet radio and VARA follow. Administrators switch the modems on and off under **Modems**. The installer also downloads the program Pat for this, checked with its checksum.
 
-In the simulation there are two choices: *Simulation* only has invented messages, *Telnet* connects to the real Winlink. On a Mac with Apple chip Pat needs Rosetta; if it is missing, EasyRIG shows the command.
+In the simulation there are two choices: *Simulation* only has invented messages, *Telnet* connects to the real Winlink. For Macs with Apple silicon EasyRIG brings its own build of Pat, Rosetta is not needed.
 
 ### 10. SYSTEM: load, updates, restart, terminal
 
@@ -250,7 +250,7 @@ Das Senden endet von selbst, wenn niemand mehr die Seite offen hat, nach sechs M
 
 Bisher geht die Verbindung über das Internet (Telnet). PACTOR, Packet Radio und VARA folgen. Admins schalten die Modems unter **Modems** ein und aus. Das dafür nötige Programm Pat lädt die Installation mit und prüft es anhand der Prüfsumme.
 
-In der Simulation gibt es zwei Möglichkeiten: *Simulation* kennt nur erfundene Nachrichten, *Telnet* verbindet mit dem echten Winlink. Auf einem Mac mit Apple-Chip braucht Pat Rosetta; fehlt es, zeigt EasyRIG den Befehl dafür.
+In der Simulation gibt es zwei Möglichkeiten: *Simulation* kennt nur erfundene Nachrichten, *Telnet* verbindet mit dem echten Winlink. Für Macs mit Apple Silicon bringt EasyRIG eine eigene Übersetzung von Pat mit, Rosetta ist nicht nötig.
 
 ### 10. SYSTEM: Auslastung, Updates, Neustart, Terminal
 
