@@ -20,7 +20,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import auth, device, hamlib, lookup, rig, rotor, ultrabeam, update, upload
+from easyrig import auth, club, device, hamlib, lookup, rig, rotor, ultrabeam, update, upload
 from easyrig.app import Server
 from easyrig.bands import band_of
 from easyrig.certs import Certificates
@@ -158,6 +158,68 @@ class SmallTest(Folder):
             text = path.read_text()
             for word in ("set_ptt", "send_morse", "send_voice", "TUNE", "set_powerstat"):
                 self.assertNotIn(word, text, path.name)
+
+
+class TurnsTest(unittest.TestCase):
+    def setUp(self):
+        self.now, self.conf = 0, {"club": {"minutes": 60, "pause": 15}}
+        self.turns = club.Turns(self.conf, lambda: self.now)
+
+    def wait(self, seconds, *present):
+        for _ in range(seconds):
+            self.now += 1
+            over = self.turns.tick(set(present))
+            if over:
+                return over
+
+    def test_time_and_break(self):
+        self.assertEqual(self.turns.take("a"), {})
+        self.assertEqual(self.turns.take("b"), {"error": "occupied", "user": "a", "seconds": 3600})
+        self.assertEqual(self.wait(4000, "a"), "a")
+        self.assertEqual((self.now, self.turns.take("a")), (3600, {"error": "pause", "seconds": 900}))
+        self.assertEqual(self.turns.take("b"), {})
+        self.turns.leave()
+        self.now += 900
+        self.assertEqual(self.turns.take("a"), {})
+        self.assertEqual(self.turns.left(), 3600)
+
+    def test_leaving_does_not_extend(self):
+        self.turns.take("a")
+        self.wait(3000, "a")
+        self.turns.leave()
+        self.now += 60
+        self.turns.take("a")
+        self.assertEqual(self.turns.left(), 600)
+
+    def test_closed_page_frees_the_station(self):
+        self.turns.take("a")
+        self.wait(club.AWAY + 1)
+        self.assertIsNone(self.turns.holder)
+
+    def test_new_limit(self):
+        self.turns.take("a")
+        self.wait(600, "a")
+        self.conf["club"]["minutes"] = 20
+        self.turns.changed(60)
+        self.assertEqual(self.turns.left(), 600)
+        self.conf["club"]["minutes"] = 0
+        self.turns.changed(20)
+        self.assertIsNone(self.turns.left())
+        self.assertIsNone(self.wait(20000, "a"))
+
+
+class SessionTest(unittest.TestCase):
+    def test_remembered_after_restart(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        sessions = auth.Sessions(Config(folder))
+        kept, short = sessions.create("admin", True), sessions.create("admin")
+        self.assertEqual((sessions.user(kept), sessions.user(short)), ("admin", "admin"))
+        self.assertNotIn(kept, (Path(folder) / "config.json").read_text())
+        again = auth.Sessions(Config(folder))
+        self.assertEqual((again.user(kept), again.user(short), again.user("x")), ("admin", None, None))
+        again.drop_user("admin")
+        self.assertIsNone(auth.Sessions(Config(folder)).user(kept))
 
 
 class UpdateTest(unittest.TestCase):
@@ -718,6 +780,92 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn('"stored": true', text)
         await put(qrz={"user": "SOMEONE", "password": ""})  # another account must not inherit the password
         self.assertEqual(self.server.config["services"]["qrz"]["password"], "")
+
+    async def person(self, name="", password="", **more):
+        """Another browser. Returns it with the answer to its login."""
+        http = aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=self.tls), cookie_jar=aiohttp.CookieJar(unsafe=True), headers=self.own)
+        self.addAsyncCleanup(http.close)
+        async with http.post(self.base + "/api/login", json={"user": name, "password": password, **more}) as r:
+            return http, r.status, await r.json(), r.headers.get("Set-Cookie", "")
+
+    async def call(self, http, method, path, data=None):
+        async with http.request(method, self.base + path, json=data) as r:
+            return r.status, (await r.json() if "json" in r.content_type else await r.text())
+
+    async def test_club(self):
+        await self.login()
+        admin = aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=self.tls), cookie_jar=self.http.cookie_jar, headers=self.own)
+        self.addAsyncCleanup(admin.close)
+        self.assertEqual((await self.call(admin, "PUT", "/api/club", {"on": True, "minutes": 30, "pause": 10}))[0], 200)
+        for name, word in (("admin", "name"), ("a b", "name"), ("../x", "name"), ("oe1abc", "")):
+            status, answer = await self.call(admin, "POST", "/api/users", {"name": name, "password": "first password"})
+            self.assertEqual(answer.get("error", ""), word, name)
+        self.assertEqual((await self.call(admin, "POST", "/api/users", {"name": "Eva", "password": "short"}))[1]["error"], "short")
+        status, answer = await self.call(admin, "POST", "/api/users", {"name": "Eva", "password": "second password"})
+        self.assertEqual(answer["users"], ["Eva", "OE1ABC"])
+        self.assertNotIn("hash", json.dumps((await self.call(admin, "GET", "/api/settings"))[1]))
+        await self.call(admin, "PUT", "/api/station", {"call": "OE4XYZ", "locator": "JN87"})
+        await self.call(admin, "POST", "/api/log", {"call": "K1ABC", "mode": "CW", "freq": 14010000})
+
+        for name, password in (("OE1ABC", "second password"), ("nobody", PASSWORD), ("OE1ABC", PASSWORD)):
+            self.assertEqual((await self.person(name, password))[1:3], (403, {"error": "password"}))
+        one, status, _, cookie = await self.person("oe1abc", "first password")
+        self.assertEqual(status, 200)
+        self.assertNotIn("Max-Age", cookie)
+        me = (await self.call(one, "GET", "/api/me"))[1]
+        self.assertEqual((me["user"], me["admin"], me["station"]["call"], me["station"]["locator"]), ("OE1ABC", False, "OE1ABC", "JN87"))
+        # Only one at a time, and the administrator always.
+        two, status, answer, _ = await self.person("Eva", "second password")
+        self.assertEqual((status, answer["error"], answer["user"]), (409, "occupied", "OE1ABC"))
+        self.assertLessEqual(answer["seconds"], 1800)
+        self.assertEqual((await self.person("Admin", PASSWORD))[1], 200)
+
+        # Nothing of the station's settings, not even to read.
+        for method, path in (("PUT", "/api/rig"), ("PUT", "/api/rotor"), ("PUT", "/api/antenna"), ("PUT", "/api/audio"), ("PUT", "/api/club"), ("POST", "/api/users"),
+                             ("DELETE", "/api/users?name=Eva"), ("POST", "/api/club/end"), ("GET", "/api/models"), ("POST", "/api/update/install"), ("POST", "/api/update/check")):
+            self.assertEqual(await self.call(one, method, path, {}), (403, {"error": "admin"}), path)
+        self.assertEqual(set((await self.call(one, "GET", "/api/settings"))[1]), {"station", "services"})
+        # The place stays that of the station.
+        self.assertEqual((await self.call(one, "PUT", "/api/station", {"call": "OE1ABC/P", "name": "Max", "locator": "AA00"}))[1]["locator"], "JN87")
+        self.assertEqual(self.server.config["station"]["call"], "OE4XYZ")
+
+        # Everybody has his own logbook and accounts.
+        self.assertEqual((await self.call(one, "GET", "/api/log"))[1]["total"], 0)
+        await self.call(one, "POST", "/api/log", {"call": "JA1XYZ", "mode": "SSB", "freq": 14205000})
+        self.assertIn("<STATION_CALLSIGN:8>OE1ABC/P", (await self.call(one, "GET", "/api/log/export.adi"))[1])
+        self.assertEqual([q["call"] for q in (await self.call(admin, "GET", "/api/log"))[1]["rows"]], ["K1ABC"])
+        with mock.patch.object(lookup.Lookup, "_login", mock.AsyncMock(side_effect=lookup.LookupFailed("password"))):
+            answer = (await self.call(one, "PUT", "/api/services", {"qrz": {"user": "max", "password": "very secret"}}))[1]
+        self.assertEqual(answer["services"]["qrz"], {"user": "max", "stored": True})
+        self.assertEqual((await self.call(admin, "GET", "/api/settings"))[1]["services"]["qrz"]["stored"], False)
+
+        # The time runs out: the page is closed and the login is gone, a break follows.
+        ws = await one.ws_connect(self.base + "/ws")
+        turn = (await ws.receive_json(timeout=5))["turn"]
+        self.assertEqual(turn["user"], "OE1ABC")
+        self.server.turns._left["OE1ABC"] = 0.5
+        heard = []
+        while not ws.closed:
+            heard.append((await ws.receive(timeout=5)).data)
+        self.assertIn('{"over": true}', heard)
+        self.assertEqual((await self.call(one, "GET", "/api/log"))[0], 401)
+        answer = (await self.person("OE1ABC", "first password"))[2]
+        self.assertEqual(answer["error"], "pause")
+        two, status, _, cookie = await self.person("Eva", "second password", remember=True)
+        self.assertEqual(status, 200)
+        self.assertIn("Max-Age", cookie)
+        self.assertEqual((await self.call(two, "GET", "/api/me"))[1]["station"]["call"], "")
+
+        # Logging out frees the station at once.
+        await self.call(two, "POST", "/api/logout")
+        self.assertIsNone(self.server.turns.holder)
+        self.assertEqual(self.server.config["remembered"], {})
+        two, status, _, _ = await self.person("Eva", "second password")
+        await self.call(admin, "DELETE", "/api/users?name=Eva")
+        self.assertEqual((await self.call(two, "GET", "/api/log"))[0], 401)
+        await self.call(admin, "PUT", "/api/club", {"on": False, "minutes": 30, "pause": 10})
+        self.assertEqual((await self.person("OE1ABC", "first password"))[1], 403)
+        self.assertEqual((await self.person("", PASSWORD))[1], 200)
 
     async def test_foreign_origin(self):
         await self.login()

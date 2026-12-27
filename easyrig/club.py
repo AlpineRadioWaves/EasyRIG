@@ -1,0 +1,164 @@
+"""Club station: several users, one of them at the station at a time, for a limited time."""
+
+import asyncio
+import hashlib
+import re
+import time
+from pathlib import Path
+
+from .auth import ADMIN
+from .config import Config
+from .logbook import Logbook
+from .lookup import Lookup
+from .tasks import end
+from .upload import Uploader
+
+AWAY = 120  # seconds without an open page until the station is free again
+
+
+def find_user(config, name):
+    """The stored user, upper and lower case do not matter."""
+    name = str(name).strip().casefold()
+    return next((u for u in config["club"]["users"] if u["name"].casefold() == name), None)
+
+
+def user_name(raw):
+    name = str(raw or "").strip()
+    if not re.fullmatch(r"\w[\w./-]{1,19}", name) or name.casefold() == ADMIN:
+        raise ValueError("name")
+    return name.upper() if is_call(name) else name
+
+
+def is_call(name):
+    return bool(re.fullmatch(r"[A-Za-z0-9/]{3,20}", name) and re.search(r"\d", name) and re.search(r"[A-Za-z]", name))
+
+
+def folder(config, name):
+    """Names may contain characters that a file name must not."""
+    return Path(config.dir) / "users" / hashlib.sha256(name.casefold().encode()).hexdigest()[:16]
+
+
+class UserConfig(Config):
+    """A user's own settings. The station itself is the same for all, only call and name are his own."""
+
+    def __init__(self, main, name):
+        self.main = main
+        path = folder(main, name)
+        fresh = not (path / "config.json").exists()
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        super().__init__(path, setup=False)
+        if fresh:
+            self.data["station"]["call"] = name if is_call(name) else ""
+            self.save()
+
+    def __getitem__(self, key):
+        own = self.data[key]
+        return {**self.main["station"], "call": own["call"], "name": own["name"]} if key == "station" else own
+
+
+class Member:
+    """Everything that belongs to one user: settings, logbook, callbook access and uploads."""
+
+    def __init__(self, main, name, sim):
+        self.config = UserConfig(main, name)
+        self.log, self.lookup = Logbook(self.config.dir), Lookup(self.config)
+        self.uploader = Uploader(self.config, self.log, sim, lambda: main["services"]["clublog"]["key"])
+        self._task = asyncio.ensure_future(self.uploader.run())
+
+    async def close(self):
+        await end(self._task)
+        self.log.close()
+
+
+def forget_accounts(main, name):
+    """A deleted user: his passwords go, his logbook stays on the computer."""
+    path = folder(main, name) / "config.json"
+    if path.exists():
+        path.unlink()
+
+
+def check_settings(raw):
+    def whole(key):
+        value = int(raw.get(key) or 0)
+        if not 0 <= value <= 1440:
+            raise ValueError("invalid")
+        return value
+
+    return {"on": bool(raw.get("on")), "minutes": whole("minutes"), "pause": whole("pause")}
+
+
+class Turns:
+    """Who is at the station and for how long. The administrator is not counted here.
+
+    The time runs while a page is open. Whoever leaves early keeps the rest; the full time is
+    there again after the break. So logging out and in again does not extend it.
+    """
+
+    def __init__(self, config, clock=time.monotonic):
+        self.config, self.clock = config, clock
+        self.holder, self._left, self._gone = None, {}, {}
+        self._ticked = self._seen = clock()
+
+    def left(self):
+        """Seconds of the one at the station, None without a limit."""
+        value = self._left.get(self.holder)
+        return None if value is None else max(0, int(value + 0.999))
+
+    def take(self, user):
+        """Go to the station. Returns {} or the reason why not."""
+        if self.holder == user:
+            return {}
+        if self.holder:
+            return {"error": "occupied", "user": self.holder, "seconds": self.left()}
+        now, club = self.clock(), self.config["club"]
+        rest = self._gone.get(user, 0) + club["pause"] * 60 - now if user in self._gone else 0
+        if not club["minutes"]:
+            self._left[user] = None
+        elif rest <= 0 or self._left.get(user) is None:
+            self._left[user] = club["minutes"] * 60
+        elif self._left[user] <= 0:
+            return {"error": "pause", "seconds": int(rest + 0.999)}
+        self.holder, self._ticked, self._seen = user, now, now
+        return {}
+
+    def leave(self, used_up=False):
+        if self.holder:
+            if used_up:
+                self._left[self.holder] = 0
+            self._gone[self.holder] = self.clock()
+            self.holder = None
+
+    def forget(self, user):
+        if self.holder == user:
+            self.holder = None
+        self._left.pop(user, None)
+        self._gone.pop(user, None)
+
+    def tick(self, present):
+        """Call this every second. Returns the user whose time has just run out."""
+        now = self.clock()
+        passed, self._ticked = now - self._ticked, now
+        if not self.holder:
+            return None
+        if self._left[self.holder] is not None:
+            self._left[self.holder] -= passed
+            if self._left[self.holder] <= 0:
+                user = self.holder
+                self.leave(used_up=True)
+                return user
+        if self.holder in present:
+            self._seen = now
+        elif now - self._seen > AWAY:
+            self.leave()
+        return None
+
+    def changed(self, old_minutes):
+        """New limit: it also counts for the one at the station."""
+        new = self.config["club"]["minutes"]
+        for user, left in list(self._left.items()):
+            if not new:
+                self._left[user] = None
+            elif left is None:
+                self._left[user] = new * 60
+            elif left > 0:
+                self._left[user] = max(1, left + (new - old_minutes) * 60)

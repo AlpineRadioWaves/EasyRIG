@@ -18,13 +18,15 @@ DEFAULTS = {
                  "wavelog": {"url": "", "key": "", "station": "", "stations": [], "auto": True, "stopped": ""},
                  "clublog": {"email": "", "password": "", "call": "", "key": "", "auto": True, "stopped": ""}},
     "auth": {},
+    "remembered": {},
+    "club": {"on": False, "minutes": 60, "pause": 15, "users": []},
     "setup_code": "",
     "band_memory": {},
 }
 
 
 class Config:
-    def __init__(self, data_dir):
+    def __init__(self, data_dir, setup=True):
         self.dir = Path(data_dir)
         self.dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.path = self.dir / "config.json"
@@ -36,7 +38,7 @@ class Config:
                     self.data[key].update(value)
                 else:
                     self.data[key] = value
-        if not self.data["auth"] and not self.data["setup_code"]:
+        if setup and not self.data["auth"] and not self.data["setup_code"]:
             # Whoever sets the first password must know this code.
             self.data["setup_code"] = "%06d" % secrets.randbelow(1_000_000)
             self.save()

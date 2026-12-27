@@ -26,6 +26,7 @@ def main():
         config = Config(args.data)
         if args.reset_password:
             config["auth"] = {}
+            config["remembered"] = {}
             config["setup_code"] = ""
             config.save()
             config = Config(args.data)

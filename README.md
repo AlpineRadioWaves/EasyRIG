@@ -14,6 +14,7 @@ Remote control of an amateur radio station in the browser: a Raspberry Pi (or an
 | Receive audio and audio waterfall | Winlink with VARA |
 | Logbook with ADIF and CSV export and ADIF import | DX cluster, POTA / SOTA / BOTA / TOTA / WWFF, propagation |
 | HTTPS with a self-signed certificate, password login | Spectrum scope |
+| Club station: several users with their own logbook and accounts, one at the station at a time, with a time limit | |
 | Name, location and locator from QRZ.com and HamQTH with your own accounts | |
 | QSO upload to Wavelog / Cloudlog and Club Log | |
 | German, English, French, Spanish, Portuguese, Dutch, Danish, Swedish, Norwegian, Russian, Chinese, Japanese, Korean | |

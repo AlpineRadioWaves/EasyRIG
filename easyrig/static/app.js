@@ -51,7 +51,7 @@ async function api(method, path, body) {
     headers: body === undefined || raw ? {} : { "Content-Type": "application/json" },
   });
   const data = await answer.json().catch(() => ({}));
-  if (answer.status === 401 && me.login) { me.login = false; draw(); }
+  if (answer.status === 401 && me.login) goodbye(data);
   if (!answer.ok) throw Object.assign(new Error(data.error || "other"), data);
   return data;
 }
@@ -62,6 +62,7 @@ const app = document.getElementById("app");
 const rig = {}, rotor = {}, antenna = {};
 let me = {}, tab = "station", live = [], socket = null, connected = false, capsKey = "", ticker = null;
 let message = "", messageOf = "rig", messageTimer = 0, draft = {};
+let turn = null, turnAt = 0; // club station: who is at the station, and when we heard it
 const receiver = new Receiver(() => update());
 receiver.volume = Number(store.get("volume", 0.6));
 
@@ -101,13 +102,39 @@ function command(msg) {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg));
 }
 
+/** Back to the login; why: what the server said, for example that somebody else is at the station. */
+function goodbye(why) {
+  me = { ...me, login: false, why };
+  const old = socket;
+  socket = null;
+  old?.close();
+  draft = {};
+  Object.assign(filter, { call: "", band: "", mode: "", start: "", end: "" });
+  tab = "station";
+  setting = "me";
+  turn = null;
+  draw();
+}
+const minutes = (seconds) => `${Math.ceil(seconds / 60)} min`;
+/** Why somebody cannot use the station right now. */
+const refusal = (e) => {
+  const word = e.error || e.message;
+  if (word === "wait") return `${t("e_wait")} ${e.seconds}`;
+  if (word === "occupied") return `${t("e_occupied")} ${e.user}.${e.seconds === null ? "" : ` ${t("freeIn")} ${minutes(e.seconds)}.`}`;
+  if (word === "pause") return `${t("e_pause")} ${minutes(e.seconds)}.`;
+  return word === "password" && me.club ? t("s_password") : fail(word);
+};
+const secondsLeft = () => (turn && turn.left !== null ? Math.max(0, turn.left - (performance.now() - turnAt) / 1000) : null);
+
 function connect() {
   if (!me.login) return;
   const ws = socket = new WebSocket(`wss://${location.host}/ws`);
   ws.onopen = () => { connected = true; update(); };
   ws.onmessage = (e) => {
     const data = JSON.parse(e.data);
+    if (data.over) { goodbye({ error: "over" }); return; }
     if (data.error) { say(fail(data.error), data.dev); return; }
+    if ("turn" in data) { turn = data.turn; turnAt = performance.now(); }
     Object.assign(rig, data.rig);
     Object.assign(rotor, data.rotor);
     Object.assign(antenna, data.antenna);
@@ -153,12 +180,21 @@ function draw() {
   live.push(() => { status.textContent = `${rig.name || "Transceiver"} ${t("st_" + (rig.status || "connecting"))}`; });
   const picker = languagePicker();
   picker.style.width = "auto";
+  // Club station: a user sees the rest of his time, the administrator who is at the station.
+  const time = h("span.time", { role: "timer" });
+  live.push(() => {
+    const left = secondsLeft(), who = me.admin ? turn?.user : me.user;
+    time.hidden = !me.club || !who;
+    time.textContent = [who, left === null ? "" : `${t("left")} ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")}`].filter(Boolean).join(", ");
+    time.classList.toggle("soon", left !== null && left < 300);
+  });
+  const out = h("button.b", { type: "button", onclick: async () => { try { await api("POST", "logout"); } catch { /* already out */ } goodbye(); } }, t("logout"));
   const lost = h("div.banner", { role: "alert" }, t("lost"));
   live.push(() => { lost.hidden = connected; });
   app.replaceChildren(
     h("header", null, h("div.brand", null, "Easy", h("span", null, "RIG")),
       h("nav", null, tabs().map(([id, name]) => h("button", { type: "button", "aria-current": tab === id ? "page" : null, onclick: () => { tab = id; draw(); } }, name))),
-      h("div.status", null, me.sim && h("span.tag", null, t("sim")), status, picker)),
+      h("div.status", null, me.sim && h("span.tag", null, t("sim")), status, time, picker, out)),
     lost,
     h("div.page", null, ...(pages[tab] || laterPage)()));
   update();
@@ -176,26 +212,28 @@ function gate() {
   const one = input({ type: "password", autocomplete: first ? "new-password" : "current-password" });
   const two = input({ type: "password", autocomplete: "new-password" });
   const button = h("button.b.main", { type: "submit" }, t(first ? "start" : "login"));
+  const user = input({ type: "text", name: "username", autocomplete: "username", autocapitalize: "none", spellcheck: "false" }), stay = h("input", { type: "checkbox" });
+  if (me.why?.error && me.why.error !== "login") note.textContent = refusal(me.why);
   const form = h("form.panel", {
     onsubmit: async (e) => {
       e.preventDefault();
       if (first && one.value !== two.value) { note.textContent = t("e_same"); return; }
       button.disabled = true;
       try {
-        await api("POST", first ? "setup" : "login", first ? { code: code.value, password: one.value } : { password: one.value });
+        await api("POST", first ? "setup" : "login", { password: one.value, remember: stay.checked, ...(first ? { code: code.value } : me.club ? { user: user.value } : {}) });
         me = await api("GET", "me");
         draw();
         connect();
       } catch (err) {
-        note.textContent = err.message === "wait" ? `${t("e_wait")} ${err.seconds}` : fail(err.message);
+        note.textContent = refusal(err);
         button.disabled = false;
       }
     },
   },
     h("div.row.apart", null, h("div.brand", null, "Easy", h("span", null, "RIG")), (() => { const p = languagePicker(); p.style.width = "auto"; return p; })()),
     first && h("h1", null, t("firstT")), first && h("p", null, t("firstN")),
-    h("input", { type: "text", name: "username", value: "easyrig", autocomplete: "username", hidden: true }),
-    first && field(t("code"), code), field(t(first ? "pwNew" : "pw"), one), first && field(t("pwAgain"), two), note, button);
+    me.club ? field(t("tpUser"), user) : h("input", { type: "text", name: "username", value: "easyrig", autocomplete: "username", hidden: true }),
+    first && field(t("code"), code), field(t(first ? "pwNew" : "pw"), one), first && field(t("pwAgain"), two), h("label.row", null, stay, t("stay")), note, button);
   return [h("div.gate", null, form)];
 }
 
@@ -206,7 +244,7 @@ function rigPanel() {
     const reason = h("p");
     live.push(() => { reason.textContent = rig.status === "unset" ? t("noRigN") : t(rig.error ? "r_" + rig.error : "st_" + (rig.status || "connecting")); });
     return h("section.panel", null, h("h1", null, t("noRig")), reason,
-      h("div", null, h("button.b.main", { type: "button", onclick: () => { tab = "settings"; draw(); } }, t("goSet"))));
+      me.admin && h("div", null, h("button.b.main", { type: "button", onclick: () => { tab = "settings"; setting = "rig"; draw(); } }, t("goSet"))));
   }
   const caps = rig.caps, note = h("p.error.note", { role: "status" });
   live.push(() => { note.textContent = messageOf === "rig" ? message : ""; note.hidden = !note.textContent; });
@@ -364,16 +402,19 @@ function vfos() {
   }), rig.caps.copy && h("button.b", { type: "button", title: t("copyVfo"), onclick: () => command({ cmd: "copy" }) }, "A=B"));
 }
 
+/** Usual filter width per mode in Hz, for a click on "Filter"; the nearest one the radio has is taken. */
+const USUAL = { USB: 2400, LSB: 2400, CW: 500, CWR: 500, RTTY: 500, RTTYR: 500, PKTUSB: 3000, PKTLSB: 3000, AM: 9000, AMN: 6000, FM: 16000, FMN: 9000, PKTFM: 16000, PKTFMN: 9000 };
+
 function knobs() {
   const { levels, funcs, widths } = rig.caps, list = [];
   const percent = (v) => Math.round(v * 100) + " %", hertz = (v) => Math.round(v) + " Hz", voice = () => VOICE.includes(rig.mode);
-  const level = (name, label, text, usable, func) => {
+  const level = (name, label, text, usable, func, normal) => {
     if (!levels[name]) return;
     const { min, max } = levels[name];
     let step = levels[name].step || (max - min) / 100;
     if (step < 1) step = (max - min) / Math.round((max - min) / step); // 0.003922 would end at 99.6 %, 1/255 reaches 100 %
     // Some radios report 1..3200 in steps of 10; the slider should still stop at 1000, not at 1001.
-    list.push(knob({ name, label, min: step >= 1 ? Math.ceil(min / step) * step : min, max, step, func: funcs.includes(func) && func, usable, text,
+    list.push(knob({ name, label, min: step >= 1 ? Math.ceil(min / step) * step : min, max, step, func: funcs.includes(func) && func, usable, text, normal: normal === undefined ? null : () => normal,
       read: () => rig.levels[name], write: (value) => ({ cmd: "level", name, value }) }));
   };
   level("MICGAIN", t("mic"), percent, voice);
@@ -382,13 +423,14 @@ function knobs() {
   if (Object.keys(widths).length) {
     // The steps differ from mode to mode, the slider moves along the list.
     const steps = () => widths[rig.mode] || [];
-    const nearest = () => steps().reduce((best, w, i, all) => (Math.abs(w - rig.width) < Math.abs(all[best] - rig.width) ? i : best), 0);
+    const closest = (width) => steps().reduce((best, w, i, all) => (Math.abs(w - width) < Math.abs(all[best] - width) ? i : best), 0);
     list.push(knob({ name: "width", label: t("flt"), min: 0, max: () => Math.max(1, steps().length - 1), step: 1, usable: () => steps().length > 1,
-      text: (i) => (hold("width").active() ? steps()[i] ?? rig.width : rig.width) + " Hz", read: nearest, write: (i) => ({ cmd: "width", value: steps()[i] }) }));
+      text: (i) => (hold("width").active() ? steps()[i] ?? rig.width : rig.width) + " Hz", read: () => closest(rig.width), write: (i) => ({ cmd: "width", value: steps()[i] }),
+      normal: () => closest(USUAL[rig.mode] || 2400) }));
   }
   const filter = () => !!widths[rig.mode];
-  level("IF", "Shift", (v) => (v > 0 ? "+" : "") + hertz(v), filter);
-  level("NOTCHF", "Notch", hertz, filter, "MN");
+  level("IF", "Shift", (v) => (v > 0 ? "+" : "") + hertz(v), filter, "", 0);
+  level("NOTCHF", "Notch", hertz, filter, "MN", 1500);
   return list.length ? h("div.knobs", null, list) : null;
 }
 
@@ -398,18 +440,26 @@ function powerKnob() {
     text: (v) => Math.round(v * 100) + " %", read: () => rig.levels.RFPOWER, write: (value) => ({ cmd: "level", name: "RFPOWER", value }) }) : null;
 }
 
-function knob({ name, label, min, max, step, func, usable, text, read, write }) {
+function knob({ name, label, min, max, step, func, usable, text, read, write, normal }) {
   const slider = h("input", { type: "range", min, max: typeof max === "function" ? max() : max, step, "aria-label": label });
   const value = h("strong"), wait = hold(name);
   const show = () => { value.textContent = text(Number(slider.value)); slider.setAttribute("aria-valuetext", value.textContent); };
   slider.addEventListener("input", () => { wait.send(() => write(Number(slider.value))); show(); });
   const check = func && h("input", { type: "checkbox", onchange: (e) => command({ cmd: "func", name: func, value: e.target.checked }) });
-  const box = h("div.knob", null, h("div", null, check ? h("label", null, check, label) : h("span", null, label), value), slider);
+  // With a usual value the name is a button that sets it, also while the notch is off; the tick stays as it is.
+  const reset = normal && h("button.name", { type: "button", title: t("norm"), onclick: () => {
+    slider.value = normal();
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
+  } }, label);
+  const title = reset ? h("span.named", null, check, reset) : check ? h("label", null, check, label) : h("span", null, label);
+  if (check && reset) check.setAttribute("aria-label", label);
+  const box = h("div.knob", null, h("div", null, title, value), slider);
   live.push(() => {
     const ok = usable() && !rig.ptt;
     box.classList.toggle("off", !ok);
     if (check) { check.checked = !!rig.funcs[func]; check.disabled = !ok; }
     slider.disabled = !ok || (check && !check.checked);
+    if (reset) reset.disabled = !ok;
     if (typeof max === "function") slider.max = max();
     if (!wait.active() && read() !== undefined) { slider.value = read(); show(); }
   });
@@ -703,12 +753,17 @@ function logPanels() {
       note.className = "note error";
       note.textContent = fail(err.message);
     }
+  }, onkeydown: (e) => {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    note.textContent = "";
+    clear();
   } }, h("div.row.apart", null, h("h2", null, t("log")), h("div.row.about-row", null, about, toDx, links)),
   h("div.entry.first", null, field(t("callsign"), call), field(t("dateU"), day), field(t("timeU"), clock), field("Mode", mode), field(t("band"), band), field("kHz", freq),
     field("RST " + t("sentL"), rst.rst_sent), field("RST " + t("rcvdL"), rst.rst_rcvd)),
   h("div.entry.second", null, field(t("name"), f.name), field(t("place"), f.qth), field("Locator", f.locator), field(t("comment"), f.comment)),
   h("div.entry.third", null, refs.map(([key, input]) => field(key.toUpperCase(), input))),
-  h("div.row", null, h("button.b.main", { type: "submit" }, t("save")), h("button.b", { type: "button", onclick: () => { note.textContent = ""; clear(); } }, t("clear")), note));
+  h("div.row", null, h("button.b.main", { type: "submit" }, t("save")), h("button.b", { type: "button", title: "ESC", onclick: () => { note.textContent = ""; clear(); } }, t("clear")), note));
 
   title.textContent = t("lastQ");
   describe();
@@ -781,18 +836,26 @@ function logPage() {
 let setting = "me";
 function settingsPage() {
   const side = h("nav.panel.side", { "aria-label": t("settings") }), body = h("div.body");
-  Promise.all([api("GET", "settings"), api("GET", "models")]).then(([s, models]) => {
+  Promise.all([api("GET", "settings"), me.admin ? api("GET", "models") : null]).then(([s, models]) => {
     const soon = (title, text) => h("section.panel", null, h("h1", null, title), h("p", null, t(text)), h("p", null, t("later")));
-    const pages = [
+    const accounts = () => Object.keys(SERVICES).filter((k) => (k in { qrz: 1, hamqth: 1 } ? s.services[k].stored : s.services[k].ready)).map((k) => SERVICES[k]).join(", ") || t("st_unset");
+    // A user of a club station only has what is his own.
+    const pages = !me.admin ? [
+      ["me", t("sMe"), () => s.station.call, operatorCard(s)],
+      ["third", "Third Party Integration", accounts, thirdPartyCard(s)],
+      ["wl", "Winlink, VARA", () => t("soon"), soon("Winlink, VARA", "l_wl")],
+      ["acc", t("pw"), () => me.user, passwordCard()],
+    ] : [
       ["me", t("myStation"), () => s.station.call, stationCard(s)],
       ["rig", "Transceiver", () => rig.name || t("st_unset"), rigCard(s, models)],
       ["rotor", "Rotor", () => (rotor.enabled ? rotor.name || t("st_unset") : t("none")), rotorCard(s)],
       ["ant", t("antenna"), () => (antenna.enabled ? "Ultrabeam" : t("none")), antennaCard(s)],
       ["snd", t("tSnd"), () => (me.sim ? t("sim") : (s.sounds.find((d) => d.id === s.audio.device) || {}).name || t("st_unset")), soundCard(s)],
       ["tx", t("tTx"), () => t("soon"), soon(t("tTx"), "l_tx")],
-      ["third", "Third Party Integration", () => Object.keys(SERVICES).filter((k) => (k in { qrz: 1, hamqth: 1 } ? s.services[k].stored : s.services[k].ready)).map((k) => SERVICES[k]).join(", ") || t("st_unset"), thirdPartyCard(s)],
+      ["third", "Third Party Integration", accounts, thirdPartyCard(s)],
       ["wl", "Winlink, VARA", () => t("soon"), soon("Winlink, VARA", "l_wl")],
       ["dx", "DX-Cluster", () => t("soon"), soon("DX-Cluster", "l_dx")],
+      ["club", t("users"), () => (s.club.on ? String(s.club.users.length) : t("none")), clubCards(s)],
       ["acc", t("access"), () => location.hostname, h("div.stack", null, accessCard(s), passwordCard())],
     ];
     // All pages stay in place and only one is visible, so nothing typed is lost when changing tabs.
@@ -810,7 +873,7 @@ function settingsPage() {
       return h("button", { type: "button", onclick: () => show(id) }, h("span", null, name), now);
     }));
     body.replaceChildren(...pages.map(([, , , page]) => page));
-    show(setting);
+    show(pages.some(([id]) => id === setting) ? setting : "me");
     update();
   }).catch((err) => body.replaceChildren(h("p.error", null, fail(err.message))));
   return [h("div.setup", null, side, body)];
@@ -869,6 +932,55 @@ function stationCard(s) {
   h("h2", null, t("sLoc")), h("div.fields", null, field(t("qth"), f.qth), field(t("ctry"), f.country), field("Locator", f.locator), field(t("asl"), f.altitude)), where,
   h("h2", null, t("sReg")), h("div.fields", null, field(t("iaru"), f.iaru), field(t("itu"), f.itu), field(t("zCq"), f.cq)), h("p", null, t("iaruN")),
   h("h2", null, t("sTime")), h("div.fields", null, field(t("tz"), f.timezone), field(t("unit"), f.units)), h("p", null, t("tzN")));
+}
+
+/** The same for a user of a club station: the place belongs to the station, call and name are his own. */
+function operatorCard(s) {
+  const text = (value, attrs) => h("input.i", { value: value ?? "", maxlength: 60, autocomplete: "off", ...attrs });
+  const f = { call: text(s.station.call, { autocapitalize: "characters", maxlength: 20 }), name: text(s.station.name) };
+  return card(t("sMe"), t("save"), async () => {
+    me.station = s.station = await api("PUT", "station", { call: f.call.value, name: f.name.value });
+    f.call.value = s.station.call;
+    f.name.value = s.station.name;
+    update();
+  }, h("div.fields", null, field(t("callsign"), f.call), field(t("name"), f.name)));
+}
+
+function clubCards(s) {
+  const c = s.club, on = h("input", { type: "checkbox", checked: c.on, onchange: () => { rest.hidden = !on.checked; } });
+  const number = (value) => h("input.i", { type: "number", value, min: 0, max: 1440, step: 1, required: true }), limit = number(c.minutes), pause = number(c.pause);
+  const rest = h("div.stack.close", { hidden: !c.on }, h("p", null, t("clubN")), h("div.fields", null, field(t("maxT"), limit), field(t("pause"), pause)), h("p", null, t("maxN")));
+  const list = h("div.users"), name = h("input.i", { required: true, maxlength: 20, autocomplete: "off", autocapitalize: "none", spellcheck: "false" });
+  const word = () => h("input.i", { type: "password", autocomplete: "new-password", required: true }), one = word(), two = word();
+  const show = (club) => {
+    s.club = club;
+    people.hidden = now.hidden = !club.on;
+    list.replaceChildren(...club.users.map((user) => h("div.row.apart", null, h("strong", null, user), h("div.row", null,
+      h("button.b.small", { type: "button", onclick: () => { name.value = user; one.focus(); } }, t("usrPw")),
+      h("button.b.small", { type: "button", "aria-label": `${t("del")}: ${user}`, onclick: async () => {
+        if (confirm(`${user}\n${t("usrDelQ")}`)) show(await api("DELETE", "users?name=" + encodeURIComponent(user)));
+      } }, t("del"))))));
+    if (!club.users.length) list.replaceChildren(h("p", null, t("noneYet")));
+    me.club = club.on;
+    update();
+  };
+  const people = card(h("h2", null, t("users")), t("usrAdd"), async () => {
+    if (one.value !== two.value) throw new Error("same");
+    show(await api("POST", "users", { name: name.value, password: one.value }));
+    name.value = one.value = two.value = "";
+  }, list, h("div.fields", null, field(t("tpUser"), name), field(t("pwNew"), one), field(t("pwAgain"), two)), h("p", null, t("usrN")));
+  const who = h("p"), stop = h("button.b", { type: "button", onclick: () => api("POST", "club/end").catch(() => {}) }, t("endS"));
+  live.push(() => {
+    const left = secondsLeft();
+    who.textContent = turn?.user ? [turn.user, left === null ? "" : `${t("left")} ${minutes(left)}`].filter(Boolean).join(", ") : t("nobody");
+    stop.hidden = !turn?.user;
+  });
+  const now = h("section.panel", null, h("h2", null, t("nowOn")), who, h("div", null, stop));
+  const main = card(t("users"), t("save"), async () => {
+    show(await api("PUT", "club", { on: on.checked, minutes: limit.value, pause: pause.value }));
+  }, h("label.row", null, on, t("clubOn")), rest);
+  show(c);
+  return h("div.stack", null, main, now, people);
 }
 
 /** Choice of the serial ports found, or any other address. */
@@ -1015,7 +1127,6 @@ function passwordCard() {
     old.value = one.value = two.value = "";
     return t("pwDone");
   }, field(t("pwOld"), old), field(t("pwNew"), one), field(t("pwAgain"), two));
-  box.append(h("div", null, h("button.b", { type: "button", onclick: async () => { await api("POST", "logout"); me.login = false; socket?.close(); draw(); } }, t("logout"))));
   return box;
 }
 
@@ -1036,8 +1147,8 @@ function aboutPage() {
     note.textContent = info.state === "failed" ? t("up_failed") : newer && !info.possible ? t("e_manual") : "";
     last.textContent = info.checked ? `${t("up_last")} ${new Date(info.checked * 1000).toLocaleString(lang)}` : "";
     news.replaceChildren(...list(info.news));
-    keep.hidden = go.hidden = !newer || !info.possible || busy;
-    search.hidden = busy;
+    keep.hidden = go.hidden = !me.admin || !newer || !info.possible || busy;
+    search.hidden = !me.admin || busy;
     history.replaceChildren(history.firstChild, h("div.changes", null, list(info.installed)));
     clearTimeout(timer);
     if (busy) timer = setTimeout(watch, 2000);
@@ -1056,7 +1167,7 @@ function aboutPage() {
   api("GET", "update").then((info) => {
     show(info);
     // Opening the tab looks for updates, but not more than once an hour.
-    if (!info.state && Date.now() / 1000 - info.checked > 3600) check();
+    if (me.admin && !info.state && Date.now() / 1000 - info.checked > 3600) check();
   }).catch(() => {});
   return [h("main", null, h("h1", null, "ABOUT"), h("div.cols", null,
     h("section.panel", null, h("div.brand", null, "Easy", h("span", null, "RIG")), h("p.big", null, `Version ${me.version}`), h("p", null, t("ab_what")),

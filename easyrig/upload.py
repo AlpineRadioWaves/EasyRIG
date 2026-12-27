@@ -129,14 +129,20 @@ async def send_clublog(conf, record):
 
 
 class Uploader:
-    def __init__(self, config, logbook, sim):
+    def __init__(self, config, logbook, sim, spare_key=lambda: ""):
+        # Club Log issues its key for the program, so the users of a club station can use that of the station.
+        self.spare_key = spare_key
         self.config, self.log, self.sim = config, logbook, sim
         self._wake = asyncio.Event()
         self._free = dict.fromkeys(SERVICES, 0)  # when the service may be asked again
         self._trouble = dict.fromkeys(SERVICES, 0)
 
-    def conf(self, service):
+    def stored(self, service):
         return self.config["services"][service]
+
+    def conf(self, service):
+        c = self.stored(service)
+        return {**c, "key": c["key"] or self.spare_key()} if service == "clublog" else c
 
     def ready(self, service):
         c = self.conf(service)
@@ -199,7 +205,7 @@ class Uploader:
                     conf.update(station=old["station"], stations=old["stations"])  # only unreachable at the moment
         self.config["services"]["wavelog"] = conf
 
-        new, old = data.get("clublog") or {}, self.conf("clublog")
+        new, old = data.get("clublog") or {}, self.stored("clublog")
         email = text("email")
         if email:
             same = email == old["email"]
@@ -254,8 +260,8 @@ class Uploader:
                 self._free[service] = time.monotonic() + RETRY[min(self._trouble[service], len(RETRY) - 1)]
                 self._trouble[service] += 1
             elif err.word == "stop":
-                current = self.conf(service)
-                if {k: v for k, v in current.items() if k != "stopped"} == {k: v for k, v in conf.items() if k != "stopped"}:
+                current = self.stored(service)
+                if {k: v for k, v in self.conf(service).items() if k != "stopped"} == {k: v for k, v in conf.items() if k != "stopped"}:
                     current["stopped"] = err.detail or "403"
                     self.config.save()
             else:

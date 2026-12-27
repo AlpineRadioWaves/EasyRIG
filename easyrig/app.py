@@ -17,7 +17,7 @@ from .config import Config
 from .countries import country
 from .lookup import SERVICES, Lookup
 from .logbook import Logbook, LogError
-from . import rotor, ultrabeam
+from . import club, rotor, ultrabeam
 from .rig import Rig, check_settings
 from .tasks import end
 from .update import Updater, UpdateError
@@ -25,7 +25,10 @@ from .upload import Uploader, UploadError
 
 log = logging.getLogger("easyrig")
 STATIC = Path(__file__).parent / "static"
-OPEN = {"/api/me", "/api/login", "/api/setup"}
+OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout"}
+# All that the users of a club station may do, everything else is for the administrator.
+FOR_USERS = re.compile(r"GET (/ws|/ws/audio|/api/(settings|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt))"
+                       r"|POST /api/(log|log/import|log/\d+/send|password)|PUT /api/(station|services)|DELETE /api/log/\d+")
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; connect-src 'self' wss:; img-src 'self' data:; "
                                "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
@@ -85,7 +88,9 @@ class Server:
         self.antenna = None  # needs the running loop
         self.rotors = []
         self.audio.device = self.config["audio"]["device"]
-        self.sessions, self.throttle = auth.Sessions(), auth.Throttle()
+        self.sessions, self.throttle = auth.Sessions(self.config), auth.Throttle()
+        self.turns, self.people = club.Turns(self.config), {}  # people: open connection -> (token, user)
+        self.members, self._members_lock = {}, None  # own logbook and accounts of each user
         self.sockets, self.models, self._tasks = {}, [], []
         self.updater = Updater()
         self.lookup = Lookup(self.config)
@@ -104,6 +109,10 @@ class Server:
         r.add_post("/api/logout", self.logout)
         r.add_post("/api/password", self.password)
         r.add_get("/api/settings", self.settings)
+        r.add_put("/api/club", self.put_club)
+        r.add_post("/api/club/end", self.end_turn)
+        r.add_post("/api/users", self.put_user)
+        r.add_delete("/api/users", self.del_user)
         r.add_put("/api/station", self.put_station)
         r.add_put("/api/rig", self.put_rig)
         r.add_put("/api/rotor", self.put_rotor)
@@ -154,13 +163,17 @@ class Server:
         for device in (self.rig, self.rotor, self.antenna):
             device.start()
         self.uploader = Uploader(self.config, self.log, self.sim)
-        self._tasks = [asyncio.ensure_future(t) for t in (self._broadcast(), self._housekeeping(), self._announce(), self.uploader.run())]
+        self._members_lock = asyncio.Lock()
+        await self._sync_members()
+        self._tasks = [asyncio.ensure_future(t) for t in (self._broadcast(), self._housekeeping(), self._announce(), self.uploader.run(), self._clock())]
         try:
             await asyncio.Event().wait()
         finally:
             await end(*self._tasks)
-            for ws in list(self.sockets):
+            for ws in list(self.people):
                 await ws.close(code=1001)
+            for member in self.members.values():
+                await member.close()
             await self.audio.close()
             for device in (self.antenna, self.rotor, self.rig):
                 await device.stop()
@@ -203,6 +216,126 @@ class Server:
             except (RuntimeError, OSError, ssl.SSLError) as err:
                 log.error("certificate: %s", err)
 
+    # -- club station: who is at the station --------------------------------
+
+    async def _clock(self):
+        shown, count = None, 0
+        while True:
+            await asyncio.sleep(1)
+            for token, _ in list(self.people.values()):
+                self.sessions.user(token)  # an open page keeps its login alive
+            if not self.config["club"]["on"]:
+                continue
+            over = self.turns.tick({user for _, user in self.people.values()})
+            if over:
+                await self._send_away(over, True)
+            count += 1
+            if self.turns.holder != shown or count % 30 == 0:
+                shown = self.turns.holder
+                await self._tell()
+
+    async def _send_away(self, user, over=False):
+        """Log a user out everywhere. over: tell him that his time has run out."""
+        self.sessions.drop_user(user)
+        await self._hang_up(lambda token, who: who == user, over)
+
+    async def _hang_up(self, which, over=False):
+        for ws in [ws for ws, person in self.people.items() if which(*person)]:
+            self.people.pop(ws, None)
+            state = self.sockets.pop(ws, None) is not None
+            try:
+                if over and state:
+                    await asyncio.wait_for(ws.send_json({"over": True}), 3)
+                await asyncio.wait_for(ws.close(code=4001), 3)
+            except (ConnectionError, RuntimeError, asyncio.TimeoutError):
+                pass
+
+    def _turn(self):
+        return {"turn": {"user": self.turns.holder, "left": self.turns.left()} if self.config["club"]["on"] else None}
+
+    async def _tell(self):
+        for ws in list(self.sockets):
+            try:
+                await asyncio.wait_for(ws.send_json(self._turn()), 5)
+            except (ConnectionError, RuntimeError, asyncio.TimeoutError):
+                self.sockets.pop(ws, None)
+
+    async def _sync_members(self):
+        """Uploads of a user go on while somebody else is at the station."""
+        async with self._members_lock:
+            wanted = [u["name"] for u in self.config["club"]["users"]] if self.config["club"]["on"] else []
+            for name in [n for n in self.members if n not in wanted]:
+                await self.members.pop(name).close()
+            for name in wanted:
+                if name not in self.members:
+                    self.members[name] = club.Member(self.config, name, self.sim)
+
+    def _mine(self, request):
+        """Settings, logbook, callbook access and uploads of whoever is asking."""
+        return self if request["user"] == auth.ADMIN else self.members[request["user"]]
+
+    async def put_club(self, request):
+        try:
+            new = club.check_settings(await request.json())
+        except (ValueError, TypeError):
+            return problem("invalid")
+        old = self.config["club"]
+        self.config["club"] = {**old, **new}
+        self.config.save()
+        self.turns.changed(old["minutes"])
+        if not new["on"]:
+            for user in old["users"]:
+                self.turns.forget(user["name"])
+                await self._send_away(user["name"])
+        await self._sync_members()
+        await self._tell()
+        return web.json_response(self._club())
+
+    def _club(self):
+        """For the settings page: names only, never the hashes."""
+        return {**self.config["club"], "users": [u["name"] for u in self.config["club"]["users"]]}
+
+    async def end_turn(self, request):
+        user = self.turns.holder
+        if user:
+            self.turns.leave(used_up=True)
+            await self._send_away(user, True)
+            await self._tell()
+        return web.json_response({"ok": True})
+
+    async def put_user(self, request):
+        """A new user, or a new password for an old one."""
+        data = await request.json()
+        try:
+            name = club.user_name(data.get("name"))
+        except ValueError:
+            return problem("name")
+        password = str(data.get("password", ""))
+        if len(password) < auth.MIN_LENGTH:
+            return problem("short")
+        hashed = await self._hash(auth.hash_password, password)
+        old = club.find_user(self.config, name)
+        users = [u for u in self.config["club"]["users"] if u is not old]
+        name = old["name"] if old else name
+        self.config["club"]["users"] = sorted(users + [{"name": name, **hashed}], key=lambda u: u["name"].casefold())
+        self.config.save()
+        if old:
+            await self._send_away(name)
+        await self._sync_members()
+        return web.json_response(self._club())
+
+    async def del_user(self, request):
+        old = club.find_user(self.config, request.query.get("name", ""))
+        if old:
+            self.config["club"]["users"] = [u for u in self.config["club"]["users"] if u is not old]
+            self.config.save()
+            self.turns.forget(old["name"])
+            await self._send_away(old["name"])
+            await self._sync_members()
+            club.forget_accounts(self.config, old["name"])
+            await self._tell()
+        return web.json_response(self._club())
+
     async def _announce(self):
         """Make easyrig.local reachable even if the computer has another name."""
         proc, known = None, None
@@ -233,8 +366,18 @@ class Server:
                 origin is None or urlsplit(origin).netloc != request.host):
             return problem("origin", 403)
         needs_login = path.startswith(("/api/", "/ws")) and path not in OPEN
-        if needs_login and not self.sessions.valid(request.cookies.get(auth.COOKIE)):
-            return problem("login", 401)
+        if needs_login:
+            token = request.cookies.get(auth.COOKIE)
+            user = self.sessions.user(token)
+            if not user or (user != auth.ADMIN and user not in self.members):
+                return problem("login", 401)
+            if user != auth.ADMIN:
+                if not FOR_USERS.fullmatch("%s %s" % (request.method, path)):
+                    return problem("admin", 403)
+                refused = self.turns.take(user)
+                if refused:
+                    return web.json_response(refused, status=401)
+            request["token"], request["user"] = token, user
         try:
             response = await handler(request)
         except (json.JSONDecodeError, UnicodeDecodeError):
@@ -255,15 +398,22 @@ class Server:
         return web.FileResponse(STATIC / "index.html")
 
     async def me(self, request):
-        login = self.sessions.valid(request.cookies.get(auth.COOKIE))
-        answer = {"version": __version__, "sim": self.sim, "setup": not self.config["auth"], "login": login}
-        if login:
-            answer["station"] = self.config["station"]
+        user = self.sessions.user(request.cookies.get(auth.COOKIE))
+        if user != auth.ADMIN and user not in self.members:
+            user = None
+        refused = self.turns.take(user) if user and user != auth.ADMIN else {}
+        answer = {"version": __version__, "sim": self.sim, "setup": not self.config["auth"], "login": bool(user) and not refused,
+                  "club": self.config["club"]["on"]}
+        if refused:
+            answer["why"] = refused
+        elif user:
+            answer.update(station=(self if user == auth.ADMIN else self.members[user]).config["station"], user=user, admin=user == auth.ADMIN)
         return web.json_response(answer)
 
-    def _let_in(self):
+    def _let_in(self, user, remember):
+        """Without "remember" the browser forgets the cookie when it is closed."""
         response = web.json_response({"ok": True})
-        response.set_cookie(auth.COOKIE, self.sessions.create(), max_age=auth.SESSION_SECONDS, path="/",
+        response.set_cookie(auth.COOKIE, self.sessions.create(user, remember), max_age=auth.REMEMBER_SECONDS if remember else None, path="/",
                             httponly=True, secure=True, samesite="Strict")
         return response
 
@@ -287,51 +437,78 @@ class Server:
         self.config["auth"] = await self._hash(auth.hash_password, password)
         self.config["setup_code"] = ""
         self.config.save()
-        return self._let_in()
+        return self._let_in(auth.ADMIN, data.get("remember") is True)
 
     async def login(self, request):
         data, who = await request.json(), request.remote
         if self.throttle.wait(who):
             return web.json_response({"error": "wait", "seconds": self.throttle.wait(who)}, status=429)
-        if not await self._hash(auth.check_password, str(data.get("password", "")), self.config["auth"]):
+        name, stored = auth.ADMIN, self.config["auth"]
+        if self.config["club"]["on"] and str(data.get("user", "")).strip().casefold() != auth.ADMIN:
+            found = club.find_user(self.config, data.get("user", ""))
+            # An unknown name takes as long as a wrong password, so names cannot be tried out.
+            name, stored = (found["name"], found) if found else (None, stored)
+        right = await self._hash(auth.check_password, str(data.get("password", "")), stored)
+        if not right or not name:
             self.throttle.failed(who)
             return problem("password", 403)
         self.throttle.ok(who)
-        return self._let_in()
+        if name != auth.ADMIN:
+            if name not in self.members:
+                return problem("password", 403)  # removed in the meantime
+            refused = self.turns.take(name)
+            if refused:
+                return web.json_response(refused, status=409)
+        return self._let_in(name, data.get("remember") is True)
 
     async def logout(self, request):
-        self.sessions.drop(request.cookies.get(auth.COOKIE))
+        token = request.cookies.get(auth.COOKIE)
+        user = self.sessions.user(token)
+        self.sessions.drop(token)
+        if token:
+            await self._hang_up(lambda other, who: other == token)
+        if user and user == self.turns.holder and user not in {who for _, who in self.people.values()}:
+            self.turns.leave()
+            await self._tell()
         response = web.json_response({"ok": True})
         response.del_cookie(auth.COOKIE, path="/")
         return response
 
     async def password(self, request):
-        data = await request.json()
-        if not await self._hash(auth.check_password, str(data.get("old", "")), self.config["auth"]):
+        data, user = await request.json(), request["user"]
+        stored = self.config["auth"] if user == auth.ADMIN else club.find_user(self.config, user)
+        if not stored or not await self._hash(auth.check_password, str(data.get("old", "")), stored):
             await asyncio.sleep(1)
             return problem("password", 403)
         if len(str(data.get("new", ""))) < auth.MIN_LENGTH:
             return problem("short")
-        self.config["auth"] = await self._hash(auth.hash_password, str(data["new"]))
+        stored.update(await self._hash(auth.hash_password, str(data["new"])))
         self.config.save()
-        self.sessions.clear()
-        for ws in list(self.sockets):
-            await ws.close(code=4001)
-        return self._let_in()
+        remember = auth.Sessions._key(request["token"]) in self.config["remembered"]
+        await self._send_away(user)
+        return self._let_in(user, remember)
 
     # -- settings ---------------------------------------------------------
 
     async def settings(self, request):
+        mine = self._mine(request)
+        if mine is not self:
+            return web.json_response({"station": mine.config["station"], "services": {**mine.lookup.info(), **mine.uploader.info()}})
         info = await self._hash(self.certs.info)
         return web.json_response({
             "station": self.config["station"], "rig": self.config["rig"], "rotor": self.config["rotor"], "antenna": self.config["antenna"], "rotors": self.rotors, "audio": self.config["audio"], "services": {**self.lookup.info(), **self.uploader.info()},
-            "ports": serial_ports(), "sounds": await audio.list_devices(), "tls": info})
+            "ports": serial_ports(), "sounds": await audio.list_devices(), "tls": info, "club": self._club()})
 
     async def put_station(self, request):
         data = await request.json()
         call, locator = str(data.get("call", "")).strip().upper(), str(data.get("locator", "")).strip()
         if call and not re.fullmatch(r"[A-Z0-9/]{3,20}", call):
             return problem("call")
+        mine = self._mine(request)
+        if mine is not self:  # the place of the station is up to the administrator
+            mine.config["station"] = {**mine.config.data["station"], "call": call, "name": station_details(data)["name"]}
+            mine.config.save()
+            return web.json_response(mine.config["station"])
         if locator and not re.fullmatch(r"[A-Ra-r]{2}\d{2}([A-Xa-x]{2}(\d{2})?)?", locator):
             return problem("locator")
         locator = locator[:4].upper() + locator[4:].lower()
@@ -434,40 +611,45 @@ class Server:
         return {k: request.query.get(k, "")[:40] for k in ("call", "band", "mode", "start", "end")}
 
     async def get_log(self, request):
+        mine = self._mine(request)
         limit = request.query.get("limit", "")
         limit = min(500, int(limit)) if re.fullmatch(r"[1-9]\d{0,3}", limit) else 500
-        total, rows = self.log.find(limit=limit, **self._filters(request))
-        return web.json_response({"total": total, "rows": rows, "stopped": self.uploader.stopped()})
+        total, rows = mine.log.find(limit=limit, **self._filters(request))
+        return web.json_response({"total": total, "rows": rows, "stopped": mine.uploader.stopped()})
 
     async def get_call(self, request):
         """What is known about a callsign while it is being typed."""
+        mine = self._mine(request)
         call = request.query.get("call", "").upper()
         if not re.fullmatch(r"[A-Z0-9/]{1,20}", call):
             return problem("call")
-        return web.json_response({"country": country(call), "known": self.log.known(call) if len(call) > 2 else {}})
+        return web.json_response({"country": country(call), "known": mine.log.known(call) if len(call) > 2 else {}})
 
     async def get_lookup(self, request):
         """The same from QRZ.com and HamQTH; slower, so the page asks separately."""
+        mine = self._mine(request)
         call = request.query.get("call", "").upper()
         if not re.fullmatch(r"[A-Z0-9/]{3,20}", call):
             return problem("call")
-        return web.json_response(await self.lookup.find(call))
+        return web.json_response(await mine.lookup.find(call))
 
     async def put_services(self, request):
+        mine = self._mine(request)
         data = await request.json()
         stored = {}
         for service in SERVICES:
-            new, old = data.get(service) or {}, self.config["services"][service]
+            new, old = data.get(service) or {}, mine.config["services"][service]
             user, password = str(new.get("user", "")).strip()[:60], str(new.get("password", ""))[:200]
             # An empty password field means "leave it", an empty user name deletes the account.
             stored[service] = {"user": user, "password": password or (old["password"] if user == old["user"] else "")} if user else {"user": "", "password": ""}
-        self.config["services"].update(stored)
-        sending = await self.uploader.save(data)  # saves the settings
-        self.lookup.reset()
-        return web.json_response({"services": {**self.lookup.info(), **self.uploader.info()},
-                                  "result": {**await self.lookup.test(), **sending}})
+        mine.config["services"].update(stored)
+        sending = await mine.uploader.save(data)  # saves the settings
+        mine.lookup.reset()
+        return web.json_response({"services": {**mine.lookup.info(), **mine.uploader.info()},
+                                  "result": {**await mine.lookup.test(), **sending}})
 
     async def add_log(self, request):
+        mine = self._mine(request)
         data = await request.json()
         rig = self.rig.state
         if rig["status"] == "online":
@@ -477,40 +659,43 @@ class Server:
             return problem("mode")
         data.pop("time", None)  # always the server's UTC
         try:
-            new = self.log.add(data)
+            new = mine.log.add(data)
         except LogError as err:
             return problem(str(err))
         if not new:
             return problem("known", 409)
-        self.uploader.logged(new)
+        mine.uploader.logged(new)
         return web.json_response({"id": new})
 
     async def send_log(self, request):
+        mine = self._mine(request)
         try:
-            self.uploader.send(int(request.match_info["id"]), str((await request.json()).get("service", "")))
+            mine.uploader.send(int(request.match_info["id"]), str((await request.json()).get("service", "")))
         except UploadError as err:
             return problem("send_" + err.word)
         return web.json_response({"ok": True})
 
     async def del_log(self, request):
-        return web.json_response({"ok": self.log.delete(int(request.match_info["id"]))})
+        return web.json_response({"ok": self._mine(request).log.delete(int(request.match_info["id"]))})
 
     async def export_log(self, request):
+        mine = self._mine(request)
         kind = request.match_info["kind"]
         if kind == "adi":
-            text = self.log.adif(self.config["station"], **self._filters(request))
+            text = mine.log.adif(mine.config["station"], **self._filters(request))
         else:
-            text = self.log.csv(**self._filters(request))
+            text = mine.log.csv(**self._filters(request))
         return web.Response(text=text, content_type="text/csv" if kind == "csv" else "text/plain", charset="utf-8",
                             headers={"Content-Disposition": 'attachment; filename="easyrig-log.%s"' % kind})
 
     async def import_log(self, request):
+        mine = self._mine(request)
         raw = await request.read()
         try:
             text = raw.decode("utf-8-sig")
         except UnicodeDecodeError:
             text = raw.decode("cp1252", "replace")
-        return web.json_response(await self._hash(self.log.import_adif, text))
+        return web.json_response(await self._hash(mine.log.import_adif, text))
 
     # -- live connections -------------------------------------------------
 
@@ -518,7 +703,8 @@ class Server:
         ws = web.WebSocketResponse(heartbeat=15, max_msg_size=4096)
         await ws.prepare(request)
         last = {}
-        self.sockets[ws] = last
+        self.sockets[ws], self.people[ws] = last, (request["token"], request["user"])
+        await ws.send_json(self._turn())
         await self._push(ws, last)
         try:
             async for msg in ws:
@@ -536,11 +722,13 @@ class Server:
                         await self._push(ws, last)
         finally:
             self.sockets.pop(ws, None)
+            self.people.pop(ws, None)
         return ws
 
     async def ws_audio(self, request):
         ws = web.WebSocketResponse(heartbeat=15, max_msg_size=1024, compress=False)
         await ws.prepare(request)
+        self.people[ws] = (request["token"], request["user"])
         queue = self.audio.listen()
 
         async def pump():
@@ -562,6 +750,7 @@ class Server:
             async for _ in ws:
                 pass
         finally:
+            self.people.pop(ws, None)
             await end(task)
             await self.audio.leave(queue)
         return ws

@@ -129,6 +129,9 @@ class Logbook:
                                   [qso[c] for c in cols])
         return cur.lastrowid if cur.rowcount else None
 
+    def close(self):
+        self.db.close()
+
     def delete(self, qso_id):
         with self.db:
             self.db.execute("DELETE FROM upload WHERE qso = ?", (qso_id,))

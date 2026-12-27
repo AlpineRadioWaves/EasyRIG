@@ -1,4 +1,4 @@
-"""One password, sessions in memory, and a brake on guessing."""
+"""Passwords, sessions, and a brake on guessing."""
 
 import hashlib
 import hmac
@@ -6,7 +6,9 @@ import secrets
 import time
 
 COOKIE = "easyrig_session"
-SESSION_SECONDS = 30 * 24 * 3600
+SESSION_SECONDS = 24 * 3600
+REMEMBER_SECONDS = 365 * 24 * 3600
+ADMIN = "admin"
 ITERATIONS = 310_000
 MIN_LENGTH = 10
 
@@ -25,24 +27,58 @@ def check_password(password, stored):
 
 
 class Sessions:
-    def __init__(self):
-        self._until = {}
+    """Who is logged in. Only a hash of each token is kept.
 
-    def create(self):
-        now = time.time()
-        self._until = {t: u for t, u in self._until.items() if u > now}
-        token = secrets.token_urlsafe(32)
-        self._until[token] = now + SESSION_SECONDS
+    Normal ones end with the browser, or a day after the last use. Remembered ones are stored in
+    the settings, so they survive a restart of EasyRIG.
+    """
+
+    def __init__(self, config):
+        self.config, self._live = config, {}
+
+    @staticmethod
+    def _key(token):
+        return hashlib.sha256(token.encode()).hexdigest()
+
+    def create(self, user, remember=False):
+        now, token = time.time(), secrets.token_urlsafe(32)
+        self._live = {k: v for k, v in self._live.items() if v[1] > now}
+        if remember:
+            kept = {k: v for k, v in self.config["remembered"].items() if v["until"] > now}
+            kept[self._key(token)] = {"user": user, "until": int(now + REMEMBER_SECONDS)}
+            self.config["remembered"] = kept
+            self.config.save()
+        else:
+            self._live[self._key(token)] = [user, now + SESSION_SECONDS]
         return token
 
-    def valid(self, token):
-        return bool(token) and self._until.get(token, 0) > time.time()
+    def user(self, token):
+        """The user of this token or None; using it keeps it alive."""
+        if not token:
+            return None
+        key, now = self._key(token), time.time()
+        kept = self.config["remembered"].get(key)
+        if kept:
+            return kept["user"] if kept["until"] > now else None
+        live = self._live.get(key)
+        if not live or live[1] < now:
+            return None
+        live[1] = now + SESSION_SECONDS
+        return live[0]
 
     def drop(self, token):
-        self._until.pop(token, None)
+        if token:
+            self._drop(lambda key, user: key == self._key(token))
 
-    def clear(self):
-        self._until.clear()
+    def drop_user(self, user):
+        self._drop(lambda key, who: who == user)
+
+    def _drop(self, gone):
+        self._live = {k: v for k, v in self._live.items() if not gone(k, v[0])}
+        kept = {k: v for k, v in self.config["remembered"].items() if not gone(k, v["user"])}
+        if kept != self.config["remembered"]:
+            self.config["remembered"] = kept
+            self.config.save()
 
 
 class Throttle:

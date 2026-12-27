@@ -1,5 +1,102 @@
 [
   {
+    "version": "0.9.0",
+    "date": "2026-12-27",
+    "notes": {
+      "de": [
+        "Klubstation: mehrere Benutzer, immer nur einer an der Station, mit maximaler Nutzungsdauer und Pause",
+        "Jeder Benutzer hat sein eigenes Logbuch und eigene Zugänge unter Third Party Integration",
+        "Rechts oben: Abmelden und die Restzeit der Sitzung",
+        "Anmeldung: „In diesem Browser nicht mehr fragen“",
+        "Klick auf Filter, Shift oder Notch setzt den Standardwert, ESC leert das Log-Formular"
+      ],
+      "en": [
+        "Club station: several users, one at the station at a time, with a maximum time of use and a break",
+        "Every user has a logbook and Third Party Integration accounts of his own",
+        "Top right: sign out and the rest of the session",
+        "Sign in: “Do not ask again in this browser”",
+        "A click on Filter, Shift or Notch sets the usual value, ESC clears the log form"
+      ],
+      "fr": [
+        "Station de club : plusieurs utilisateurs, un seul à la fois, avec durée maximale et pause",
+        "Chaque utilisateur a son journal et ses comptes Third Party Integration",
+        "En haut à droite : déconnexion et temps restant",
+        "Connexion : « Ne plus demander dans ce navigateur »",
+        "Un clic sur Filtre, Shift ou Notch rétablit la valeur habituelle, ESC vide le formulaire du journal"
+      ],
+      "es": [
+        "Estación de club: varios usuarios, uno a la vez, con tiempo máximo y pausa",
+        "Cada usuario tiene su libro de guardia y sus cuentas de Third Party Integration",
+        "Arriba a la derecha: cerrar sesión y tiempo restante",
+        "Acceso: «No volver a preguntar en este navegador»",
+        "Un clic en Filtro, Shift o Notch pone el valor habitual, ESC vacía el formulario del log"
+      ],
+      "pt": [
+        "Estação de clube: vários utilizadores, um de cada vez, com tempo máximo e pausa",
+        "Cada utilizador tem o seu livro de registo e as suas contas de Third Party Integration",
+        "Em cima à direita: terminar sessão e tempo restante",
+        "Início de sessão: «Não voltar a perguntar neste navegador»",
+        "Um clique em Filtro, Shift ou Notch repõe o valor habitual, ESC limpa o formulário do log"
+      ],
+      "nl": [
+        "Clubstation: meerdere gebruikers, steeds één tegelijk, met maximale gebruiksduur en pauze",
+        "Elke gebruiker heeft een eigen logboek en eigen Third Party Integration-accounts",
+        "Rechtsboven: afmelden en de resterende tijd",
+        "Aanmelden: “In deze browser niet meer vragen”",
+        "Een klik op Filter, Shift of Notch zet de standaardwaarde, ESC wist het logformulier"
+      ],
+      "da": [
+        "Klubstation: flere brugere, én ad gangen, med maksimal brugstid og pause",
+        "Hver bruger har egen logbog og egne Third Party Integration-konti",
+        "Øverst til højre: log ud og resterende tid",
+        "Login: “Spørg ikke igen i denne browser”",
+        "Et klik på Filter, Shift eller Notch sætter standardværdien, ESC tømmer logformularen"
+      ],
+      "sv": [
+        "Klubbstation: flera användare, en i taget, med längsta användningstid och paus",
+        "Varje användare har egen loggbok och egna Third Party Integration-konton",
+        "Uppe till höger: logga ut och återstående tid",
+        "Inloggning: ”Fråga inte igen i denna webbläsare”",
+        "Ett klick på Filter, Shift eller Notch ställer in normalvärdet, ESC tömmer loggformuläret"
+      ],
+      "nb": [
+        "Klubbstasjon: flere brukere, én om gangen, med lengste brukstid og pause",
+        "Hver bruker har egen loggbok og egne Third Party Integration-kontoer",
+        "Øverst til høyre: logg ut og gjenstående tid",
+        "Innlogging: «Ikke spør igjen i denne nettleseren»",
+        "Et klikk på Filter, Shift eller Notch setter standardverdien, ESC tømmer loggskjemaet"
+      ],
+      "ru": [
+        "Клубная станция: несколько пользователей, по одному за раз, с ограничением времени и перерывом",
+        "У каждого пользователя свой журнал и свои учётные записи Third Party Integration",
+        "Справа вверху: выход и оставшееся время",
+        "Вход: «Больше не спрашивать в этом браузере»",
+        "Щелчок по Фильтр, Shift или Notch возвращает обычное значение, ESC очищает форму журнала"
+      ],
+      "zh": [
+        "俱乐部电台：多用户，同一时间仅一人使用，可设最长使用时间和间隔",
+        "每位用户有自己的日志和 Third Party Integration 账号",
+        "右上角：退出登录和剩余时间",
+        "登录：“在此浏览器中不再询问”",
+        "点击滤波器、Shift 或 Notch 恢复常用值，ESC 清空日志表单"
+      ],
+      "ja": [
+        "クラブ局：複数ユーザー、同時に使えるのは 1 人、最長利用時間と休止時間を設定可能",
+        "ユーザーごとに専用のログブックと Third Party Integration アカウント",
+        "右上：ログアウトとセッションの残り時間",
+        "ログイン：「このブラウザでは次回から確認しない」",
+        "フィルター、Shift、Notch をクリックすると標準値に戻り、ESC でログ入力欄を消去"
+      ],
+      "ko": [
+        "클럽 무선국: 여러 사용자, 한 번에 한 명, 최대 사용 시간과 휴식 시간",
+        "사용자마다 자신의 로그북과 Third Party Integration 계정",
+        "오른쪽 위: 로그아웃과 남은 세션 시간",
+        "로그인: \"이 브라우저에서 다시 묻지 않기\"",
+        "필터, Shift, Notch를 클릭하면 기본값으로, ESC는 로그 입력란을 비움"
+      ]
+    }
+  },
+  {
     "version": "0.8.0",
     "date": "2026-12-27",
     "notes": {
