@@ -27,3 +27,31 @@ def band_of(freq):
         if low <= freq <= high:
             return name
     return ""
+
+
+# Where amateurs may transmit in the three IARU regions, in Hz. National limits can be narrower.
+_EVERYWHERE = {"60 m": (5_351_500, 5_366_500), "30 m": (10_100_000, 10_150_000), "20 m": (14_000_000, 14_350_000), "17 m": (18_068_000, 18_168_000),
+               "15 m": (21_000_000, 21_450_000), "12 m": (24_890_000, 24_990_000), "10 m": (28_000_000, 29_700_000), "23 cm": (1_240_000_000, 1_300_000_000)}
+TX_LIMITS = {
+    1: {**_EVERYWHERE, "160 m": (1_810_000, 2_000_000), "80 m": (3_500_000, 3_800_000), "40 m": (7_000_000, 7_200_000), "6 m": (50_000_000, 52_000_000),
+        "4 m": (70_000_000, 70_500_000), "2 m": (144_000_000, 146_000_000), "70 cm": (430_000_000, 440_000_000)},
+    2: {**_EVERYWHERE, "160 m": (1_800_000, 2_000_000), "80 m": (3_500_000, 4_000_000), "40 m": (7_000_000, 7_300_000), "6 m": (50_000_000, 54_000_000),
+        "2 m": (144_000_000, 148_000_000), "70 cm": (420_000_000, 450_000_000)},
+    3: {**_EVERYWHERE, "160 m": (1_800_000, 2_000_000), "80 m": (3_500_000, 3_900_000), "40 m": (7_000_000, 7_200_000), "6 m": (50_000_000, 54_000_000),
+        "2 m": (144_000_000, 148_000_000), "70 cm": (430_000_000, 440_000_000)},
+}
+
+
+def occupied(freq, mode, width):
+    """The part of the band that a signal needs, lowest and highest frequency."""
+    if mode in ("USB", "PKTUSB"):
+        return freq, freq + width
+    if mode in ("LSB", "PKTLSB"):
+        return freq - width, freq
+    return freq - width // 2, freq + width // 2
+
+
+def tx_band(freq, mode, width, region):
+    """The band in which the whole signal lies, or an empty string."""
+    low, high = occupied(freq, mode, width)
+    return next((name for name, (a, b) in TX_LIMITS[region].items() if a <= low and high <= b), "")

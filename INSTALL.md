@@ -63,6 +63,22 @@ Plug everything in by USB, switch it on and open the settings:
 - **SDRplay receiver:** its maker wants you to accept a licence, so this needs one extra step: `sudo bash /opt/easyrig/install.sh --sdrplay`
 - **Club station:** switch on several users under **Users**.
 
+### 6. Transmitting
+
+Transmitting is locked at first. The very first time, connect a **dummy load** and stay within reach of the radio:
+
+1. Under **My station** choose your IARU region.
+2. Set the time-out timer (TOT) at the radio itself. It still works if the computer fails.
+3. Under **Transmit and safety** allow transmitting, set *Maximum power* to 10 % and tick only the bands you have an antenna for.
+4. On the station page turn on the microphone, hold **TRANSMIT** and watch power, ALC and SWR.
+5. Pull the network cable of your PC while transmitting: the radio has to switch to receive after about one second.
+
+**Yaesu FTDX10:** in SSB EasyRIG switches the audio source by itself while transmitting. Set the level in the radio menu under RADIO SETTING, MODE SSB, RPORT GAIN, so that the ALC only moves a little.
+
+### 7. DX cluster
+
+Switch it on under **DX-Cluster**. The Austrian node is filled in already, any other one works too. If your callsign is already signed in there with another program, enter a variant such as `OE1ABC-2`.
+
 ### Afterwards
 
 | | |
@@ -151,6 +167,22 @@ Alles per USB anstecken, einschalten und die Einstellungen öffnen:
 - **Browserwarnung loswerden:** unter **Zugriff, HTTPS** auf **Zertifikat herunterladen** klicken und die Datei auf PC oder Handy als vertrauenswürdige Zertifizierungsstelle importieren.
 - **SDRplay-Empfänger:** Der Hersteller will eine Lizenz bestätigt haben, deshalb ein eigener Schritt: `sudo bash /opt/easyrig/install.sh --sdrplay`
 - **Klubstation:** mehrere Benutzer unter **Benutzer** einschalten.
+
+### 6. Senden
+
+Senden ist zunächst gesperrt. Beim allerersten Mal eine **Dummyload** anschließen und beim Gerät bleiben:
+
+1. Unter **Meine Station** die IARU-Region wählen.
+2. Am Funkgerät selbst die Sendezeitbegrenzung (TOT) einstellen. Sie wirkt auch, wenn der Computer ausfällt.
+3. Unter **Senden und Schutz** das Senden erlauben, *Höchste Sendeleistung* auf 10 % stellen und nur Bänder ankreuzen, für die eine Antenne da ist.
+4. Auf der Seite STATION das Mikrofon einschalten, **SENDEN** gedrückt halten und Leistung, ALC und SWR beobachten.
+5. Während des Sendens das Netzwerkkabel am PC ziehen: Das Gerät muss nach etwa einer Sekunde auf Empfang gehen.
+
+**Yaesu FTDX10:** In SSB schaltet EasyRIG die Tonquelle beim Senden selbst um. Den Pegel stellst du im Menü des Geräts unter RADIO SETTING, MODE SSB, RPORT GAIN so ein, dass die ALC nur leicht ausschlägt.
+
+### 7. DX-Cluster
+
+Unter **DX-Cluster** einschalten. Der Knoten des ÖVSV ist schon eingetragen, jeder andere geht auch. Ist dein Rufzeichen dort schon mit einem anderen Programm angemeldet, trage eine Variante wie `OE1ABC-2` ein.
 
 ### Danach
 

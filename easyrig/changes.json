@@ -1,5 +1,63 @@
 [
   {
+    "version": "0.12.0",
+    "date": "2026-12-27",
+    "notes": {
+      "de": [
+        "Senden mit dem Mikrofon im Browser, ab Werk gesperrt. Schutz: Stopp bei hohem SWR, längste Sendezeit, Leistungsgrenze, erlaubte Bänder, sofortiger Empfang bei Verbindungsabbruch",
+        "DX-Cluster mit Flaggen, Suche und Filtern nach Band, Mode und Kontinent; ein Klick stellt die Frequenz ein und übernimmt das Rufzeichen"
+      ],
+      "en": [
+        "Transmitting with the microphone in the browser, locked by default. Protection: stop at high SWR, maximum time, power limit, allowed bands, receive at once when the connection breaks",
+        "DX cluster with flags, search and filters for band, mode and continent; a click sets the frequency and takes over the callsign"
+      ],
+      "fr": [
+        "Émission avec le micro du navigateur, bloquée par défaut. Protections : arrêt si ROS élevé, durée maximale, limite de puissance, bandes autorisées, réception immédiate si la liaison est coupée",
+        "DX cluster avec drapeaux, recherche et filtres par bande, mode et continent ; un clic règle la fréquence et reprend l’indicatif"
+      ],
+      "es": [
+        "Transmisión con el micrófono del navegador, bloqueada de fábrica. Protección: parada con ROE alta, tiempo máximo, límite de potencia, bandas permitidas, recepción inmediata si se corta la conexión",
+        "DX cluster con banderas, búsqueda y filtros por banda, modo y continente; un clic ajusta la frecuencia y toma el indicativo"
+      ],
+      "pt": [
+        "Emissão com o microfone do navegador, bloqueada de origem. Proteção: paragem com ROE alta, tempo máximo, limite de potência, bandas permitidas, receção imediata se a ligação cair",
+        "DX cluster com bandeiras, pesquisa e filtros por banda, modo e continente; um clique ajusta a frequência e assume o indicativo"
+      ],
+      "nl": [
+        "Zenden met de microfoon in de browser, standaard geblokkeerd. Beveiliging: stop bij hoge SWR, maximale zendtijd, vermogensgrens, toegestane banden, direct ontvangst als de verbinding wegvalt",
+        "DX-cluster met vlaggen, zoeken en filters op band, mode en continent; een klik stelt de frequentie in en neemt de roepletters over"
+      ],
+      "da": [
+        "Sending med mikrofonen i browseren, spærret fra start. Beskyttelse: stop ved højt SWR, maksimal sendetid, effektgrænse, tilladte bånd, straks modtagelse hvis forbindelsen afbrydes",
+        "DX-cluster med flag, søgning og filtre for bånd, mode og kontinent; et klik indstiller frekvensen og overtager kaldesignalet"
+      ],
+      "sv": [
+        "Sändning med mikrofonen i webbläsaren, spärrad från början. Skydd: stopp vid högt SWR, längsta sändtid, effektgräns, tillåtna band, genast mottagning om förbindelsen bryts",
+        "DX-kluster med flaggor, sökning och filter för band, mode och kontinent; ett klick ställer in frekvensen och tar över anropssignalen"
+      ],
+      "nb": [
+        "Sending med mikrofonen i nettleseren, sperret fra start. Beskyttelse: stopp ved høyt SWR, lengste sendetid, effektgrense, tillatte bånd, straks mottak hvis forbindelsen brytes",
+        "DX-cluster med flagg, søk og filtre for bånd, modus og kontinent; et klikk stiller inn frekvensen og tar over kallesignalet"
+      ],
+      "ru": [
+        "Передача с микрофона в браузере, по умолчанию заблокирована. Защита: остановка при высоком КСВ, максимальное время, предел мощности, разрешённые диапазоны, немедленный приём при обрыве связи",
+        "DX-кластер с флагами, поиском и фильтрами по диапазону, виду связи и континенту; щелчок устанавливает частоту и переносит позывной"
+      ],
+      "zh": [
+        "使用浏览器麦克风发射，默认锁定。保护功能：驻波比过高停止、最长发射时间、功率限制、允许的波段、连接中断时立即接收",
+        "DX 集群带国旗、搜索，以及波段、模式和大洲筛选；点击即可设置频率并采用呼号"
+      ],
+      "ja": [
+        "ブラウザのマイクで送信（初期状態ではロック）。保護機能：高 SWR で停止、最大送信時間、出力制限、許可バンド、接続が切れるとすぐ受信",
+        "DX クラスター：国旗、検索、バンド・モード・大陸のフィルター。クリックで周波数を合わせ、コールサインを取り込みます"
+      ],
+      "ko": [
+        "브라우저 마이크로 송신, 기본값은 잠김. 보호 기능: 높은 SWR에서 정지, 최대 송신 시간, 출력 제한, 허용 밴드, 연결이 끊기면 즉시 수신",
+        "DX 클러스터: 국기, 검색, 밴드·모드·대륙 필터. 클릭하면 주파수를 맞추고 호출부호를 가져옴"
+      ]
+    }
+  },
+  {
     "version": "0.11.0",
     "date": "2026-12-27",
     "notes": {

@@ -17,7 +17,7 @@ from .config import Config
 from .countries import country
 from .lookup import SERVICES, Lookup
 from .logbook import Logbook, LogError
-from . import club, mail, rotor, sdr, ultrabeam
+from . import club, cluster, mail, rotor, sdr, tx, ultrabeam
 from .rig import Rig, check_settings
 from .tasks import end
 from .update import Updater, UpdateError
@@ -27,7 +27,7 @@ log = logging.getLogger("easyrig")
 STATIC = Path(__file__).parent / "static"
 OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset"}
 # All that the users of a club station may do, everything else is for the administrator.
-FOR_USERS = re.compile(r"GET (/ws|/ws/audio|/ws/spectrum|/api/(settings|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt))"
+FOR_USERS = re.compile(r"GET (/ws|/ws/audio|/ws/spectrum|/ws/mic|/api/(spots|settings|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt))"
                        r"|POST /api/(log|log/import|log/\d+/send|password)|PUT /api/(operator|targets|services|log/\d+)|DELETE /api/log/\d+")
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; connect-src 'self' wss:; img-src 'self' data:; "
@@ -85,7 +85,7 @@ class Server:
         self.log, self.certs = Logbook(data_dir), Certificates(data_dir)
         self.rig, self.audio = Rig(self.config, sim), audio.AudioHub(sim)
         self.rotor = rotor.Rotor(self.config, sim, self.rig.changed)
-        self.antenna = self.sdr = None  # need the running loop
+        self.antenna = self.sdr = self.tx = self.cluster = None  # need the running loop
         self.rotors = []
         self.audio.device = self.config["audio"]["device"]
         self.sessions, self.throttle = auth.Sessions(self.config), auth.Throttle()
@@ -127,6 +127,9 @@ class Server:
         r.add_put("/api/audio", self.put_audio)
         r.add_get("/api/sdr", self.get_sdr)
         r.add_put("/api/sdr", self.put_sdr)
+        r.add_put("/api/tx", self.put_tx)
+        r.add_put("/api/cluster", self.put_cluster)
+        r.add_get("/api/spots", self.get_spots)
         r.add_get("/api/models", self.get_models)
         r.add_get("/api/models/{id:\\d+}", self.get_model)
         r.add_get("/api/log", self.get_log)
@@ -146,6 +149,7 @@ class Server:
         r.add_get("/ws", self.ws_state)
         r.add_get("/ws/audio", self.ws_audio)
         r.add_get("/ws/spectrum", self.ws_spectrum)
+        r.add_get("/ws/mic", self.ws_mic)
         r.add_static("/static/", STATIC)
         return app
 
@@ -172,6 +176,10 @@ class Server:
         self.rotors = hamlib.devices()["rotors"]
         self.antenna = ultrabeam.Ultrabeam(self.config, self.sim, self.rig, self.rig.changed)
         self.sdr = sdr.Sdr(self.config, self.sim, self.rig, self.rig.changed)
+        self.tx = tx.Transmitter(self.config, self.sim, self.rig, self.antenna, self.audio, self.rig.changed)
+        self.tx.ended = self._let_go
+        self.cluster = cluster.Cluster(self.config, self.sim, self.rig.changed)
+        self.cluster.start()
         for device in (self.rig, self.rotor, self.antenna):
             device.start()
         self.uploader = Uploader(self.config, self.log, self.sim)
@@ -181,6 +189,7 @@ class Server:
         try:
             await asyncio.Event().wait()
         finally:
+            await self.tx.stop()  # before everything else
             await end(*self._tasks)
             for ws in list(self.people):
                 await ws.close(code=1001)
@@ -188,6 +197,7 @@ class Server:
                 await member.close()
             await self.audio.close()
             await self.sdr.stop()
+            await self.cluster.stop()
             for device in (self.antenna, self.rotor, self.rig):
                 await device.stop()
             await runner.cleanup()
@@ -199,13 +209,16 @@ class Server:
         while True:
             await self.rig.changed.wait()
             self.rig.changed.clear()
+            new, self.cluster.fresh = self.cluster.fresh, []
+            if new:
+                await self._tell({"spots": new[-200:]})
             for ws, last in list(self.sockets.items()):
                 await self._push(ws, last)
             await asyncio.sleep(0.1)
 
     async def _push(self, ws, last):
         diff = {}
-        for name, device in (("rig", self.rig), ("rotor", self.rotor), ("antenna", self.antenna), ("sdr", self.sdr)):
+        for name, device in (("rig", self.rig), ("rotor", self.rotor), ("antenna", self.antenna), ("sdr", self.sdr), ("tx", self.tx), ("cluster", self.cluster)):
             seen = last.setdefault(name, {})
             changed = {k: v for k, v in device.state.items() if k not in seen or seen[k] != v}
             if changed:
@@ -253,7 +266,10 @@ class Server:
         await self._hang_up(lambda token, who: who == user, over)
 
     async def _hang_up(self, which, over=False):
-        for ws in [ws for ws, person in self.people.items() if which(*person)]:
+        gone = [ws for ws, person in self.people.items() if which(*person)]
+        for ws in gone:
+            await self.tx.release(ws)
+        for ws in gone:
             self.people.pop(ws, None)
             state = self.sockets.pop(ws, None) is not None
             try:
@@ -266,10 +282,10 @@ class Server:
     def _turn(self):
         return {"turn": {"user": self.turns.holder, "left": self.turns.left()} if self.config["club"]["on"] else None}
 
-    async def _tell(self):
+    async def _tell(self, news=None):
         for ws in list(self.sockets):
             try:
-                await asyncio.wait_for(ws.send_json(self._turn()), 5)
+                await asyncio.wait_for(ws.send_json(news or self._turn()), 5)
             except (ConnectionError, RuntimeError, asyncio.TimeoutError):
                 self.sockets.pop(ws, None)
 
@@ -619,7 +635,7 @@ class Server:
             return web.json_response({"operator": mine.config["station"], "services": services})
         info = await self._hash(self.certs.info)
         return web.json_response({
-            "operator": None if mine is self else mine.config["station"], "station": self.config["station"], "rig": self.config["rig"], "rotor": self.config["rotor"], "antenna": self.config["antenna"], "rotors": self.rotors, "audio": self.config["audio"], "sdr": self.config["sdr"], "services": services,
+            "operator": None if mine is self else mine.config["station"], "station": self.config["station"], "rig": self.config["rig"], "rotor": self.config["rotor"], "antenna": self.config["antenna"], "rotors": self.rotors, "audio": self.config["audio"], "sdr": self.config["sdr"], "tx": self.config["tx"], "cluster": self._cluster_info(), "services": services,
             "ports": serial_ports(), "sounds": await audio.list_devices(), "tls": info, "club": self._club(), "mail": self._mail(),
             "club_services": {**self.club_book.lookup.info(), **self.club_book.uploader.info()} if self.club_book else None})
 
@@ -724,6 +740,34 @@ class Server:
         self.config.save()
         await self.sdr.restart()
         return web.json_response(conf)
+
+    async def put_tx(self, request):
+        try:
+            conf = tx.check_settings(await request.json())
+        except (ValueError, TypeError) as err:
+            return problem(str(err) if str(err).startswith("tx_") else "invalid")
+        await self.tx.release()
+        self.config["tx"] = conf
+        self.config.save()
+        self.tx.reset()
+        return web.json_response(conf)
+
+    def _cluster_info(self):
+        c = self.config["cluster"]
+        return {**{k: v for k, v in c.items() if k != "password"}, "stored": bool(c["password"])}
+
+    async def put_cluster(self, request):
+        try:
+            conf = cluster.check_settings(await request.json(), self.config["cluster"])
+        except (ValueError, TypeError) as err:
+            return problem(str(err) if str(err) in ("dx_host", "call") else "invalid")
+        self.config["cluster"] = conf
+        self.config.save()
+        await self.cluster.restart()
+        return web.json_response(self._cluster_info())
+
+    async def get_spots(self, request):
+        return web.json_response(self.cluster.latest())
 
     async def get_models(self, request):
         return web.json_response(self.models)
@@ -903,7 +947,7 @@ class Server:
                 except ValueError:
                     continue
                 if isinstance(data, dict) and isinstance(data.get("cmd"), str):
-                    error = await {"rotor": self.rotor, "antenna": self.antenna, "sdr": self.sdr}.get(str(data.get("dev")), self.rig).command(data)
+                    error = await {"rotor": self.rotor, "antenna": self.antenna, "sdr": self.sdr, "tx": self.tx}.get(str(data.get("dev")), self.rig).command(data)
                     if error:
                         last.clear()  # show the real state again
                         await ws.send_json({"error": error, "dev": str(data.get("dev") or "rig")[:10]})
@@ -962,4 +1006,37 @@ class Server:
             self.people.pop(ws, None)
             await end(task)
             self.sdr.leave(lines)
+        return ws
+
+    async def _let_go(self, ws):
+        """The button on that page is not pressed any more, whatever the page thinks."""
+        try:
+            await asyncio.wait_for(ws.send_json({"ended": True}), 1)
+        except (ConnectionError, RuntimeError, asyncio.TimeoutError):
+            pass  # already gone
+
+    async def ws_mic(self, request):
+        """The microphone of one page. {"ptt": true} switches to transmit, binary messages are 16 kHz mono audio."""
+        ws = web.WebSocketResponse(heartbeat=5, max_msg_size=16384, compress=False, autoclose=False)  # first receive, then say goodbye
+        await ws.prepare(request)
+        self.people[ws] = (request["token"], request["user"])
+        try:
+            async for msg in ws:
+                if msg.type == WSMsgType.BINARY:
+                    self.tx.audio(ws, msg.data)
+                elif msg.type == WSMsgType.TEXT:
+                    try:
+                        wanted = json.loads(msg.data).get("ptt")
+                    except (ValueError, AttributeError):
+                        continue
+                    if wanted is True:
+                        error = await self.tx.press(ws, request["user"])
+                        if error:
+                            await ws.send_json({"error": error})
+                    else:
+                        await self.tx.release(ws)
+        finally:
+            await self.tx.release(ws)
+            self.people.pop(ws, None)
+            await ws.close()
         return ws

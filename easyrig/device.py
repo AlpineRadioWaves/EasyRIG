@@ -70,6 +70,10 @@ class Device:
         self._reset("connecting")
         self.start()
 
+    def _pause(self):
+        """Seconds until the next attempt after a lost connection."""
+        return 5
+
     async def _hang_up(self):
         if self._link:
             self._link.close()
@@ -97,7 +101,7 @@ class Device:
                 log.warning("%s: %s", self.title, err)
                 await self._hang_up()
                 self._reset("offline", str(err) if isinstance(err, NoDevice) else "silent")
-            await asyncio.sleep(5)
+            await asyncio.sleep(self._pause())
 
     async def _launch(self, name, conf, *extra):
         """Start rigctld or rotctld for this device and connect to it."""

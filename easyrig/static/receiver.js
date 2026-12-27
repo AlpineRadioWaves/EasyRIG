@@ -91,7 +91,13 @@ export class Receiver {
 
   setVolume(value) {
     this.volume = value;
-    if (this.gain) this.gain.gain.value = value * value * 2;
+    if (this.gain) this.gain.gain.value = this.muted ? 0 : value * value * 2;
+  }
+  /** Silent while transmitting, so that nothing gets back into the microphone. */
+  mute(on) {
+    if (this.muted === on) return;
+    this.muted = on;
+    this.setVolume(this.volume);
   }
 
   draw(block) {

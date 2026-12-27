@@ -1,10 +1,11 @@
 """Keeps the transceiver connected, reads its state and carries out commands.
 
-This version is receive only: there is deliberately no command here that keys the
-transmitter (no PTT, no tune, no Morse, no voice memory).
+The page cannot key the transmitter through command(). Only key() does that, and only tx.py
+calls it, because the protections are there.
 """
 
 import asyncio
+import json
 import logging
 import random
 import re
@@ -21,6 +22,9 @@ LEVELS = ("MICGAIN", "COMP", "RF", "RFPOWER", "IF", "NOTCHF")
 WHOLE = ("IF", "NOTCHF")
 FUNCS = ("COMP", "MN")
 FTDX10 = 1042
+# Menu items of the FTDX10 for SSB: transmit audio from the rear, and there from USB. With that the front
+# microphone is off, so both only change while EasyRIG transmits.
+FTDX10_AUDIO = ("EX010113", "EX010114")
 METERS = ("RFPOWER_METER_WATTS", "RFPOWER_METER", "ALC", "COMP_METER", "SWR")
 VOICE_STEPS = [300, 400, 600, 850, 1100, 1200, 1500, 1650, 1800, 1950, 2100, 2200, 2300, 2400, 2500, 2600,
                2700, 2800, 2900, 3000, 3200, 3500, 4000]
@@ -61,7 +65,7 @@ class SimLink:
         start = {"MICGAIN": 0.45, "COMP": 0.35, "RF": 1.0, "RFPOWER": 0.8, "IF": 0, "NOTCHF": 1000}
         self.level = {k: max(v["min"], min(v["max"], start[k])) for k, v in caps["levels"].items()}
         self.func = {f: int(f == "COMP") for f in caps["funcs"]}
-        self.s = -15.0
+        self.s, self.ptt, self.voice = -15.0, False, lambda: 0.0
 
     def _width(self, mode):
         want = {"CW": 500, "CWR": 500, "RTTY": 500, "PKTUSB": 3000, "PKTLSB": 3000, "AM": 9000, "FM": 16000}.get(mode, 2400)
@@ -98,7 +102,14 @@ class SimLink:
         elif name == "vfo_op" and arg[0] == "CPY":
             self.data["VFOB" if self.vfo == "VFOA" else "VFOA"] = list(now)
         elif name == "get_ptt":
-            return {"PTT": "0"}
+            return {"PTT": "1" if self.ptt else "0"}
+        elif name == "set_ptt":
+            self.ptt = arg[0] == "1"
+        elif name == "get_level" and arg[0] in self.caps["meters"]:
+            loud, band = self.voice() if self.ptt else 0.0, band_of(now[0])
+            # On 160 m the simulated antenna does not fit, so that the stop can be tried.
+            return {"": str({"RFPOWER_METER_WATTS": 100 * self.level.get("RFPOWER", 1) * loud, "RFPOWER_METER": self.level.get("RFPOWER", 1) * loud, "ALC": loud * 0.6,
+                             "COMP_METER": loud * 12 if self.func.get("COMP") else 0, "SWR": 1.0 if loud < 0.02 else 4.6 if band == "160 m" else 1.3 + random.uniform(0, 0.1)}[arg[0]])}
         elif name == "get_level" and arg[0] == "STRENGTH":
             self.s = max(-48, min(18, self.s + random.uniform(-6, 6) - (self.s + 14) * 0.15))
             return {"": str(round(self.s))}
@@ -120,6 +131,11 @@ class Rig(Device):
 
     def __init__(self, config, sim=False):
         self.caps, self._missing, self._dirty = None, set(), False
+        self.keyed = False  # EasyRIG itself transmits
+        self.restore, self.unkeyed = [], 0  # menu items to set back; how often the radio denied that it transmits
+        self.readings = 0  # how often the meters were read
+        self.max_power = lambda: 1.0
+        self._mark = config.dir / "transmitting"  # still there after a crash: the radio may be stuck
         super().__init__(config, sim)
 
     # -- life cycle -------------------------------------------------------
@@ -168,9 +184,84 @@ class Rig(Device):
                 self._missing.add(command)
             return None
 
+    # -- transmitting: only for tx.py --------------------------------------
+
+    async def _menu(self, item, value):
+        """Set something with a CAT command of the radio and read it back.
+
+        send_cmd would wait two seconds for one answer per semicolon, send_raw takes the first one.
+        """
+        want = item + value + ";"
+        for _ in range(2):  # the first answer can be a late one to something else
+            got = (await self._link.ask("send_raw ; %s%s;" % (want, item))).get("Send raw answer", "")
+            if got.split(";")[0] + ";" == want:
+                return
+        raise RigError(-9)
+
+    async def key(self, on):
+        """Switch the transmitter. Raises an exception if the radio does not follow."""
+        ask = self._link.ask
+        if on:
+            self.restore, self.keyed, self.unkeyed = [], True, 0
+            self._mark.write_text("[]")
+            if not self.sim and self.config["rig"]["model"] == FTDX10 and self.state["mode"] in ("USB", "LSB"):
+                for item in FTDX10_AUDIO:
+                    now = await self._get("send_cmd %s;" % item, "Reply")
+                    if now == item + "0;":
+                        self.restore.append(now)
+                        self._mark.write_text(json.dumps(self.restore))
+                        await self._menu(item, "1")
+            await ask("set_ptt 1")
+            self.unkeyed = 0
+            self._put("ptt", True)
+            return
+        for attempt in range(4):
+            try:
+                await ask("set_ptt 0", timeout=3)
+                if "get_ptt" in self._missing or (await ask("get_ptt", timeout=3)).get("PTT") in ("0", "2"):  # 2: the microphone at the radio
+                    break
+            except RigError:
+                pass
+            if attempt == 3:
+                raise RuntimeError("the radio stays on transmit")
+            await asyncio.sleep(0.1)
+        self.keyed = False
+        self._put("ptt", False)
+        try:
+            for command in self.restore:
+                await self._menu(command[:-2], command[-2])
+        except RigError as err:  # it receives, that is what counts; the next connection tries again
+            log.warning("cannot set the audio source back: %s", err)
+            return
+        self.restore = []
+        self._mark.unlink(missing_ok=True)
+
+    async def _recover(self):
+        """EasyRIG or the connection broke down while transmitting: the first thing is to stop that."""
+        if self._mark.exists():
+            log.warning("the last transmission was not ended properly, switching to receive")
+            try:
+                self.restore = [c for c in json.loads(self._mark.read_text()) if c[:-2] in FTDX10_AUDIO]
+            except ValueError:
+                self.restore = []
+            await self.key(False)
+
+    def _pause(self):
+        return 0.3 if self._mark.exists() else 5  # possibly still transmitting: hurry
+
+    async def _hang_up(self):
+        if self.keyed and self._link:
+            try:
+                await asyncio.wait_for(self.key(False), 5)
+            except (Exception, asyncio.CancelledError) as err:
+                log.error("cannot switch to receive: %s", err)
+        self.keyed = False
+        await super()._hang_up()
+
     async def _poll(self):
         slow = [("level", n) for n in self.caps["levels"]] + [("func", n) for n in self.caps["funcs"]]
         turn = 0
+        await self._recover()
         freq = await self._link.ask("get_freq")  # an error here means: no contact with the radio
         self._put("freq", int(float(freq["Frequency"])))
         await self._read_mode()
@@ -188,8 +279,18 @@ class Rig(Device):
             if value:
                 self._put("freq", int(float(value)))
                 self._put("band", band_of(self.state["freq"]))
-            await self._read_mode()
+            if not self.keyed:
+                await self._read_mode()
+            was = self.keyed
             ptt = await self._get("get_ptt", "PTT")
+            if self.keyed and was:
+                # Only what the protections need, as often as possible.
+                self.unkeyed = self.unkeyed + 1 if ptt == "0" else 0
+                await self._read_meters()
+                await asyncio.sleep(0.02)
+                continue
+            if self.keyed != was:
+                continue  # switched in this moment, the answer may be old
             self._put("ptt", ptt not in (None, "0"))
             if self.state["ptt"]:
                 await self._read_meters()
@@ -248,13 +349,15 @@ class Rig(Device):
 
     async def _read_meters(self):
         found = {}
-        for name in self.caps["meters"]:
+        for name in sorted(self.caps["meters"], key=lambda n: n != "SWR"):
             if name == "RFPOWER_METER" and "RFPOWER_METER_WATTS" in found:
                 continue
             value = await self._get("get_level " + name)
             if value is not None:
                 found[name] = round(float(value), 2)
-        self._put("meters", found)
+        self.state["meters"] = found  # also when nothing has changed: tx.py counts the readings
+        self.readings += 1
+        self._note()
 
     def _remember(self):
         """Keep the last frequency of each band for the band buttons."""
@@ -276,8 +379,8 @@ class Rig(Device):
         """Carry out one command from the page. Returns an error word or ''."""
         if self.state["status"] != "online" or not self._link:
             return "offline"
-        if self.state["ptt"]:
-            return "transmitting"  # somebody works at the radio itself
+        if self.state["ptt"] and not (self.keyed and msg["cmd"] == "level" and msg.get("name") in ("MICGAIN", "COMP", "RFPOWER")):
+            return "transmitting"
         try:
             return await self._do(msg) or ""
         except RigError as err:
@@ -328,13 +431,15 @@ class Rig(Device):
         elif kind == "level":
             name, limits = msg["name"], caps["levels"][msg["name"]]
             value = min(limits["max"], max(limits["min"], float(msg["value"])))
+            if name == "RFPOWER":
+                value = min(value, max(limits["min"], limits["max"] * self.max_power()))
             await ask("set_level %s %s" % (name, int(round(value)) if name in WHOLE else "%.3f" % value))
             self._put("levels", {**self.state["levels"], name: int(round(value)) if name in WHOLE else round(value, 3)})
         elif kind == "func":
             if msg["name"] not in caps["funcs"]:
                 return "invalid"
             if self._own_comp(msg["name"]):
-                await ask("send_cmd PR0%d;" % (2 if msg["value"] else 1))
+                await self._menu("PR0", "2" if msg["value"] else "1")
                 await self._read_slow("func", "COMP")
                 if self.state["funcs"].get("COMP") != bool(msg["value"]):
                     return "refused"

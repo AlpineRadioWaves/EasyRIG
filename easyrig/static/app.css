@@ -194,3 +194,29 @@ dialog::backdrop { background: rgba(0, 0, 0, .6); }
 .band ~ .row .i.slim { margin-left: 0; }
 dialog .entry.first { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 700px) { dialog .entry.first { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.send { display: grid; grid-template-columns: 1fr minmax(180px, 260px); gap: 8px 20px; align-items: center; padding-top: 10px; border-top: 1px solid #30363c; }
+.ptt { min-width: 150px; height: 44px; padding: 0 18px; border: 2px solid var(--bad); border-radius: 6px; background: none; color: var(--bad-text); font-weight: 700; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.ptt:disabled { opacity: .4; cursor: default; }
+.ptt.on { background: var(--bad); color: #15181b; }
+.miclevel .track { height: 6px; }
+.alarm { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 14px; border: 2px solid var(--bad); border-radius: 6px; }
+.alarm p { color: var(--bad-text); font-weight: 700; }
+@media (max-width: 700px) { .send { grid-template-columns: 1fr; } }
+.ticks { gap: 8px 18px; }
+.funnel { position: relative; display: inline-flex; align-items: center; gap: 6px; }
+.badge { min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: var(--ground); font-size: 12px; font-weight: 700; text-align: center; }
+.filters { display: flex; flex-direction: column; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.chips { display: grid; grid-template-columns: 110px 1fr; gap: 8px; align-items: center; }
+@media (max-width: 700px) { .chips { grid-template-columns: 1fr; gap: 4px; } }
+.dx { width: 100%; }
+.dx td, .dx th { padding: 5px 8px; white-space: nowrap; }
+.dx td.remark { white-space: normal; width: 45%; }
+.dx tbody tr:nth-child(odd) { background: var(--raised); }
+.dx tbody tr.fresh { animation: fresh 4s ease-out; }
+@keyframes fresh { from { background: #5b4722; } }
+.dx .flag { display: block; border-radius: 2px; box-shadow: 0 1px 3px rgba(0, 0, 0, .6); }
+.call { display: inline-flex; align-items: center; gap: 6px; }
+.lens { display: inline-flex; color: var(--blue); }
+.freqtag { min-width: 76px; padding: 2px 8px; border: 0; border-radius: 6px; background: #ffc107; color: #15181b; font-weight: 700; font-size: 12px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.freqtag:hover { background: #ffd65c; }
+.apart > input[type=search] { width: 300px; max-width: 100%; }

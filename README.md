@@ -4,15 +4,17 @@ Remote control of an amateur radio station in the browser: a Raspberry Pi (or an
 
 *[Deutsch weiter unten](#deutsch)*
 
-**This version only receives.** It contains no command that keys the transmitter. Transmitting follows together with the SWR stop and the other safeguards.
+**Transmitting is locked until you allow it** in the settings under *Transmit and safety*. It has only been tried with a simulated radio so far, so please start with a dummy load and low power, see the [guide](INSTALL.md#6-transmitting).
 
 | Works now | Planned |
 |---|---|
-| CAT control for all transceivers supported by Hamlib 4.7.2; the page only shows what the connected radio can do | Transmitting with SWR stop |
+| CAT control for all transceivers supported by Hamlib 4.7.2; the page only shows what the connected radio can do | |
+| Transmitting voice with the microphone in the browser; stop at high SWR, maximum time, power limit, allowed bands, receive at once when the connection breaks | |
 | Frequency, band, mode, VFO A/B, A=B, filter, shift, notch, RF gain, mic gain, compressor, power, S-meter | |
 | ALC, compressor, power and SWR display while someone transmits at the radio | FT8 / FT4 / FT2 |
 | Receive audio and audio waterfall | Winlink with VARA |
-| Logbook with ADIF and CSV export and ADIF import | DX cluster, POTA / SOTA / BOTA / TOTA / WWFF, propagation |
+| Logbook with ADIF and CSV export and ADIF import | POTA / SOTA / BOTA / TOTA / WWFF, propagation |
+| DX cluster with filters; a click tunes the radio and takes over the callsign | |
 | Spectrum and waterfall from an external SDR that follows the transceiver: everything with a SoapySDR driver (RTL-SDR, SDRplay, Airspy, HackRF, LimeSDR, Pluto ...) or rtl_tcp in the network | |
 | HTTPS with a self-signed certificate, password login | |
 | Club station: several users with their own logbook and accounts and a common logbook under the club callsign, one at the station at a time, with a time limit | |
@@ -40,7 +42,7 @@ Needs `aiohttp`, `openssl` and, for the radio tests, Hamlib. `tests/fake_ftdx10.
 
 Fernsteuerung einer Amateurfunkstation im Browser: Ein Raspberry Pi (oder ein beliebiger Linux-PC) steht beim Funkgerät, bedient wird alles über eine Webseite. Das Gerät bleibt gleichzeitig vor Ort bedienbar.
 
-**Diese Version empfängt nur.** Sie enthält keinen Befehl, der den Sender tastet. Senden folgt zusammen mit SWR-Stopp und den anderen Schutzfunktionen.
+**Senden ist gesperrt, bis du es freigibst** (Einstellungen, *Senden und Schutz*). Bisher ist es nur mit einem nachgebildeten Funkgerät erprobt, beginne also bitte mit einer Dummyload und wenig Leistung, siehe [Anleitung](INSTALL.md#6-senden).
 
 ### Installation
 
@@ -50,4 +52,4 @@ Ohne Funkgerät ausprobieren (Mac oder Linux): `./simulation.sh`, dann <https://
 
 ## Licence
 
-GPL-3.0, see [LICENSE](LICENSE). Font: B612, SIL Open Font License. The UltraBeam protocol comes from [UltraBeam-RCU-01-Controller](https://github.com/AlpineRadioWaves/UltraBeam-RCU-01-Controller). Country data: AD1C Country Files, see [countries.LICENSE.txt](easyrig/countries.LICENSE.txt).
+GPL-3.0, see [LICENSE](LICENSE). Font: B612, SIL Open Font License. The UltraBeam protocol comes from [UltraBeam-RCU-01-Controller](https://github.com/AlpineRadioWaves/UltraBeam-RCU-01-Controller). Country data: AD1C Country Files, see [countries.LICENSE.txt](easyrig/countries.LICENSE.txt). Flags: [flag-icons](https://github.com/lipis/flag-icons), MIT, see [LICENSE.txt](easyrig/static/flags/LICENSE.txt).

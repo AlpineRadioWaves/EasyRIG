@@ -7,6 +7,8 @@ import secrets
 import tempfile
 from pathlib import Path
 
+from .bands import BANDS
+
 DEFAULTS = {
     "station": {"call": "", "name": "", "qth": "", "country": "", "locator": "", "altitude": "",
                 "iaru": "", "itu": "", "cq": "", "timezone": "", "units": "km"},
@@ -19,6 +21,8 @@ DEFAULTS = {
     "services": {"qrz": {"user": "", "password": ""}, "hamqth": {"user": "", "password": ""},
                  "wavelog": {"url": "", "key": "", "station": "", "stations": [], "auto": True, "stopped": ""},
                  "clublog": {"email": "", "password": "", "call": "", "key": "", "auto": True, "stopped": ""}},
+    "tx": {"enabled": False, "swr": 3.0, "seconds": 180, "power": 100, "bands": [b[0] for b in BANDS], "limits": True},
+    "cluster": {"enabled": False, "host": "dxcluster.oevsv.at", "port": 7300, "call": "", "password": ""},
     "targets": [],
     "auth": {},
     "remembered": {},

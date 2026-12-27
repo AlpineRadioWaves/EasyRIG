@@ -1,6 +1,7 @@
 import english from "/static/lang/en.js";
 import { Receiver, TOP } from "/static/receiver.js";
 import { Spectrum } from "/static/spectrum.js";
+import { Microphone } from "/static/mic.js";
 
 // -- helpers ---------------------------------------------------------------
 
@@ -77,13 +78,16 @@ async function api(method, path, body) {
 // -- state -----------------------------------------------------------------
 
 const app = document.getElementById("app");
-const rig = {}, rotor = {}, antenna = {}, sdr = {};
+const rig = {}, rotor = {}, antenna = {}, sdr = {}, tx = {}, cluster = {};
+let spots = [], newest = 0; // of the DX cluster
 let me = {}, tab = "station", live = [], socket = null, connected = false, capsKey = "", ticker = null;
 let message = "", messageOf = "rig", messageTimer = 0, draft = {};
 let turn = null, turnAt = 0; // club station: who is at the station, and when we heard it
 const receiver = new Receiver(() => update());
 receiver.volume = Number(store.get("volume", 0.6));
 const spectrum = new Spectrum();
+const mic = new Microphone(() => update(), (word) => say(fail(word)));
+mic.gain = Number(store.get("mic", 0.5));
 
 const VOICE = ["USB", "LSB", "AM", "AMN", "FM", "FMN"];
 const MAIN = ["LSB", "USB", "CW", "AM", "FM", "RTTY", "PKTUSB"];
@@ -124,6 +128,7 @@ function command(msg) {
 /** Back to the login; why: what the server said, for example that somebody else is at the station. */
 function goodbye(why) {
   me = { ...me, login: false, why };
+  if (mic.on) mic.stop();
   const old = socket;
   socket = null;
   old?.close();
@@ -171,7 +176,11 @@ function connect() {
     Object.assign(rotor, data.rotor);
     Object.assign(antenna, data.antenna);
     Object.assign(sdr, data.sdr);
-    const key = [rig.status, JSON.stringify(rig.caps), rotor.enabled, antenna.enabled, sdr.enabled].join();
+    Object.assign(tx, data.tx);
+    Object.assign(cluster, data.cluster);
+    if (data.spots) { spots = [...data.spots.reverse(), ...spots].slice(0, 1000); newSpots?.(); }
+    receiver.mute(!!tx.on);
+    const key = [rig.status, JSON.stringify(rig.caps), rotor.enabled, antenna.enabled, sdr.enabled, tx.enabled, cluster.enabled].join();
     if (key !== capsKey) { capsKey = key; if (tab !== "settings" && tab !== "about") draw(); }
     update();
   };
@@ -207,11 +216,13 @@ function draw() {
   live = [];
   document.documentElement.lang = lang === "zh" ? "zh-Hans" : lang; // decides which form of a character is drawn
   receiver.canvas = null;
+  newSpots = null;
+  if (mic.wanted && !store.get("latch")) mic.press(false);
   const watched = spectrum.wanted;
   spectrum.wanted = false;
   setTimeout(() => { if (watched && !spectrum.wanted) spectrum.close(); });
   if (!me.login) { receiver.on && receiver.stop(); app.replaceChildren(...gate()); return; }
-  const pages = { station: stationPage, log: logPage, settings: settingsPage, about: aboutPage };
+  const pages = { station: stationPage, cluster: clusterPage, log: logPage, settings: settingsPage, about: aboutPage };
   const status = h("span");
   live.push(() => { status.textContent = `${rig.name || "Transceiver"} ${t("st_" + (rig.status || "connecting"))}`; });
   const picker = languagePicker();
@@ -324,7 +335,7 @@ function rigPanel() {
       return b;
     })),
     h("div.row.apart", null, modes(), vfos()),
-    knobs(), note);
+    knobs(), tx.enabled && transmitBar(), note);
 }
 
 /** One VFO. Both have their fixed place; the one in use is highlighted and can be tuned, a click on the other switches to it, the mouse wheel tunes both. */
@@ -424,19 +435,20 @@ function meters() {
     has("COMP_METER") && ["COMP_METER", t("comp"), "--blue", (v) => v * 5, (v) => Math.round(v) + " dB"],
     has("SWR") && ["SWR", "SWR", "--good", (v) => (v - 1) * 25, (v) => v.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })],
   ].filter(Boolean);
-  const send = h("div", null, h("div.error", null, t("localTx")), list.map(([key, name, color, width, text]) => {
+  const send = h("div", null, h("div.error.keyed", null, t("localTx")), list.map(([key, name, color, width, text]) => {
     const b = h("div"), v = h("strong");
     b.style.background = `var(${color})`;
     live.push(() => {
       const x = rig.meters[key];
       b.style.width = x === undefined ? 0 : Math.max(0, Math.min(100, width(x))) + "%";
       v.textContent = x === undefined ? "" : text(x);
-      if (key === "SWR") b.style.background = x >= 3 ? "var(--bad)" : "var(--good)";
+      if (key === "SWR") b.style.background = x >= (tx.swr || 3) ? "var(--bad)" : "var(--good)";
     });
     return h("div.tx", null, h("span", null, name), h("div.track", null, b), v);
   }));
   live.push(() => {
     receive.hidden = rig.ptt;
+    send.firstChild.textContent = tx.on ? `${t("txOn")}: ${tx.user}` : t("localTx");
     send.hidden = !rig.ptt;
     if (rig.s !== null && rig.s !== undefined) { bar.style.width = smeterWidth(rig.s) + "%"; value.textContent = smeterText(rig.s); }
   });
@@ -469,6 +481,51 @@ function vfos() {
     return b;
   }), rig.caps.copy && h("button.b", { type: "button", title: t("copyVfo"), onclick: () => command({ cmd: "copy" }) }, "A=B"));
 }
+
+/** Microphone, transmit button, remaining time; after a stop the reason, which has to be confirmed. */
+function transmitBar() {
+  const ready = h("button.b", { type: "button", onclick: () => (mic.on ? mic.stop() : mic.start()) });
+  const key = h("button.ptt", { type: "button", "aria-pressed": "false" }), latch = h("input", { type: "checkbox", checked: !!store.get("latch"), onchange: () => { mic.press(false); store.set("latch", latch.checked ? "1" : ""); update(); } });
+  const bar = h("div"), left = h("strong.time"), reason = h("p"), alarm = h("div.alarm", { role: "alert" }, reason, h("button.b.main", { type: "button", onclick: () => command({ dev: "tx", cmd: "ack" }) }, t("txAck")));
+  const halt = h("button.b.halt", { type: "button", onclick: () => { mic.press(false); command({ dev: "tx", cmd: "stop" }); } }, t("txHalt"));
+  const gain = h("input", { type: "range", min: 0, max: 1, step: 0.01, value: mic.gain, "aria-label": t("txMic"), oninput: () => { mic.setGain(Number(gain.value)); store.set("mic", gain.value); } });
+  key.addEventListener("contextmenu", (e) => e.preventDefault());
+  key.addEventListener("pointerdown", (e) => {
+    if (e.button) return;
+    e.preventDefault();
+    if (latch.checked) { mic.press(!mic.wanted); return; }
+    key.setPointerCapture(e.pointerId);
+    mic.press(true);
+  });
+  const loose = () => { if (!latch.checked) mic.press(false); };
+  for (const what of ["pointerup", "pointercancel", "lostpointercapture", "blur"]) key.addEventListener(what, loose);
+  key.addEventListener("keydown", (e) => { if (e.key !== " " && e.key !== "Enter") return; e.preventDefault(); if (!e.repeat) mic.press(latch.checked ? !mic.wanted : true); });
+  key.addEventListener("keyup", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); loose(); } });
+  const timer = setInterval(() => {
+    if (!key.isConnected) { clearInterval(timer); return; }
+    bar.style.width = Math.max(0, Math.min(100, (mic.level + 50) * 2)) + "%";
+    bar.style.background = mic.level > -2 ? "var(--bad)" : "var(--good)";
+  }, 80);
+  const box = h("div.send", null, h("div.row", null, ready, key, h("label.row", null, latch, t("txLatch")), left, halt),
+    h("div.knob.miclevel", null, h("div", null, h("span", null, t("txMic"))), gain, h("div.track", null, bar)), alarm);
+  live.push(() => {
+    ready.textContent = t(mic.on ? "txMicOff" : "txMicOn");
+    ready.classList.toggle("main", !mic.on);
+    const mine = mic.wanted && tx.on;
+    key.disabled = !mic.on || !!tx.stop || (tx.on && !mic.wanted);
+    key.textContent = mine ? t("txOn") : t("txKey");
+    key.classList.toggle("on", mine);
+    press(key, mic.wanted);
+    left.textContent = tx.on ? `${Math.floor(tx.left / 60)}:${String(tx.left % 60).padStart(2, "0")}` : "";
+    left.classList.toggle("soon", tx.on && tx.left < 15);
+    halt.hidden = !tx.on || mic.wanted;
+    alarm.hidden = !tx.stop;
+    if (tx.stop) reason.textContent = t("stop_" + tx.stop.why) + (tx.stop.swr ? ` SWR ${tx.stop.swr.toLocaleString(lang, { maximumFractionDigits: 1 })}` : "");
+  });
+  return box;
+}
+window.addEventListener("blur", () => { if (!store.get("latch")) mic.press(false); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") mic.press(false); });
 
 /** Usual filter width per mode in Hz, for a click on "Filter"; the nearest one the radio has is taken. */
 const USUAL = { USB: 2400, LSB: 2400, CW: 500, CWR: 500, RTTY: 500, RTTYR: 500, PKTUSB: 3000, PKTLSB: 3000, AM: 9000, AMN: 6000, FM: 16000, FMN: 9000, PKTFM: 16000, PKTFMN: 9000 };
@@ -523,7 +580,7 @@ function knob({ name, label, min, max, step, func, usable, text, read, write, no
   if (check && reset) check.setAttribute("aria-label", label);
   const box = h("div.knob", null, h("div", null, title, value), slider);
   live.push(() => {
-    const ok = usable() && !rig.ptt;
+    const ok = usable() && (!rig.ptt || (tx.on && ["MICGAIN", "COMP", "RFPOWER"].includes(name)));
     box.classList.toggle("off", !ok);
     if (check) { check.checked = !!rig.funcs[func]; check.disabled = !ok; }
     slider.disabled = !ok || (check && !check.checked);
@@ -759,9 +816,11 @@ const REFS = ["iota", "sota", "wwff", "pota", "bota", "tota"];
 /** The radio's mode as the log knows it; DATA does not say which digital mode it is. */
 const logMode = () => ({ CWR: "CW", RTTYR: "RTTY", AMN: "AM", FMN: "FM" }[rig.mode] || (LOG_MODES.includes(rig.mode) ? rig.mode : ""));
 
+let regions = null; // making one takes long, the cluster needs hundreds of names
 function countryName(c) {
   if (!c) return "";
-  return c.code ? new Intl.DisplayNames([lang], { type: "region" }).of(c.code) : c.name;
+  if (regions?.lang !== lang) regions = Object.assign(new Intl.DisplayNames([lang], { type: "region" }), { lang });
+  return c.code ? regions.of(c.code) : c.name;
 }
 
 /** Great circle: distance in km and heading in degrees. */
@@ -958,6 +1017,88 @@ const BANDS = [["160 m", 1800, 2000], ["80 m", 3500, 4000], ["60 m", 5060, 5450]
   ["15 m", 21000, 21450], ["12 m", 24890, 24990], ["10 m", 28000, 29700], ["6 m", 50000, 54000], ["4 m", 70000, 71000], ["2 m", 144000, 148000], ["70 cm", 420000, 450000], ["23 cm", 1240000, 1300000]];
 const bandOf = (khz) => (BANDS.find(([, low, high]) => khz >= low && khz <= high) || [""])[0];
 
+// -- dx cluster ------------------------------------------------------------
+
+let newSpots = null; // draws the table when new ones arrive
+const CONTINENTS = ["EU", "NA", "SA", "AF", "AS", "OC", "AN"];
+const DX_BANDS = BANDS.map(([name]) => name).filter((b) => !["4 m", "23 cm"].includes(b));
+const dx = (() => {
+  const empty = { bands: [], modes: [], without: [], by: [], to: [], text: "" };
+  try { return { ...empty, ...JSON.parse(store.get("dx", "{}")) }; } catch { return empty; }
+})();
+const keepDx = () => store.set("dx", JSON.stringify(dx));
+const dxKind = (s) => (["CW", "PHONE"].includes(s.mode) ? s.mode : "DIGI");
+function wantedSpot(s) {
+  const one = (list, value) => !list.length || list.includes(value);
+  return one(dx.bands, s.band) && one(dx.modes, dxKind(s)) && !dx.without.includes(s.mode) && one(dx.by, s.by) && one(dx.to, s.to) &&
+    (!dx.text || `${s.call} ${s.de} ${s.country} ${s.code ? countryName({ code: s.code }) : ""} ${s.text}`.toLowerCase().includes(dx.text.toLowerCase()));
+}
+/** The mode for a spot, as far as the radio has it. */
+function spotMode(s) {
+  const side = s.khz < 10000 && s.band !== "60 m" ? "LSB" : "USB";
+  const want = s.mode === "CW" ? ["CW"] : s.mode === "PHONE" ? [s.band === "10 m" && s.khz > 29500 ? "FM" : side] : s.mode === "RTTY" ? ["RTTY", "PKTLSB"] : ["PKTUSB", "USB"];
+  return want.find((m) => rig.caps?.modes.includes(m));
+}
+const spotKhz = (s) => s.khz.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false });
+function clusterPage() {
+  const rows = h("tbody"), info = h("p"), note = h("p.note.good", { role: "status" }), status = h("span.quiet"), count = h("span.badge");
+  const take = (s) => {
+    if (rig.status !== "online" || rig.ptt) { say(t(rig.ptt ? "e_transmitting" : "e_offline")); return; }
+    command({ cmd: "freq", value: Math.round(s.khz * 1000) });
+    const mode = spotMode(s);
+    if (mode && mode !== rig.mode) command({ cmd: "mode", value: mode });
+    draft = { call: s.call };
+    note.textContent = `${s.call}, ${spotKhz(s)} kHz: ${t("dxTaken")}`;
+  };
+  const lens = (call) => h("a.lens", { href: "https://www.qrz.com/db/" + encodeURIComponent(call), target: "_blank", rel: "noopener noreferrer", title: "QRZ.com: " + call, "aria-label": "QRZ.com: " + call },
+    g("svg", { viewBox: "0 0 24 24", width: 15, height: 15, fill: "none", stroke: "currentColor", "stroke-width": 2.4, "stroke-linecap": "round", "aria-hidden": "true" }, g("circle", { cx: 10, cy: 10, r: 6.5 }), g("path", { d: "M15 15l6 6" })));
+  const row = (s, fresh) => h("tr" + (fresh ? ".fresh" : ""), null,
+    h("td", null, h("span.call", null, lens(s.de), s.de)),
+    h("td", null, h("button.freqtag", { type: "button", title: t("dxTake"), onclick: () => take(s) }, spotKhz(s))),
+    h("td", null, h("span.call", null, lens(s.call), h("strong", null, s.call))),
+    h("td", null, s.flag && h("img.flag", { src: `/static/flags/${s.flag}.svg`, alt: "", loading: "lazy", width: 28, height: 21 })),
+    h("td", null, s.code ? countryName(s) : s.country), h("td", null, s.mode), h("td.remark", null, s.text), h("td", null, new Date(s.time * 1000).toISOString().slice(11, 16)));
+  const show = () => {
+    const found = spots.filter(wantedSpot), top = found.slice(0, 200);
+    rows.replaceChildren(...top.map((s) => row(s, newest && s.id > newest)));
+    if (spots.length) newest = Math.max(...spots.map((s) => s.id));
+    info.textContent = !spots.length ? t("dxNone") : !found.length ? t("dxNoMatch") : "";
+    info.hidden = !info.textContent;
+    const active = [dx.bands, dx.modes, dx.without, dx.by, dx.to].filter((x) => x.length).length;
+    count.textContent = active || "";
+    count.hidden = !active;
+  };
+  const chips = (label, list, chosen) => h("div.chips", { role: "group", "aria-label": label }, h("span.quiet", null, label), h("div.row", null, list.map(([value, name]) => {
+    const b = h("button.b.small", { type: "button", "aria-pressed": String(chosen.includes(value)), onclick: () => {
+      const at = chosen.indexOf(value);
+      if (at < 0) chosen.push(value); else chosen.splice(at, 1);
+      press(b, at < 0);
+      keepDx();
+      show();
+    } }, name);
+    return b;
+  })));
+  const same = (list) => list.map((x) => [x, x]);
+  const lands = CONTINENTS.map((c) => [c, c]);
+  const search = h("input.i", { type: "search", value: dx.text, placeholder: t("dxSearch"), "aria-label": t("dxSearch"), oninput: () => { dx.text = search.value.trim(); keepDx(); show(); } });
+  const filters = h("div.filters", { hidden: store.get("dxopen") !== "1" }, chips(t("band"), same(DX_BANDS), dx.bands), chips("Mode", same(["CW", "PHONE", "DIGI"]), dx.modes),
+    chips(t("dxWithout"), same(["FT8", "FT4"]), dx.without), chips(t("dxBy"), lands, dx.by), chips(t("dxTo"), lands, dx.to),
+    h("div", null, h("button.b.small", { type: "button", onclick: () => { for (const key of ["bands", "modes", "without", "by", "to"]) dx[key].length = 0; dx.text = ""; keepDx(); draw(); } }, t("dxReset"))));
+  const funnel = h("button.b.funnel", { type: "button", title: t("dxFilter"), "aria-label": t("dxFilter"), "aria-expanded": String(!filters.hidden), onclick: () => {
+    filters.hidden = !filters.hidden;
+    funnel.setAttribute("aria-expanded", String(!filters.hidden));
+    store.set("dxopen", filters.hidden ? "" : "1");
+  } }, g("svg", { viewBox: "0 0 24 24", width: 18, height: 18, fill: "currentColor", "aria-hidden": "true" }, g("path", { d: "M3 4h18l-7 8.500V20l-4-2v-5.500z" })), count);
+  live.push(() => { status.textContent = `${cluster.name || ""} ${t("st_" + (cluster.status || "connecting"))}${cluster.error ? ". " + t("e_" + cluster.error) : ""}`; });
+  newSpots = show;
+  newest = 0;
+  if (cluster.enabled) api("GET", "spots").then((all) => { spots = all; show(); }).catch(() => {});
+  const body = !cluster.enabled ? h("section.panel.grow", null, h("h1", null, "DX-CLUSTER"), h("p", null, t("dxOff")), me.admin && h("div", null, h("button.b.main", { type: "button", onclick: () => { tab = "settings"; setting = "dx"; draw(); } }, t("settings"))))
+    : h("section.panel.tight.grow", null, h("div.row.apart", null, h("div.row", null, funnel, h("h2", null, "DX-Cluster"), status), search), filters, note, info,
+      h("div.scroll", null, h("table.dx", null, h("thead", null, h("tr", null, ["DE", "kHz", "DX", "", t("ctry"), "Mode", t("comment"), "UTC"].map((x) => h("th", { scope: "col" }, x)))), rows)));
+  return [h("main", null, rigPanel(), body), side()];
+}
+
 // -- logbook ---------------------------------------------------------------
 
 const filter = { call: "", band: "", mode: "", start: "", end: "" };
@@ -1035,10 +1176,10 @@ function settingsPage() {
       ["rotor", "Rotor", () => (rotor.enabled ? rotor.name || t("st_unset") : t("none")), h("div.stack", null, rotorCard(s), targetsCard())],
       ["ant", t("antenna"), () => (antenna.enabled ? "Ultrabeam" : t("none")), antennaCard(s)],
       ["snd", t("tSnd"), () => [me.sim ? t("sim") : (s.sounds.find((d) => d.id === s.audio.device) || {}).name || t("st_unset"), sdr.enabled && sdr.name].filter(Boolean).join(", "), h("div.stack", null, soundCard(s), sdrCard(s))],
-      ["tx", t("tTx"), () => t("soon"), soon(t("tTx"), "l_tx")],
+      ["tx", t("tTx"), () => (tx.enabled ? `SWR ${tx.swr.toLocaleString(lang, { minimumFractionDigits: 1 })}, ${tx.seconds} s` : t("txIsOff")), txCard(s)],
       ["third", "Third Party Integration", accounts, h("div.stack", null, thirdPartyCard(s, "own"), s.club_services && s.club.call && thirdPartyCard(s, "club"))],
       ["wl", "Winlink, VARA", () => t("soon"), soon("Winlink, VARA", "l_wl")],
-      ["dx", "DX-Cluster", () => t("soon"), soon("DX-Cluster", "l_dx")],
+      ["dx", "DX-Cluster", () => (s.cluster.enabled ? s.cluster.host : cluster.enabled ? t("sim") : t("none")), clusterCard(s)],
       ["club", t("users"), () => (s.club.on ? String(s.club.users.length) : t("none")), clubCards(s)],
       ["acc", t("access"), () => location.hostname, h("div.stack", null, accessCard(s), passwordCard())],
     ];
@@ -1310,6 +1451,44 @@ function soundCard(s) {
   const guess = s.audio.device || (s.sounds.find((d) => /codec/i.test(d.name)) || {}).id || "";
   const pick = h("select.i", null, options([["", t("choose")], ...missing, ...s.sounds.map((d) => [d.id, d.name])], guess));
   return card(t("sound"), t("save"), async () => { await api("PUT", "audio", { device: pick.value }); s.audio.device = pick.value; update(); }, field(t("sound"), pick), h("p", null, t("soundN")), h("p", null, t("rigNote")), meter);
+}
+
+function txCard(s) {
+  const c = s.tx, tick = (value) => h("input", { type: "checkbox", checked: value }), on = tick(c.enabled), limits = tick(c.limits);
+  const number = (value, min, max, step = 1) => h("input.i", { type: "number", value, min, max, step, required: true }), swr = number(c.swr, 1.5, 5, 0.1), seconds = number(c.seconds, 10, 900), power = number(c.power, 1, 100);
+  const bands = BANDS.map(([name]) => [name, tick(c.bands.includes(name))]), region = h("p"), warn = h("p.warn");
+  live.push(() => {
+    region.textContent = s.station.iaru ? `${t("iaru")}: ${s.station.iaru} (${t("ir" + s.station.iaru)})` : t("e_tx_region");
+    region.className = s.station.iaru ? "" : "warn";
+    warn.textContent = rig.status === "online" && rig.caps && !rig.caps.meters.includes("SWR") ? t("txNoSwr") : "";
+    warn.hidden = !warn.textContent;
+  });
+  return card(t("tTx"), t("save"), async () => {
+    s.tx = await api("PUT", "tx", { enabled: on.checked, swr: swr.value, seconds: seconds.value, power: power.value, limits: limits.checked, bands: bands.filter(([, b]) => b.checked).map(([name]) => name) });
+  }, h("label.row", null, on, t("txAllow")), h("p", null, t("txN")), warn,
+  h("div.fields", null, field(t("txSwr"), swr), field(t("txTime"), seconds), field(t("txPower"), power)), h("p", null, t("txSwrN")),
+  h("h2", null, t("txBands")), h("div.row.ticks", null, bands.map(([name, b]) => h("label.row", null, b, name))), h("p", null, t("txBandsN")),
+  h("label.row", null, limits, t("txLimits")), region, h("p", null, t("txLimitsN")), h("h2", null, "Yaesu FTDX10"), h("p", null, t("txFtdx10")));
+}
+
+function clusterCard(s) {
+  const c = s.cluster, text = (value, attrs) => h("input.i", { value: value || "", maxlength: 200, autocomplete: "off", autocapitalize: "none", spellcheck: "false", ...attrs });
+  const on = h("input", { type: "checkbox", checked: c.enabled }), host = text(c.host, { required: true }), port = h("input.i", { type: "number", value: c.port, min: 1, max: 65535, required: true });
+  const call = text(c.call, { maxlength: 15, autocapitalize: "characters", placeholder: s.station.call }), secret = h("input.i", { type: "password", autocomplete: "new-password", placeholder: c.stored ? t("tpKept") : "" });
+  const status = h("p");
+  live.push(() => {
+    status.hidden = !s.cluster.enabled;
+    status.textContent = `${cluster.name || ""} ${t("st_" + (cluster.status || "connecting"))}${cluster.error ? ". " + t("e_" + cluster.error) : ""}`;
+    status.className = cluster.status === "online" ? "good" : "";
+  });
+  return card("DX-Cluster", t("saveCon"), async () => {
+    s.cluster = await api("PUT", "cluster", { enabled: on.checked, host: host.value, port: port.value, call: call.value, password: secret.value });
+    secret.value = "";
+    secret.placeholder = s.cluster.stored ? t("tpKept") : "";
+    spots = [];
+    update();
+  }, h("label.row", null, on, t("dxOn")), h("div.fields", null, field(t("tpUrl"), host), field("Port", port)), h("div.fields", null, field(t("callsign"), call), field(t("pw"), visible(secret))),
+  h("p", null, t("dxCallN")), me.sim && h("p", null, t("dxSim")), status);
 }
 
 function sdrCard(s) {

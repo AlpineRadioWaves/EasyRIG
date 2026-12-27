@@ -58,6 +58,38 @@ def sim_loop(seconds=8):
     return data.tobytes()
 
 
+class Output:
+    """Transmit audio to the sound card of the radio, only while EasyRIG transmits."""
+
+    def __init__(self, sim, device):
+        self.sim, self.device, self.level, self._proc = sim, device, 0.0, None
+
+    async def start(self):
+        if self.sim:
+            return
+        self._proc = await asyncio.create_subprocess_exec(
+            "aplay", "-q", "-D", self.device, "-t", "raw", "-f", "S16_LE", "-c", "1", "-r", str(RATE),
+            "--period-size=%d" % (CHUNK // 2), "--buffer-size=%d" % (CHUNK * 4), "-",
+            stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+        self._proc.stdin.write(bytes(CHUNK * 4))  # 80 ms of silence against gaps
+
+    def alive(self):
+        return self.sim or (self._proc is not None and self._proc.returncode is None)
+
+    def put(self, data):
+        samples = array.array("h", data[:len(data) // 2 * 2])
+        self.level = max(self.level * 0.8, max((abs(v) for v in samples), default=0) / 32768)
+        # What does not get through at once is dropped, or the voice would come later and later.
+        if self._proc and self._proc.returncode is None and self._proc.stdin.transport.get_write_buffer_size() < CHUNK * 8:
+            self._proc.stdin.write(data)
+
+    async def stop(self):
+        proc, self._proc = self._proc, None
+        if proc and proc.returncode is None:
+            proc.kill()
+            await proc.wait()
+
+
 class AudioHub:
     """Starts the source with the first listener and stops it after the last."""
 

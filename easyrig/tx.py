@@ -1,0 +1,222 @@
+"""Transmitting, and everything that ends it.
+
+The microphone page holds one connection. Transmitting lasts as long as audio arrives there, so a
+broken network, a closed page or a crashed browser end it within a second. On top of that come the
+stop at high SWR, the maximum time, the band limits, the UltraBeam and the check that the radio
+really does what it was told.
+"""
+
+import asyncio
+import logging
+import time
+
+from .audio import Output
+from .bands import BY_NAME, tx_band
+from .hamlib import RigError
+from .tasks import end
+
+log = logging.getLogger("easyrig.tx")
+VOICE = ("USB", "LSB", "AM", "AMN", "FM", "FMN")
+SILENCE = 1.0  # seconds without audio from the page
+BLIND = 3.0  # seconds without a reading of the SWR
+USUAL_WIDTH = {"AM": 6000, "AMN": 6000, "FM": 16000, "FMN": 9000}
+
+
+def check_settings(raw):
+    def number(key, low, high):
+        value = float(str(raw.get(key) or 0).replace(",", "."))
+        if not low <= value <= high:
+            raise ValueError("tx_" + key)
+        return value
+
+    bands = [b for b in BY_NAME if b in (raw.get("bands") or [])]
+    return {"enabled": bool(raw.get("enabled")), "swr": round(number("swr", 1.5, 5), 1), "seconds": int(number("seconds", 10, 900)),
+            "power": int(number("power", 1, 100)), "bands": bands, "limits": bool(raw.get("limits"))}
+
+
+class Transmitter:
+    def __init__(self, config, sim, rig, antenna, sound, changed):
+        self.config, self.sim, self.rig, self.antenna, self.sound, self.changed = config, sim, rig, antenna, sound, changed
+        self._who = self._task = self._output = None
+        self._heard = self._until = 0
+        self.ended = None  # called with the one who transmitted when somebody or something else ended it
+        self._lock = asyncio.Lock()
+        self.state = {}
+        rig.max_power = lambda: self.config["tx"]["power"] / 100
+        self.reset()
+
+    def reset(self):
+        """After a change of the settings."""
+        c = self.config["tx"]
+        self.state.update({"enabled": c["enabled"], "swr": c["swr"], "seconds": c["seconds"], "power": c["power"]})
+        for key, value in (("on", False), ("user", ""), ("left", 0), ("stop", None)):
+            self.state.setdefault(key, value)
+        self.changed.set()
+
+    def _put(self, **values):
+        self.state.update(values)
+        self.changed.set()
+
+    # -- may we? ----------------------------------------------------------
+
+    def _band(self):
+        """'' if transmitting is allowed on this frequency, else the reason."""
+        c, r = self.config["tx"], self.rig.state
+        region = self.config["station"].get("iaru") or 0
+        if c["limits"]:
+            if region not in (1, 2, 3):
+                return "tx_region"
+            width = r["width"] or USUAL_WIDTH.get(r["mode"], 2700)
+            band = tx_band(r["freq"], r["mode"], width, region)
+        else:
+            band = r["band"]
+        return "" if band and band in c["bands"] else "tx_band"
+
+    def _antenna(self):
+        a = self.antenna.state
+        if not a["enabled"] or a["status"] != "online":
+            return ""
+        low, high = a["range"]
+        if a["moving"] or (not a["khz"] and low <= self.rig.state["freq"] / 1000 <= high):
+            return "tx_antenna"
+        return ""
+
+    def refusal(self):
+        r = self.rig.state
+        if not self.config["tx"]["enabled"]:
+            return "tx_off"
+        if self.state["stop"]:
+            return "tx_locked"
+        if r["status"] != "online":
+            return "offline"
+        if self.state["on"] or r["ptt"]:
+            return "transmitting"
+        if r["mode"] not in VOICE:
+            return "tx_mode"
+        if not self.sim and not self.sound.device:
+            return "tx_sound"
+        return self._band() or self._antenna()
+
+    # -- on and off -------------------------------------------------------
+
+    async def press(self, who, user):
+        """Returns an error word or ''."""
+        async with self._lock:
+            word = self.refusal()
+            if word:
+                return word
+            output = Output(self.sim, self.sound.device)
+            try:
+                await output.start()
+            except OSError:
+                return "tx_sound"
+            try:
+                limit = self.config["tx"]["power"] / 100
+                levels = self.rig.caps["levels"].get("RFPOWER")
+                if levels and self.rig.state["levels"].get("RFPOWER", 1) > levels["max"] * limit + 0.005:
+                    await self.rig.command({"cmd": "level", "name": "RFPOWER", "value": levels["max"] * limit})
+                if self.sim:
+                    self.rig._link.voice = lambda: output.level
+                self._heard = time.monotonic()
+                await self.rig.key(True)
+            except (RigError, OSError, RuntimeError, AttributeError) as err:
+                log.warning("cannot transmit: %s", err)
+                await output.stop()
+                if not await self._receive():
+                    self._put(stop={"why": "stuck", "swr": None})
+                return "refused"
+            self._who, self._output, self._heard = who, output, time.monotonic()
+            self._until = time.monotonic() + self.config["tx"]["seconds"]
+            self._put(on=True, user=user, left=self.config["tx"]["seconds"], stop=None)
+            log.info("transmitting: %s, %s Hz", user, self.rig.state["freq"])
+            self._task = asyncio.ensure_future(self._watch())
+            return ""
+
+    def audio(self, who, data):
+        if who is self._who and self._output:
+            self._heard = time.monotonic()
+            self._output.put(data)
+
+    async def release(self, who=None, why="", swr=None):
+        """End transmitting. Without who, whoever it is. why: tell the page and lock where that matters."""
+        if who is not None and who is not self._who:
+            return
+        async with self._lock:
+            if not self.state["on"]:
+                return
+            talker, output = self._who, self._output
+            self._who = self._output = None
+            stuck = not await self._receive()
+            await output.stop()
+            why = "stuck" if stuck else why
+            self._put(on=False, user="", left=0, stop={"why": why, "swr": swr} if why else None)
+            log.info("receiving%s", " (%s)" % why if why else "")
+        if who is None and self.ended:
+            await self.ended(talker)
+
+    async def _receive(self):
+        try:
+            if self.rig.keyed:
+                await self.rig.key(False)
+            return True
+        except Exception as err:
+            log.error("the radio does not switch to receive: %s", err)
+            return False
+
+    async def acknowledge(self):
+        if self.state["stop"] and not self.state["on"]:
+            if self.rig.keyed and not await self._receive():
+                return "refused"
+            self._put(stop=None)
+        return ""
+
+    async def stop(self):
+        await self.release()
+        await end(self._task)
+
+    # -- the protections --------------------------------------------------
+
+    async def _watch(self):
+        high, seen, fresh = 0, self.rig.readings, time.monotonic()
+        measures = "SWR" in self.rig.caps["meters"]
+        while self.state["on"]:
+            now, rig = time.monotonic(), self.rig
+            why, swr = "", None
+            reading = rig.readings
+            if reading != seen:
+                seen, value = reading, rig.state["meters"].get("SWR")
+                if value is not None or not measures:
+                    fresh = now
+                high = high + 1 if value is not None and value >= self.config["tx"]["swr"] else 0
+                if high >= 2:  # twice in a row, a single reading can be wrong
+                    why, swr = "swr", value
+            if why:
+                pass
+            elif now - self._heard > SILENCE:
+                why = "lost"
+            elif now >= self._until:
+                why = "time"
+            elif rig.state["status"] != "online" or not rig.keyed or now - fresh > BLIND:
+                why = "radio"
+            elif rig.unkeyed >= 3:
+                why = "radio"  # switched off at the radio itself or by its own protection
+            elif self._band():
+                why = "band"
+            elif self.antenna.state["enabled"] and self.antenna.state["moving"]:
+                why = "antenna"
+            if why:
+                await self.release(why=why, swr=swr)
+                return
+            left = int(self._until - now + 0.999)
+            if left != self.state["left"]:
+                self._put(left=left)
+            await asyncio.sleep(0.05)
+
+    async def command(self, msg):
+        """Everybody may stop, the lock after a stop has to be confirmed."""
+        if msg.get("cmd") == "stop":
+            await self.release()
+            return ""
+        if msg.get("cmd") == "ack":
+            return await self.acknowledge()
+        return "invalid"

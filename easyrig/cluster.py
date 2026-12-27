@@ -1,0 +1,228 @@
+"""DX cluster: one telnet connection for everybody, the latest spots stay in memory."""
+
+import asyncio
+import collections
+import datetime
+import logging
+import random
+import re
+import time
+
+from .bands import band_of
+from .countries import country
+from .tasks import end
+
+log = logging.getLogger("easyrig.cluster")
+KEEP = 1000
+RETRY = (10, 30, 60, 300)  # seconds; nodes throw out whoever comes back too often
+QUIET = 900  # seconds without a word: the connection is dead
+CALL = r"[A-Z0-9/]{3,15}"
+LIVE = re.compile(r"DX de\s+(%s)(?:-\d+)?(?:-#)?:?\s+(\d+(?:\.\d+)?)\s+(%s)\s+(.*?)\s*(\d{4})Z" % (CALL, CALL), re.I)
+OLD = re.compile(r"^\s*(\d+(?:\.\d+)?)\s+(%s)\s+(\d{1,2}-[A-Z][a-z]{2}-\d{4})\s+(\d{4})Z\s*(.*?)\s*<(%s)(?:-\d+)?(?:-#)?>" % (CALL, CALL), re.I)
+FT8 = (1840, 3573, 5357, 7074, 10136, 14074, 18100, 21074, 24915, 28074, 50313, 50323, 70154, 144174)
+FT4 = (3575, 7047.5, 10140, 14080, 18104, 21140, 24919, 28180, 50318, 144170)
+# Below these (kHz) morse is usual, then digital modes, then voice.
+PLAN = {"160 m": (1838, 1843), "80 m": (3570, 3600), "60 m": (5354, 5354), "40 m": (7040, 7060), "30 m": (10130, 10151), "20 m": (14070, 14101), "17 m": (18095, 18111),
+        "15 m": (21070, 21151), "12 m": (24915, 24931), "10 m": (28070, 28190), "6 m": (50100, 50100), "2 m": (144100, 144110)}
+DIGITAL = re.compile(r"\b(FT8|FT4|FT2|RTTY|PSK\d*|JT65|JT9|JS8|MSK144|Q65|WSPR|FST4W?|OLIVIA|SSTV|VARAC|MFSK\d*|DIGI)\b", re.I)
+
+
+def mode_of(khz, text):
+    """CW, PHONE or a digital mode by name; spots do not say it, so the comment and the band plan have to do."""
+    found = DIGITAL.search(text)
+    if found:
+        return found.group(1).upper()
+    if re.search(r"\b(SSB|USB|LSB|FM|AM|PHONE|VOICE)\b", text, re.I):
+        return "PHONE"
+    if re.search(r"\bCW\b|\bWPM\b", text, re.I):
+        return "CW"
+    for name, places in (("FT8", FT8), ("FT4", FT4)):
+        if any(0 <= khz - p <= 3 for p in places):
+            return name
+    cw, digital = PLAN.get(band_of(khz * 1000), (0, 0))
+    return "CW" if khz < cw else "DIGI" if khz < digital else "PHONE"
+
+
+def make_spot(de, khz, call, text, when):
+    khz, de, call = float(khz), de.upper(), call.upper()
+    text = " ".join("".join(c if c.isprintable() else " " for c in text).split())[:120]
+    here, there = country(de) or {}, country(call) or {}
+    return {"de": de, "khz": khz, "call": call, "text": text, "time": int(when), "band": band_of(khz * 1000), "mode": mode_of(khz, text),
+            "country": there.get("name", ""), "code": there.get("code", ""), "flag": there.get("flag", ""), "to": there.get("cont", ""), "by": here.get("cont", "")}
+
+
+def parse(line, now=None):
+    """A spot from a line of the node, live or from its list of older ones; None for everything else."""
+    now = now or time.time()
+    found = LIVE.search(line)
+    if found:
+        de, khz, call, text, clock = found.groups()
+        day = datetime.datetime.fromtimestamp(now, datetime.timezone.utc)
+    else:
+        found = OLD.search(line)
+        if not found:
+            return None
+        khz, call, date, clock, text, de = found.groups()
+        try:
+            day = datetime.datetime.strptime(date.title(), "%d-%b-%Y").replace(tzinfo=datetime.timezone.utc)
+        except ValueError:
+            return None
+    if int(clock[:2]) > 23 or int(clock[2:]) > 59 or not re.search(r"\d", call):
+        return None
+    when = day.replace(hour=int(clock[:2]), minute=int(clock[2:]), second=0, microsecond=0).timestamp()
+    if when > now + 3600:
+        when -= 86400  # just after midnight
+    return make_spot(de, khz, call, text, when)
+
+
+def check_settings(raw, old):
+    host, call = str(raw.get("host") or "").strip().lower(), str(raw.get("call") or "").strip().upper()
+    if not re.fullmatch(r"[a-z0-9.-]{1,200}", host):
+        raise ValueError("dx_host")
+    if call and not re.fullmatch(r"[A-Z0-9/]{3,12}(-\d{1,2})?", call):
+        raise ValueError("call")
+    port = int(raw.get("port") or 0)
+    if not 0 < port < 65536:
+        raise ValueError("dx_host")
+    same = (host, call) == (old["host"], old["call"])
+    password = str(raw.get("password") or "")
+    if re.search(r"[\r\n]", password):
+        raise ValueError("invalid")
+    return {"enabled": bool(raw.get("enabled")), "host": host, "port": port, "call": call, "password": password[:100] or (old["password"] if same else "")}
+
+
+class Cluster:
+    def __init__(self, config, sim, changed):
+        self.config, self.sim, self.changed = config, sim, changed
+        self.spots, self.fresh, self._number = collections.deque(maxlen=KEEP), [], 0
+        self._task, self._seen = None, collections.deque(maxlen=300)
+        self.state = {}
+        self._reset()
+
+    def _reset(self, status="connecting", error=""):
+        c = self.config["cluster"]
+        invented = self.sim and not c["enabled"]
+        self.state = {"enabled": c["enabled"] or invented, "status": status if c["enabled"] else "online" if invented else "unset", "error": error,
+                      "name": "Simulation" if invented else c["host"]}
+        self.changed.set()
+
+    def start(self):
+        self._reset()
+        if self.config["cluster"]["enabled"]:
+            self._task = asyncio.ensure_future(self._run())
+        elif self.sim:
+            self._task = asyncio.ensure_future(self._invent())
+
+    async def stop(self):
+        task, self._task = self._task, None
+        await end(task)
+
+    async def restart(self):
+        await self.stop()
+        self.spots.clear()
+        self._seen.clear()
+        self.start()
+
+    def add(self, spot):
+        key = (spot["de"], spot["call"], spot["khz"], spot["time"])
+        if key in self._seen:
+            return
+        self._seen.append(key)
+        self._number += 1
+        spot["id"] = self._number
+        self.spots.append(spot)
+        self.fresh.append(spot)
+        self.changed.set()
+
+    def latest(self):
+        return sorted(self.spots, key=lambda s: (s["time"], s["id"]), reverse=True)
+
+    # -- the node ---------------------------------------------------------
+
+    async def _run(self):
+        tries = 0
+        while True:
+            begun, writer = time.monotonic(), None
+            try:
+                c = self.config["cluster"]
+                call = c["call"] or self.config["station"]["call"]
+                if not call:
+                    self._reset("offline", "dx_call")
+                    return
+                reader, writer = await asyncio.wait_for(asyncio.open_connection(c["host"], c["port"]), 20)
+                await self._talk(reader, writer, call, c["password"])
+            except asyncio.CancelledError:
+                raise
+            except Exception as err:  # whatever the other side does, the station keeps running
+                log.warning("cluster: %s", err or type(err).__name__)
+            finally:
+                if writer:
+                    writer.close()
+            self._reset("offline", "dx_offline")
+            tries = 0 if time.monotonic() - begun > 600 else tries + 1
+            await asyncio.sleep(RETRY[min(tries, len(RETRY)) - 1] if tries else RETRY[0])
+
+    async def _talk(self, reader, writer, call, password):
+        rest, logged_in, asked, begun = "", False, False, time.monotonic()
+
+        def send(text):
+            writer.write(text.encode("latin-1", "replace") + b"\r\n")
+
+        while True:
+            try:
+                raw = await asyncio.wait_for(reader.read(4096), QUIET if logged_in and asked else 6)
+            except asyncio.TimeoutError:
+                if logged_in and asked:
+                    raise ConnectionError("silence")
+                if time.monotonic() - begun > 60:
+                    raise ConnectionError("no login")
+                raw = None  # some nodes wait without a question
+            if raw == b"":
+                raise ConnectionError("closed by the node")
+            if raw:
+                raw = re.sub(rb"\xff[\xfb-\xfe].|\xff[\xf0-\xfa]", b"", raw)  # telnet options
+                rest += raw.decode("utf-8", "replace").replace("\r", "\n").replace("\x07", "")
+                *lines, rest = rest.split("\n")
+                for line in lines:
+                    spot = parse(line)
+                    if spot:
+                        self.add(spot)
+                        if self.state["status"] != "online":
+                            self._reset("online")
+                rest = rest[-500:]
+            if not logged_in and (raw is None or re.search(r"(login|call(sign)?|enter your call.*)\s*[:>]?\s*$", rest, re.I)):
+                send(call)
+                logged_in, rest = True, ""
+            elif logged_in and password and re.search(r"password\s*:?\s*$", rest, re.I):
+                send(password)
+                password, rest = "", ""
+            elif logged_in and not asked and (raw is None or re.search(r">\s*$", rest) or self.state["status"] == "online"):
+                asked = True
+                self._reset("online")
+                send("show/dx 100")
+
+    # -- simulation -------------------------------------------------------
+
+    async def _invent(self):
+        """Spots that nobody has sent; the calls belong to nobody as far as possible."""
+        rnd = random.Random()
+        prefixes = "OE DL F EA I G PA SM LA OH SP OK UR S5 9A YU LZ SV W K VE JA HL VK ZL PY LU CE ZS 5Z CN VU HS EP A6 4X TA CU EA8 KH6 KL7 C9 3B8".split()
+        places = [("CW", 1000, 38000, ""), ("PHONE", 125000, 330000, ""), ("FT8", 74000, 74000, "FT8 -%d dB"), ("FT4", 80000, 80000, "FT4 -%d dB")]
+        bands = {"80 m": 3500, "40 m": 7000, "20 m": 14000, "15 m": 21000, "10 m": 28000}
+        remarks = ["", "", "CQ", "tnx qso 73", "59 in EU", "loud", "up 2", "POTA", "CQ NA", "good signal"]
+
+        def one(age=0):
+            name, start = rnd.choice(list(bands.items()))
+            kind, low, high, text = rnd.choice(places)
+            hz = start * 1000 + rnd.randrange(low, high + 1, 100)
+            if start < 14000 and kind == "PHONE":
+                hz = start * 1000 + rnd.randrange(80000, 195000, 500)
+            call, de = (rnd.choice(prefixes) + str(rnd.randrange(10)) + "Q" + "".join(rnd.choice("ABCDEFGHKLMNPRSTUVWXYZ") for _ in range(2)) for _ in range(2))
+            comment = text % rnd.randrange(1, 24) if text else ("CW " if kind == "CW" else "") + rnd.choice(remarks)
+            self.add(make_spot(de, hz / 1000, call, comment, time.time() - age))
+
+        for age in range(80, 0, -1):
+            one(age * 20)
+        while True:
+            await asyncio.sleep(rnd.uniform(1, 5))
+            one()

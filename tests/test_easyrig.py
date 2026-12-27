@@ -22,7 +22,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import auth, club, device, hamlib, lookup, mail, rig, rotor, sdr, sdr_worker, ultrabeam, update, upload
+from easyrig import auth, bands, club, cluster, device, hamlib, lookup, mail, rig, rotor, sdr, sdr_worker, tx, ultrabeam, update, upload
 from easyrig.app import Server
 from easyrig.bands import band_of
 from easyrig.certs import Certificates
@@ -154,12 +154,31 @@ class SmallTest(Folder):
             subprocess.run(["openssl", "verify", "-x509_strict", "-CAfile", str(certs.ca), *check, str(certs.cert)],
                            check=True, stdout=subprocess.DEVNULL)
 
-    def test_receive_only(self):
-        """This version must not contain anything that keys the transmitter."""
+    def test_only_one_way_to_transmit(self):
+        """Whatever keys the transmitter goes through key() in rig.py, and only tx.py with its protections calls that."""
         for path in Path(rig.__file__).parent.glob("*.py"):
             text = path.read_text()
-            for word in ("set_ptt", "send_morse", "send_voice", "TUNE", "set_powerstat"):
+            for word in ("send_morse", "send_voice", "TUNE", "set_powerstat"):
                 self.assertNotIn(word, text, path.name)
+            self.assertEqual("set_ptt" in text, path.name == "rig.py", path.name)
+            if path.name not in ("tx.py", "rig.py"):
+                self.assertNotIn(".key(True", text, path.name)
+
+    def test_transmit_limits(self):
+        for freq, mode, width, region, band in ((14205000, "USB", 2700, 1, "20 m"), (14348000, "USB", 2700, 1, ""), (14348000, "LSB", 2700, 1, "20 m"), (7001000, "LSB", 2700, 1, ""),
+                                                (7250000, "LSB", 2700, 1, ""), (7250000, "LSB", 2700, 2, "40 m"), (3700000, "LSB", 2700, 1, "80 m"), (3950000, "LSB", 2700, 1, ""),
+                                                (29699000, "FM", 16000, 1, ""), (27205000, "AM", 6000, 1, ""), (5355000, "USB", 2700, 3, "60 m"), (70200000, "USB", 2700, 2, "")):
+            self.assertEqual(bands.tx_band(freq, mode, width, region), band, (freq, mode, region))
+        for band, *_ in bands.BANDS:
+            self.assertIn(band, bands.TX_LIMITS[1])
+
+    def test_transmit_settings(self):
+        good = {"enabled": True, "swr": "2,5", "seconds": 60, "power": 50, "bands": ["20 m", "x"], "limits": True}
+        self.assertEqual(tx.check_settings(good), {**good, "swr": 2.5, "bands": ["20 m"]})
+        for key, value in (("swr", 1), ("swr", 9), ("seconds", 5), ("seconds", 9999), ("power", 0), ("power", 200)):
+            with self.assertRaises(ValueError) as caught:
+                tx.check_settings({**good, key: value})
+            self.assertEqual(str(caught.exception), "tx_" + key)
 
 
 class EditTest(unittest.TestCase):
@@ -275,6 +294,40 @@ class SdrWorkerTest(unittest.IsolatedAsyncioTestCase):
             shutil.rmtree(folder, True)
 
 
+class SpotTest(unittest.TestCase):
+    NOW = 1798372800  # 27 December 2026, 12:00 UTC
+
+    def test_lines(self):
+        s = cluster.parse("DX de EA1DA:      7158.0  EG1XMA       Diploma Logrono Christmas      1153Z", self.NOW)
+        self.assertEqual((s["de"], s["khz"], s["call"], s["text"], s["time"], s["band"], s["mode"], s["country"]), ("EA1DA", 7158.0, "EG1XMA", "Diploma Logrono Christmas", self.NOW - 420, "40 m", "PHONE", "Spain"))
+        s = cluster.parse("DX de DK4ZZ-#:  144174.0 G0HEL        FT8 +21 dB   1152Z JO31", self.NOW)
+        self.assertEqual((s["de"], s["mode"], s["flag"]), ("DK4ZZ", "FT8", "gb-eng"))
+        s = cluster.parse(" 14095.6  DF1GA       27-Dec-2026 1153Z  WSPR sign -18            <UR2680YL>", self.NOW)
+        self.assertEqual((s["de"], s["mode"], s["time"]), ("UR2680YL", "WSPR", self.NOW - 420))
+        self.assertEqual(cluster.parse("DX de EA1DA: 7158.0 EG1XMA x 2359Z", 1798329900)["time"], 1798329540)  # just before midnight
+        for line in ("To ALL de K1XX: hello", "WWV de VE7CC <18Z> : SFI=100, A=5, K=2", "DX de EA1DA: 7158.0 HELLO x 1153Z", "DX de EA1DA: 7158.0 EG1XMA x 9999Z", ""):
+            self.assertIsNone(cluster.parse(line, self.NOW), line)
+
+    def test_modes(self):
+        for khz, text, mode in ((14025, "", "CW"), (14250, "cw test", "CW"), (14074.5, "", "FT8"), (14080, "", "FT4"), (14085, "", "DIGI"), (14205, "", "PHONE"), (14300, "RTTY", "RTTY"), (3790, "", "PHONE"), (7030, "", "CW")):
+            self.assertEqual(cluster.mode_of(khz, text), mode, khz)
+
+    def test_settings(self):
+        old = {"host": "a.org", "call": "OE1ABC", "password": "x"}
+        self.assertEqual(cluster.check_settings({"host": "A.org ", "port": 7300, "call": "oe1abc"}, old)["password"], "x")
+        self.assertEqual(cluster.check_settings({"host": "b.org", "port": 7300, "call": "oe1abc"}, old)["password"], "")
+        for raw in ({"host": "", "port": 1}, {"host": "a b", "port": 1}, {"host": "a", "port": 0}, {"host": "a", "port": 1, "call": "?"}, {"host": "a", "port": 1, "password": "a\nb"}):
+            with self.assertRaises(ValueError):
+                cluster.check_settings(raw, old)
+
+    def test_flags_exist(self):
+        folder = Path(easyrig.__file__).parent / "static" / "flags"
+        from easyrig import countries
+        country("OE1ABC")
+        for info in list(countries._prefixes.values()) + list(countries._calls.values()):
+            self.assertTrue(not info["flag"] or (folder / (info["flag"] + ".svg")).exists(), info["name"])
+
+
 class TurnsTest(unittest.TestCase):
     def setUp(self):
         self.now, self.conf = 0, {"club": {"minutes": 60, "pause": 15}}
@@ -373,7 +426,7 @@ class UpdateTest(unittest.TestCase):
         for lang, text in (("en", english), ("de", german)):
             self.assertEqual(set(re.findall(r"(?<=[ `])--[a-z-]+", text)), options)
             names = (base / "static" / "lang" / (lang + ".js")).read_text("utf-8")
-            for key in ("myStation", "saveCon", "antenna", "tSnd", "access", "tlsGet", "users"):
+            for key in ("myStation", "saveCon", "antenna", "tSnd", "access", "tlsGet", "users", "tTx", "txKey"):
                 self.assertIn("**" + json.loads(re.search(r"^  %s: (.*),$" % key, names, re.M).group(1)), text)
 
     def test_every_text_in_every_language(self):
@@ -965,7 +1018,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.person("Admin", PASSWORD))[1], 200)
 
         # Nothing of the station's settings, not even to read.
-        for method, path in (("PUT", "/api/rig"), ("PUT", "/api/rotor"), ("PUT", "/api/antenna"), ("PUT", "/api/audio"), ("GET", "/api/sdr"), ("PUT", "/api/sdr"), ("PUT", "/api/station"), ("PUT", "/api/club"), ("POST", "/api/users"),
+        for method, path in (("PUT", "/api/rig"), ("PUT", "/api/rotor"), ("PUT", "/api/antenna"), ("PUT", "/api/audio"), ("GET", "/api/sdr"), ("PUT", "/api/sdr"), ("PUT", "/api/tx"), ("PUT", "/api/cluster"), ("PUT", "/api/station"), ("PUT", "/api/club"), ("POST", "/api/users"),
                              ("DELETE", "/api/users?name=Eva"), ("POST", "/api/club/end"), ("PUT", "/api/mail"), ("GET", "/api/models"), ("POST", "/api/update/install"), ("POST", "/api/update/check")):
             self.assertEqual(await self.call(one, method, path, {}), (403, {"error": "admin"}), path)
         self.assertEqual(set((await self.call(one, "GET", "/api/settings"))[1]), {"operator", "services"})
@@ -1115,6 +1168,143 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.call(one, "GET", "/api/me"))[1]["targets"], answer[1])
         self.assertEqual((await self.call(admin, "GET", "/api/me"))[1]["targets"], [])
         self.assertEqual((await self.call(one, "PUT", "/api/targets", {"targets": [empty] * 6}))[1], [])
+
+    async def test_transmitting(self):
+        await self.login()
+        state, turn_on = self.server.tx.state, {"enabled": True, "swr": 3, "seconds": 60, "power": 50, "bands": ["20 m", "160 m"], "limits": True}
+        while self.server.rig.state["status"] != "online":
+            await asyncio.sleep(0.1)
+
+        async def put(path, data):
+            async with self.http.put(self.base + path, json=data, headers=self.own) as r:
+                return await r.json()
+
+        async def wait(check, seconds=3):
+            until = time.monotonic() + seconds
+            while not check():
+                self.assertLess(time.monotonic(), until, state)
+                await asyncio.sleep(0.02)
+
+        ws = await self.http.ws_connect(self.base + "/ws/mic", headers=self.own)
+        loud, talk = struct.pack("<h", 20000) * 640, [True]
+
+        async def speak():
+            while True:
+                if talk[0]:
+                    await ws.send_bytes(loud)
+                await asyncio.sleep(0.04)
+
+        speaking = asyncio.ensure_future(speak())
+
+        async def refused(word):
+            await ws.send_json({"ptt": True})
+            answers = []
+            while not answers or "ended" in answers[-1]:
+                answers.append(await ws.receive_json(timeout=3))
+            self.assertEqual(answers[-1]["error"], word)
+            self.assertFalse(self.server.rig._link.ptt)
+            return answers
+
+        async def press():
+            await ws.send_json({"ptt": True})
+            await wait(lambda: state["on"] and self.server.rig._link.ptt)
+
+        try:
+            await refused("tx_off")
+            await put("/api/tx", turn_on)
+            await refused("tx_region")
+            await put("/api/station", {"call": "OE4XYZ", "locator": "JN87", "iaru": 1})
+            await self.server.rig.command({"cmd": "freq", "value": 14349000})
+            await refused("tx_band")
+            await self.server.rig.command({"cmd": "freq", "value": 7100000})
+            await refused("tx_band")  # a band without an antenna
+            await self.server.rig.command({"cmd": "freq", "value": 14205000})
+            await self.server.rig.command({"cmd": "mode", "value": "CW"})
+            await refused("tx_mode")
+            await self.server.rig.command({"cmd": "mode", "value": "USB"})
+            await self.server.rig.command({"cmd": "level", "name": "RFPOWER", "value": 0.9})
+            self.assertEqual(self.server.rig.state["levels"]["RFPOWER"], 0.5)  # the limit of the settings
+            await press()
+            await wait(lambda: self.server.rig.state["meters"].get("RFPOWER_METER_WATTS", 0) > 20)
+            self.assertLess(self.server.rig.state["meters"]["SWR"], 2)
+            self.assertEqual(await self.server.rig.command({"cmd": "freq", "value": 14210000}), "transmitting")
+            self.assertEqual(await self.server.rig.command({"cmd": "level", "name": "RFPOWER", "value": 0.2}), "")
+            await ws.send_json({"ptt": False})
+            await wait(lambda: not state["on"] and not self.server.rig._link.ptt)
+            self.assertIsNone(state["stop"])
+
+            await press()
+            talk[0], begun = False, time.monotonic()  # the network hangs
+            await wait(lambda: not self.server.rig._link.ptt)
+            self.assertLess(time.monotonic() - begun, 1.6)
+            await wait(lambda: state["stop"])
+            self.assertEqual(state["stop"]["why"], "lost")
+            talk[0] = True
+            self.assertIn({"ended": True}, await refused("tx_locked"))  # the button must not stay pressed
+            async with self.http.ws_connect(self.base + "/ws", headers=self.own) as page:
+                await page.send_json({"dev": "tx", "cmd": "ack"})
+                await wait(lambda: not state["stop"])
+                await press()
+                await page.send_json({"dev": "tx", "cmd": "stop"})
+                await wait(lambda: not state["on"])
+            self.assertIsNone(state["stop"])
+
+            await self.server.rig.command({"cmd": "freq", "value": 1850000})  # the simulated antenna does not fit there
+            begun = time.monotonic()
+            await press()
+            await wait(lambda: state["stop"])
+            self.assertLess(time.monotonic() - begun, 2)
+            self.assertEqual((state["stop"]["why"], state["stop"]["swr"], self.server.rig._link.ptt), ("swr", 4.6, False))
+            await self.server.tx.acknowledge()
+            await self.server.rig.command({"cmd": "freq", "value": 14205000})
+            self.server.config["tx"]["seconds"] = 0.5
+            await press()
+            await wait(lambda: state["stop"] and state["stop"]["why"] == "time")
+            await self.server.tx.acknowledge()
+            self.server.config["tx"]["seconds"] = 60
+            await press()
+            speaking.cancel()
+            await ws.close()  # page closed
+            await wait(lambda: not state["on"] and not self.server.rig._link.ptt, 0.8)
+        finally:
+            speaking.cancel()
+            await ws.close()
+
+    async def test_spots(self):
+        await self.login()
+        async with self.http.get(self.base + "/api/spots") as r:
+            invented = await r.json()
+        self.assertGreater(len(invented), 50)
+        self.assertEqual([s["time"] for s in invented], sorted((s["time"] for s in invented), reverse=True))
+        heard, port = [], device.free_port()
+
+        async def node(reader, writer):
+            writer.write(b"\xff\xfb\x01Welcome\r\nlogin: ")
+            heard.append((await reader.readline()).decode().strip())
+            writer.write(b"password: ")
+            heard.append((await reader.readline()).decode().strip())
+            writer.write(b"Hello\r\nOE4XYZ-2 de TEST 27-Dec-2026 1153Z dxspider >\r\n")
+            heard.append((await reader.readline()).decode().strip())
+            today = time.strftime("%d-%b-%Y %H%M", time.gmtime(time.time() - 600))
+            writer.write(("  14025.0 K1ABC       %sZ up 1              <DL1ABC>\r\n" % today).encode())
+            writer.write(("DX de OE1ABC-2:   7074.0  JA1XYZ       \x07<b>FT8</b> -12 dB          %sZ\r\n" % time.strftime("%H%M", time.gmtime())).encode())
+            await reader.read()
+
+        server = await asyncio.start_server(node, "127.0.0.1", port)
+        try:
+            async with self.http.ws_connect(self.base + "/ws", headers=self.own) as page:
+                async with self.http.put(self.base + "/api/cluster", json={"enabled": True, "host": "127.0.0.1", "port": port, "call": "oe4xyz-2", "password": "secret word"}, headers=self.own) as r:
+                    self.assertNotIn("password", await r.json())
+                got = []
+                while len(got) < 2:
+                    data = json.loads((await page.receive(timeout=10)).data)
+                    if any(s["call"] in ("K1ABC", "JA1XYZ") for s in data.get("spots", [])):
+                        got += data["spots"]
+            self.assertEqual(heard, ["OE4XYZ-2", "secret word", "show/dx 100"])
+            self.assertEqual([(s["call"], s["de"], s["mode"], s["by"], s["to"], s["flag"]) for s in got], [("K1ABC", "DL1ABC", "CW", "EU", "NA", "us"), ("JA1XYZ", "OE1ABC", "FT8", "EU", "AS", "jp")])
+            self.assertEqual(self.server.cluster.state["status"], "online")
+        finally:
+            server.close()
 
     async def test_simulated_spectrum(self):
         await self.login()
@@ -1326,6 +1516,93 @@ class HamlibTest(unittest.IsolatedAsyncioTestCase):
             await radio.stop()
             fake.close()
             shutil.rmtree(folder, True)
+
+    async def test_ftdx10_transmits(self):
+        """Everything that ends a transmission, with the real rigctld and a radio in software."""
+        folder, fake = tempfile.mkdtemp(), FakeRadio()
+        config = Config(folder)
+        config["rig"] = {**config["rig"], "model": 1042, "maker": "Yaesu", "name": "FTDX10", "port": fake.port, "baud": 38400}
+        config["tx"] = {**config["tx"], "enabled": True, "power": 40}
+        config["station"]["iaru"] = 1
+        radio = rig.Rig(config)
+        beam = mock.Mock(state={"enabled": False, "status": "unset", "moving": False, "khz": 14200, "range": (13900, 54000)})
+        sender = tx.Transmitter(config, False, radio, beam, mock.Mock(device="none"), asyncio.Event())
+
+        async def wait(check, seconds=10):
+            until = time.monotonic() + seconds
+            while not check():
+                self.assertLess(time.monotonic(), until, (sender.state, radio.state["status"], fake.heard[-20:]))
+                sender.audio("me", b"\0\0" * 640)
+                await asyncio.sleep(0.02)
+
+        # Without a sound card in this computer: everything but the player.
+        with mock.patch.object(tx.Output, "start", mock.AsyncMock()):
+            radio.start()
+            try:
+                await wait(lambda: radio.state["status"] == "online", 30)
+                fake.heard.clear()
+                self.assertEqual(await sender.press("me", "admin"), "")
+                keyed = fake.heard.index("TX1")
+                self.assertLess(fake.heard.index("EX0101131"), keyed)
+                self.assertEqual((fake.values["TX"], fake.values["EX010113"], fake.values["EX010114"], fake.values["PC"]), ("1", "1", "1", "040"))
+                self.assertTrue((Path(folder) / "transmitting").exists())
+                await wait(lambda: radio.readings > 3)
+                self.assertTrue(sender.state["on"])
+                await sender.release("somebody else")
+                self.assertTrue(sender.state["on"])
+                await sender.release("me")
+                # Back as it was, so that the microphone at the radio works.
+                self.assertEqual((fake.values["TX"], fake.values["EX010113"], fake.values["EX010114"]), ("0", "0", "0"))
+                self.assertFalse((Path(folder) / "transmitting").exists())
+
+                self.assertEqual(await sender.press("me", "admin"), "")
+                fake.values["RM6"], begun = "200200", time.monotonic()  # the antenna falls off
+                await wait(lambda: sender.state["stop"])
+                self.assertLess(time.monotonic() - begun, 1.5)
+                self.assertEqual((sender.state["stop"]["why"], fake.values["TX"]), ("swr", "0"))
+                self.assertGreaterEqual(sender.state["stop"]["swr"], 3)
+                self.assertEqual(await sender.press("me", "admin"), "tx_locked")
+                fake.values["RM6"] = "000000"
+                await sender.acknowledge()
+
+                beam.state.update(enabled=True, status="online", moving=True)
+                self.assertEqual(await sender.press("me", "admin"), "tx_antenna")
+                beam.state["moving"] = False
+                self.assertEqual(await sender.press("me", "admin"), "")
+                fake.values["TX"] = "0"  # its own time-out timer
+                await wait(lambda: sender.state["stop"])
+                self.assertEqual(sender.state["stop"]["why"], "radio")
+                await sender.acknowledge()
+
+                await wait(lambda: not radio.state["ptt"])
+                with mock.patch.object(tx, "BLIND", 0.5):
+                    self.assertEqual(await sender.press("me", "admin"), "")
+                    swr, get = fake.values["RM6"], radio._get
+
+                    async def blind(command, key=""):
+                        return None if command == "get_level SWR" else await get(command, key)
+
+                    with mock.patch.object(radio, "_get", blind):  # no SWR, no transmission
+                        await wait(lambda: sender.state["stop"])
+                    self.assertEqual((sender.state["stop"]["why"], fake.values["TX"]), ("radio", "0"))
+                    await sender.acknowledge()
+                    self.assertEqual(fake.values["RM6"], swr)
+
+                await wait(lambda: not radio.state["ptt"])
+                self.assertEqual(await sender.press("me", "admin"), "")
+                fake.heard.clear()
+                radio._proc.kill()  # the program in between crashes, the radio is still transmitting
+                begun = time.monotonic()
+                await wait(lambda: fake.values["TX"] == "0", 20)
+                self.assertLess(time.monotonic() - begun, 4)
+                self.assertEqual(sender.state["stop"]["why"], "radio")
+                await wait(lambda: radio.state["status"] == "online" and not (Path(folder) / "transmitting").exists(), 20)
+                self.assertEqual((fake.values["EX010113"], fake.values["EX010114"]), ("0", "0"))
+            finally:
+                await sender.stop()
+                await radio.stop()
+                fake.close()
+                shutil.rmtree(folder, True)
 
     async def test_ftdx10_known(self):
         models = await hamlib.list_models()
