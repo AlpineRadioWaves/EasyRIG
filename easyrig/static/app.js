@@ -4,6 +4,7 @@ import { Fall, LOW, HIGH } from "/static/digital.js";
 import { Spectrum } from "/static/spectrum.js";
 import { Microphone } from "/static/mic.js";
 import { LAND, BORDERS } from "/static/world.js";
+import { winlinkPage, winlinkCard, modemCards } from "/static/winlink.js";
 
 // -- helpers ---------------------------------------------------------------
 
@@ -81,7 +82,7 @@ async function api(method, path, body) {
 // -- state -----------------------------------------------------------------
 
 const app = document.getElementById("app");
-const rig = {}, rotor = {}, antenna = {}, sdr = {}, tx = {}, cluster = {}, ft = {};
+const rig = {}, rotor = {}, antenna = {}, sdr = {}, tx = {}, cluster = {}, ft = {}, winlink = {};
 let spots = [], newest = 0; // of the DX cluster
 let me = {}, tab = "station", live = [], socket = null, connected = false, capsKey = "", ticker = null;
 let message = "", messageOf = "rig", messageTimer = 0, draft = {};
@@ -139,6 +140,7 @@ function goodbye(why) {
   Object.assign(filter, { call: "", band: "", mode: "", start: "", end: "" });
   tab = "station";
   setting = "me";
+  winlinkPage.open = null;
   turn = null;
   draw();
 }
@@ -182,6 +184,7 @@ function connect() {
     Object.assign(tx, data.tx);
     Object.assign(cluster, data.cluster);
     Object.assign(ft, data.ft);
+    Object.assign(winlink, data.winlink);
     if (data.lines) { ftLines = [...ftLines, ...data.lines].slice(-400); ftNew?.(data.lines); }
     askLog();
     if (data.spots) { spots = [...data.spots.reverse(), ...spots].slice(0, 1000); newSpots?.(); }
@@ -278,7 +281,7 @@ function draw() {
   spectrum.wanted = false;
   setTimeout(() => { if (watched && !spectrum.wanted) spectrum.close(); });
   if (!me.login) { receiver.on && receiver.stop(); app.replaceChildren(...gate()); return; }
-  const pages = { station: stationPage, digital: digitalPage, cluster: clusterPage, log: logPage, weather: weatherPage, xota: xotaPage, settings: settingsPage, about: aboutPage };
+  const pages = { station: stationPage, digital: digitalPage, cluster: clusterPage, log: logPage, weather: weatherPage, xota: xotaPage, winlink: mailPage, settings: settingsPage, about: aboutPage };
   const status = h("span");
   live.push(() => { status.textContent = `${rig.name || "Transceiver"} ${t("st_" + (rig.status || "connecting"))}`; });
   const picker = languagePicker();
@@ -298,7 +301,7 @@ function draw() {
       h("nav", null, tabs().map(([id, name]) => h("button", { type: "button", "aria-current": tab === id ? "page" : null, onclick: () => { tab = id; draw(); } }, name))),
       h("div.status", null, me.sim && h("span.tag", null, t("sim")), status, h("span.who", null, `${t("inAs")} `, h("strong", null, me.user)), time, picker, out)),
     lost,
-    h("div.page", null, ...(pages[tab] || laterPage)()));
+    h("div.page", null, ...pages[tab]()));
   update();
 }
 
@@ -371,9 +374,9 @@ function trendPanel(w) {
   return h("section.panel", null, h("div.row.apart", null, h("h2", null, t("wxTrend")), h("div.legend", null, h("span", null, h("i.lf"), t("wxFlux")), h("span", null, h("i.lk"), t("wxKpDay")), h("span", null, h("i.lh"), t("wxFore")))), h("div.trendbox", null, chart), info);
 }
 
-function laterPage() {
-  const name = tabs().find(([id]) => id === tab)[1];
-  return [h("main", null, rigPanel(), h("section.panel.grow", null, h("h1", null, name), h("p", null, t("later")))), side()];
+function mailPage() {
+  return winlinkPage({ h, g, t, api, fail, field, options, press, store, winlink, coordinates, update, side, lang: () => lang, live: (f) => live.push(f), slim: rigPanel(null, "wlfold"),
+    openSettings: () => { tab = "settings"; setting = ["wl_loc"].includes(winlink.error) ? "me" : "wl"; draw(); } });
 }
 
 /** Two steps for a forgotten password: ask for a code by mail, then enter it with the new password. */
@@ -472,7 +475,7 @@ function edgeNote() {
 /** In FT8 it folds to one line and the page then uses the height of the window. */
 function slimRig(onBand, open) {
   const at = h("strong.slimf"), what = h("span.quiet"), level = h("strong"), note = h("p.error.note", { role: "status" });
-  const pick = h("select.i.slim", { "aria-label": t("band"), onchange: () => onBand(pick.value) }, options(rig.caps.bands.map((b) => [b, b]), rig.band));
+  const pick = h("select.i.slim", { "aria-label": t("band"), onchange: () => (onBand || ((value) => command({ cmd: "band", value })))(pick.value) }, options(rig.caps.bands.map((b) => [b, b]), rig.band));
   live.push(() => {
     const m = rig.meters || {}, watts = m.RFPOWER_METER_WATTS, out = m.RFPOWER_METER;
     at.textContent = showFreq(sending().freq || rig.freq);
@@ -494,8 +497,8 @@ function rigPanel(onBand, fold) {
     return h("section.panel", null, h("h1", null, t("noRig")), reason,
       me.admin && h("div", null, h("button.b.main", { type: "button", onclick: () => { tab = "settings"; setting = "rig"; draw(); } }, t("goSet"))));
   }
-  const folded = fold && store.get("ftfold") === "1";
-  const flip = fold && h("button.b.small.flip", { type: "button", "aria-expanded": String(!folded), onclick: () => { store.set("ftfold", folded ? "" : "1"); draw(); app.querySelector(".flip")?.focus(); } }, `${t(folded ? "unfold" : "fold")} ${folded ? "▾" : "▴"}`);
+  const folded = fold && store.get(fold, fold === "wlfold" ? "1" : "") === "1"; // the page for mail needs its height
+  const flip = fold && h("button.b.small.flip", { type: "button", "aria-expanded": String(!folded), onclick: () => { store.set(fold, folded ? "" : "1"); draw(); app.querySelector(".flip")?.focus(); } }, `${t(folded ? "unfold" : "fold")} ${folded ? "▾" : "▴"}`);
   if (folded) return slimRig(onBand, flip);
   const caps = rig.caps, note = h("p.error.note", { role: "status" });
   live.push(() => { note.textContent = messageOf === "rig" ? message : ""; note.hidden = !note.textContent; });
@@ -1729,7 +1732,7 @@ function digitalPage() {
 
   const aside = side();
   aside.append(levels);
-  const page = h("main" + (rig.status === "online" && store.get("ftfold") === "1" ? ".compact" : ""), null, rigPanel((name) => ftDo("band", name), true),
+  const page = h("main" + (rig.status === "online" && store.get("ftfold") === "1" ? ".compact" : ""), null, rigPanel((name) => ftDo("band", name), "ftfold"),
     h("section.panel.tight", null, h("div.row.apart", null, h("div.row", null, modes, monitor), h("div.row.period", null, what, h("div.track", null, past), seconds)), box, h("div.scale", { "aria-hidden": true }, [200, 760, 1320, 1880, 2440, 3000].map((f) => h("span", null, f === HIGH ? f + " Hz" : f)))),
     h("div.pair", null, h("section.panel.tight", null, h("div.row.apart", null, h("h2", null, t("ftBand")), h("label.row", null, onlyCq, t("ftCq"))), all.view), h("section.panel.tight", null, title, mine.view, wait)),
     h("section.panel.tight", null, h("div.keys", null, go, halt, button(t("ftCall"), () => ftDo("cq")), tune, button(t("ftClear"), () => { ftFrom = ftLines.at(-1)?.id || 0; fill(); }), button(t("log"), () => ftDo("log", true))),
@@ -1836,14 +1839,14 @@ let setting = "me";
 function settingsPage() {
   const side = h("nav.panel.side", { "aria-label": t("settings") }), body = h("div.body");
   Promise.all([api("GET", "settings"), me.admin ? api("GET", "models") : null]).then(([s, models]) => {
-    const soon = (title, text) => h("section.panel", null, h("h1", null, title), h("p", null, t(text)), h("p", null, t("later")));
+    const kit = { h, t, api, card, field, visible, live, me };
     const accounts = () => Object.keys(SERVICES).filter((k) => (k in { qrz: 1, hamqth: 1 } ? s.services[k].stored : s.services[k].ready)).map((k) => SERVICES[k]).join(", ") || t("st_unset");
     // A user of a club station only has what is his own.
     const pages = !me.admin ? [
       ["me", t("sMe"), () => s.operator.call, operatorCard(s)],
       ...(rotor.enabled ? [["rotor", "Rotor", () => t("tgT"), targetsCard()]] : []),
       ["third", "Third Party Integration", accounts, thirdPartyCard(s, me.logs.some((l) => l.id === "own") ? "own" : "ask")],
-      ["wl", "Winlink, VARA", () => t("soon"), soon("Winlink, VARA", "l_wl")],
+      ["wl", "Winlink", () => s.winlink.call || t("st_unset"), winlinkCard(kit, s)],
       ["acc", t("pw"), () => me.user, passwordCard()],
     ] : [
       ["me", t("myStation"), () => s.station.call, h("div.stack", null, s.operator && operatorCard(s), stationCard(s))],
@@ -1853,7 +1856,8 @@ function settingsPage() {
       ["snd", t("tSnd"), () => [me.sim ? t("sim") : (s.sounds.find((d) => d.id === s.audio.device) || {}).name || t("st_unset"), sdr.enabled && sdr.name].filter(Boolean).join(", "), h("div.stack", null, soundCard(s), sdrCard(s))],
       ["tx", t("tTx"), () => (tx.enabled ? `SWR ${tx.swr.toLocaleString(lang, { minimumFractionDigits: 1 })}, ${tx.seconds} s` : t("txIsOff")), txCard(s)],
       ["third", "Third Party Integration", accounts, h("div.stack", null, thirdPartyCard(s, "own"), s.club_services && s.club.call && thirdPartyCard(s, "club"))],
-      ["wl", "Winlink, VARA", () => t("soon"), soon("Winlink, VARA", "l_wl")],
+      ["wl", "Winlink", () => s.winlink.call || t("st_unset"), winlinkCard(kit, s)],
+      ["modems", "Modems", () => (s.modems.telnet.enabled ? "Telnet" : t("none")), modemCards(kit, s)],
       ["dx", "DX-Cluster", () => (s.cluster.enabled ? s.cluster.host : cluster.enabled ? t("sim") : t("none")), clusterCard(s)],
       ["club", t("users"), () => (s.club.on ? String(s.club.users.length) : t("none")), clubCards(s)],
       ["remote", t("remT"), () => t(s.remote.enabled ? "remYes" : "remNo"), remoteCard(s)],

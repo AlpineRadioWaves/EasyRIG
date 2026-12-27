@@ -97,7 +97,17 @@ The **xOTA** page fetches BOTA, POTA, TOTA and WWFF from the internet by itself.
 
 Transmitting ends by itself when nobody has the page open, after six minutes without any input, and when the other station answers somebody else.
 
-### 9. SYSTEM: load, updates, restart, terminal
+### 9. Winlink
+
+1. Create an account on <https://www.winlink.org/user> if you do not have one yet.
+2. In the settings under **Winlink** enter callsign and Winlink password. Each user has his own mailbox. The locator of the station needs 6 characters.
+3. On the page **WINLINK** write messages; they wait in the outbox. **Connect** sends them and fetches new ones.
+
+So far the connection goes over the internet (Telnet). PACTOR, packet radio and VARA follow. Administrators switch the modems on and off under **Modems**. The installer also downloads the program Pat for this, checked with its checksum.
+
+In the simulation there are two choices: *Simulation* only has invented messages, *Telnet* connects to the real Winlink. On a Mac with Apple chip Pat needs Rosetta; if it is missing, EasyRIG shows the command.
+
+### 10. SYSTEM: load, updates, restart, terminal
 
 Administrators find all of this in the settings under **SYSTEM**. The updates of the operating system also work without the browser: `sudo bash /opt/easyrig/install.sh --system-refresh` looks for them, `--system-upgrade` installs them. After powering off, the computer can only be switched on again on site.
 
@@ -232,7 +242,17 @@ Die Seite **xOTA** holt BOTA, POTA, TOTA und WWFF selbst aus dem Internet. SOTA-
 
 Das Senden endet von selbst, wenn niemand mehr die Seite offen hat, nach sechs Minuten ohne Eingabe und wenn die Gegenstation jemand anderem antwortet.
 
-### 9. SYSTEM: Auslastung, Updates, Neustart, Terminal
+### 9. Winlink
+
+1. Falls noch nicht vorhanden, auf <https://www.winlink.org/user> ein Konto anlegen.
+2. In den Einstellungen unter **Winlink** Rufzeichen und Winlink-Passwort eintragen. Jeder Benutzer hat sein eigenes Postfach. Der Locator der Station braucht 6 Stellen.
+3. Auf der Seite **WINLINK** Nachrichten schreiben, sie warten im Postausgang. **Verbinden** sendet sie und holt neue.
+
+Bisher geht die Verbindung über das Internet (Telnet). PACTOR, Packet Radio und VARA folgen. Admins schalten die Modems unter **Modems** ein und aus. Das dafür nötige Programm Pat lädt die Installation mit und prüft es anhand der Prüfsumme.
+
+In der Simulation gibt es zwei Möglichkeiten: *Simulation* kennt nur erfundene Nachrichten, *Telnet* verbindet mit dem echten Winlink. Auf einem Mac mit Apple-Chip braucht Pat Rosetta; fehlt es, zeigt EasyRIG den Befehl dafür.
+
+### 10. SYSTEM: Auslastung, Updates, Neustart, Terminal
 
 Admins finden das alles in den Einstellungen unter **SYSTEM**. Die Updates des Betriebssystems gehen auch ohne Browser: `sudo bash /opt/easyrig/install.sh --system-refresh` sucht danach, `--system-upgrade` installiert sie. Nach dem Herunterfahren lässt sich der Computer nur vor Ort wieder einschalten.
 

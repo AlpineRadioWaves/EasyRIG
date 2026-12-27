@@ -166,6 +166,18 @@ install_hamlib() {
   echo $HAMLIB >$BASE/hamlib/.version
 }
 
+# Pat carries the mail of Winlink. If it is missing here, EasyRIG tries again with the first connection.
+install_pat() {
+  step packages "Programm für Winlink installieren" "Installing the program for Winlink"
+  if ! (cd "$HERE" && /usr/bin/python3 -B -m easyrig.pat $BASE/pat) >"$TMP/output" 2>&1; then
+    tail -n 3 "$TMP/output"
+    say "Pat ließ sich nicht laden. Alles andere funktioniert trotzdem." "Pat could not be downloaded. Everything else works anyway."
+    return 0
+  fi
+  chown -R root:root $BASE/pat
+  chmod -R u=rwX,go=rX $BASE/pat
+}
+
 install_app() {
   step install "EasyRIG installieren" "Installing EasyRIG"
   local here=$HERE
@@ -216,6 +228,7 @@ EnvironmentFile=$CONF
 Environment=EASYRIG_UPDATE=/run/easyrig/update
 # The same way for restart and power off, see easyrig-power@.path.
 Environment=EASYRIG_SYSTEM=/run/easyrig
+Environment=EASYRIG_PAT=$BASE/pat
 RuntimeDirectory=easyrig
 WorkingDirectory=$BASE/app
 ExecStart=/usr/bin/python3 -m easyrig --data $DATA --https-port \${HTTPS_PORT} --http-port \${HTTP_PORT}
@@ -528,6 +541,7 @@ main() {
   mkdir -p $BASE
   install_sdr
   install_wsjtx
+  install_pat
   install_hamlib
   install_app
   choose_ports

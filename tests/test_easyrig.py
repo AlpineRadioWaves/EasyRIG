@@ -3,7 +3,10 @@
 import array
 import asyncio
 import importlib.util
+import base64
 import datetime
+import hashlib
+import io
 import ipaddress
 import json
 import math
@@ -14,6 +17,7 @@ import sqlite3
 import ssl
 import struct
 import subprocess
+import tarfile
 import tempfile
 import threading
 import time
@@ -28,7 +32,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, bands, club, cluster, device, ft, ftx, hamlib, lookup, mail, origin, rig, rotor, sdr, sdr_worker, tx, ultrabeam, update, upload, weather, xota
+from easyrig import audio, auth, bands, club, cluster, device, ft, ftx, hamlib, lookup, mail, mailbox, origin, pat, rig, rotor, sdr, sdr_worker, tx, ultrabeam, update, upload, weather, winlink, xota
 from easyrig import app as server
 from easyrig.app import Server
 from easyrig.bands import band_of
@@ -608,6 +612,196 @@ class SpotMapTest(unittest.TestCase):
         self.assertIsNone(cluster.make_spot("OE4JHW", 14025.0, "OE4JHW/MM", "", 0)["lat"])
 
 
+class MailboxTest(Folder):
+    def test_round_trip(self):
+        files = [("Übersicht.txt", b"\r\n\r\nx"), ("b.bin", bytes(range(256)))]
+        one = mailbox.compose("OE1ABC", "dl1xyz, max@Example.org; oe4jhw@winlink.org", "", "Prüfung „eins“ für alle Fälle, auch mit Ümläuten", "Hallo Jörg\n\n73 €", "O", files)
+        two = mailbox.Message.parse(one.bytes())
+        self.assertEqual(two.bytes(), one.bytes())
+        seen = two.content()
+        self.assertEqual((seen["from"], seen["to"], seen["level"]), ("OE1ABC", ["DL1XYZ", "max@Example.org", "OE4JHW"], "O"))
+        self.assertEqual(seen["subject"], 'Prüfung "eins" für alle Fälle, auch mit Ümläuten')
+        self.assertEqual(seen["text"], "Hallo Jörg\n\n73 EUR\n")
+        self.assertEqual(two.files, files)
+        self.assertTrue(one.get("Subject").isascii())
+        self.assertIn(b"To: SMTP:max@Example.org", one.bytes())
+        other = mailbox.compose("OE1ABC", "DL1XYZ", "", "Тест", "Привет")
+        self.assertEqual((other.subject()[0], mailbox.Message.parse(other.bytes()).text()), ("Тест", "Привет\n"))
+
+    def test_rules_of_winlink(self):
+        good = {"to": "DL1XYZ", "cc": "", "subject": "Hi", "text": "x"}
+        for change, word in (({"to": ""}, "wl_to"), ({"to": "a b@c"}, "wl_to"), ({"to": "x@y"}, "wl_to"), ({"subject": " "}, "wl_subject"), ({"text": "\n"}, "wl_text"),
+                             ({"files": [("a", secrets_like(130000))]}, "wl_big"), ({"subject": "Я" * 90}, "wl_long")):
+            with self.assertRaises(mailbox.MailError, msg=change) as caught:
+                mailbox.compose("OE1ABC", **{**good, **change})
+            self.assertEqual(str(caught.exception), word)
+        mailbox.compose("OE1ABC", "?", "", "", "", draft=True)  # a draft may be anything
+        text = mailbox.compose("OE1ABC", "DL1XYZ", "", "a\r\nTo: SMTP:evil@example.org", "x", files=[("../a\r\nMid: X", b"")]).bytes()
+        self.assertEqual((text.count(b"\r\nTo:"), text.count(b"\nMid:")), (1, 0))
+
+    def test_position(self):
+        text = mailbox.position("OE1ABC", 47.5, -16.99999999, "QRV", now=0).text()
+        self.assertEqual(text, "DATE: 1970/01/01 00:00\nLATITUDE: 47-30.0000N\nLONGITUDE: 017-00.0000W\nCOMMENT: QRV\n")
+
+    def test_folders(self):
+        box = mailbox.Mailbox(self.dir, [{"id": "f1", "name": "x"}])
+        first = mailbox.compose("DL1XYZ", "OE1ABC", "", "Eins", "Apfel", now=1000)
+        first.mark(True)
+        mid = box.write("in", first)
+        box.write("in", mailbox.compose("DL2XYZ", "OE1ABC", "", "Zwei", "Birne", "Z", [("a", b"b")], now=2000))
+        (self.dir / "in" / ".new-1").write_text("x")
+        (self.dir / "in" / "broken.b2f").write_bytes(b"\xff\xfe")
+        self.assertEqual([r["subject"] for r in box.list("in")][:2], ["Zwei", "Eins"])
+        self.assertEqual([r["subject"] for r in box.list("in", "apf")], ["Eins"])
+        self.assertEqual(box.counts(1500)["in"], [3, 1])
+        self.assertEqual([len(box.list(f, since=1500)) for f in ("today", "files", "urgent")], [1, 1, 1])
+        box.mark("in", mid, False)
+        self.assertEqual(box.counts()["in"][1], 0)
+        box.move("in", mid, "f1")
+        box.drop("f1")
+        self.assertEqual([r["mid"] for r in box.list("trash")], [mid])
+        box.delete("trash", mid)
+        for bad in (("..", mid), ("in", "../x"), ("in", "x/y"), ("f1", mid), ("in", mid)):
+            with self.assertRaises(mailbox.MailError):
+                box.read(*bad)
+
+
+def secrets_like(size):
+    """Bytes that cannot be compressed, always the same ones."""
+    state, out = 1, bytearray()
+    for _ in range(size):
+        state = state * 1103515245 + 12345 & 0x7FFFFFFF
+        out.append(state >> 16 & 255)
+    return bytes(out)
+
+
+class PatTest(unittest.IsolatedAsyncioTestCase):
+    def test_which_file(self):
+        for system, machine, bits, name in (("Linux", "x86_64", 8, "linux_amd64.tar.gz"), ("Linux", "aarch64", 8, "linux_arm64.tar.gz"), ("Linux", "aarch64", 4, "linux_armhf.deb"),
+                                            ("Linux", "armv7l", 4, "linux_armhf.deb"), ("Darwin", "arm64", 8, "darwin_amd64.pkg")):
+            with mock.patch("platform.system", return_value=system), mock.patch("platform.machine", return_value=machine), mock.patch.object(pat.struct, "calcsize", return_value=bits):
+                self.assertTrue(pat.wanted()[0].endswith(name), name)
+        with mock.patch("platform.system", return_value="Linux"), mock.patch("platform.machine", return_value="armv6l"), self.assertRaises(pat.PatError):
+            pat.wanted()
+
+    async def test_only_the_right_file(self):
+        """Something else under the address must never be started."""
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        packed = io.BytesIO()
+        with tarfile.open(fileobj=packed, mode="w:gz") as tar:
+            entry = tarfile.TarInfo("pat_x/pat")
+            entry.size = 5
+            tar.addfile(entry, io.BytesIO(b"hello"))
+        data = packed.getvalue()
+        app = web.Application()
+
+        async def file(_):
+            return web.Response(body=data)
+        app.router.add_get("/x.tar.gz", file)
+        runner = web.AppRunner(app)
+        await runner.setup()
+        self.addAsyncCleanup(runner.cleanup)
+        port = device.free_port()
+        await web.TCPSite(runner, "127.0.0.1", port).start()
+        with mock.patch.object(pat, "URL", "http://127.0.0.1:%d/" % port):
+            with mock.patch.object(pat, "wanted", return_value=("x.tar.gz", "0" * 64)), self.assertRaises(pat.PatError):
+                await pat.fetch(folder)
+            self.assertIsNone(pat.find(folder))
+            with mock.patch.object(pat, "wanted", return_value=("x.tar.gz", hashlib.sha256(data).hexdigest())):
+                await pat.fetch(folder)
+        self.assertEqual(pat.find(folder).read_bytes(), b"hello")
+
+
+class WinlinkTest(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.config = Config(self.dir)
+        self.config["station"].update(call="OE1ABC/P", locator="JN88ee")
+        self.config["winlink"]["password"] = "Secret"
+        program = self.dir / "pat" / ("pat-" + pat.VERSION)
+        program.parent.mkdir()
+        program.write_text("#!%s\n%s" % (sys.executable, (Path(__file__).parent / "fake_pat.py").read_text()))
+        program.chmod(0o755)
+        self.wl = winlink.Winlink(self.config, self.config, False, asyncio.Event())
+
+    async def asyncTearDown(self):
+        await self.wl.close()
+        shutil.rmtree(self.dir, True)
+
+    async def session(self, kind="good"):
+        with mock.patch.dict("os.environ", {"FAKE_PAT": kind}):
+            self.wl.connect("telnet")
+            await asyncio.wait_for(asyncio.shield(self.wl._task), 30)
+        return self.wl.state["phase"], self.wl.state["error"]
+
+    async def test_mail_goes_and_comes(self):
+        self.wl.write({"to": "DL1XYZ", "subject": "Hi", "text": "x", "level": "P"}, [])
+        self.assertEqual(await self.session(), ("done", ""))
+        self.assertEqual((self.wl.state["sent"], self.wl.state["received"]), (1, 1))
+        self.assertIn(("l_sent", "out"), [(line["key"], line["text"]) for line in self.wl.state["log"]])
+        box = self.wl.box()
+        self.assertEqual((len(box.list("out")), len(box.list("sent"))), (0, 1))
+        got = box.read("in", "ABCDEFGHIJKL")
+        self.assertEqual((got.content()["subject"], got.content()["from"], got.text(), got.unread, got.files), ("Grüße", "max@example.org", "Hallo ü", True, [("Bär.txt", b"\0\1\2")]))
+        seen = json.loads((self.dir / "winlink" / "mail" / "seen.json").read_text())
+        self.assertEqual((seen["config"]["mycall"], seen["config"]["secure_login_password"], seen["config"]["locator"], seen["mode"]), ("OE1ABC", "Secret", "JN88ee", "0o600"))
+        self.assertTrue(seen["config"]["http_addr"].startswith("127.0.0.1:"))
+        self.assertEqual(list((self.dir / "winlink").glob("run-*")), [])  # with the password in it
+
+    async def test_what_can_go_wrong(self):
+        self.assertEqual(await self.session("login"), ("failed", "wl_login"))
+        self.assertEqual(await self.session("refused"), ("failed", "wl_net"))
+        self.assertIn("refused", self.wl.state["detail"])
+        self.assertEqual((await self.session("crash"))[0], "failed")
+        with mock.patch.object(winlink, "SILENCE", 1):
+            self.assertEqual(await self.session("silent"), ("failed", "wl_silent"))
+        self.config["station"]["locator"] = "JN88"
+        with self.assertRaises(mailbox.MailError):
+            self.wl.connect("telnet")
+
+    async def test_stop_and_questions(self):
+        running = asyncio.ensure_future(self.session("silent"))
+        while self.wl.state["phase"] != "dial":
+            await asyncio.sleep(0.02)
+        for forbidden in (lambda: self.wl.connect("telnet"), lambda: self.wl.save_account({"call": "OE2XYZ"}), lambda: self.wl.move([{"box": "out", "mid": "A"}], "trash")):
+            with self.assertRaises(mailbox.MailError) as caught:
+                forbidden()
+            self.assertEqual(str(caught.exception), "wl_wait")
+        await self.wl.disconnect()
+        self.assertEqual(await running, ("failed", "stopped"))
+        for answer, result in (("confirmed", "done"), ("abort", "failed")):
+            running = asyncio.ensure_future(self.session("new"))
+            while not self.wl.state["ask"]:
+                await asyncio.sleep(0.02)
+            self.assertEqual(self.wl.state["ask"]["kind"], "new")
+            await self.wl.answer("wrong", "confirmed")
+            await self.wl.answer("7", answer)
+            self.assertEqual((await running)[0], result)
+
+    async def test_account(self):
+        self.wl.save_account({"call": "", "password": ""})
+        self.assertTrue(self.config["winlink"]["password"])
+        self.wl.save_account({"call": "oe2xyz", "password": ""})
+        self.assertEqual((self.wl.call, self.config["winlink"]["password"]), ("OE2XYZ", ""))  # it was for the other callsign
+        for bad in ({"call": "../x"}, {"call": "OE1ABC/P"}, {"password": "a\nb"}):
+            with self.assertRaises(mailbox.MailError):
+                self.wl.save_account(bad)
+
+    async def test_simulation_sends_nothing(self):
+        wl = winlink.Winlink(self.config, self.config, True, asyncio.Event())
+        self.assertEqual(wl.modems(), ["sim", "telnet"])
+        wl.write({"to": "SIMULATION", "subject": "Hi", "text": "x"}, [])
+        sleep = asyncio.sleep
+        with mock.patch.object(winlink.asyncio, "sleep", lambda s: sleep(0)):
+            wl.connect("sim", "de")
+            await wl._task
+        self.assertEqual((wl.state["phase"], wl.state["received"], wl.state["sent"]), ("done", 4, 0))
+        out = wl.box().list("out")
+        self.assertEqual(len(out), 1)
+        self.assertTrue(wl.box().read("out", out[0]["mid"]).get("X-P2Ponly"))  # nor does Telnet later
+
+
 class XotaTest(unittest.IsolatedAsyncioTestCase):
     async def test_report(self):
         fake = FakeSpots()
@@ -856,7 +1050,7 @@ class UpdateTest(unittest.TestCase):
                 self.assertNotIn(key, found[path.stem], path.name)
                 found[path.stem][key] = json.loads(value)
                 self.assertTrue(json.loads(value).strip(), (path.name, key))
-        code = (folder / "app.js").read_text("utf-8")
+        code = "".join((folder / name).read_text("utf-8") for name in ("app.js", "winlink.js"))
         self.assertEqual(set(re.findall(r'(\w\w): "', code[code.index("const LANGS"):code.index("let lang")])), set(found))
         for name, texts in found.items():
             self.assertEqual(set(texts), set(found["en"]), name)
@@ -1455,6 +1649,37 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         async with http.request(method, self.base + path, json=data) as r:
             return r.status, (await r.json() if "json" in r.content_type else await r.text())
 
+    async def test_winlink(self):
+        """Everybody has his own mail, and only an administrator chooses the modems."""
+        await self.login()
+        admin, user = [aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=self.tls), cookie_jar=jar, headers=self.own) for jar in (self.http.cookie_jar, aiohttp.CookieJar(unsafe=True))]
+        self.addAsyncCleanup(admin.close)
+        self.addAsyncCleanup(user.close)
+        self.assertEqual((await self.call(admin, "PUT", "/api/club", {"on": True, "minutes": 0, "pause": 0}))[0], 200)
+        self.assertEqual((await self.call(admin, "POST", "/api/users", {"name": "OE1XYZ", "password": PASSWORD}))[0], 200)
+        self.assertEqual((await self.call(user, "POST", "/api/login", {"user": "OE1XYZ", "password": PASSWORD}))[0], 200)
+        mail = {"to": "DL1ABC", "subject": "Hi", "text": "geheim", "files": [{"name": "ä.html", "data": base64.b64encode(b"<b>").decode()}]}
+        status, answer = await self.call(user, "POST", "/api/winlink/message", mail)
+        self.assertEqual(status, 200)
+        mid = answer["mid"]
+        self.assertEqual((await self.call(admin, "GET", "/api/winlink/out"))[1]["rows"], [])
+        self.assertEqual((await self.call(admin, "GET", "/api/winlink/out/" + mid))[1], {"error": "wl_gone"})
+        self.assertEqual((await self.call(user, "GET", "/api/winlink/out/" + mid))[1]["text"], "geheim\n")
+        async with user.get(self.base + "/api/winlink/out/%s/0" % mid) as r:
+            self.assertEqual((await r.read(), r.headers["Content-Type"], r.headers["X-Content-Type-Options"], r.headers["Content-Security-Policy"]), (b"<b>", "application/octet-stream", "nosniff", "sandbox"))
+            self.assertIn("attachment", r.headers["Content-Disposition"])
+        self.assertEqual((await self.call(user, "PUT", "/api/modems", {"telnet": {"enabled": False}}))[0], 403)
+        self.assertEqual((await self.call(user, "POST", "/api/winlink/account", {"call": "OE1XYZ", "password": "Secret1"}))[0], 200)
+        settings = (await self.call(user, "GET", "/api/settings"))[1]
+        self.assertEqual(settings["winlink"], {"call": "OE1XYZ", "own": "OE1XYZ", "password": True, "modems": ["sim", "telnet"]})
+        self.assertNotIn("Secret1", json.dumps([settings, (await self.call(user, "GET", "/api/winlink"))[1]]))
+        self.assertEqual((await self.call(admin, "PUT", "/api/modems", {"telnet": {"enabled": False}}))[0], 200)
+        self.assertEqual((await self.call(user, "POST", "/api/winlink/connect", {"modem": "telnet"}))[0], 400)
+        for bad in ({"items": [{"box": "out", "mid": "../../config"}], "to": "trash"}, {"items": [{"box": "in", "mid": mid}], "to": "out"}, {"items": 3}):
+            self.assertEqual((await self.call(user, "POST", "/api/winlink/move", bad))[0], 400)
+        self.assertEqual((await self.call(user, "POST", "/api/winlink/contacts", {"contacts": [{"name": "Max", "address": "max@example.org"}]}))[0], 200)
+        self.assertEqual((await self.call(user, "GET", "/api/winlink"))[1]["contacts"], [{"name": "Max", "address": "max@example.org"}])
+
     async def test_club(self):
         await self.login()
         admin = aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=self.tls), cookie_jar=self.http.cookie_jar, headers=self.own)
@@ -1489,10 +1714,10 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.person("Admin", PASSWORD))[1], 200)
 
         # Nothing of the station's settings, not even to read.
-        for method, path in (("PUT", "/api/rig"), ("PUT", "/api/rotor"), ("PUT", "/api/antenna"), ("PUT", "/api/audio"), ("GET", "/api/sdr"), ("PUT", "/api/sdr"), ("PUT", "/api/tx"), ("PUT", "/api/cluster"), ("POST", "/api/system/reboot"), ("POST", "/api/system/upgrade"), ("PUT", "/api/remote"), ("GET", "/api/system"), ("GET", "/ws/terminal"), ("PUT", "/api/station"), ("PUT", "/api/club"), ("POST", "/api/users"),
+        for method, path in (("PUT", "/api/rig"), ("PUT", "/api/rotor"), ("PUT", "/api/antenna"), ("PUT", "/api/audio"), ("GET", "/api/sdr"), ("PUT", "/api/sdr"), ("PUT", "/api/tx"), ("PUT", "/api/cluster"), ("PUT", "/api/modems"), ("POST", "/api/system/reboot"), ("POST", "/api/system/upgrade"), ("PUT", "/api/remote"), ("GET", "/api/system"), ("GET", "/ws/terminal"), ("PUT", "/api/station"), ("PUT", "/api/club"), ("POST", "/api/users"),
                              ("DELETE", "/api/users?name=Eva"), ("POST", "/api/club/end"), ("PUT", "/api/mail"), ("GET", "/api/models"), ("POST", "/api/update/install"), ("POST", "/api/update/check")):
             self.assertEqual(await self.call(one, method, path, {}), (403, {"error": "admin"}), path)
-        self.assertEqual(set((await self.call(one, "GET", "/api/settings"))[1]), {"operator", "services"})
+        self.assertEqual(set((await self.call(one, "GET", "/api/settings"))[1]), {"operator", "services", "winlink"})
         # The place stays that of the station.
         self.assertEqual((await self.call(one, "PUT", "/api/operator", {"call": "OE1ABC/P", "name": "Max", "locator": "AA00"}))[1]["locator"], "JN87")
         self.assertEqual(self.server.config["station"]["call"], "OE4XYZ")

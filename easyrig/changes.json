@@ -1,5 +1,119 @@
 [
   {
+    "version": "0.23.0",
+    "date": "2026-12-27",
+    "notes": {
+      "de": [
+        "Winlink ist da: Ordner, Suche, Anhänge, Entwürfe, eigene Ordner, Adressbuch und Positionsmeldung wie in einem modernen E-Mail-Programm",
+        "Verbindung zu Winlink über das Internet (Telnet). Jeder Benutzer hat sein eigenes Postfach und trägt seinen Zugang in den Einstellungen unter Winlink ein",
+        "Neuer Bereich Modems in den Einstellungen. PACTOR, Packet Radio und VARA folgen",
+        "In der Simulation lässt sich alles mit erfundenen Nachrichten ausprobieren"
+      ],
+      "en": [
+        "Winlink is here: folders, search, attachments, drafts, own folders, address book and position report as in a modern mail program",
+        "Connection to Winlink over the internet (Telnet). Each user has his own mailbox and enters his account in the settings under Winlink",
+        "New area Modems in the settings. PACTOR, packet radio and VARA will follow",
+        "In the simulation everything can be tried with invented messages"
+      ],
+      "fr": [
+        "Winlink est là : dossiers, recherche, pièces jointes, brouillons, dossiers personnels, carnet d’adresses et rapport de position comme dans une messagerie moderne",
+        "Connexion à Winlink par Internet (Telnet). Chaque utilisateur a sa propre boîte et saisit son accès dans les réglages sous Winlink",
+        "Nouvelle rubrique Modems dans les réglages. PACTOR, packet radio et VARA suivront",
+        "Dans la simulation, tout peut être essayé avec des messages inventés"
+      ],
+      "es": [
+        "Ya está Winlink: carpetas, búsqueda, adjuntos, borradores, carpetas propias, libreta de direcciones e informe de posición como en un correo moderno",
+        "Conexión a Winlink por Internet (Telnet). Cada usuario tiene su propio buzón e introduce su acceso en los ajustes, en Winlink",
+        "Nueva sección Modems en los ajustes. PACTOR, packet radio y VARA vendrán después",
+        "En la simulación se puede probar todo con mensajes inventados"
+      ],
+      "pt": [
+        "O Winlink chegou: pastas, procura, anexos, rascunhos, pastas próprias, livro de endereços e relatório de posição como num programa de correio moderno",
+        "Ligação ao Winlink pela Internet (Telnet). Cada utilizador tem o seu próprio correio e introduz o acesso nas definições em Winlink",
+        "Nova área Modems nas definições. PACTOR, packet radio e VARA virão a seguir",
+        "Na simulação pode experimentar tudo com mensagens inventadas"
+      ],
+      "nl": [
+        "Winlink is er: mappen, zoeken, bijlagen, concepten, eigen mappen, adresboek en positiemelding zoals in een modern mailprogramma",
+        "Verbinding met Winlink via internet (Telnet). Elke gebruiker heeft zijn eigen postvak en vult zijn toegang in bij de instellingen onder Winlink",
+        "Nieuw onderdeel Modems in de instellingen. PACTOR, packet radio en VARA volgen",
+        "In de simulatie kun je alles uitproberen met verzonnen berichten"
+      ],
+      "da": [
+        "Winlink er her: mapper, søgning, vedhæftninger, kladder, egne mapper, adressebog og positionsrapport som i et moderne mailprogram",
+        "Forbindelse til Winlink over internettet (Telnet). Hver bruger har sin egen postkasse og indtaster sin adgang i indstillingerne under Winlink",
+        "Nyt område Modems i indstillingerne. PACTOR, packet radio og VARA følger",
+        "I simulationen kan alt afprøves med opdigtede beskeder"
+      ],
+      "sv": [
+        "Winlink är här: mappar, sökning, bilagor, utkast, egna mappar, adressbok och positionsrapport som i ett modernt e-postprogram",
+        "Anslutning till Winlink via internet (Telnet). Varje användare har sin egen brevlåda och anger sin åtkomst i inställningarna under Winlink",
+        "Nytt område Modems i inställningarna. PACTOR, packet radio och VARA följer",
+        "I simuleringen kan allt provas med påhittade meddelanden"
+      ],
+      "nb": [
+        "Winlink er her: mapper, søk, vedlegg, kladder, egne mapper, adressebok og posisjonsrapport som i et moderne e-postprogram",
+        "Tilkobling til Winlink over internett (Telnet). Hver bruker har sin egen postkasse og legger inn tilgangen i innstillingene under Winlink",
+        "Nytt område Modems i innstillingene. PACTOR, packet radio og VARA kommer senere",
+        "I simuleringen kan alt prøves med oppdiktede meldinger"
+      ],
+      "ru": [
+        "Появился Winlink: папки, поиск, вложения, черновики, свои папки, адресная книга и отчёт о местоположении, как в современной почтовой программе",
+        "Соединение с Winlink через интернет (Telnet). У каждого пользователя своя почта, доступ вводится в настройках в разделе Winlink",
+        "Новый раздел Modems в настройках. PACTOR, пакетное радио и VARA появятся позже",
+        "В симуляции всё можно попробовать на вымышленных сообщениях"
+      ],
+      "zh": [
+        "Winlink 来了：文件夹、搜索、附件、草稿、自建文件夹、通讯录和位置报告，如同现代邮件程序",
+        "通过互联网（Telnet）连接 Winlink。每个用户有自己的邮箱，在设置的 Winlink 中填写账户",
+        "设置中新增 Modems 部分。PACTOR、分组无线电和 VARA 将陆续推出",
+        "在模拟中可用虚构消息试用全部功能"
+      ],
+      "ja": [
+        "Winlink に対応：フォルダー、検索、添付、下書き、独自フォルダー、アドレス帳、位置レポートを最新のメールソフトのように使えます",
+        "インターネット経由（Telnet）で Winlink に接続。各ユーザーは自分のメールボックスを持ち、設定の Winlink でアカウントを入力します",
+        "設定に新しい Modems の項目。PACTOR、パケット通信、VARA は今後対応します",
+        "シミュレーションでは架空のメッセージですべて試せます"
+      ],
+      "ko": [
+        "Winlink 지원: 폴더, 검색, 첨부, 임시 보관, 개인 폴더, 주소록, 위치 보고를 최신 메일 프로그램처럼 사용합니다",
+        "인터넷(Telnet)으로 Winlink에 연결합니다. 사용자마다 자신의 편지함이 있으며 설정의 Winlink에서 계정을 입력합니다",
+        "설정에 새로운 Modems 항목. PACTOR, 패킷 라디오, VARA는 이후에 추가됩니다",
+        "시뮬레이션에서는 가상의 메시지로 모두 시험해 볼 수 있습니다"
+      ],
+      "it": [
+        "Arriva Winlink: cartelle, ricerca, allegati, bozze, cartelle proprie, rubrica e rapporto di posizione come in un moderno programma di posta",
+        "Collegamento a Winlink via Internet (Telnet). Ogni utente ha la propria casella e inserisce l’accesso nelle impostazioni, in Winlink",
+        "Nuova sezione Modems nelle impostazioni. PACTOR, packet radio e VARA seguiranno",
+        "Nella simulazione si può provare tutto con messaggi inventati"
+      ],
+      "cs": [
+        "Winlink je tady: složky, hledání, přílohy, koncepty, vlastní složky, adresář a hlášení polohy jako v moderním poštovním programu",
+        "Spojení s Winlinkem přes internet (Telnet). Každý uživatel má vlastní schránku a svůj přístup zadá v nastavení pod Winlink",
+        "Nová část Modems v nastavení. PACTOR, packet radio a VARA budou následovat",
+        "V simulaci lze vše vyzkoušet s vymyšlenými zprávami"
+      ],
+      "pl": [
+        "Winlink już jest: foldery, wyszukiwanie, załączniki, szkice, własne foldery, książka adresowa i raport pozycji jak w nowoczesnym programie pocztowym",
+        "Połączenie z Winlink przez internet (Telnet). Każdy użytkownik ma własną skrzynkę i wpisuje swój dostęp w ustawieniach w Winlink",
+        "Nowa część Modems w ustawieniach. PACTOR, packet radio i VARA będą później",
+        "W symulacji można wszystko wypróbować na zmyślonych wiadomościach"
+      ],
+      "hr": [
+        "Stigao je Winlink: mape, pretraga, privici, skice, vlastite mape, adresar i izvješće o položaju kao u modernom programu za poštu",
+        "Veza s Winlinkom preko interneta (Telnet). Svaki korisnik ima svoj sandučić i upisuje svoj pristup u postavkama pod Winlink",
+        "Novi dio Modems u postavkama. PACTOR, packet radio i VARA slijede",
+        "U simulaciji se sve može isprobati s izmišljenim porukama"
+      ],
+      "hu": [
+        "Itt a Winlink: mappák, keresés, mellékletek, piszkozatok, saját mappák, címjegyzék és helyzetjelentés, mint egy modern levelezőben",
+        "Kapcsolat a Winlinkkel az interneten át (Telnet). Minden felhasználónak saját postafiókja van, hozzáférését a beállításokban a Winlink alatt adja meg",
+        "Új Modems rész a beállításokban. A PACTOR, a packet radio és a VARA később jön",
+        "A szimulációban minden kipróbálható kitalált üzenetekkel"
+      ]
+    }
+  },
+  {
     "version": "0.22.2",
     "date": "2026-12-27",
     "notes": {

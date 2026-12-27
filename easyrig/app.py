@@ -1,6 +1,7 @@
 """Web server: pages, API and the two WebSockets (state and audio)."""
 
 import asyncio
+import base64
 import json
 import logging
 import os
@@ -8,7 +9,7 @@ import re
 import ssl
 import time
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from aiohttp import WSMsgType, web
 
@@ -19,7 +20,8 @@ from .countries import country
 from .lookup import SERVICES, Lookup
 from .origin import Origins
 from .logbook import Logbook, LogError
-from . import club, cluster, mail, rotor, sdr, tx, ultrabeam
+from .mailbox import MailError
+from . import club, cluster, mail, rotor, sdr, tx, ultrabeam, winlink
 from .rig import Rig, check_settings
 from .tasks import end
 from .system import System, characters, size
@@ -32,8 +34,8 @@ log = logging.getLogger("easyrig")
 STATIC = Path(__file__).parent / "static"
 OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset", "/api/busy"}
 # All that the users of a club station may do, everything else is for the administrator.
-FOR_USERS = re.compile(r"GET (/ws|/ws/audio|/ws/spectrum|/ws/mic|/api/(spots|lines|worked|weather|xota|settings|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt))"
-                       r"|POST /api/(log|log/import|log/\d+/send|password)|PUT /api/(operator|targets|services|log/\d+)|DELETE /api/log/\d+")
+FOR_USERS = re.compile(r"GET (/ws|/ws/audio|/ws/spectrum|/ws/mic|/api/(spots|lines|worked|weather|xota|settings|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
+                       r"|POST /api/(log|log/import|log/\d+/send|password|winlink/\w+)|PUT /api/(operator|targets|services|log/\d+)|DELETE /api/log/\d+")
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; connect-src 'self' wss:; img-src 'self' data:; "
                                "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
@@ -111,7 +113,7 @@ class Server:
         self.done, self.restart = asyncio.Event(), False
         self.lookup, self.weather = Lookup(self.config), Weather(self.config)
         self.xota = Xota()
-        self.uploader = None  # needs the running loop
+        self.uploader = self.winlink = None  # need the running loop
         self.ssl = None
 
     # -- start and stop ---------------------------------------------------
@@ -171,6 +173,12 @@ class Server:
         r.add_get("/api/call", self.get_call)
         r.add_get("/api/lookup", self.get_lookup)
         r.add_put("/api/services", self.put_services)
+        r.add_put("/api/modems", self.put_modems)
+        r.add_get("/api/winlink", self.get_winlink)
+        r.add_get(r"/api/winlink/{box:\w+}", self.get_mails)
+        r.add_get(r"/api/winlink/{box:\w+}/{mid:[\w-]+}", self.get_mail)
+        r.add_get(r"/api/winlink/{box:\w+}/{mid:[\w-]+}/{index:\d+}", self.get_attachment)
+        r.add_post(r"/api/winlink/{action:\w+}", self.do_winlink)
         r.add_get("/ws", self.ws_state)
         r.add_get("/ws/audio", self.ws_audio)
         r.add_get("/ws/spectrum", self.ws_spectrum)
@@ -210,6 +218,7 @@ class Server:
         for device in (self.rig, self.rotor, self.antenna):
             device.start()
         self.uploader = Uploader(self.config, self.log, self.sim)
+        self.winlink = winlink.Winlink(self.config, self.config, self.sim, self.rig.changed)
         self._members_lock = asyncio.Lock()
         await self._sync_members()
         await self.origins.refresh()
@@ -219,6 +228,7 @@ class Server:
         finally:
             await self.ft.stop()
             await self.tx.stop()  # before everything else
+            await self.winlink.close()
             await end(*self._tasks)
             for ws in list(self.people):
                 await ws.close(code=1001)
@@ -293,8 +303,9 @@ class Server:
             await asyncio.sleep(0.1)
 
     async def _push(self, ws, last):
-        diff = {}
-        for name, device in (("rig", self.rig), ("rotor", self.rotor), ("antenna", self.antenna), ("sdr", self.sdr), ("tx", self.tx), ("cluster", self.cluster), ("ft", self.ft)):
+        diff, user = {}, self.people.get(ws, ("", ""))[1]
+        mine = self.winlink if user == auth.ADMIN else getattr(self.members.get(user), "winlink", None)
+        for name, device in (*([("winlink", mine)] if mine else []), ("rig", self.rig), ("rotor", self.rotor), ("antenna", self.antenna), ("sdr", self.sdr), ("tx", self.tx), ("cluster", self.cluster), ("ft", self.ft)):
             seen = last.setdefault(name, {})
             changed = {k: v for k, v in device.state.items() if k not in seen or seen[k] != v}
             if changed:
@@ -373,9 +384,9 @@ class Server:
                 await self.members.pop(name).close()
             for name in wanted:
                 if name not in self.members:
-                    self.members[name] = club.Member(self.config, name, self.sim)
+                    self.members[name] = club.Member(self.config, name, self.sim, self.rig.changed)
             if self.config["club"]["on"] and not self.club_book:
-                self.club_book = club.Member(self.config, None, self.sim)
+                self.club_book = club.Member(self.config, None, self.sim, self.rig.changed)
             elif self.club_book and not self.config["club"]["on"]:
                 old, self.club_book = self.club_book, None
                 await old.close()
@@ -741,11 +752,11 @@ class Server:
         mine = self._mine(request)
         services = {**mine.lookup.info(), **mine.uploader.info()}
         if not club.is_admin(self.config, request["user"]):
-            return web.json_response({"operator": mine.config["station"], "services": services})
+            return web.json_response({"operator": mine.config["station"], "services": services, "winlink": self._account(mine)})
         info = await self._hash(self.certs.info)
         return web.json_response({
             "operator": None if mine is self else mine.config["station"], "station": self.config["station"], "rig": self.config["rig"], "rotor": self.config["rotor"], "antenna": self.config["antenna"], "rotors": self.rotors, "audio": self.config["audio"], "sdr": self.config["sdr"], "tx": self.config["tx"], "cluster": self._cluster_info(), "system": self.system.info(), "remote": self._remote(request), "services": services,
-            "ports": serial_ports(self.sim), "sounds": await audio.list_devices(self.sim), "tls": info, "club": self._club(), "mail": self._mail(),
+            "ports": serial_ports(self.sim), "sounds": await audio.list_devices(self.sim), "tls": info, "club": self._club(), "mail": self._mail(), "modems": self.config["modems"], "winlink": self._account(mine),
             "club_services": {**self.club_book.lookup.info(), **self.club_book.uploader.info()} if self.club_book else None})
 
     async def put_operator(self, request):
@@ -989,6 +1000,89 @@ class Server:
             await end(*tasks)
             log.warning("terminal closed (%s)", user)
         return ws
+
+    # -- Winlink ------------------------------------------------------------
+
+    @staticmethod
+    def _account(mine):
+        own = mine.config["winlink"]
+        return {"call": mine.winlink.call, "own": own["call"], "password": bool(own["password"]), "modems": mine.winlink.modems()}
+
+    async def put_modems(self, request):
+        self.config["modems"] = winlink.check_modems(await request.json())
+        self.config.save()
+        return web.json_response(self.config["modems"])
+
+    @staticmethod
+    def _since(request):
+        """Midnight where the user is."""
+        text = request.query.get("since", "")
+        return int(text) if re.fullmatch(r"\d{1,11}", text) else int(time.time()) - 86400
+
+    async def get_winlink(self, request):
+        mine, since = self._mine(request).winlink, self._since(request)
+        return web.json_response(await self._hash(mine.info, since))
+
+    async def get_mails(self, request):
+        box, search, since = self._mine(request).winlink.box(), request.query.get("q", "")[:100], self._since(request)
+        try:
+            rows = await self._hash(box.list, request.match_info["box"], search, since)
+        except MailError as err:
+            return problem(str(err))
+        return web.json_response({"rows": rows[:2000]})
+
+    async def get_mail(self, request):
+        box, mid = request.match_info["box"], request.match_info["mid"]
+        try:
+            message = self._mine(request).winlink.box().read(box, mid)
+        except MailError as err:
+            return problem(str(err))
+        return web.json_response({"box": box, "mid": mid, "size": len(message.bytes()), **message.content()})
+
+    async def get_attachment(self, request):
+        """Never shown as a page: whatever is in there comes from outside."""
+        try:
+            files = self._mine(request).winlink.box().read(request.match_info["box"], request.match_info["mid"]).files
+            name, data = files[int(request.match_info["index"])]
+        except (MailError, IndexError):
+            return problem("wl_gone", 404)
+        return web.Response(body=data, content_type="application/octet-stream", headers={"Content-Disposition": "attachment; filename*=UTF-8''" + quote(name, safe=""), "Content-Security-Policy": "sandbox"})
+
+    async def do_winlink(self, request):
+        mine, action, data = self._mine(request).winlink, request.match_info["action"], await request.json()
+        result = {}
+        try:
+            if action == "message":
+                files = [(str(f["name"]), base64.b64decode(f["data"], validate=True)) for f in (data.get("files") or [])[:20]]
+                result = {"mid": await self._hash(mine.write, data, files)}
+                mine.touch()
+            elif action == "report":
+                mine.report(data.get("lat"), data.get("lon"), data.get("comment"))
+            elif action == "move":
+                mine.move(data["items"], data.get("to"))
+            elif action == "mark":
+                mine.mark(data["box"], data["mid"], bool(data.get("unread")))
+            elif action == "folder":
+                result = mine.add_folder(data.get("name", ""))
+            elif action == "drop":
+                mine.drop_folder(data.get("id"))
+            elif action == "contacts":
+                mine.save_contacts(data["contacts"])
+            elif action == "account":
+                mine.save_account(data)
+            elif action == "connect":
+                mine.connect(data.get("modem"), str(data.get("lang", "en")))
+            elif action == "disconnect":
+                await mine.disconnect()
+            elif action == "answer":
+                await mine.answer(data.get("id"), data.get("value"))
+            else:
+                return problem("invalid", 404)
+        except MailError as err:
+            return problem(str(err))
+        except (ValueError, TypeError, KeyError, AttributeError):
+            return problem("invalid")
+        return web.json_response(result)
 
     # -- logbook ----------------------------------------------------------
 

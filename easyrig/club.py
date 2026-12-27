@@ -12,6 +12,7 @@ from .logbook import Logbook
 from .lookup import Lookup
 from .tasks import end
 from .upload import Uploader
+from .winlink import Winlink
 
 AWAY = 120  # seconds without an open page until the station is free again
 
@@ -61,13 +62,15 @@ class UserConfig(Config):
 class Member:
     """Everything that belongs to one user or, without a name, to the club: settings, logbook, callbook access and uploads."""
 
-    def __init__(self, main, name, sim):
+    def __init__(self, main, name, sim, changed):
         self.config = UserConfig(main, name)
         self.log, self.lookup = Logbook(self.config.dir), Lookup(self.config)
         self.uploader = Uploader(self.config, self.log, sim, lambda: main["services"]["clublog"]["key"])
         self._task = asyncio.ensure_future(self.uploader.run())
+        self.winlink = Winlink(self.config, main, sim, changed)
 
     async def close(self):
+        await self.winlink.close()
         await end(self._task)
         self.log.close()
 

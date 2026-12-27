@@ -1,0 +1,312 @@
+// The page Winlink: folders, list, message, connection, and the windows for writing, address book and position.
+// app.js hands over its helpers, so that this file has no state of its own except for what is open.
+
+const FIXED = ["in", "out", "sent", "drafts", "archive", "trash"], FILTERS = ["today", "files", "urgent"];
+const DRAW = {
+  in: "M3 13l3-8h12l3 8v6H3zM3 13h5l1.500 3h5l1.500-3h5", out: "M6 9l-3 5v5h18v-5l-3-5M3 14h5l1.500 2.500h5L16 14h5M12 12V3M8.500 6.500L12 3l3.500 3.500", sent: "M3 11l18-8-7 18-3-7z",
+  drafts: "M6 3h9l4 4v14H6zM9 12h7M9 16h7", archive: "M3 5h18v4H3zM5 9v11h14V9M10 13h4", trash: "M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14", folder: "M3 6h6l2 2h10v11H3z",
+  files: "M20 11l-8 8a5 5 0 0 1-7-7l8-8a3.500 3.500 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l7-7", urgent: "M12 3l10 18H2zM12 10v5M12 18v.5", today: "M4 6h16v15H4zM4 10h16M8 3v4M16 3v4",
+  write: "M4 20h16M14 4l4 4L9 17l-5 1 1-5z", re: "M10 6L4 12l6 6M4 12h10a6 6 0 0 1 6 6", all: "M11 6l-6 6 6 6M7 6l-6 6 6 6M5 12h10a6 6 0 0 1 6 6", fw: "M14 6l6 6-6 6M20 12H10a6 6 0 0 0-6 6",
+  pos: "M12 21s7-6 7-11a7 7 0 1 0-14 0c0 5 7 11 7 11zM12 8v4", book: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-5 4-7 8-7s8 2 8 7", mail: "M3 6h18v13H3zM3 7l9 7 9-7", plus: "M12 5v14M5 12h14", del: "M5 5l14 14M19 5L5 19",
+};
+const BIG = 60000, WIDE = 800; // pictures above that many bytes are made smaller, to at most so many pixels
+const LIMIT = 120000;
+
+export function winlinkPage(ctx) {
+  const { h, g, t, api, fail, field, options, press, store, winlink, live, slim, side, openSettings } = ctx, lang = ctx.lang();
+  const open = winlinkPage.open ||= { box: "in", mid: "", search: "" };
+  const draw = (kind, size = 18) => g("svg", { viewBox: "0 0 24 24", width: size, height: size, fill: "none", stroke: "currentColor", "stroke-width": 1.8, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, g("path", { d: DRAW[kind] }));
+  const tool = (kind, label, onclick) => h("button.b.small.tool", { type: "button", title: label, "aria-label": label, onclick }, draw(kind));
+  const midnight = () => Math.floor(new Date().setHours(0, 0, 0, 0) / 1000);
+  const bytes = (n) => (n < 1000 ? `${n} B` : `${(n / 1000).toLocaleString(lang, { maximumFractionDigits: n < 100000 ? 1 : 0 })} kB`);
+  const day = (time) => {
+    const d = new Date(time * 1000), ago = (midnight() - time) / 86400;
+    if (ago <= 0) return d.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
+    return ago <= 1 ? t("wlYest") : d.toLocaleDateString(lang, { day: "2-digit", month: "2-digit", ...(ago > 300 ? { year: "2-digit" } : {}) });
+  };
+  const send = (action, data = {}) => api("POST", "winlink/" + action, data);
+
+  let info = { folders: [], contacts: [], modems: [], counts: {}, call: "", locator: "" }, rows = [], message = null, seen = -1, busy = false;
+  const note = h("p.error.note", { role: "status" });
+  const tell = (err) => { note.textContent = err ? fail(err.message) : ""; };
+  const act = async (work) => { try { tell(); await work(); } catch (err) { tell(err); } };
+  const nameOf = (box) => info.folders.find((f) => f.id === box)?.name || t("bx_" + box);
+
+  // -- folders and list
+  const boxes = h("nav.wlboxes", { "aria-label": t("wlBox") }), list = h("div.wllist", { role: "listbox", "aria-label": t("wlMsgs") }), read = h("article.wlread", { tabindex: -1 });
+  const search = h("input.i", { type: "search", placeholder: t("wlSearch"), "aria-label": t("wlSearch"), value: open.search });
+  let timer = 0;
+  search.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => { open.search = search.value; load(); }, 250); });
+
+  const showBoxes = () => {
+    const button = (box, kind, name, badge) => h("button", { type: "button", "aria-current": box === open.box ? "page" : null, onclick: () => { open.box = box; open.mid = ""; message = null; showBoxes(); showMessage(); load(); } },
+      draw(kind), h("span", null, name), badge ? h("b", null, String(badge)) : null);
+    const count = (box) => info.counts[box] || [0, 0];
+    boxes.replaceChildren(h("div.cap", null, t("wlBox")),
+      ...FIXED.map((b) => button(b, b, t("bx_" + b), b === "out" || b === "drafts" ? count(b)[0] : b === "trash" ? 0 : count(b)[1])),
+      h("div.cap", null, t("wlFolders"), h("button.icon", { type: "button", title: t("wlAdd"), "aria-label": t("wlAdd"), onclick: addFolder }, draw("plus", 15))),
+      ...info.folders.map((f) => button(f.id, "folder", f.name, count(f.id)[1])),
+      h("div.cap", null, t("wlQuick")), ...FILTERS.map((f) => button(f, f, t("bx_" + f), count(f)[0])));
+  };
+  const showList = () => {
+    const focused = list.contains(document.activeElement) && document.activeElement.dataset.mid;
+    const outward = ["out", "sent", "drafts"];
+    list.replaceChildren(...rows.map((r) => h("button.wlrow" + (r.unread ? ".unread" : ""), { type: "button", role: "option", "aria-selected": String(r.mid === open.mid), "data-mid": r.mid, onclick: () => pick(r) },
+      h("span", null, h("strong", null, outward.includes(r.box) ? `${t("wlTo")}: ${r.to.join(", ") || "–"}` : r.from), h("time", null, day(r.time))),
+      h("span.subject", null, r.level !== "R" ? h("em", { title: t("lv_" + r.level) }, draw("urgent", 14)) : null, r.files ? draw("files", 14) : null, h("span", null, r.subject || t("wlNoSubj"))),
+      h("span.preview", null, r.preview))));
+    if (focused) list.querySelector(`[data-mid="${focused}"]`)?.focus();
+    if (!rows.length) list.append(h("p.empty", null, t("wlNone")));
+    if (open.box === "trash" && rows.length) list.append(h("div.empty", null, h("button.b.small", { type: "button", onclick: () => confirm(t("wlEmptyQ")) && act(() => send("move", { items: rows.map(({ box, mid }) => ({ box, mid })), to: null })) }, t("wlEmpty"))));
+    const own = info.folders.find((f) => f.id === open.box);
+    if (own) list.append(h("div.empty", null, h("button.b.small", { type: "button", onclick: () => confirm(t("wlDropQ")) && act(async () => { open.box = "in"; await send("drop", { id: own.id }); }) }, t("wlDrop"))));
+  };
+  list.addEventListener("keydown", (e) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key], at = rows.findIndex((r) => r.mid === (e.target.dataset?.mid || open.mid));
+    if (e.key === "Delete" && message) { e.preventDefault(); remove(); }
+    if (!step || !rows[at + step]) return;
+    e.preventDefault();
+    pick(rows[at + step]).then(() => list.querySelector(`[data-mid="${rows[at + step].mid}"]`)?.focus());
+  });
+
+  const load = async () => {
+    const box = open.box;
+    try {
+      const [all, found] = await Promise.all([api("GET", `winlink?since=${midnight()}`), api("GET", `winlink/${box}?since=${midnight()}&q=${encodeURIComponent(open.search)}`)]);
+      if (box !== open.box || !list.isConnected) return;
+      info = all;
+      rows = found.rows;
+      if (message && !rows.some((r) => r.mid === message.mid)) { message = null; open.mid = ""; }
+      showBoxes();
+      showList();
+      if (!message) showMessage();
+      showModems();
+      ctx.update();
+    } catch (err) {
+      if (err.message === "invalid" && !FIXED.includes(box)) { open.box = "in"; load(); } else tell(err);
+    }
+  };
+  const pick = async (r) => {
+    await act(async () => {
+      message = await api("GET", `winlink/${r.box}/${r.mid}`);
+      open.mid = r.mid;
+      showList();
+      showMessage();
+      if (read.offsetTop > list.offsetTop + 10) read.scrollIntoView({ block: "nearest", behavior: "smooth" }); // one below the other on a phone
+      if (r.unread) await send("mark", { box: r.box, mid: r.mid, unread: false });
+    });
+  };
+
+  // -- one message
+  const move = (to) => act(async () => {
+    const at = rows.findIndex((r) => r.mid === message.mid), next = rows[at + 1] || rows[at - 1], { box, mid } = message;
+    await send("move", { items: [{ box, mid }], to });
+    message = null;
+    open.mid = "";
+    rows = rows.filter((r) => r.mid !== mid);
+    if (next && innerWidth > 900) await pick(next); else showMessage();
+  });
+  const remove = () => { if (!message) return; if (message.box !== "trash") move("trash"); else if (confirm(t("wlDelQ"))) move(null); };
+  /** Addresses in the text become links; everything stays text. */
+  const linked = (text) => text.split(/(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)])/).map((part, i) => (i % 2 ? h("a", { href: part, target: "_blank", rel: "noopener noreferrer" }, part) : part));
+  const showMessage = () => {
+    const m = message, tools = [[reply, false], [replyAll, false], [forward, false], [archive, false], [trash, false], [unread, false], [target, false]];
+    for (const [b] of tools) b.disabled = !m;
+    if (m && ["drafts", "out"].includes(m.box)) for (const b of [reply, replyAll, archive, unread]) b.disabled = true;
+    target.replaceChildren(...options([["", t("wlMove")], ...["in", "archive", ...info.folders.map((f) => f.id)].filter((b) => b !== m?.box).map((b) => [b, nameOf(b)])], ""));
+    if (!m) { read.replaceChildren(h("p.empty", null, rows.length ? t("wlPick") : "")); return; }
+    const known = info.contacts.some((c) => c.address.toLowerCase() === m.from.toLowerCase());
+    read.replaceChildren(h("header", null, h("h2", null, m.level !== "R" && h("em", null, draw("urgent"), t("lv_" + m.level)), m.subject || t("wlNoSubj")),
+      h("div.quiet", null, `${t("wlFrom")} `, h("strong", null, m.from), ` ${t("wlToL")} ${m.to.join(", ") || "–"}${m.cc.length ? `, Cc ${m.cc.join(", ")}` : ""}`),
+      h("div.quiet", null, `${new Date(m.time * 1000).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" })}, ${bytes(m.size)}`,
+        !known && !["out", "sent", "drafts"].includes(m.box) && h("button.link", { type: "button", onclick: () => book({ name: "", address: m.from }) }, t("wlKeep")))),
+      ["drafts", "out"].includes(m.box) && h("div", null, h("button.b.small", { type: "button", onclick: () => act(() => edit(m)) }, draw("write", 15), t("edit"))) || "",
+      h("div.text", null, linked(m.text)),
+      m.files.length ? h("div.files", null, h("strong", null, t("wlFiles")), m.files.map((f, i) => h("a.b.small", { href: `/api/winlink/${m.box}/${m.mid}/${i}`, download: f.name }, draw("files", 15), `${f.name} (${bytes(f.size)})`))) : "");
+    read.scrollTop = 0;
+  };
+
+  // -- writing
+  const quote = (m) => `\n\n${m.from}, ${new Date(m.time * 1000).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" })}:\n${m.text.trimEnd().split("\n").map((l) => (">" + (l.startsWith(">") ? "" : " ") + l).trimEnd()).join("\n")}\n`;
+  const again = (prefix, subject) => (new RegExp(`^${prefix}:`, "i").test(subject) ? subject : `${prefix}: ${subject}`);
+  const kept = (m) => m.files.map((f, index) => ({ ...f, from: { box: m.box, mid: m.mid, index } }));
+  const answer = (everybody) => {
+    const m = message, me = info.call.toLowerCase(), rest = everybody ? [...m.to, ...m.cc].filter((a) => a.toLowerCase() !== me && a.toLowerCase() !== m.from.toLowerCase()) : [];
+    compose({ to: (m.box === "sent" ? m.to : [m.from]).join(", "), cc: rest.join(", "), subject: again("Re", m.subject), text: quote(m) });
+  };
+  const edit = async (m) => {
+    if (m.box === "out") { await send("move", { items: [{ box: "out", mid: m.mid }], to: "drafts" }); m = { ...m, box: "drafts" }; }
+    compose({ to: m.to.join(", "), cc: m.cc.join(", "), subject: m.subject, text: m.text, level: m.level, files: kept(m), replaces: m.mid });
+  };
+  const small = async (file) => {
+    if (!/^image\/(jpeg|png|webp|bmp)$/.test(file.type) || file.size < BIG) return file;
+    try {
+      const picture = await createImageBitmap(file), scale = Math.min(1, WIDE / Math.max(picture.width, picture.height)), canvas = h("canvas", { width: Math.round(picture.width * scale), height: Math.round(picture.height * scale) });
+      canvas.getContext("2d").drawImage(picture, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.55));
+      return blob && blob.size < file.size ? new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg") : file;
+    } catch { return file; }
+  };
+  const coded = (file) => new Promise((done, bad) => { const r = new FileReader(); r.onload = () => done(r.result.slice(r.result.indexOf(",") + 1)); r.onerror = () => bad(new Error("other")); r.readAsDataURL(file); });
+  const contacts = (input) => {
+    const pickOne = h("select.i", { "aria-label": t("wlBook"), onchange: () => {
+      if (pickOne.value) input.value = [...input.value.split(/[\s,;]+/).filter(Boolean), pickOne.value].join(", ");
+      pickOne.value = "";
+    }, disabled: !info.contacts.length }, options([["", t("wlBook")], ...info.contacts.map((c) => [c.address, c.name ? `${c.name} (${c.address})` : c.address])], ""));
+    return pickOne;
+  };
+  function compose(start = {}) {
+    const line = (value, attrs) => h("input.i", { value: value || "", autocomplete: "off", ...attrs });
+    const to = line(start.to, { maxlength: 1000, autocapitalize: "none", spellcheck: "false" }), cc = line(start.cc, { maxlength: 1000, autocapitalize: "none", spellcheck: "false" }), subject = line(start.subject, { maxlength: 100 });
+    const level = h("select.i", null, options(["R", "P", "O", "Z"].map((l) => [l, t("lv_" + l)]), start.level || "R")), text = h("textarea.i", { rows: 12, value: start.text || "" });
+    const shrink = h("input", { type: "checkbox", checked: true }), error = h("p.error.note", { role: "alert" }), size = h("span.quiet"), shown = h("div.files");
+    let files = [...(start.files || [])], dirty = false;
+    const show = () => {
+      shown.replaceChildren(...files.map((f, i) => h("span.b.small", null, draw("files", 15), `${f.name} (${bytes(f.size)})`, h("button.icon.del", { type: "button", title: t("del"), "aria-label": `${t("del")}: ${f.name}`, onclick: () => { files.splice(i, 1); dirty = true; show(); } }, draw("del", 13)))));
+      const all = files.reduce((sum, f) => sum + f.size, new Blob([text.value]).size);
+      size.textContent = `${bytes(all)} / ${bytes(LIMIT)}`;
+      size.className = all > LIMIT ? "error" : "quiet";
+    };
+    const file = h("input", { type: "file", multiple: true, hidden: true, onchange: async () => {
+      for (const f of [...file.files]) files.push(shrink.checked ? await small(f) : f);
+      file.value = "";
+      dirty = true;
+      show();
+    } });
+    const store_ = async (draft) => {
+      try {
+        const fresh = files.filter((f) => !f.from);
+        const { mid } = await send("message", { draft, to: to.value, cc: cc.value, subject: subject.value, text: text.value, level: level.value, replaces: start.replaces || "", keep: files.filter((f) => f.from).map((f) => f.from),
+          files: await Promise.all(fresh.map(async (f) => ({ name: f.name, data: await coded(f) }))) });
+        if (draft && mid) open.mid = "";
+        box.close();
+      } catch (err) { error.textContent = fail(err.message); }
+    };
+    // ESC must not throw away what somebody has written.
+    const leave = () => (dirty ? store_(true) : box.close());
+    const box = h("dialog.panel.wlwrite", { "aria-label": t("wlNew"), oncancel: (e) => { e.preventDefault(); leave(); }, onclose: () => box.remove() }, h("form.stack.close", { oninput: () => { dirty = true; show(); }, onsubmit: (e) => { e.preventDefault(); store_(false); } },
+      h("h2", null, t("wlNew")), h("div.wladdr", null, field(t("wlTo"), to), contacts(to)), h("p.quiet", null, t("wlToN")), h("div.wladdr", null, field("Cc", cc), contacts(cc)),
+      h("div.wladdr", null, field(t("wlSubj"), subject), field(t("wlLevel"), level)), field(t("wlText"), text),
+      h("div.row.apart", null, h("div.row", null, h("button.b.small", { type: "button", onclick: () => file.click() }, draw("files", 15), t("wlAttach")), file, h("label.row", null, shrink, t("wlShrink"))), size), shown, error,
+      h("div.row", null, h("button.b.main", { type: "submit" }, t("wlQueue")), h("button.b", { type: "button", onclick: () => store_(true) }, t("wlDraft")), h("button.b", { type: "button", onclick: () => { if (!dirty || confirm(t("wlTossQ"))) box.close(); } }, t("cancel"))),
+      h("p.quiet", null, t("wlQueueN"))));
+    document.body.append(box);
+    show();
+    box.showModal();
+    (start.to ? text : to).focus();
+    text.setSelectionRange(0, 0);
+  }
+
+  // -- address book, position, folder
+  function book(start) {
+    let all = info.contacts.map((c) => ({ ...c }));
+    const name = h("input.i", { maxlength: 60, value: start?.name || "" }), where = h("input.i", { maxlength: 100, value: start?.address || "", autocapitalize: "none", spellcheck: "false", required: true }), error = h("p.error.note", { role: "alert" }), body = h("tbody");
+    const keep = async (next) => { try { await send("contacts", { contacts: next }); info = await api("GET", `winlink?since=${midnight()}`); all = info.contacts.map((c) => ({ ...c })); error.textContent = ""; show(); showMessage(); return true; } catch (err) { error.textContent = fail(err.message); return false; } };
+    const show = () => body.replaceChildren(...all.map((c, i) => h("tr", null, h("td", null, c.name), h("td", null, c.address), h("td", null, h("div.tools", null,
+      h("button.icon", { type: "button", title: t("wlNew"), "aria-label": `${t("wlNew")}: ${c.address}`, onclick: () => { box.close(); compose({ to: c.address }); } }, draw("write")),
+      h("button.icon.del", { type: "button", title: t("del"), "aria-label": `${t("del")}: ${c.address}`, onclick: () => keep(all.filter((_, n) => n !== i)) }, draw("del")))))));
+    const box = h("dialog.panel.wlbook", { "aria-label": t("wlBook"), onclose: () => box.remove() }, h("form.stack.close", { onsubmit: async (e) => { e.preventDefault(); if (await keep([...all.filter((c) => c.address.toLowerCase() !== where.value.trim().toLowerCase()), { name: name.value, address: where.value }])) { name.value = where.value = ""; name.focus(); } } },
+      h("h2", null, t("wlBook")), h("div.scroll", null, h("table.short", null, body)), h("div.wladdr", null, field(t("name"), name), field(t("wlAddr"), where)), error,
+      h("div.row", null, h("button.b.main", { type: "submit" }, t("wlKeep")), h("button.b", { type: "button", onclick: () => box.close() }, t("wlClose")))));
+    document.body.append(box);
+    show();
+    box.showModal();
+    name.focus();
+  }
+  function position() {
+    const at = ctx.coordinates(info.locator || ""), number = (value, most) => h("input.i", { type: "number", step: "any", min: -most, max: most, required: true, value: value === undefined ? "" : value.toFixed(4) });
+    const lat = number(at?.lat, 90), lon = number(at?.lon, 180), comment = h("input.i", { maxlength: 80 }), error = h("p.error.note", { role: "alert" });
+    const box = h("dialog.panel.wlbook", { "aria-label": t("wlPos"), onclose: () => box.remove() }, h("form.stack.close", { onsubmit: async (e) => { e.preventDefault(); try { await send("report", { lat: Number(lat.value), lon: Number(lon.value), comment: comment.value }); box.close(); } catch (err) { error.textContent = fail(err.message); } } },
+      h("h2", null, t("wlPos")), h("p", null, t("wlPosN")), h("div.two", null, field(t("wlLat"), lat), field(t("wlLon"), lon)), field(t("comment"), comment), error,
+      h("div.row", null, h("button.b.main", { type: "submit" }, t("wlQueue")), h("button.b", { type: "button", onclick: () => box.close() }, t("cancel")))));
+    document.body.append(box);
+    box.showModal();
+  }
+  function addFolder() {
+    const name = prompt(t("wlAdd"));
+    if (name?.trim()) act(async () => { open.box = (await send("folder", { name })).id; open.mid = ""; await load(); });
+  }
+
+  // -- tools and connection
+  const reply = tool("re", t("wlRe"), () => answer(false)), replyAll = tool("all", t("wlReA"), () => answer(true)), forward = tool("fw", t("wlFw"), () => compose({ subject: again("Fw", message.subject), text: quote(message), files: kept(message) }));
+  const archive = tool("archive", t("wlArch"), () => move("archive")), trash = tool("trash", t("del"), remove), unread = tool("mail", t("wlUnread"), () => act(() => send("mark", { box: message.box, mid: message.mid, unread: true })));
+  const target = h("select.i", { "aria-label": t("wlMove"), onchange: () => target.value && move(target.value) });
+  const modem = h("select.i", { "aria-label": "Modem", onchange: () => { store.set("modem", modem.value); } });
+  const showModems = () => { if (document.activeElement !== modem) modem.replaceChildren(...options(info.modems.map((m) => [m, t("mo_" + m)]), info.modems.includes(store.get("modem")) ? store.get("modem") : info.modems[0])); };
+  const running = () => ["start", "load", "dial", "online", "ending"].includes(winlink.phase);
+  const go = h("button.b.small.main", { type: "button", onclick: () => act(() => send("connect", { modem: modem.value, lang })) }, t("wlGo"));
+  const halt = h("button.b.small.halt", { type: "button", onclick: () => act(() => send("disconnect")) }, t("wlHalt"));
+  live(() => { go.disabled = running() || !info.modems.length; modem.disabled = running(); halt.hidden = !running(); });
+
+  const state = h("strong.wlstate"), since = h("span.quiet"), direction = h("div"), bar = h("i"), track = h("div.wlbar", null, bar), sums = h("div.wlsums"), log = h("div.wllog", { role: "log" }), ask = h("div.alarm", { role: "alert" }), setup = h("div.row");
+  let lines = 0, asked = "";
+  live(() => {
+    const p = winlink.phase || "idle", now = winlink.now, name = winlink.modem ? t("mo_" + winlink.modem) + ": " : "";
+    state.textContent = name + t("ph_" + p) + (p === "failed" ? `. ${winlink.error === "stopped" ? "" : fail(winlink.error)}` : "");
+    state.className = "wlstate " + (p === "online" || p === "done" ? "good" : p === "failed" ? "error" : running() ? "warn" : "quiet");
+    state.title = winlink.detail || "";
+    const seconds = Math.max(0, Math.floor(Date.now() / 1000 - winlink.since));
+    since.textContent = running() ? `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")} min` : "";
+    direction.replaceChildren(now ? h("span", null, t(now.kind === "sent" ? "wlOut" : "wlIn") + " ") : "", now ? h("strong", null, `${now.subject} ${now.percent} %`) : "");
+    direction.hidden = track.hidden = !now;
+    bar.style.width = (now?.percent || 0) + "%";
+    sums.textContent = p === "idle" ? "" : `${t("wlSentN")} ${winlink.sent}, ${t("wlRcvdN")} ${winlink.received}`;
+    setup.hidden = !["wl_login", "wl_call", "wl_loc"].includes(winlink.error);
+    const notes = winlink.log || [];
+    if (notes.length !== lines || !log.childElementCount) {
+      lines = notes.length;
+      log.replaceChildren(...notes.map((l) => h("div", null, h("time", null, new Date(l.at * 1000).toLocaleTimeString("en-GB", { hourCycle: "h23" })), ` ${t("lg_" + l.key.replace("l_", ""))}${l.text ? " " + l.text : ""}`)));
+      if (!notes.length) log.append(h("p", null, t("wlIdleN")));
+      if (winlink.detail) log.append(h("div.quiet", null, winlink.detail));
+      log.scrollTop = log.scrollHeight;
+    }
+    const question = winlink.ask;
+    if ((question?.id || "") !== asked) {
+      asked = question?.id || "";
+      const say = (value, label, main) => h("button.b" + (main ? ".main" : ""), { type: "button", onclick: () => act(() => send("answer", { id: question.id, value })) }, label);
+      ask.replaceChildren(...(!question ? [] : question.kind === "new" ? [h("p", null, t("wlNewQ")), h("div.row", null, say("abort", t("cancel"), true), say("confirmed", t("wlNewY")))]
+        : [h("p", null, t("wlPwQ")), h("div.row", null, say("accept", t("wlPwY"), true), say("defer", t("wlPwN")))]));
+    }
+    ask.hidden = !question;
+    if (winlink.seq !== undefined && winlink.seq !== seen && !busy) {
+      seen = winlink.seq;
+      busy = true;
+      setTimeout(async () => { await load(); busy = false; if (winlink.seq !== seen) ctx.update(); }, 60);
+    }
+  });
+  setup.append(h("button.b.small", { type: "button", onclick: openSettings }, t("wlSetup")));
+  showBoxes();
+  showMessage();
+  if (open.mid) setTimeout(() => load().then(() => { const r = rows.find((x) => x.mid === open.mid); if (r) pick(r); else open.mid = ""; }));
+  return [h("main", null, slim,
+    h("section.panel.tight.wl", { "aria-label": "Winlink" },
+      h("div.wltools", null, h("button.b.small.main", { type: "button", onclick: () => compose() }, draw("write", 15), t("wlNew")), h("div", null, reply, replyAll, forward), h("div", null, archive, trash, unread), target,
+        h("div", null, tool("pos", t("wlPos"), position), tool("book", t("wlBook"), () => book())), h("div.wlgo", null, modem, go)), note,
+      h("div.wlgrid", null, boxes, h("div.wlmid", null, h("div.wlfind", null, search), list), read)),
+    h("section.panel.tight", { "aria-label": "Modem" }, h("div.row.apart", null, h("div.row.slimrow", null, h("h2", null, "Modem"), state), h("div.row.slimrow", null, since, halt)), ask,
+      h("div.wlses", null, h("div.stack.close", null, direction, track, sums, setup), log))), side()];
+}
+
+/** The account of a user, in the settings. */
+export function winlinkCard({ h, t, api, card, field, visible, live }, s) {
+  const mine = s.winlink, call = h("input.i", { value: mine.own, maxlength: 12, autocomplete: "off", autocapitalize: "characters", spellcheck: "false", placeholder: mine.call });
+  const secret = h("input.i", { type: "password", autocomplete: "new-password", maxlength: 40 }), forget = h("input", { type: "checkbox" }), drop = h("label.row", null, forget, t("wlForget"));
+  const show = () => { secret.value = ""; secret.placeholder = mine.password ? t("tpKept") : ""; forget.checked = false; drop.hidden = !mine.password; };
+  show();
+  return card("Winlink", t("save"), async () => {
+    await api("POST", "winlink/account", { call: call.value, password: secret.value, forget: forget.checked });
+    Object.assign(mine, (await api("GET", "settings")).winlink);
+    call.placeholder = mine.call;
+    show();
+  }, h("p", null, t("wlAccN")), h("div.fields", null, field(t("callsign"), call), field(t("wlPw"), visible(secret))), drop, h("p", null, t("wlPwN2")), h("p", null, t("wlPwN3")),
+  h("p", null, h("a", { href: "https://www.winlink.org/user", target: "_blank", rel: "noopener noreferrer" }, "winlink.org")));
+}
+
+/** The modems, only for administrators. */
+export function modemCards({ h, t, api, card, me }, s) {
+  const telnet = h("input", { type: "checkbox", checked: s.modems.telnet.enabled });
+  const part = (name, on, ...rest) => h("fieldset.modem", null, h("div.row.apart", null, h("label.row", null, on || h("input", { type: "checkbox", disabled: true }), h("strong", null, name)), h("span.quiet", null, on ? "" : t("soon"))), rest);
+  return card("Modems", t("save"), async () => { s.modems = await api("PUT", "modems", { telnet: { enabled: telnet.checked } }); },
+    h("p", null, t("moN")), part(t("mo_telnet"), telnet, h("p", null, t("moTel")), me.sim && h("p", null, t("moSim"))),
+    part("VARA HF"), part("VARA FM"), part("PACTOR (PTC-II – DR-7800)"), part("Packet Radio"));
+}
