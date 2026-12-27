@@ -9,12 +9,17 @@ from pathlib import Path
 
 from . import __version__
 from .bands import band_of
+from .countries import country
 
 # our column -> ADIF field
 FIELDS = {"call": "CALL", "name": "NAME", "band": "BAND", "mode": "MODE", "submode": "SUBMODE",
           "rst_sent": "RST_SENT", "rst_rcvd": "RST_RCVD", "locator": "GRIDSQUARE",
-          "ref": "SIG_INFO", "comment": "COMMENT"}
-TEXT = list(FIELDS)
+          "comment": "COMMENT", "qth": "QTH", "country": "COUNTRY",
+          "iota": "IOTA", "sota": "SOTA_REF", "wwff": "WWFF_REF", "pota": "POTA_REF"}
+# ADIF has no fields of their own for these; they share SIG and SIG_INFO.
+SIGS = {"bota": "WWBOTA", "tota": "TOTA"}
+REFS = ("iota", "sota", "wwff", "pota", "bota", "tota", "ref")
+TEXT = list(FIELDS) + ["bota", "tota", "ref"]
 ADIF_MODE = {"LSB": ("SSB", "LSB"), "USB": ("SSB", "USB"), "CWR": ("CW", ""), "RTTYR": ("RTTY", ""),
              "AMN": ("AM", ""), "FMN": ("FM", ""), "FT4": ("MFSK", "FT4"), "FT2": ("MFSK", "FT2")}
 
@@ -44,10 +49,15 @@ def clean(entry, now=None):
     qso["time"] = when.strftime("%Y-%m-%d %H:%M:%S")
     qso["band"] = band_of(qso["freq"]) or qso["band"]
     mode = qso["mode"].upper()
+    if mode.startswith("PKT"):
+        raise LogError("mode")  # DATA at the radio does not say whether it was FT8, PSK or something else
     if mode in ADIF_MODE:
         mode, qso["submode"] = ADIF_MODE[mode]
     qso["mode"], qso["submode"] = mode, qso["submode"].upper()
-    qso["locator"], qso["ref"] = qso["locator"].upper(), qso["ref"].upper()
+    for key in ("locator",) + REFS:
+        qso[key] = qso[key].upper()
+    if not qso["country"]:
+        qso["country"] = (country(qso["call"]) or {}).get("name", "")
     return qso
 
 
@@ -78,7 +88,10 @@ def from_adif(rec):
     date, clock = rec.get("QSO_DATE", ""), (rec.get("TIME_ON", "") + "000000")[:6]
     entry = {col: rec.get(name, "") for col, name in FIELDS.items()}
     entry["band"] = re.sub(r"^([\d.]+)\s*(c?m)$", r"\1 \2", entry["band"].lower())
-    entry["ref"] = entry["ref"] or rec.get("SOTA_REF") or rec.get("POTA_REF") or rec.get("WWFF_REF") or ""
+    kind = rec.get("SIG", "").upper()
+    column = {"WWBOTA": "bota", "BOTA": "bota", "TOTA": "tota", "POTA": "pota", "SOTA": "sota", "WWFF": "wwff"}.get(kind, "ref")
+    entry[column] = entry.get(column) or rec.get("SIG_INFO", "")
+    entry["tota"] = entry.get("tota") or rec.get("APP_EASYRIG_TOTA", "")
     try:
         entry["freq"] = round(float(rec.get("FREQ") or 0) * 1e6)
     except ValueError:
@@ -97,6 +110,10 @@ class Logbook:
         with self.db:
             self.db.execute("CREATE TABLE IF NOT EXISTS qso (id INTEGER PRIMARY KEY, time TEXT NOT NULL, "
                             "freq INTEGER NOT NULL DEFAULT 0, %s)" % ", ".join("%s TEXT NOT NULL DEFAULT ''" % c for c in TEXT))
+            there = {row["name"] for row in self.db.execute("PRAGMA table_info(qso)")}
+            for column in TEXT:  # a logbook from an older version
+                if column not in there:
+                    self.db.execute("ALTER TABLE qso ADD COLUMN %s TEXT NOT NULL DEFAULT ''" % column)
             self.db.execute("CREATE INDEX IF NOT EXISTS qso_time ON qso(time)")
             # Same station, minute, band and mode is the same QSO.
             self.db.execute("CREATE UNIQUE INDEX IF NOT EXISTS qso_same ON qso(call, substr(time, 1, 16), band, mode, submode)")
@@ -136,6 +153,13 @@ class Logbook:
         rows = self.db.execute("SELECT *" + sql + " ORDER BY time DESC, id DESC" + (" LIMIT %d" % limit if limit else ""), args)
         return total, [dict(r) for r in rows]
 
+    def known(self, call):
+        """Name, location and locator from the latest QSO with this station that has them."""
+        base = max(call.upper().split("/"), key=len)
+        rows = self.db.execute("SELECT name, qth, locator FROM qso WHERE call = ? OR call LIKE ? OR call LIKE ? ORDER BY time DESC LIMIT 50",
+                               (base, base + "/%", "%/" + base)).fetchall()
+        return {key: next((r[key] for r in rows if r[key]), "") for key in ("name", "qth", "locator")}
+
     def adif(self, station, **filters):
         def field(name, value):
             value = str(value)
@@ -148,6 +172,13 @@ class Logbook:
             if q["freq"]:
                 rec.append(field("FREQ", "%.6f" % (q["freq"] / 1e6)))
             rec += [field(name, q[col].replace(" ", "").upper() if col == "band" else q[col]) for col, name in FIELDS.items()]
+            sig = next((key for key in SIGS if q[key]), None)
+            if sig:
+                rec += [field("SIG", SIGS[sig]), field("SIG_INFO", q[sig])]
+                if sig == "bota":
+                    rec.append(field("APP_EASYRIG_TOTA", q["tota"]))
+            else:
+                rec.append(field("SIG_INFO", q["ref"]))
             rec += [field("STATION_CALLSIGN", station.get("call", "")), field("MY_GRIDSQUARE", station.get("locator", ""))]
             out.append("".join(rec) + "<EOR>")
         return "\n".join(out) + "\n"
@@ -155,11 +186,12 @@ class Logbook:
     def csv(self, **filters):
         out = io.StringIO()
         writer = csv.writer(out)
-        cols = ["time", "call", "freq", "band", "mode", "submode", "rst_sent", "rst_rcvd", "name", "locator", "ref", "comment"]
+        cols = ["time", "call", "freq", "band", "mode", "submode", "rst_sent", "rst_rcvd", "name", "qth", "country", "locator",
+                *REFS, "comment"]
         writer.writerow(cols)
         for q in reversed(self.find(**filters)[1]):
             # A leading = + - @ would be run as a formula by spreadsheet programs.
-            writer.writerow([("'" + str(q[c])) if c in ("name", "comment") and str(q[c])[:1] in "=+-@" and q[c] else q[c] for c in cols])
+            writer.writerow([("'" + str(q[c])) if c in ("name", "qth", "country", "comment", *REFS) and str(q[c])[:1] in "=+-@" and q[c] else q[c] for c in cols])
         return out.getvalue()
 
     def import_adif(self, text):

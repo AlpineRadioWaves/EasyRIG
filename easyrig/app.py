@@ -13,6 +13,7 @@ from aiohttp import WSMsgType, web
 from . import __version__, audio, auth, hamlib
 from .certs import Certificates, host_label, local_addresses
 from .config import Config
+from .countries import country
 from .logbook import Logbook, LogError
 from .rig import Rig, check_settings
 from .tasks import end
@@ -108,6 +109,7 @@ class Server:
         r.add_get("/api/update", self.get_update)
         r.add_post("/api/update/check", self.check_update)
         r.add_post("/api/update/install", self.install_update)
+        r.add_get("/api/call", self.get_call)
         r.add_get("/ws", self.ws_state)
         r.add_get("/ws/audio", self.ws_audio)
         r.add_static("/static/", STATIC)
@@ -229,7 +231,7 @@ class Server:
         login = self.sessions.valid(request.cookies.get(auth.COOKIE))
         answer = {"version": __version__, "sim": self.sim, "setup": not self.config["auth"], "login": login}
         if login:
-            answer["timezone"] = self.config["station"]["timezone"]
+            answer["station"] = self.config["station"]
         return web.json_response(answer)
 
     def _let_in(self):
@@ -372,8 +374,17 @@ class Server:
         return {k: request.query.get(k, "")[:40] for k in ("call", "band", "mode", "start", "end")}
 
     async def get_log(self, request):
-        total, rows = self.log.find(limit=500, **self._filters(request))
+        limit = request.query.get("limit", "")
+        limit = min(500, int(limit)) if re.fullmatch(r"[1-9]\d{0,3}", limit) else 500
+        total, rows = self.log.find(limit=limit, **self._filters(request))
         return web.json_response({"total": total, "rows": rows})
+
+    async def get_call(self, request):
+        """What is known about a callsign while it is being typed."""
+        call = request.query.get("call", "").upper()
+        if not re.fullmatch(r"[A-Z0-9/]{1,20}", call):
+            return problem("call")
+        return web.json_response({"country": country(call), "known": self.log.known(call) if len(call) > 2 else {}})
 
     async def add_log(self, request):
         data = await request.json()
@@ -381,6 +392,8 @@ class Server:
         if rig["status"] == "online":
             data.setdefault("freq", rig["freq"])
             data.setdefault("mode", rig["mode"])
+        if not data.get("mode"):
+            return problem("mode")
         data.pop("time", None)  # always the server's UTC
         try:
             new = self.log.add(data)

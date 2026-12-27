@@ -109,4 +109,4 @@ Am Ende zeigt das Script die Adresse und einen sechsstelligen Code. Adresse öff
 
 ## Licence
 
-GPL-3.0, see [LICENSE](LICENSE). Font: B612, SIL Open Font License.
+GPL-3.0, see [LICENSE](LICENSE). Font: B612, SIL Open Font License. Country data: AD1C Country Files, see [countries.LICENSE.txt](easyrig/countries.LICENSE.txt).

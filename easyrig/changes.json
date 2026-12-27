@@ -1,5 +1,41 @@
 [
   {
+    "version": "0.4.0",
+    "date": "2026-12-27",
+    "notes": {
+      "de": [
+        "Beide VFOs gleich groß nebeneinander, ein Klick auf den anderen schaltet um",
+        "Flacherer Wasserfall, darunter das Log-Fenster und die letzten QSOs",
+        "Log mit Ort, Bemerkung, IOTA, SOTA, WWFF, POTA, BOTA und TOTA",
+        "Land, Zonen, Richtung und Entfernung zum Rufzeichen, Links zu QRZ.com und HamQTH"
+      ],
+      "en": [
+        "Both VFOs side by side in the same size, a click on the other one switches to it",
+        "Lower waterfall, below it the log form and the latest QSOs",
+        "Log with location, comment, IOTA, SOTA, WWFF, POTA, BOTA and TOTA",
+        "Country, zones, heading and distance for the callsign, links to QRZ.com and HamQTH"
+      ],
+      "fr": [
+        "Les deux VFO côte à côte à la même taille, un clic sur l’autre le sélectionne",
+        "Cascade moins haute, dessous le formulaire du journal et les derniers QSO",
+        "Journal avec lieu, remarque, IOTA, SOTA, WWFF, POTA, BOTA et TOTA",
+        "Pays, zones, azimut et distance de l’indicatif, liens vers QRZ.com et HamQTH"
+      ],
+      "es": [
+        "Los dos VFO juntos y del mismo tamaño, un clic en el otro cambia a él",
+        "Cascada más baja, debajo el formulario del log y los últimos QSO",
+        "Log con lugar, comentario, IOTA, SOTA, WWFF, POTA, BOTA y TOTA",
+        "País, zonas, rumbo y distancia del indicativo, enlaces a QRZ.com y HamQTH"
+      ],
+      "pt": [
+        "Os dois VFO lado a lado com o mesmo tamanho, um clique no outro muda para ele",
+        "Cascata mais baixa, por baixo o formulário do log e os últimos QSO",
+        "Log com local, observação, IOTA, SOTA, WWFF, POTA, BOTA e TOTA",
+        "País, zonas, azimute e distância do indicativo, ligações para QRZ.com e HamQTH"
+      ]
+    }
+  },
+  {
     "version": "0.3.0",
     "date": "2026-12-27",
     "notes": {

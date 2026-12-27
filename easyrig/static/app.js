@@ -46,7 +46,7 @@ async function api(method, path, body) {
 const app = document.getElementById("app");
 const rig = {};
 let me = {}, tab = "station", live = [], socket = null, connected = false, capsKey = "", ticker = null;
-let message = "", messageTimer = 0, draft = { call: "", name: "", rst_sent: "59", rst_rcvd: "59", ref: "" };
+let message = "", messageTimer = 0, draft = {};
 const receiver = new Receiver(() => update());
 receiver.volume = Number(store.get("volume", 0.6));
 
@@ -145,7 +145,7 @@ function draw() {
 
 function laterPage() {
   const name = tabs().find(([id]) => id === tab)[1];
-  return [h("main", null, rigPanel(), h("section.panel.grow", null, h("h1", null, name), h("p", null, t("later")))), side(false)];
+  return [h("main", null, rigPanel(), h("section.panel.grow", null, h("h1", null, name), h("p", null, t("later")))), side()];
 }
 
 function gate() {
@@ -189,8 +189,8 @@ function rigPanel() {
   }
   const caps = rig.caps, note = h("p.error.note", { role: "status" });
   live.push(() => { note.textContent = message; note.hidden = !message; });
-  return h("section.panel", { "aria-label": "Transceiver" },
-    h("div.top", null, frequency(), meters()),
+  return h("section.panel.tight", { "aria-label": "Transceiver" },
+    h("div.top", null, frequency("A"), caps.vfos && frequency("B"), meters()),
     h("div.row", { role: "group", "aria-label": t("band") }, caps.bands.map((name) => {
       const b = h("button.b", { type: "button", onclick: () => command({ cmd: "band", value: name }) }, name);
       live.push(() => press(b, rig.band === name));
@@ -200,8 +200,10 @@ function rigPanel() {
     knobs(), note);
 }
 
-function frequency() {
-  const head = h("div.quiet"), other = h("div.quiet"), box = h("div.freq", { tabindex: 0, role: "spinbutton", "aria-label": t("enterF"), title: t("tuneH") });
+/** One VFO. Both have their fixed place; the one in use is highlighted and can be tuned, a click on the other switches to it. */
+function frequency(letter) {
+  const active = () => !rig.caps.vfos || rig.vfo === letter;
+  const head = h("div.quiet"), box = h("div.freq", { tabindex: 0, role: "spinbutton", "aria-label": t("enterF"), title: t("tuneH") });
   const edit = h("input.i", { type: "text", inputmode: "decimal", "aria-label": t("enterF"), placeholder: "kHz", hidden: true });
   let shown = 0, step = 100;
   const paint = () => {
@@ -218,7 +220,7 @@ function frequency() {
     box.setAttribute("aria-valuetext", (shown / 1000).toFixed(2) + " kHz");
   };
   const tune = (hz) => {
-    if (rig.ptt || hz < 10000) return;
+    if (rig.ptt || hz < 10000 || !active()) return;
     shown = hz;
     paint();
     hold("freq").send(() => ({ cmd: "freq", value: shown }));
@@ -226,11 +228,12 @@ function frequency() {
   const turn = (by, size) => tune(shown + by * size);
   box.addEventListener("wheel", (e) => {
     const size = Number(e.target.dataset?.step);
-    if (!size) return;
+    if (!size || !active()) return;
     e.preventDefault();
     turn(e.deltaY < 0 ? 1 : -1, size);
   }, { passive: false });
   box.addEventListener("click", (e) => {
+    if (!active()) { command({ cmd: "vfo", value: letter }); return; }
     const size = Number(e.target.dataset?.step);
     if (!size) return;
     const r = e.target.getBoundingClientRect();
@@ -239,6 +242,7 @@ function frequency() {
   const open = (start) => { edit.hidden = false; box.hidden = true; edit.value = start; edit.focus(); };
   const shut = () => { edit.hidden = true; box.hidden = false; };
   box.addEventListener("keydown", (e) => {
+    if (!active()) { if (e.key === "Enter") command({ cmd: "vfo", value: letter }); return; }
     if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); turn(e.key === "ArrowUp" ? 1 : -1, step); }
     else if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); step = Math.min(1e8, Math.max(10, e.key === "ArrowLeft" ? step * 10 : step / 10)); }
     else if (/^[0-9]$/.test(e.key)) { e.preventDefault(); open(e.key); }
@@ -253,13 +257,19 @@ function frequency() {
     if (khz > 0) tune(Math.round(khz * 100) * 10);
   });
   edit.addEventListener("blur", shut);
+  const typing = h("button.b.small", { type: "button", onclick: () => open("") }, "kHz");
+  const el = h("div.vfo", null, h("div.row.apart", null, head, typing), box, edit);
   live.push(() => {
-    if (!hold("freq").active() && shown !== rig.freq) { shown = rig.freq; paint(); }
-    head.textContent = [rig.caps.vfos && "VFO " + rig.vfo, modeName(rig.mode), rig.band].filter(Boolean).join(", ");
-    other.textContent = rig.other ? `VFO ${rig.vfo === "A" ? "B" : "A"} ${showFreq(rig.other.freq)}, ${modeName(rig.other.mode)}` : "";
+    const on = active(), now = on ? rig : rig.other;
+    el.hidden = !now; // some radios only report the VFO in use
+    if (!now) return;
+    if (!(on && hold("freq").active()) && shown !== now.freq) { shown = now.freq; paint(); }
+    el.classList.toggle("idle", !on);
+    typing.classList.toggle("away", !on);
+    box.title = t(on ? "tuneH" : "pickV");
+    head.textContent = [rig.caps.vfos && "VFO " + letter, modeName(now.mode), on && rig.band].filter(Boolean).join(", ");
   });
-  return h("div" + (tab === "station" ? ".station" : ""), null,
-    h("div.row.apart", null, head, h("button.b.small", { type: "button", onclick: () => open("") }, "kHz")), box, edit, other);
+  return el;
 }
 
 const TICKS = [-48, -36, -18, 0, 40]; // S1, S3, S6, S9, S9+40 in dB relative to S9
@@ -325,7 +335,7 @@ function modes() {
 
 function vfos() {
   if (!rig.caps.vfos) return null;
-  return h("div.row", { role: "group", "aria-label": "VFO" }, ["A", "B"].map((v) => {
+  return h("div.equal", { role: "group", "aria-label": "VFO" }, ["A", "B"].map((v) => {
     const b = h("button.b", { type: "button", onclick: () => command({ cmd: "vfo", value: v }) }, "VFO " + v);
     live.push(() => press(b, rig.vfo === v));
     return b;
@@ -385,7 +395,7 @@ function knob({ name, label, min, max, step, func, usable, text, read, write }) 
 // -- station ---------------------------------------------------------------
 
 function stationPage() {
-  const canvas = h("canvas", { width: 900, height: 300, role: "img", "aria-label": t("wf") }), hint = h("p");
+  const canvas = h("canvas", { width: 900, height: 120, role: "img", "aria-label": t("wf") }), hint = h("p");
   receiver.canvas = canvas;
   const button = h("button.b.main", { type: "button", onclick: () => (receiver.on ? receiver.stop() : receiver.start().catch(() => { receiver.stop(); say(fail("other")); })) });
   const volume = h("input", { type: "range", "aria-label": t("vol"), min: 0, max: 1, step: 0.01, value: receiver.volume,
@@ -397,19 +407,19 @@ function stationPage() {
     hint.textContent = receiver.error ? t("a_" + receiver.error) : t("rxHint");
   });
   return [h("main", null, rigPanel(),
-    h("section.panel.grow", null, h("h2", null, t("wf")), h("div.fall", null, canvas, hint),
+    h("section.panel.tight", null, h("div.row.controls", null, h("h2", null, t("wf")), button, h("div.knob.volume", null, h("div", null, t("vol")), volume), powerKnob()),
+      h("div.fall", null, canvas, hint),
       h("div.scale", { "aria-hidden": true }, [0, 1, 2, 3, 4].map((i) => h("span", null, i * TOP / 4 + " Hz")))),
-    h("section.panel", null, h("div.row.controls", null, button, h("div.knob.volume", null, h("div", null, t("vol")), volume), powerKnob()), h("p", null, t("txLater")))),
-  side(true)];
+    logPanels()), side()];
 }
 
 /** The time zone from the settings; undefined means that of this device. */
 function stationZone() {
-  try { new Intl.DateTimeFormat("en", { timeZone: me.timezone || undefined }); return me.timezone || undefined; }
+  try { new Intl.DateTimeFormat("en", { timeZone: me.station.timezone || undefined }); return me.station.timezone || undefined; }
   catch { return undefined; } // this browser does not know the zone
 }
 
-function side(form) {
+function side() {
   const utc = h("strong"), local = h("strong"), utcDay = h("div.quiet"), localDay = h("div.quiet");
   const day = { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" };
   const tick = () => {
@@ -421,36 +431,129 @@ function side(form) {
   };
   tick();
   clearInterval(ticker);
-  ticker = setInterval(tick, 1000);
+  ticker = setInterval(() => { tick(); update(); }, 1000);
   return h("aside", null, h("section.panel.clock", { "aria-label": t("clock") },
-    h("div", null, h("div.quiet", null, "UTC"), utc, utcDay), h("div", null, h("div.quiet", null, t("localT")), local, localDay)),
-  form && logForm());
+    h("div", null, h("div.quiet", null, "UTC"), utc, utcDay), h("div", null, h("div.quiet", null, t("localT")), local, localDay)));
 }
 
-function logForm() {
-  const note = h("p.note", { role: "status" });
-  const input = (key, attrs) => h("input.i", { value: draft[key], maxlength: 60, autocomplete: "off", ...attrs, oninput: (e) => { draft[key] = e.target.value; } });
-  return h("form.panel", {
-    onsubmit: async (e) => {
-      e.preventDefault();
-      try {
-        await api("POST", "log", draft);
-        const call = draft.call.toUpperCase();
-        draft = { ...draft, call: "", name: "", ref: "" };
-        const next = logForm();
-        e.target.replaceWith(next);
-        next.querySelector("[role=status]").textContent = `${t("logged")} ${call}`;
-        next.querySelector("[role=status]").classList.add("good");
-        next.querySelector("input").focus();
-      } catch (err) {
-        note.className = "note error";
-        note.textContent = fail(err.message);
-      }
-    },
-  }, h("h2", null, t("log")), h("div.two", null, field(t("callsign"), input("call", { required: true, autocapitalize: "characters" })), field(t("name"), input("name")),
-    field("RST " + t("sentL"), input("rst_sent")), field("RST " + t("rcvdL"), input("rst_rcvd")), (() => { const f = field(t("ref"), input("ref", { placeholder: "POTA, SOTA, BOTA, TOTA, WWFF" })); f.className = "wide"; return f; })()),
-  h("p", null, t("logNote")), note, h("div", null, h("button.b.main", { type: "submit" }, t("save"))));
+const LOG_MODES = ["LSB", "USB", "CW", "AM", "FM", "RTTY", "FT8", "FT4", "FT2", "PSK31", "SSTV", "JS8", "DMR", "C4FM", "DSTAR"];
+const REFS = ["iota", "sota", "wwff", "pota", "bota", "tota"];
+/** The radio's mode as the log knows it; DATA does not say which digital mode it is. */
+const logMode = () => ({ CWR: "CW", RTTYR: "RTTY", AMN: "AM", FMN: "FM" }[rig.mode] || (LOG_MODES.includes(rig.mode) ? rig.mode : ""));
+
+function countryName(c) {
+  if (!c) return "";
+  return c.code ? new Intl.DisplayNames([lang], { type: "region" }).of(c.code) : c.name;
 }
+
+/** Great circle: distance in km and heading in degrees. */
+function path(from, to) {
+  const rad = Math.PI / 180, a = from.lat * rad, b = to.lat * rad, d = (to.lon - from.lon) * rad;
+  const angle = Math.acos(Math.min(1, Math.max(-1, Math.sin(a) * Math.sin(b) + Math.cos(a) * Math.cos(b) * Math.cos(d))));
+  const heading = Math.atan2(Math.sin(d) * Math.cos(b), Math.cos(a) * Math.sin(b) - Math.sin(a) * Math.cos(b) * Math.cos(d)) / rad;
+  return { km: angle * 6371, heading: (Math.round(heading) + 360) % 360 };
+}
+
+/** Under the waterfall: the form for the current QSO and beside or below it the latest QSOs. */
+function logPanels() {
+  const note = h("p.note", { role: "status" }), about = h("p.about"), title = h("h2"), rows = h("tbody"), none = h("p", null, t("noneYet"));
+  const text = (key, attrs) => h("input.i", { value: draft[key] || "", maxlength: 60, autocomplete: "off", ...attrs, oninput: (e) => { draft[key] = e.target.value; } });
+  const call = text("call", { required: true, maxlength: 20, autocapitalize: "characters", spellcheck: "false" });
+  const f = { name: text("name"), qth: text("qth"), locator: text("locator", { maxlength: 8 }), comment: text("comment", { maxlength: 200 }) };
+  const rst = { rst_sent: text("rst_sent", { maxlength: 6 }), rst_rcvd: text("rst_rcvd", { maxlength: 6 }) };
+  const refs = REFS.map((key) => [key, text(key)]);
+  const day = h("input.i", { readonly: true, tabindex: -1 }), clock = h("input.i", { readonly: true, tabindex: -1 });
+  const freq = text("khz", { inputmode: "decimal" }), band = h("input.i", { readonly: true, tabindex: -1 });
+  const mode = h("select.i", { required: true, onchange: () => { draft.mode = mode.value; } }, options([["", t("choose")], ...LOG_MODES.map((m) => [m, m])], ""));
+  const link = (name, url) => h("a.b.small", { target: "_blank", rel: "noopener noreferrer" , "data-url": url }, name);
+  const links = [link("QRZ.com", "https://www.qrz.com/db/"), link("HamQTH", "https://www.hamqth.com/")];
+  const typed = () => call.value.trim().toUpperCase();
+  let country = null, turn = 0, timer = 0;
+
+  // Frequency, mode and report follow the radio until somebody types something else.
+  live.push(() => {
+    const now = new Date().toISOString(), online = rig.status === "online";
+    day.value = now.slice(0, 10).split("-").reverse().join(".");
+    clock.value = now.slice(11, 19);
+    if (!draft.khz && document.activeElement !== freq) freq.value = online ? (rig.freq / 1000).toFixed(2) : "";
+    if (!draft.mode) mode.value = online ? logMode() : "";
+    band.value = !draft.khz && online ? rig.band || "" : bandOf(Number(freq.value.replace(",", ".")));
+    const usual = ["CW", "RTTY", "PSK31"].includes(mode.value) ? "599" : ["FT8", "FT4", "FT2", "JS8"].includes(mode.value) ? "" : "59";
+    for (const key of Object.keys(rst)) if (draft[key] === undefined) rst[key].value = usual;
+  });
+
+  const describe = () => {
+    const name = typed(), home = coordinates(me.station.locator || ""), there = coordinates(f.locator.value.trim());
+    for (const a of links) { a.hidden = name.length < 3; a.href = a.dataset.url + encodeURIComponent(name); }
+    const parts = [];
+    if (country) parts.push(h("strong.tag.land", null, countryName(country)), h("span", null, `CQ ${country.cq}, ITU ${country.itu}`));
+    else if (name.length > 2) parts.push(h("span", null, t("noC")));
+    if (name.length > 2 && (country || there)) {
+      if (home) {
+        const way = path(home, there || country), miles = me.station.units === "mi";
+        parts.push(h("span", { title: there ? null : t("short") }, `${there ? "" : "≈ "}${way.heading}°, ${Math.round(miles ? way.km / 1.609344 : way.km).toLocaleString(lang)} ${miles ? "mi" : "km"}`));
+      } else parts.push(h("span", null, t("noLoc")));
+    }
+    about.replaceChildren(...parts);
+  };
+  const history = async () => {
+    const name = typed(), base = name.split("/").reduce((a, b) => (b.length > a.length ? b : a), ""), mine = ++turn, search = name.length > 2;
+    try {
+      const [info, log] = await Promise.all([name ? api("GET", "call?call=" + encodeURIComponent(name)).catch(() => ({})) : {},
+        api("GET", "log?limit=5" + (search ? "&call=" + encodeURIComponent(base) : ""))]);
+      if (mine !== turn) return; // a newer callsign is on its way
+      country = info.country || null;
+      // Fill in what an earlier QSO already told us, but never over something typed.
+      for (const [key, value] of Object.entries(info.known || {})) if (!draft[key]) f[key].value = value;
+      title.textContent = search ? `${t("withC")} ${base} (${log.total})` : t("lastQ");
+      none.hidden = log.rows.length > 0;
+      rows.replaceChildren(...log.rows.map((q) => h("tr", null, h("td", null, q.time.slice(0, 16)), h("th", { scope: "row" }, q.call), h("td", null, q.name), h("td", null, q.band),
+        h("td", null, q.submode || q.mode), h("td", null, q.rst_sent), h("td", null, q.rst_rcvd), h("td", null, REFS.concat("ref").map((k) => q[k]).filter(Boolean).join(", ")), h("td", null, q.comment))));
+      describe();
+    } catch { /* the page reconnects by itself */ }
+  };
+  call.addEventListener("input", () => { country = null; describe(); clearTimeout(timer); timer = setTimeout(history, 250); });
+  f.locator.addEventListener("input", describe);
+  const clear = () => {
+    draft = {};
+    for (const input of [call, freq, ...Object.values(f), ...refs.map(([, i]) => i)]) input.value = "";
+    country = null;
+    update();
+    describe();
+    history();
+    call.focus();
+  };
+
+  const form = h("form.panel.tight.log", { onsubmit: async (e) => {
+    e.preventDefault();
+    const entry = { call: typed(), mode: mode.value, freq: Math.round(Number(freq.value.replace(",", ".")) * 1000) || 0 };
+    for (const [key, input] of [...Object.entries(f), ...Object.entries(rst), ...refs]) entry[key] = input.value;
+    try {
+      await api("POST", "log", entry);
+      clear();
+      note.className = "note good";
+      note.textContent = `${t("logged")} ${entry.call}`;
+    } catch (err) {
+      note.className = "note error";
+      note.textContent = fail(err.message);
+    }
+  } }, h("div.row.apart", null, h("h2", null, t("log")), h("div.row.about-row", null, about, links)),
+  h("div.entry.first", null, field(t("callsign"), call), field(t("dateU"), day), field(t("timeU"), clock), field("Mode", mode), field(t("band"), band), field("kHz", freq),
+    field("RST " + t("sentL"), rst.rst_sent), field("RST " + t("rcvdL"), rst.rst_rcvd)),
+  h("div.entry.second", null, field(t("name"), f.name), field(t("place"), f.qth), field("Locator", f.locator), field(t("comment"), f.comment)),
+  h("div.entry.third", null, refs.map(([key, input]) => field(key.toUpperCase(), input))),
+  h("div.row", null, h("button.b.main", { type: "submit" }, t("save")), h("button.b", { type: "button", onclick: () => { note.textContent = ""; clear(); } }, t("clear")), note));
+
+  title.textContent = t("lastQ");
+  describe();
+  history();
+  return [form, h("section.panel.tight.grow", null, title, none, h("div.scroll", null, h("table.short", null, h("thead", null, h("tr", null,
+    [t("time"), t("callsign"), t("name"), t("band"), "Mode", t("sent"), t("rcvd"), t("refs"), t("comment")].map((x) => h("th", { scope: "col" }, x)))), rows)))];
+}
+
+const BANDS = [["160 m", 1800, 2000], ["80 m", 3500, 4000], ["60 m", 5060, 5450], ["40 m", 7000, 7300], ["30 m", 10100, 10150], ["20 m", 14000, 14350], ["17 m", 18068, 18168],
+  ["15 m", 21000, 21450], ["12 m", 24890, 24990], ["10 m", 28000, 29700], ["6 m", 50000, 54000], ["4 m", 70000, 71000], ["2 m", 144000, 148000], ["70 cm", 420000, 450000], ["23 cm", 1240000, 1300000]];
+const bandOf = (khz) => (BANDS.find(([, low, high]) => khz >= low && khz <= high) || [""])[0];
 
 // -- logbook ---------------------------------------------------------------
 
@@ -467,7 +570,7 @@ function logPage() {
     if (mine !== turn) return; // a newer search is on its way
     info.textContent = data.total ? `${data.total} ${t("count")}. ${data.total > data.rows.length ? t("first500") : ""}` : t("empty");
     body.replaceChildren(...data.rows.map((q) => h("tr", null, h("td", null, q.time.slice(0, 16)), h("th", { scope: "row" }, q.call), h("td", null, q.name),
-      h("td", null, q.freq ? (q.freq / 1000).toFixed(1) : q.band), h("td", null, q.submode || q.mode), h("td", null, q.rst_sent), h("td", null, q.rst_rcvd), h("td", null, q.locator), h("td", null, q.ref),
+      h("td", null, q.freq ? (q.freq / 1000).toFixed(1) : q.band), h("td", null, q.submode || q.mode), h("td", null, q.rst_sent), h("td", null, q.rst_rcvd), h("td", null, q.country), h("td", null, q.locator), h("td", null, REFS.concat("ref").map((k) => q[k]).filter(Boolean).join(", ")),
       h("td", null, h("button.b.small", { type: "button", "aria-label": `${t("del")}: ${q.call}`, onclick: async () => { if (confirm(`${q.call}, ${q.time.slice(0, 16)} UTC\n${t("delQ")}`)) { await api("DELETE", "log/" + q.id); load(); } } }, t("del"))))));
   };
   let timer = 0;
@@ -481,7 +584,7 @@ function logPage() {
     } catch (err) { note.textContent = fail(err.message); }
     file.value = "";
   } });
-  const bands = ["160 m", "80 m", "60 m", "40 m", "30 m", "20 m", "17 m", "15 m", "12 m", "10 m", "6 m", "4 m", "2 m", "70 cm", "23 cm"];
+  const bands = BANDS.map(([name]) => name);
   const all = [["", t("all")]];
   load();
   return [h("main", null, rigPanel(),
@@ -490,8 +593,8 @@ function logPage() {
       field(t("band"), h("select.i", { onchange: later("band") }, options([...all, ...bands.map((b) => [b, b])], filter.band))),
       field("Mode", h("select.i", { onchange: later("mode") }, options([...all, ...["SSB", "CW", "FT8", "FT4", "FT2", "RTTY", "AM", "FM"].map((m) => [m, m])], filter.mode))),
       field(t("from"), h("input.i", { type: "date", value: filter.start, onchange: later("start") })), field(t("to"), h("input.i", { type: "date", value: filter.end, onchange: later("end") }))), info, note),
-    h("section.panel.grow.scroll", null, h("table", null, h("thead", null, h("tr", null, [t("time"), t("callsign"), t("name"), "kHz", "Mode", t("sent"), t("rcvd"), "Locator", t("ref"), ""].map((x) => h("th", { scope: "col" }, x)))), body))),
-  side(false)];
+    h("section.panel.grow.scroll", null, h("table", null, h("thead", null, h("tr", null, [t("time"), t("callsign"), t("name"), "kHz", "Mode", t("sent"), t("rcvd"), t("ctry"), "Locator", t("refs"), ""].map((x) => h("th", { scope: "col" }, x)))), body))),
+  side()];
 }
 
 // -- settings --------------------------------------------------------------
@@ -581,7 +684,7 @@ function stationCard(s) {
   return card(t("myStation"), t("save"), async () => {
     s.station = await api("PUT", "station", Object.fromEntries(Object.entries(f).map(([key, input]) => [key, input.value])));
     for (const key of Object.keys(f)) f[key].value = s.station[key];
-    me.timezone = s.station.timezone;
+    me.station = s.station;
     place();
     update();
   }, h("h2", null, t("sMe")), h("div.fields", null, field(t("callsign"), f.call), field(t("name"), f.name)),

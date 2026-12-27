@@ -2,6 +2,7 @@
 
 import asyncio
 import shutil
+import sqlite3
 import ssl
 import subprocess
 import tempfile
@@ -22,6 +23,7 @@ from easyrig.app import Server
 from easyrig.bands import band_of
 from easyrig.certs import Certificates
 from easyrig.config import Config
+from easyrig.countries import country
 from easyrig.logbook import LogError, Logbook, clean
 from easyrig.tasks import end
 from fake_ftdx10 import FakeRadio
@@ -54,6 +56,34 @@ class LogTest(Folder):
         self.assertEqual({r["call"] for r in rows}, {"OE1ABC", "DL1XYZ"})
         self.assertIn("Jörg", [r["name"] for r in rows])
 
+    def test_references(self):
+        log = Logbook(self.dir)
+        refs = {"iota": "EU-001", "sota": "OE/ST-123", "wwff": "OEFF-0123", "pota": "AT-1234", "bota": "B/G-1234", "tota": "OKR-0123"}
+        log.add(self.entry(qth="Graz", time="2026-12-24 10:11:12", **refs))
+        other = self.dir / "b"
+        other.mkdir()
+        two = Logbook(other)
+        two.import_adif(log.adif({}))
+        row = two.find()[1][0]
+        self.assertEqual({k: row[k] for k in refs}, refs)
+        self.assertEqual((row["qth"], row["country"]), ("Graz", "Austria"))
+        self.assertEqual(two.known("OE1ABC/P")["qth"], "Graz")
+
+    def test_old_logbook(self):
+        db = sqlite3.connect(self.dir / "logbook.sqlite3")  # as version 0.3 made it
+        db.execute("CREATE TABLE qso (id INTEGER PRIMARY KEY, time TEXT NOT NULL, freq INTEGER NOT NULL DEFAULT 0, " + ", ".join(
+            "%s TEXT NOT NULL DEFAULT ''" % c for c in "call name band mode submode rst_sent rst_rcvd locator ref comment".split()) + ")")
+        db.execute("INSERT INTO qso (time, call, band, mode, ref) VALUES ('2026-12-26 10:00:00', 'OE1ABC', '20 m', 'CW', 'OE/ST-123')")
+        db.commit()
+        db.close()
+        log = Logbook(self.dir)
+        log.add(self.entry(pota="AT-1234"))
+        self.assertEqual([r["ref"] or r["pota"] for r in log.find()[1]], ["AT-1234", "OE/ST-123"])
+
+    def test_data_needs_a_mode(self):
+        with self.assertRaises(LogError):
+            clean(self.entry(mode="PKTUSB"))
+
     def test_bad_call(self):
         with self.assertRaises(LogError):
             clean(self.entry(call="<b>"))
@@ -68,6 +98,13 @@ class LogTest(Folder):
 class SmallTest(Folder):
     def test_bands(self):
         self.assertEqual([band_of(f) for f in (14074000, 7074000, 50313000)], ["20 m", "40 m", "6 m"])
+
+    def test_countries(self):
+        for call, name in (("K3JRZ", "United States"), ("OE4JHW", "Austria"), ("OE4JHW/P", "Austria"), ("DL/OE4JHW", "Fed. Rep. of Germany"),
+                           ("AH6ABC", "Hawaii"), ("OE4JHW/AH6", "Hawaii"), ("G4ABC", "England"), ("JA1XYZ/3", "Japan"), ("RA9ABC", "Asiatic Russia")):
+            self.assertEqual((country(call) or {}).get("name"), name, call)
+        for call in ("OE4JHW/MM", "Q1ABC"):
+            self.assertIsNone(country(call), call)
 
     def test_password(self):
         stored = auth.hash_password(PASSWORD)
@@ -249,7 +286,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(status, 200)
         self.assertEqual((saved["call"], saved["locator"], saved["name"], saved["altitude"], saved["cq"]), ("OE1ABC", "JN88ee", "Max M.", 0, 15))
         async with self.http.get(self.base + "/api/me") as r:
-            self.assertEqual((await r.json())["timezone"], "Europe/Vienna")
+            self.assertEqual((await r.json())["station"]["timezone"], "Europe/Vienna")
         self.assertEqual((await put(call="OE1ABC"))[0], 200)  # everything else may stay empty
         for bad in ({"iaru": "4"}, {"cq": "41"}, {"itu": "x"}, {"timezone": "<b>"}, {"country": "Austria"}, {"locator": "ZZ99"}):
             self.assertEqual((await put(**bad))[0], 400, bad)

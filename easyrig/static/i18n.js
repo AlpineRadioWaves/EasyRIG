@@ -184,5 +184,18 @@ export const TEXTS = {
   l_tx: ["Hier stellst du später den Sendestopp bei hohem SWR und die maximale Sendezeit ein. Diese Version empfängt nur.", "The stop at high SWR and the maximum transmit time will be set here later. This version only receives.", "L’arrêt en cas de ROS élevé et la durée d’émission maximale se régleront ici. Cette version reçoit seulement.", "Aquí se ajustarán la parada por ROE alta y el tiempo máximo de transmisión. Esta versión solo recibe.", "Aqui serão definidos a paragem por ROE alta e o tempo máximo de emissão. Esta versão só recebe."],
   l_log: ["Hier verbindest du später Wavelog. Export und Import gibt es schon im Tab Logbuch.", "Wavelog will be connected here later. Export and import are already in the logbook tab.", "Wavelog se connectera ici. L’export et l’import sont déjà dans l’onglet Journal.", "Aquí se conectará Wavelog. Exportar e importar ya están en la pestaña del log.", "Aqui será ligado o Wavelog. Exportar e importar já estão no separador do log."],
   l_wl: ["Hier trägst du später Winlink-Zugang und VARA-Lizenz ein.", "Winlink access and the VARA licence will be entered here later.", "L’accès Winlink et la licence VARA se saisiront ici.", "Aquí se introducirán el acceso a Winlink y la licencia VARA.", "Aqui serão introduzidos o acesso Winlink e a licença VARA."],
-  l_dx: ["Hier trägst du später deinen DX-Cluster-Server ein.", "Your DX cluster server will be entered here later.", "Votre serveur DX-Cluster se saisira ici.", "Aquí se introducirá su servidor de DX-Cluster.", "Aqui será introduzido o seu servidor de DX-Cluster."]
+  l_dx: ["Hier trägst du später deinen DX-Cluster-Server ein.", "Your DX cluster server will be entered here later.", "Votre serveur DX-Cluster se saisira ici.", "Aquí se introducirá su servidor de DX-Cluster.", "Aqui será introduzido o seu servidor de DX-Cluster."],
+  clear: ["Leeren", "Clear", "Effacer", "Borrar", "Limpar"],
+  dateU: ["Datum (UTC)", "Date (UTC)", "Date (UTC)", "Fecha (UTC)", "Data (UTC)"],
+  timeU: ["Zeit (UTC)", "Time (UTC)", "Heure (UTC)", "Hora (UTC)", "Hora (UTC)"],
+  place: ["Ort", "Location", "Lieu", "Lugar", "Local"],
+  lastQ: ["Letzte QSOs", "Latest QSOs", "Derniers QSO", "Últimos QSO", "Últimos QSO"],
+  withC: ["Frühere QSOs mit", "Earlier QSOs with", "QSO précédents avec", "QSO anteriores con", "QSO anteriores com"],
+  noneYet: ["Noch keine.", "None yet.", "Aucun.", "Ninguno.", "Nenhum."],
+  noC: ["Land unbekannt", "Unknown country", "Pays inconnu", "País desconocido", "País desconhecido"],
+  short: ["Entfernung und Richtung ungefähr", "Approximate distance and heading", "Distance et azimut approximatifs", "Distancia y rumbo aproximados", "Distância e azimute aproximados"],
+  noLoc: ["Für Richtung und Entfernung fehlt dein Locator in den Einstellungen.", "Add your locator in the settings to see heading and distance.", "Ajoutez votre locator dans les réglages pour l’azimut et la distance.", "Añada su locator en los ajustes para ver rumbo y distancia.", "Indique o seu locator nas definições para ver azimute e distância."],
+  refs: ["Referenzen", "References", "Références", "Referencias", "Referências"],
+  e_mode: ["Bitte die Betriebsart wählen, zum Beispiel FT8.", "Please choose the mode, for example FT8.", "Choisissez le mode, par exemple FT8.", "Elija el modo, por ejemplo FT8.", "Escolha o modo, por exemplo FT8."],
+  pickV: ["Auf diesen VFO umschalten", "Switch to this VFO", "Passer sur ce VFO", "Cambiar a este VFO", "Mudar para este VFO"]
 };
