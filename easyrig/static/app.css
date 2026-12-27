@@ -205,9 +205,21 @@ dialog .entry.first { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .ticks { gap: 8px 18px; }
 .funnel { position: relative; display: inline-flex; align-items: center; gap: 6px; }
 .badge { min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: var(--ground); font-size: 12px; font-weight: 700; text-align: center; }
-.filters { display: flex; flex-direction: column; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-.chips { display: grid; grid-template-columns: 110px 1fr; gap: 8px; align-items: center; }
-@media (max-width: 700px) { .chips { grid-template-columns: 1fr; gap: 4px; } }
+.filters { display: flex; flex-direction: column; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.filters[hidden] { display: none; }
+.chips { display: grid; gap: 5px; align-content: start; }
+.beside { display: flex; gap: 12px 28px; align-items: start; }
+.beside > .chips:first-child { flex: 0 1 auto; }
+.beside > .chips:not(:first-child) { flex: 0 0 auto; }
+@media (max-width: 760px) { .beside { flex-direction: column; } .beside > .chips:not(:first-child) { flex: 0 1 auto; } }
+.langs { position: relative; }
+.langs > button { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: auto; min-width: 122px; cursor: pointer; }
+.langs ul { position: absolute; z-index: 20; top: calc(100% + 4px); right: 0; min-width: 100%; margin: 0; padding: 4px; overflow-y: auto; list-style: none; background: var(--panel); border: 1px solid var(--field-line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .5); }
+.langs ul.left { right: auto; left: 0; }
+.langs ul[hidden] { display: none; }
+.langs li { padding: 8px 14px; border-radius: 5px; color: var(--text); white-space: nowrap; cursor: pointer; }
+.langs li.at { background: var(--raised); }
+.langs li[aria-selected=true] { color: var(--accent); font-weight: 700; }
 .dx { width: 100%; }
 .dx td, .dx th { padding: 5px 8px; white-space: nowrap; }
 .dx td.remark { white-space: normal; width: 45%; }

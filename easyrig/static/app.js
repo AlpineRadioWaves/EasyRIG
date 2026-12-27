@@ -210,12 +210,61 @@ function tabs() {
     ["xota", "xOTA"], ["weather", t("wx")], ["log", t("logbook")], ["settings", t("settings")], ["about", "ABOUT"]];
 }
 
+/** An own list, because the one of the system may open upwards. This one always opens downwards. */
 function languagePicker() {
-  return h("select.i", { "aria-label": t("lang"), style: null, onchange: async (e) => {
-    try { await speak(e.target.value); store.set("lang", lang); } catch { /* no connection: the language stays */ }
+  const all = Object.entries(LANGS), items = all.map(([code, name], i) => h("li", { role: "option", id: "lang-" + code, lang: code, "aria-selected": String(code === lang), onclick: () => take(i), onpointermove: () => mark(i) }, name));
+  const list = h("ul", { role: "listbox", id: "languages", "aria-label": t("lang"), hidden: true }, items);
+  let at = all.findIndex(([code]) => code === lang);
+  const mark = (i) => {
+    at = Math.min(all.length - 1, Math.max(0, i));
+    items.forEach((el, n) => el.classList.toggle("at", n === at));
+    button.setAttribute("aria-activedescendant", items[at].id);
+  };
+  const outside = (e) => { if (!box.contains(e.target)) close(); };
+  const close = () => {
+    list.hidden = true;
+    button.setAttribute("aria-expanded", "false");
+    button.removeAttribute("aria-activedescendant");
+    document.removeEventListener("pointerdown", outside);
+  };
+  const open = () => {
+    list.hidden = false;
+    // As long as there is room below; the rest can be scrolled.
+    list.style.maxHeight = Math.max(150, innerHeight - button.getBoundingClientRect().bottom - 14) + "px";
+    list.classList.toggle("left", button.getBoundingClientRect().right < list.offsetWidth + 8);
+    button.setAttribute("aria-expanded", "true");
+    mark(all.findIndex(([code]) => code === lang));
+    items[at].scrollIntoView({ block: "nearest" });
+    document.addEventListener("pointerdown", outside);
+  };
+  const take = async (i) => {
+    close();
+    if (all[i][0] === lang) return;
+    try { await speak(all[i][0]); store.set("lang", lang); } catch { /* no connection: the language stays */ }
     draw();
-  } },
-    options(Object.entries(LANGS), lang));
+    document.querySelector(".langs > button")?.focus();
+  };
+  const button = h("button.i", { type: "button", role: "combobox", "aria-haspopup": "listbox", "aria-controls": "languages", "aria-expanded": "false", "aria-label": `${t("lang")}: ${LANGS[lang]}`,
+    onclick: () => (list.hidden ? open() : close()),
+    onblur: () => setTimeout(() => { if (!box.contains(document.activeElement)) close(); }),
+    onkeydown: (e) => {
+      const go = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[e.key];
+      if (go !== undefined) {
+        e.preventDefault();
+        if (list.hidden) open(); else mark(go);
+      } else if (!list.hidden && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); take(at); }
+      else if (!list.hidden && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
+      else if (e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const first = (name) => name.normalize("NFD")[0].toLowerCase() === e.key.toLowerCase();
+        const next = [...all.keys()].map((n) => (at + 1 + n) % all.length).find((n) => first(all[n][1]));
+        if (next === undefined) return;
+        if (list.hidden) open();
+        mark(next);
+      } else return;
+      if (!list.hidden) items[at].scrollIntoView({ block: "nearest" });
+    } }, h("span", null, LANGS[lang]), g("svg", { viewBox: "0 0 24 24", width: 14, height: 14, fill: "none", stroke: "currentColor", "stroke-width": 2.6, "aria-hidden": "true" }, g("path", { d: "M5 9l7 7 7-7" })));
+  const box = h("div.langs", null, button, list);
+  return box;
 }
 
 function draw() {
@@ -233,7 +282,6 @@ function draw() {
   const status = h("span");
   live.push(() => { status.textContent = `${rig.name || "Transceiver"} ${t("st_" + (rig.status || "connecting"))}`; });
   const picker = languagePicker();
-  picker.style.width = "auto";
   // Club station: a user sees the rest of his time, the administrator who is at the station.
   const time = h("span.time", { role: "timer" });
   live.push(() => {
@@ -337,7 +385,6 @@ function forgotPage() {
   const asking = forgotten === "ask", button = h("button.b.main", { type: "submit" }, t(asking ? "sendCode" : "pwChange"));
   const leave = (why) => { forgotten = ""; me.why = why; draw(); };
   const picker = languagePicker();
-  picker.style.width = "auto";
   return [h("div.gate", null, h("form.panel", { onsubmit: async (e) => {
     e.preventDefault();
     button.disabled = true;
@@ -399,7 +446,7 @@ function gate() {
       }
     },
   },
-    h("div.row.apart", null, h("div.brand", null, "Easy", h("span", null, "RIG")), (() => { const p = languagePicker(); p.style.width = "auto"; return p; })()),
+    h("div.row.apart", null, h("div.brand", null, "Easy", h("span", null, "RIG")), languagePicker()),
     busy, first && h("h1", null, t("firstT")), first && h("p", null, t("firstN")),
     me.club ? field(t("tpUser"), user) : h("input", { type: "text", name: "username", value: "easyrig", autocomplete: "username", hidden: true }),
     first && field(t("code"), code), field(t(first ? "pwNew" : "pw"), visible(one)), first && field(t("pwAgain"), visible(two)), h("label.row", null, stay, t("stay")), note, button,
@@ -1279,6 +1326,7 @@ function xotaPage() {
     h("td", null, h("span.nation", null, s.flag && h("img.flag", { src: `/static/flags/${s.flag}.svg`, alt: "", loading: "lazy", width: 28, height: 21 }), s.code ? countryName(s) : s.country)), h("td.remark", null, s.text));
   const show = () => {
     store.set("ota", JSON.stringify(ota));
+    reset.hidden = !(ota.programs.length || ota.bands.length || ota.modes.length || ota.conts.length || ota.text);
     const found = list.filter(wanted);
     rows.replaceChildren(...found.slice(0, 300).map(row));
     count.textContent = loaded ? `${found.length} / ${list.length}` : "";
@@ -1300,12 +1348,12 @@ function xotaPage() {
   const timer = setInterval(() => { if (!rows.isConnected) clearInterval(timer); else if (!document.hidden) load(); }, 60000);
   const search = h("input.i", { type: "search", value: ota.text, placeholder: t("dxSearch"), "aria-label": t("dxSearch"), oninput: () => { ota.text = search.value.trim(); show(); } });
   const same = (values) => values.map((x) => [x, x]);
-  const filters = h("div.filters", null, chipRow(t("oActivity"), PROGRAMS.map((p) => [p, p.toUpperCase()]), ota.programs, show), chipRow(t("band"), same(DX_BANDS), ota.bands, show), chipRow("Mode", same(OTA_MODES), ota.modes, show),
-    chipRow(t("oWhere"), same(CONTINENTS), ota.conts, show),
-    h("div", null, h("button.b.small", { type: "button", onclick: () => { for (const key of ["programs", "bands", "modes", "conts"]) ota[key].length = 0; ota.text = ""; store.set("ota", JSON.stringify(ota)); draw(); } }, t("dxReset"))));
+  const filters = h("div.filters", null, chipRow(t("oActivity"), PROGRAMS.map((p) => [p, p.toUpperCase()]), ota.programs, show),
+    h("div.beside", null, chipRow(t("band"), same(DX_BANDS), ota.bands, show), chipRow("Mode", same(OTA_MODES), ota.modes, show)), chipRow(t("oWhere"), same(CONTINENTS), ota.conts, show));
+  const reset = h("button.b.small", { type: "button", onclick: () => { for (const key of ["programs", "bands", "modes", "conts"]) ota[key].length = 0; ota.text = ""; store.set("ota", JSON.stringify(ota)); draw(); } }, t("dxReset"));
   show();
   const link = (name, url) => h("a", { href: url, target: "_blank", rel: "noreferrer" }, name);
-  return [h("main", null, rigPanel(), h("section.panel.tight.grow", null, h("div.row.apart", null, h("div.row", null, h("h2", null, "xOTA"), count), search), filters, note, info,
+  return [h("main", null, rigPanel(), h("section.panel.tight.grow", null, h("div.row.apart", null, h("div.row", null, h("h2", null, "xOTA"), count, reset), search), filters, note, info,
     h("div.scroll", null, h("table.dx.ota", null, h("thead", null, h("tr", null, ["UTC", "", t("ref"), "kHz", "Mode", t("callsign"), t("ctry"), t("comment")].map((x) => h("th", { scope: "col" }, x)))), rows)),
     hint, h("p.quiet.sources", null, t("wxSrc"), " ", link("WWBOTA", "https://wwbota.org/"), ", ", link("POTA", "https://pota.app/"), ", ", link("TOTA", "https://wwtota.com/"), ", ", link("WWFF", "https://wwff.co/")))), side()];
 }
@@ -1501,14 +1549,15 @@ function clusterPage() {
     const active = [dx.bands, dx.modes, dx.without, dx.by, dx.to].filter((x) => x.length).length;
     count.textContent = active || "";
     count.hidden = !active;
+    reset.hidden = !active && !dx.text;
   };
   const chips = (label, list, chosen) => chipRow(label, list, chosen, () => { keepDx(); show(); });
   const same = (list) => list.map((x) => [x, x]);
   const lands = CONTINENTS.map((c) => [c, c]);
   const search = h("input.i", { type: "search", value: dx.text, placeholder: t("dxSearch"), "aria-label": t("dxSearch"), oninput: () => { dx.text = search.value.trim(); keepDx(); show(); } });
-  const filters = h("div.filters", { hidden: store.get("dxopen") !== "1" }, chips(t("band"), same(DX_BANDS), dx.bands), chips("Mode", same(["CW", "PHONE", "DIGI"]), dx.modes),
-    chips(t("dxWithout"), same(["FT8", "FT4"]), dx.without), chips(t("dxBy"), lands, dx.by), chips(t("dxTo"), lands, dx.to),
-    h("div", null, h("button.b.small", { type: "button", onclick: () => { for (const key of ["bands", "modes", "without", "by", "to"]) dx[key].length = 0; dx.text = ""; keepDx(); draw(); } }, t("dxReset"))));
+  const filters = h("div.filters", { hidden: store.get("dxopen") !== "1" }, h("div.beside", null, chips(t("band"), same(DX_BANDS), dx.bands), chips("Mode", same(["CW", "PHONE", "DIGI"]), dx.modes), chips(t("dxWithout"), same(["FT8", "FT4"]), dx.without)),
+    h("div.beside.even", null, chips(t("dxBy"), lands, dx.by), chips(t("dxTo"), lands, dx.to)));
+  const reset = h("button.b.small", { type: "button", onclick: () => { for (const key of ["bands", "modes", "without", "by", "to"]) dx[key].length = 0; dx.text = ""; keepDx(); draw(); } }, t("dxReset"));
   const funnel = h("button.b.funnel", { type: "button", title: t("dxFilter"), "aria-label": t("dxFilter"), "aria-expanded": String(!filters.hidden), onclick: () => {
     filters.hidden = !filters.hidden;
     funnel.setAttribute("aria-expanded", String(!filters.hidden));
@@ -1534,7 +1583,7 @@ function clusterPage() {
   const timer = setInterval(() => { if (!place.isConnected) clearInterval(timer); else if (map && !document.hidden) refresh(); }, 60000);
   if (cluster.enabled) api("GET", "spots").then((all) => { spots = all; show(); }).catch(() => {});
   const body = !cluster.enabled ? h("section.panel.grow", null, h("h1", null, "DX-CLUSTER"), h("p", null, t("dxOff")), me.admin && h("div", null, h("button.b.main", { type: "button", onclick: () => { tab = "settings"; setting = "dx"; draw(); } }, t("settings"))))
-    : h("section.panel.tight.grow", null, h("div.row.apart", null, h("div.row", null, funnel, h("h2", null, "DX-Cluster"), h("div.row.two", { role: "group" }, list, chart), status), search), filters, note, info, place);
+    : h("section.panel.tight.grow", null, h("div.row.apart", null, h("div.row", null, funnel, reset, h("h2", null, "DX-Cluster"), h("div.row.two", { role: "group" }, list, chart), status), search), filters, note, info, place);
   return [h("main", null, rigPanel(), body), side()];
 }
 

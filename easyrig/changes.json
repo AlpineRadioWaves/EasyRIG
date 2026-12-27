@@ -1,5 +1,83 @@
 [
   {
+    "version": "0.22.0",
+    "date": "2026-12-27",
+    "notes": {
+      "de": [
+        "Sprachauswahl klappt immer nach unten auf",
+        "DX-Cluster und xOTA: Filter platzsparend nebeneinander, „Filter zurücksetzen“ steht oben und erscheint nur, wenn ein Filter aktiv ist"
+      ],
+      "en": [
+        "The language list always opens downwards",
+        "DX cluster and xOTA: filters side by side to save space, “Reset filters” is at the top and only appears while a filter is active"
+      ],
+      "fr": [
+        "La liste des langues s’ouvre toujours vers le bas",
+        "DX cluster et xOTA : filtres côte à côte, la réinitialisation est en haut et n’apparaît que si un filtre est actif"
+      ],
+      "es": [
+        "La lista de idiomas se abre siempre hacia abajo",
+        "DX cluster y xOTA: filtros uno al lado del otro, el botón para borrarlos está arriba y solo aparece con un filtro activo"
+      ],
+      "pt": [
+        "A lista de idiomas abre sempre para baixo",
+        "DX cluster e xOTA: filtros lado a lado, o botão para os repor está em cima e só aparece com um filtro ativo"
+      ],
+      "nl": [
+        "De talenlijst klapt altijd naar beneden open",
+        "DX-cluster en xOTA: filters naast elkaar, de knop om ze te wissen staat bovenaan en verschijnt alleen bij een actief filter"
+      ],
+      "da": [
+        "Sproglisten åbner altid nedad",
+        "DX-cluster og xOTA: filtre ved siden af hinanden, knappen til nulstilling står øverst og vises kun, når et filter er aktivt"
+      ],
+      "sv": [
+        "Språklistan öppnas alltid nedåt",
+        "DX-kluster och xOTA: filter bredvid varandra, knappen för återställning finns högst upp och visas bara när ett filter är aktivt"
+      ],
+      "nb": [
+        "Språklisten åpnes alltid nedover",
+        "DX-cluster og xOTA: filtre ved siden av hverandre, knappen for nullstilling står øverst og vises bare når et filter er aktivt"
+      ],
+      "ru": [
+        "Список языков всегда открывается вниз",
+        "DX-кластер и xOTA: фильтры расположены рядом, кнопка сброса находится вверху и видна только при активном фильтре"
+      ],
+      "zh": [
+        "语言列表始终向下展开",
+        "DX 集群和 xOTA：筛选器并排显示，重置按钮位于顶部，仅在有筛选时出现"
+      ],
+      "ja": [
+        "言語一覧は常に下に開きます",
+        "DX クラスターと xOTA：フィルターを横に並べ、リセットボタンは上部にあり、フィルター使用中のみ表示"
+      ],
+      "ko": [
+        "언어 목록이 항상 아래로 열립니다",
+        "DX 클러스터와 xOTA: 필터를 나란히 배치, 초기화 버튼은 위쪽에 있으며 필터가 켜져 있을 때만 표시"
+      ],
+      "it": [
+        "L’elenco delle lingue si apre sempre verso il basso",
+        "DX cluster e xOTA: filtri affiancati, il pulsante per azzerarli è in alto e appare solo con un filtro attivo"
+      ],
+      "cs": [
+        "Seznam jazyků se vždy otevírá dolů",
+        "DX cluster a xOTA: filtry vedle sebe, tlačítko pro zrušení je nahoře a objeví se jen při aktivním filtru"
+      ],
+      "pl": [
+        "Lista języków zawsze otwiera się w dół",
+        "DX cluster i xOTA: filtry obok siebie, przycisk czyszczenia jest u góry i pojawia się tylko przy aktywnym filtrze"
+      ],
+      "hr": [
+        "Popis jezika uvijek se otvara prema dolje",
+        "DX cluster i xOTA: filtri jedan do drugoga, tipka za poništavanje je gore i vidi se samo kad je filtar aktivan"
+      ],
+      "hu": [
+        "A nyelvlista mindig lefelé nyílik",
+        "DX cluster és xOTA: a szűrők egymás mellett, a törlés gombja felül van, és csak aktív szűrőnél látszik"
+      ]
+    }
+  },
+  {
     "version": "0.21.1",
     "date": "2026-12-27",
     "notes": {
