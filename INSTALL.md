@@ -103,9 +103,21 @@ Transmitting ends by itself when nobody has the page open, after six minutes wit
 2. In the settings under **Winlink** enter callsign and Winlink password. Each user has his own mailbox. The locator of the station needs 6 characters.
 3. On the page **WINLINK** write messages; they wait in the outbox. **Connect** sends them and fetches new ones.
 
-The connection goes over the internet (Telnet) or over radio with a PACTOR modem or packet radio, see below. VARA follows. Administrators switch the modems on and off under **Modems**. The installer also downloads the program Pat for this, checked with its checksum.
+The connection goes over the internet (Telnet) or over radio with VARA, a PACTOR modem or packet radio, see below. Administrators switch the modems on and off under **Modems**. The installer also downloads the program Pat for this, checked with its checksum.
 
 In the simulation there are two choices: *Simulation* only has invented messages, *Telnet* connects to the real Winlink. For Macs with Apple silicon EasyRIG brings its own build of Pat, Rosetta is not needed.
+
+#### VARA HF and VARA FM
+
+The modem is the free program xara, which the installer downloads and checks. It is an independent program that is compatible with VARA, not VARA itself; Wine is not needed. Winlink has neither approved nor forbidden it, and a new version of VARA could lock it out again. *So far tested between two of these modems without a radio, so begin with a dummy load and low power.*
+
+1. Under **Audio and spectrum** the sound card of the transceiver has to be chosen, and CAT has to work. For FTDX10 and FTDX101 **REAR SELECT** of the mode DATA has to be on **USB**.
+2. In the settings under **Modems** switch VARA HF or VARA FM on. Without a licence the modem only uses the slow levels, as VARA does. Switch on **I have a VARA licence** only if a licence was bought for your callsign.
+3. Under **Transmit and safety** allow transmitting. The protections there apply here, too.
+4. On the page **WINLINK** choose VARA HF or VARA FM and the station to call. The bandwidth comes with the station. If the channel is busy, EasyRIG waits and offers to call anyway.
+5. Set the transmit level so that the ALC only just begins to move.
+
+During the connection the modem has the sound card for itself, so the web page receives no sound. It shows the speed and how well the station is received (S/N).
 
 #### PACTOR
 
@@ -273,9 +285,21 @@ Das Senden endet von selbst, wenn niemand mehr die Seite offen hat, nach sechs M
 2. In den Einstellungen unter **Winlink** Rufzeichen und Winlink-Passwort eintragen. Jeder Benutzer hat sein eigenes Postfach. Der Locator der Station braucht 6 Stellen.
 3. Auf der Seite **WINLINK** Nachrichten schreiben, sie warten im Postausgang. **Verbinden** sendet sie und holt neue.
 
-Die Verbindung geht über das Internet (Telnet) oder über Funk mit einem PACTOR-Modem oder Packet Radio, siehe unten. VARA folgt. Admins schalten die Modems unter **Modems** ein und aus. Das dafür nötige Programm Pat lädt die Installation mit und prüft es anhand der Prüfsumme.
+Die Verbindung geht über das Internet (Telnet) oder über Funk mit VARA, einem PACTOR-Modem oder Packet Radio, siehe unten. Admins schalten die Modems unter **Modems** ein und aus. Das dafür nötige Programm Pat lädt die Installation mit und prüft es anhand der Prüfsumme.
 
 In der Simulation gibt es zwei Möglichkeiten: *Simulation* kennt nur erfundene Nachrichten, *Telnet* verbindet mit dem echten Winlink. Für Macs mit Apple Silicon bringt EasyRIG eine eigene Übersetzung von Pat mit, Rosetta ist nicht nötig.
+
+#### VARA HF und VARA FM
+
+Das Modem ist das freie Programm xara, die Installation lädt und prüft es. Es ist ein eigenständiges Programm, das mit VARA kompatibel ist, nicht VARA selbst; Wine ist nicht nötig. Winlink hat es weder zugelassen noch verboten, und eine neue Version von VARA könnte es wieder aussperren. *Bisher nur zwischen zwei solchen Modems ohne Funkgerät getestet, also bitte mit Dummyload und kleiner Leistung beginnen.*
+
+1. Unter **Audio und Spektrum** muss die Soundkarte des Transceivers gewählt sein, und CAT muss funktionieren. Bei FTDX10 und FTDX101 muss **REAR SELECT** der Betriebsart DATA auf **USB** stehen.
+2. In den Einstellungen unter **Modems** VARA HF oder VARA FM einschalten. Ohne Lizenz verwendet das Modem wie VARA nur die langsamen Stufen. **Ich habe eine VARA-Lizenz** bitte nur einschalten, wenn für dein Rufzeichen eine Lizenz gekauft wurde.
+3. Unter **Senden und Schutz** das Senden erlauben. Der Schutz dort gilt auch hier.
+4. Auf der Seite **WINLINK** VARA HF oder VARA FM und die Gegenstation wählen. Die Bandbreite kommt mit der Station. Ist der Kanal belegt, wartet EasyRIG und bietet an, trotzdem zu rufen.
+5. Den Sendepegel so einstellen, dass die ALC gerade erst anfängt auszuschlagen.
+
+Während der Verbindung hat das Modem die Soundkarte für sich, die Webseite bekommt dann keinen Ton. Sie zeigt die Geschwindigkeit und wie gut die Station ankommt (S/N).
 
 #### PACTOR
 

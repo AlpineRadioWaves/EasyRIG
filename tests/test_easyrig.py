@@ -33,7 +33,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, bands, club, cluster, device, ft, ftx, hamlib, lookup, mail, mailbox, origin, packet, pactor, pat, rig, rotor, sdr, sdr_worker, tx, ultrabeam, update, upload, weather, winlink, xota
+from easyrig import audio, auth, bands, club, cluster, device, ft, ftx, hamlib, lookup, mail, mailbox, origin, packet, pactor, pat, rig, rotor, sdr, sdr_worker, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import app as server
 from easyrig.app import Server
 from easyrig.bands import band_of
@@ -697,7 +697,7 @@ class PatTest(unittest.IsolatedAsyncioTestCase):
                 (folder / ("pat-" + pat.VERSION)).touch(0o755)
                 self.assertTrue(pat.apple())
                 self.assertIsNone(pat.find(folder))
-                with mock.patch.object(pat, "_download", side_effect=AssertionError):
+                with mock.patch.object(pat, "download", side_effect=AssertionError):
                     path = await pat.fetch(folder)
                 self.assertEqual((path.read_bytes()[:8], pat.find(folder), len(list(folder.iterdir()))), (b"\xcf\xfa\xed\xfe\x0c\0\0\1", path, 1))  # Mach-O, ARM64
                 path.unlink()
@@ -1040,7 +1040,134 @@ class WinlinkTest(unittest.IsolatedAsyncioTestCase):
             await radio.stop()
         self.assertEqual((radio.state["freq"], radio.state["split"], radio.sending()[0]["freq"], radio.sending()[0]["mode"] in ("FM", "PKTFM")), (29660000, True, 29560000, True))
 
+    async def with_vara(self, modem="varahf", station=None, then=None, **more):
+        folder = self.dir / "xara"
+        folder.mkdir(exist_ok=True)
+        program = folder / ("xara-" + vara.VERSION)
+        program.write_text("#!%s\n%s" % (sys.executable, (Path(__file__).parent / "fake_xara.py").read_text()))
+        program.chmod(0o755)
+        self.desk.audio.device = "plughw:CARD=CODEC,DEV=0"
+        self.config["modems"][modem].update(enabled=True)
+        self.config["station"]["iaru"] = 1
+        page = self.desk.audio.listen()
+        with mock.patch.dict("os.environ", {"FAKE_SLOW": "1.2", **more}), mock.patch.object(winlink, "ALONE", 1):
+            self.wl.connect(modem, "de", station or {"call": "s57mk", "khz": 7054.5, "width": 500})
+            if then:
+                while not self.rig.keyed and self.wl.busy():
+                    await asyncio.sleep(0.01)
+                await then()
+            await asyncio.wait_for(asyncio.shield(self.wl._task), 40)
+        self.assertFalse(self.rig.keyed or self.tx.lent() or self.desk.audio.error)
+        await asyncio.wait_for(page.get(), 5)  # whoever listened before hears something again
+        await self.desk.audio.leave(page)
+        self.assertEqual([self.rig.state[k] for k in ("freq", "mode", "width")], [14205000, "USB", 2400])
+        return self.wl.state["phase"], self.wl.state["error"]
+
+    async def test_vara(self):
+        self.assertEqual(await self.with_vara(), ("failed", "tx_off"))
+        self.config["tx"].update(enabled=True)
+        self.wl.write({"to": "DL1XYZ", "subject": "Hi", "text": "x"}, [])
+        seen = {}
+
+        async def look():
+            """Speak with the modem as Pat does."""
+            self.assertIsNone(self.desk.audio._task)  # the sound card belongs to the modem
+            place = self.dir / "winlink" / "mail" / "seen.json"
+            while not place.exists():
+                await asyncio.sleep(0.02)
+            seen.update(json.loads(place.read_text()))
+            port = int(seen["config"]["varahf"]["addr"].split(":")[1])
+            reader, writer = await asyncio.open_connection("127.0.0.1", port + 1)
+            writer.write(b"abc")
+            self.assertEqual(await reader.readexactly(3), b"cba")
+            writer.close()
+            reader, writer = await asyncio.open_connection("127.0.0.1", port)
+            writer.write(b"MYCALL OE1ABC\r")
+            self.assertEqual((await reader.readuntil(b"SN -3.4\r"))[:3], b"OK\r")
+            writer.close()
+            self.assertEqual(self.wl.state["link"], {"busy": False, "level": 4, "bps": 175, "way": "tx", "sn": -3.4})
+        self.assertEqual(await self.with_vara(then=look), ("done", ""))
+        self.assertEqual((seen["url"], seen["config"]["varahf"]["bandwidth"]), ("varahf:///S57MK?bw=500", 500))
+        self.assertIn({"cmd": "freq", "value": 7053000}, self.rig.log)
+        self.assertEqual(self.wl.state["sent"], 1)
+        self.assertEqual(await self.with_vara("varafm", {"call": "S57MK", "khz": 144675, "width": "wide"}), ("done", ""))
+        self.assertIn({"cmd": "mode", "value": "PKTFM"}, self.rig.log)
+        for modem, more, word in (("varahf", {"width": 1234}, "invalid"), ("varahf", {"width": [5]}, "invalid"), ("varafm", {"width": 500, "khz": 144675}, "invalid"), ("varahf", {"khz": 145000}, "wl_channel")):
+            with self.assertRaises(mailbox.MailError) as caught:
+                self.wl.connect(modem, "de", {"call": "S57MK", "khz": 7054.5, **more})
+            self.assertEqual(str(caught.exception), word)
+        self.assertEqual(await self.with_vara(FAKE_XARA="nosound"), ("failed", "md_sound"))
+        self.assertEqual(await self.with_vara(FAKE_XARA="crash", FAKE_PAT="silent"), ("failed", "md_xara"))
+
+    async def test_vara_licence(self):
+        """The fast levels only for those who say that they have a licence."""
+        for licence in (False, True):
+            modem = vara.Modem("varahf", {"drive": -8, "licence": licence}, 2300, "OE1ABC", self.dir, self.desk.audio, self.tx, self.rig, None, None)
+            self.assertEqual("--registered" in modem.arguments(), licence)
+        self.assertEqual([vara.width_of(m) for m in ("VARA", "VARA 500", "VARA 2750", "VARA FM", "VARA FM WIDE", "Robust Packet")], [2300, 500, 2750, "narrow", "wide", None])
+        self.assertFalse(vara.check_settings({})["licence"])
+        for bad in ({"drive": 3}, {"drive": -50}, {"drive": "x"}):
+            with self.assertRaises(ValueError):
+                vara.check_settings(bad)
+
+    async def test_vara_protections(self):
+        self.config["tx"].update(enabled=True)
+
+        async def bad_antenna():
+            for _ in range(3):
+                self.rig.state["meters"] = {"SWR": 5.0}
+                self.rig.readings += 1
+                await asyncio.sleep(0.08)
+            self.assertFalse(self.rig.keyed)
+            self.rig.state["meters"] = {}
+        self.assertEqual(await self.with_vara(then=bad_antenna, FAKE_XARA="stuck", FAKE_PAT="silent"), ("failed", "stop_swr"))
+        self.tx._put(stop=None)
+
+        async def leave():
+            self.desk.people.clear()
+        self.assertEqual(await self.with_vara(then=leave, FAKE_XARA="stuck", FAKE_PAT="silent"), ("failed", "wl_alone"))
+
+    async def test_busy_channel(self):
+        """Nobody is disturbed without a word of the operator."""
+        self.config["tx"].update(enabled=True)
+
+        async def wait(answer):
+            while not self.wl.state["ask"]:
+                await asyncio.sleep(0.02)
+            await asyncio.sleep(0.3)
+            self.assertEqual((self.wl.state["ask"]["kind"], self.wl.state["phase"]), ("busy", "dial"))
+            if answer:
+                await self.wl.answer("9", "continue")
+            else:
+                await self.wl.disconnect()
+        self.assertEqual(await self.with_vara(then=lambda: wait(True), FAKE_PAT="busy"), ("done", ""))
+        self.assertEqual(await self.with_vara(then=lambda: wait(False), FAKE_PAT="busy"), ("failed", "stopped"))
+
+    async def test_xara_download(self):
+        """Something else under the address must never be started."""
+        packed = io.BytesIO()
+        with tarfile.open(fileobj=packed, mode="w:xz") as tar:
+            for name, text in (("x/README", b"no"), ("x/xara", b"hello")):
+                entry = tarfile.TarInfo(name)
+                entry.size = len(text)
+                tar.addfile(entry, io.BytesIO(text))
+        data = packed.getvalue()
+
+        async def download(url):
+            self.assertTrue(url.startswith("https://github.com/"))
+            return data
+        folder = self.dir / "x"
+        with mock.patch.object(pat, "download", download):
+            with mock.patch.object(vara, "wanted", return_value=("x", "0" * 64)), self.assertRaises(NoDevice):
+                await vara.fetch(folder)
+            self.assertIsNone(vara.find(folder))
+            with mock.patch.object(vara, "wanted", return_value=("x", hashlib.sha256(data).hexdigest())):
+                self.assertEqual((await vara.fetch(folder)).read_bytes(), b"hello")
+        with mock.patch("platform.system", return_value="Darwin"), self.assertRaises(NoDevice):
+            vara.wanted()
+
     async def test_stations(self):
+        self.assertEqual([(r["call"], r["modes"]) for r in await self.wl.gateways("varahf")], [("S57MK", "VARA"), ("S57MK", "VARA 500")])
         self.assertEqual([(r["call"], r["khz"]) for r in await self.wl.gateways("packet")], [("OE1XIK-10", 144825)])
         rows = await self.wl.gateways("pactor")
         self.assertEqual([(r["call"], r["khz"], r["km"], r["deg"]) for r in rows], [("OE6XPR", 3598.5, 38, 0), ("OE3XEC", 3608.5, 145, 326)])

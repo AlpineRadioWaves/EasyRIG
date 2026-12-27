@@ -20,7 +20,7 @@ from urllib.parse import quote
 
 import aiohttp
 
-from . import mailbox, packet, pactor, pat
+from . import mailbox, packet, pactor, pat, vara
 from .device import NoDevice
 from .mailbox import MailError, Mailbox, Message, compose
 from .tasks import end
@@ -30,15 +30,16 @@ CMS = "cms.winlink.org:8772"
 SLOW = 600  # the same by radio, where a large message at the lowest speed takes its time
 SILENCE = 180  # seconds without a sign of life, then the connection is ended
 MOST_FILES = 5_000_000  # bytes, far more than Winlink takes
-IDLE = {"phase": "idle", "modem": "", "since": 0, "now": None, "sent": 0, "received": 0, "ask": None, "log": [], "error": "", "detail": "", "station": "", "seq": 0}
-MODEMS = ("telnet", "pactor", "packet")
-RADIO = {"pactor": (1800, 30_000), "packet": (1800, 1_300_000)}  # these transmit; kHz
+IDLE = {"phase": "idle", "link": {}, "modem": "", "since": 0, "now": None, "sent": 0, "received": 0, "ask": None, "log": [], "error": "", "detail": "", "station": "", "seq": 0}
+MODEMS = ("telnet", "varahf", "varafm", "pactor", "packet")
+RADIO = {"pactor": (1800, 30_000), "packet": (1800, 1_300_000), "varahf": (1800, 54_000), "varafm": (28_000, 1_300_000)}  # these transmit; kHz
 ALONE = 60  # seconds without an open page of this user, then a connection by radio ends
-GOODBYE = {"telnet": 8, "pactor": 90, "packet": 60}  # seconds that a polite end may take
+GOODBYE = {"telnet": 8, "pactor": 90, "packet": 60, "varahf": 60, "varafm": 60}  # seconds that a polite end may take
 
 
 def check_modems(raw):
-    return {"telnet": {"enabled": bool((raw.get("telnet") or {}).get("enabled"))}, "pactor": pactor.check_settings(raw.get("pactor") or {}), "packet": packet.check_settings(raw.get("packet") or {})}
+    return {"telnet": {"enabled": bool((raw.get("telnet") or {}).get("enabled"))}, "pactor": pactor.check_settings(raw.get("pactor") or {}), "packet": packet.check_settings(raw.get("packet") or {}),
+            **{k: vara.check_settings(raw.get(k) or {}) for k in ("varahf", "varafm")}}
 
 
 def base_call(call):
@@ -88,17 +89,25 @@ class Winlink:
         if not low <= khz <= high:
             raise MailError("wl_channel")
         station = {"call": call, "khz": round(khz, 3)}
+        if modem in ("varahf", "varafm"):
+            kinds = vara.HF if modem == "varahf" else vara.FM
+            width = raw.get("width") or (2300 if modem == "varahf" else "narrow")
+            if not isinstance(width, (int, str)) or width not in kinds:
+                raise MailError("invalid")
+            station["width"] = width
         if modem == "packet":
             via = str(raw.get("via") or "").upper().replace(",", " ").split()
             if len(via) > 7 or any(not re.fullmatch(packet.VIA, v) for v in via):
                 raise MailError("wl_via")
+            station["via"] = " ".join(via)
+        if modem in ("packet", "varafm"):
             try:
                 shift = float(raw.get("shift") or 0)
             except (ValueError, TypeError):
                 shift = 99_999
             if abs(shift) > 60_000:
                 raise MailError("wl_channel")
-            station.update(via=" ".join(via), shift=round(shift, 3))
+            station["shift"] = round(shift, 3)
         if self.config["winlink"]["stations"].get(modem) != station:
             self.config["winlink"]["stations"] = {**self.config["winlink"]["stations"], modem: station}
             self.config.save()
@@ -299,8 +308,14 @@ class Winlink:
             found = await pat.fetch(folder)
         return found
 
-    def _modem(self, modem):
+    def _status(self, **news):
+        self.state["link"] = {**self.state["link"], **news}
+        self.changed.set()
+
+    def _modem(self, modem, station):
         conf, desk = self.main["modems"][modem], self.desk
+        if modem in ("varahf", "varafm"):
+            return vara.Modem(modem, conf, station["width"], self.call, Path(self.main.dir) / "xara", desk.audio, desk.tx, desk.rig, self._status, self.cut)
         if modem == "pactor":
             return pactor.Modem(conf, Path(self.main.dir))
         return packet.Modem(conf, self.call, self.home / "direwolf", desk.audio, desk.tx, desk.rig, lambda call, level: self._note("l_heard", "%s, %d" % (call, level)), self.cut)
@@ -322,13 +337,13 @@ class Winlink:
 
     async def _by_radio(self, modem, station):
         """Tune the radio, guard it during the connection and leave everything as it was."""
-        desk, link, rig = self.desk, self._modem(modem), self.desk.rig
+        desk, link, rig = self.desk, self._modem(modem, station), self.desk.rig
         centre, shift = round(station["khz"] * 1000), round(station.get("shift", 0) * 1000)
         dial, low, high = centre - link.tone, centre + shift - link.half, centre + shift + link.half
         word = desk.tx.may_lend(low, high)
         if word:
             raise MailError(word)
-        self._note("l_check", pactor.MODELS[link.conf["model"]][0] if modem == "pactor" else "Direwolf, %d Bd" % link.conf["speed"])
+        self._note("l_check", pactor.MODELS[link.conf["model"]][0] if modem == "pactor" else "Direwolf, %d Bd" % link.conf["speed"] if modem == "packet" else "xara " + vara.VERSION)
         await link.check()
         before = {k: rig.state[k] for k in ("freq", "mode", "width")}
         alone, calm = None, False
@@ -405,7 +420,7 @@ class Winlink:
         found = []
         speed = "Packet %d" % self.main["modems"]["packet"]["speed"]
         for r in rows or []:
-            if modem == "packet" and r["modes"] != speed:
+            if modem == "packet" and r["modes"] != speed or modem in ("varahf", "varafm") and not vara.width_of(str(r["modes"])):
                 continue
             found.append({"call": str(r["callsign"])[:15], "khz": round(float(r["freq"]["khz"]), 3), "grid": str(r["gridsquare"])[:8], "modes": str(r["modes"])[:40],
                           "km": round(r["distance"]) if r.get("distance") is not None else None, "deg": round(r["azimuth"]) % 360 if r.get("azimuth") is not None else None})
@@ -490,7 +505,10 @@ class Winlink:
         if modem == "packet":
             path = [*station["via"].split(), station["call"]]
             return "%s, %s kHz" % (" via ".join([station["call"], ", ".join(path[:-1])] if path[1:] else path), station["khz"]), "ax25+agwpe:///" + "/".join(path)
-        return "%s, %.1f kHz" % (station["call"], station["khz"]), "%s:///%s" % (modem, station["call"])
+        name = "%s, %.1f kHz" % (station["call"], station["khz"])
+        if modem == "varahf":
+            return "%s, %d Hz" % (name, station["width"]), "varahf:///%s?bw=%d" % (station["call"], station["width"])
+        return name, "%s:///%s" % (modem, station["call"])
 
     async def _session(self, modem, station=None, link=None):
         async with self._pat(link) as (http, lines, alive):
@@ -532,7 +550,7 @@ class Winlink:
         if re.search(r"secure login failed", whole, re.I):
             return "wl_login", ""
         for line in reversed(lines):
-            failed = re.match(r"(?:pactor|AGWPE TNC) initialization failed: (.*)", line)
+            failed = re.match(r"(?:pactor|AGWPE TNC|vara) initialization failed: (.*)", line)
             if failed:
                 return "md_silent" if self.state["modem"] == "pactor" else "wl_lost", failed.group(1)
             for start, error in (("Unable to establish connection to remote: ", "wl_noanswer" if self.state["modem"] in RADIO else "wl_net"), ("Exchange failed: ", "wl_lost")):
@@ -573,6 +591,10 @@ class Winlink:
                 if ask["kind"] in ("pre-account-activation", "account-activation"):
                     self._answers = {ask["id"]: reply}
                     self.touch(ask={"id": ask["id"], "kind": "new" if ask["kind"].startswith("pre") else "mail"})
+                elif ask["kind"] == "busy-channel":  # Pat calls as soon as the frequency is free, or if somebody says so
+                    self._answers = {ask["id"]: reply}
+                    self._note("l_wait")
+                    self.touch(ask={"id": ask["id"], "kind": "busy"})
                 else:
                     reply("")  # there was no password: the server refuses, and the page tells why
             if news.get("PromptAbort") and self.state["ask"] and news["PromptAbort"]["id"] == self.state["ask"]["id"]:
@@ -590,7 +612,7 @@ class Winlink:
         before = {k: rig.state[k] for k in ("freq", "mode", "width")}
         try:
             self._note("l_tune", "%.3f kHz" % station["khz"])
-            modes, _, tone = packet.SPEEDS[self.main["modems"]["packet"]["speed"]][:3] if modem == "packet" else (pactor.Modem.modes, 0, pactor.CENTRE)
+            modes, _, tone = packet.SPEEDS[self.main["modems"]["packet"]["speed"]][:3] if modem == "packet" else (("PKTFM", "FM"), 0, 0) if modem == "varafm" else (pactor.Modem.modes, 0, pactor.CENTRE)
             await self._tune(rig, round(station["khz"] * 1000) - tone, round(station.get("shift", 0) * 1000), modes, 0)
             return await self._invented(lang, modem, station)
         finally:

@@ -136,6 +136,7 @@ class AudioHub:
         self.sim, self.device, self.error = sim, "", ""
         self._listeners, self._task, self._loop_data = set(), None, None
         self.ears = lambda: None  # see Rig.ears()
+        self._held = False  # a modem has the sound card at the moment
         self.scene = None  # simulation: the sound of an invented FT8 band
 
     async def configure(self, device):
@@ -144,6 +145,16 @@ class AudioHub:
             if self._task:
                 await self._stop()
                 self._start()
+
+    async def hold(self):
+        """Give the sound card away; whoever listens hears nothing until it is free again."""
+        self._held, self.error = True, "modem"
+        await self._stop()
+
+    def free(self):
+        self._held, self.error = False, ""
+        if self._listeners and not self._task:
+            self._start()
 
     def listen(self):
         queue = asyncio.Queue(maxsize=25)
@@ -162,6 +173,8 @@ class AudioHub:
         await self._stop()
 
     def _start(self):
+        if self._held:
+            return
         self._task = asyncio.ensure_future(self._run_sim() if self.sim else self._run_alsa())
 
     async def _stop(self):

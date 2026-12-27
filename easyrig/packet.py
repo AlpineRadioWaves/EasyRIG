@@ -17,14 +17,13 @@ import time
 
 from .audio import RATE, Output
 from .device import NoDevice
+from .keying import Keying
 from .tasks import end
 
 log = logging.getLogger("easyrig.packet")
 # baud -> modes of the radio, half the width on the air, centre of the tones, longest packet, packets at a time
 SPEEDS = {1200: (("PKTFM", "FM"), 6500, 0, 128, 4), 300: (("PKTUSB", "USB"), 250, 1700, 64, 2)}
 VIA = r"[A-Z0-9]{3,6}(-\d{1,2})?"
-# What Hamlib wants to know from another rigctld before it asks that to transmit.
-DUMP = "0\n2\n0\n0 0 0 0 0 0 0\n0 0 0 0 0 0 0\n0 0\n0 0\n0\n0\n0\n0\n\n\n" + "0x0\n" * 6
 
 
 def check_settings(raw):
@@ -65,7 +64,8 @@ class Modem:
         self.conf, self.call, self.folder, self.audio, self.tx, self.rig, self.heard, self.fail = conf, call, folder, audio, tx, rig, heard, fail
         self.modes, self.half, self.tone, self.length, self.most = SPEEDS[conf["speed"]]
         self.width, self.gain = 2400 if self.tone else 0, conf["level"] / 100
-        self._server = self._process = self._tones = self._output = None
+        self.keying = Keying(rig, self._key)
+        self._process = self._tones = self._output = None
         self._tasks, self._seen, self._used, self.port, self._over = [], {}, 0, 0, False
 
     async def check(self):
@@ -97,10 +97,10 @@ class Modem:
         return 'pcm.easyrig { type plug slave { pcm { type file slave.pcm "null" file "%s" format "raw" } format S16_LE rate %d channels 1 } }\n' % (self.folder / "tones", RATE)
 
     async def begin(self):
-        self._server = await asyncio.start_server(self._radio, "127.0.0.1", 0)
+        await self.keying.start()
         self.port = free_port()
         self.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-        (self.folder / "direwolf.conf").write_text(self.script(self._server.sockets[0].getsockname()[1]))
+        (self.folder / "direwolf.conf").write_text(self.script(self.keying.port))
         (self.folder / "asound.conf").write_text(self.sound())
         os.mkfifo(self.folder / "tones", 0o600)
         self._tones = os.open(self.folder / "tones", os.O_RDWR | os.O_NONBLOCK)
@@ -192,31 +192,6 @@ class Modem:
             self.fail("md_sound")
         return done
 
-    # -- the radio, as Direwolf sees it -----------------------------------
-
-    async def _radio(self, reader, writer):
-        """Answers like the rigctld of Hamlib, but there is only one thing to do: transmit or not."""
-        try:
-            while True:
-                line = await reader.readline()
-                if not line:
-                    break
-                word, *rest = line.decode("latin-1").strip().lstrip("\\").split() or [""]
-                answer = "RPRT 0"
-                if word == "T":
-                    on = rest[-1:] not in (["0"], [])
-                    answer = "RPRT 0" if await self._key(on) else "RPRT -9"
-                elif word in ("dump_state", "chk_vfo", "get_powerstat", "t", "get_ptt", "v", "get_vfo", "f", "get_freq", "m", "get_mode"):
-                    answer = {"dump_state": DUMP.rstrip("\n"), "chk_vfo": "0", "get_powerstat": "1", "t": str(int(self.rig.keyed)), "get_ptt": str(int(self.rig.keyed)), "v": "VFOA", "get_vfo": "VFOA",
-                              "m": "FM\n15000", "get_mode": "FM\n15000"}.get(word, str(self.rig.state["freq"]))
-                writer.write(answer.encode() + b"\n")
-                await writer.drain()
-        except (OSError, ConnectionError, ValueError):
-            pass
-        finally:
-            await self.tx.modem_key(False)
-            writer.close()
-
     async def finish(self, calm):
         """calm: the last packets may still go out, for example the answer to a goodbye."""
         until = time.monotonic() + 8
@@ -232,8 +207,7 @@ class Modem:
             process.kill()
             await process.wait()
         await end(*self._tasks)
-        if self._server:
-            self._server.close()
+        self.keying.stop()
         if self._tones is not None:
             asyncio.get_running_loop().remove_reader(self._tones)
             os.close(self._tones)

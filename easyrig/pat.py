@@ -117,7 +117,7 @@ async def fetch(folder):
             raise PatError("wl_load")
     else:
         name, checksum = wanted()
-        data = await _download(name)
+        data = await download(URL + name)
     if hashlib.sha256(data).hexdigest() != checksum:
         raise PatError("wl_load")
 
@@ -141,10 +141,10 @@ async def fetch(folder):
         raise PatError("wl_load")
 
 
-async def _download(name):
+async def download(url):
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=600, sock_read=30), trust_env=True) as http:
-            async with http.get(URL + name) as answer:
+            async with http.get(url) as answer:
                 if answer.status != 200:
                     raise PatError("wl_load")
                 return await answer.read()

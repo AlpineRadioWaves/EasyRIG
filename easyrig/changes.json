@@ -1,5 +1,101 @@
 [
   {
+    "version": "0.26.0",
+    "date": "2026-12-27",
+    "notes": {
+      "de": [
+        "Winlink über VARA HF und VARA FM, ohne Wine: mit dem freien, VARA-kompatiblen Modem xara",
+        "Ist der Kanal belegt, wartet EasyRIG und fragt, statt einfach zu rufen",
+        "Anzeige von Geschwindigkeit und S/N während der Verbindung"
+      ],
+      "en": [
+        "Winlink over VARA HF and VARA FM, without Wine: with the free, VARA-compatible modem xara",
+        "If the channel is busy EasyRIG waits and asks instead of just calling",
+        "Speed and S/N are shown during the connection"
+      ],
+      "fr": [
+        "Winlink par VARA HF et VARA FM, sans Wine : avec le modem libre xara, compatible VARA",
+        "Si le canal est occupé, EasyRIG attend et demande au lieu d’appeler",
+        "Vitesse et S/N affichés pendant la connexion"
+      ],
+      "es": [
+        "Winlink por VARA HF y VARA FM, sin Wine: con el módem libre xara, compatible con VARA",
+        "Si el canal está ocupado, EasyRIG espera y pregunta en lugar de llamar",
+        "Velocidad y S/N visibles durante la conexión"
+      ],
+      "pt": [
+        "Winlink por VARA HF e VARA FM, sem Wine: com o modem livre xara, compatível com o VARA",
+        "Se o canal estiver ocupado, o EasyRIG espera e pergunta em vez de chamar",
+        "Velocidade e S/N visíveis durante a ligação"
+      ],
+      "it": [
+        "Winlink via VARA HF e VARA FM, senza Wine: con il modem libero xara, compatibile con VARA",
+        "Se il canale è occupato EasyRIG aspetta e chiede invece di chiamare",
+        "Velocità e S/N visibili durante il collegamento"
+      ],
+      "nl": [
+        "Winlink via VARA HF en VARA FM, zonder Wine: met het vrije, VARA-compatibele modem xara",
+        "Is het kanaal bezet, dan wacht EasyRIG en vraagt het, in plaats van gewoon te roepen",
+        "Snelheid en S/N zichtbaar tijdens de verbinding"
+      ],
+      "da": [
+        "Winlink over VARA HF og VARA FM, uden Wine: med det frie, VARA-kompatible modem xara",
+        "Er kanalen optaget, venter EasyRIG og spørger i stedet for bare at kalde",
+        "Hastighed og S/N vises under forbindelsen"
+      ],
+      "sv": [
+        "Winlink över VARA HF och VARA FM, utan Wine: med det fria, VARA-kompatibla modemet xara",
+        "Är kanalen upptagen väntar EasyRIG och frågar i stället för att bara anropa",
+        "Hastighet och S/N visas under anslutningen"
+      ],
+      "nb": [
+        "Winlink over VARA HF og VARA FM, uten Wine: med det frie, VARA-kompatible modemet xara",
+        "Er kanalen opptatt, venter EasyRIG og spør i stedet for bare å kalle",
+        "Hastighet og S/N vises under forbindelsen"
+      ],
+      "cs": [
+        "Winlink přes VARA HF a VARA FM, bez Wine: se svobodným modemem xara kompatibilním s VARA",
+        "Je-li kanál obsazený, EasyRIG čeká a zeptá se, místo aby rovnou volal",
+        "Rychlost a S/N se zobrazují během spojení"
+      ],
+      "pl": [
+        "Winlink przez VARA HF i VARA FM, bez Wine: z wolnym modemem xara zgodnym z VARA",
+        "Gdy kanał jest zajęty, EasyRIG czeka i pyta, zamiast od razu wołać",
+        "Prędkość i S/N widoczne podczas połączenia"
+      ],
+      "hr": [
+        "Winlink preko VARA HF i VARA FM, bez Winea: sa slobodnim modemom xara kompatibilnim s VARA",
+        "Ako je kanal zauzet, EasyRIG čeka i pita umjesto da odmah zove",
+        "Brzina i S/N prikazani tijekom veze"
+      ],
+      "hu": [
+        "Winlink VARA HF-en és VARA FM-en, Wine nélkül: a szabad, VARA-kompatibilis xara modemmel",
+        "Ha a csatorna foglalt, az EasyRIG vár és kérdez, ahelyett hogy hívna",
+        "Sebesség és S/N látható kapcsolat közben"
+      ],
+      "ru": [
+        "Winlink через VARA HF и VARA FM без Wine: со свободным модемом xara, совместимым с VARA",
+        "Если канал занят, EasyRIG ждёт и спрашивает, а не вызывает сразу",
+        "Скорость и S/N видны во время соединения"
+      ],
+      "zh": [
+        "通过 VARA HF 和 VARA FM 使用 Winlink，无需 Wine：采用与 VARA 兼容的自由调制解调器 xara",
+        "频道被占用时，EasyRIG 会等待并询问，而不是直接呼叫",
+        "连接期间显示速率和信噪比"
+      ],
+      "ja": [
+        "VARA HF と VARA FM で Winlink、Wine 不要：VARA 互換のフリーモデム xara を使用",
+        "チャンネル使用中はそのまま呼ばず、待機して確認します",
+        "接続中に速度と S/N を表示"
+      ],
+      "ko": [
+        "VARA HF와 VARA FM으로 Winlink, Wine 불필요: VARA 호환 자유 모뎀 xara 사용",
+        "채널이 사용 중이면 바로 호출하지 않고 기다리며 묻습니다",
+        "연결 중 속도와 S/N 표시"
+      ]
+    }
+  },
+  {
     "version": "0.25.1",
     "date": "2026-12-27",
     "notes": {

@@ -190,6 +190,19 @@ install_pat() {
   chmod -R u=rwX,go=rX $BASE/pat
 }
 
+# The modem for VARA HF and VARA FM. It wants the library of PulseAudio, but not the service.
+install_xara() {
+  step packages "Programm für VARA HF und VARA FM installieren" "Installing the program for VARA HF and VARA FM"
+  if ! { apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends libpulse0 </dev/null &&
+    (cd "$HERE" && /usr/bin/python3 -B -m easyrig.vara $BASE/xara) && $BASE/xara/xara-* --version; } >"$TMP/output" 2>&1; then
+    tail -n 3 "$TMP/output"
+    say "Das VARA-Modem ließ sich nicht installieren. Alles andere funktioniert trotzdem." "The VARA modem could not be installed. Everything else works anyway."
+    return 0
+  fi
+  chown -R root:root $BASE/xara
+  chmod -R u=rwX,go=rX $BASE/xara
+}
+
 install_app() {
   step install "EasyRIG installieren" "Installing EasyRIG"
   local here=$HERE
@@ -241,6 +254,7 @@ Environment=EASYRIG_UPDATE=/run/easyrig/update
 # The same way for restart and power off, see easyrig-power@.path.
 Environment=EASYRIG_SYSTEM=/run/easyrig
 Environment=EASYRIG_PAT=$BASE/pat
+Environment=EASYRIG_XARA=$BASE/xara
 RuntimeDirectory=easyrig
 WorkingDirectory=$BASE/app
 ExecStart=/usr/bin/python3 -m easyrig --data $DATA --https-port \${HTTPS_PORT} --http-port \${HTTP_PORT}
@@ -555,6 +569,7 @@ main() {
   install_wsjtx
   install_direwolf
   install_pat
+  install_xara
   install_hamlib
   install_app
   choose_ports
