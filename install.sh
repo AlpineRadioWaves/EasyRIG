@@ -20,6 +20,8 @@ DATA=/var/lib/easyrig
 CONF=/etc/easyrig.conf
 UNIT=/etc/systemd/system/easyrig.service
 UPDATER=/etc/systemd/system/easyrig-update
+POWER=/etc/systemd/system/easyrig-power@
+TERMINAL=/etc/systemd/system/easyrig-terminal
 TOKEN=/etc/easyrig.token
 STATE=/run/easyrig-update
 RULES=/etc/udev/rules.d/60-easyrig.rules
@@ -200,6 +202,8 @@ After=network-online.target sound.target avahi-daemon.service
 EnvironmentFile=$CONF
 # The web page asks for an update by creating this file, see easyrig-update.path.
 Environment=EASYRIG_UPDATE=/run/easyrig/update
+# The same way for restart and power off, see easyrig-power@.path.
+Environment=EASYRIG_SYSTEM=/run/easyrig
 RuntimeDirectory=easyrig
 WorkingDirectory=$BASE/app
 ExecStart=/usr/bin/python3 -m easyrig --data $DATA --https-port \${HTTPS_PORT} --http-port \${HTTP_PORT}
@@ -246,6 +250,53 @@ After=network-online.target
 Type=oneshot
 ExecStart=/bin/bash $BASE/install.sh
 EOF
+
+  # Restart and power off: the name after the @ is the command, only the two enabled below exist.
+  cat >"${POWER}.path" <<EOF
+[Unit]
+Description=Waits for the request to %i from the EasyRIG web page
+
+[Path]
+PathExists=/run/easyrig/%i
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  cat >"${POWER}.service" <<EOF
+[Unit]
+Description=EasyRIG: %i
+
+[Service]
+Type=oneshot
+ExecStartPre=/bin/rm -f /run/easyrig/%i
+ExecStart=/bin/systemctl %i
+EOF
+
+  # The terminal: only EasyRIG may connect, and then the login of this system asks for name and password.
+  cat >$TERMINAL.socket <<EOF
+[Unit]
+Description=Terminal for the EasyRIG web page
+
+[Socket]
+ListenStream=/run/easyrig-terminal.sock
+SocketUser=easyrig
+SocketMode=0600
+Accept=yes
+MaxConnections=5
+
+[Install]
+WantedBy=sockets.target
+EOF
+  cat >"$TERMINAL@.service" <<EOF
+[Unit]
+Description=Terminal session of the EasyRIG web page
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/bin/python3 -I $BASE/app/easyrig/terminal.py
+StandardInput=socket
+StandardError=journal
+EOF
 }
 
 # Keep a token for the private repository. It only needs read access to the contents.
@@ -287,7 +338,7 @@ start_app() {
   mv $BASE/app.new $BASE/app
   systemctl daemon-reload
   systemctl enable -q easyrig
-  systemctl enable -q --now easyrig-update.path
+  systemctl enable -q --now easyrig-update.path easyrig-power@reboot.path easyrig-power@poweroff.path easyrig-terminal.socket
   systemctl restart easyrig
   if ! wait_ready; then
     journalctl -u easyrig -n 20 --no-pager || true
@@ -352,8 +403,8 @@ reset_password() {
 }
 
 uninstall() {
-  systemctl disable --now easyrig-update.path easyrig 2>/dev/null || true
-  rm -rf $BASE $UNIT $UPDATER.path $UPDATER.service $RULES $STATE
+  systemctl disable --now easyrig-update.path easyrig-power@reboot.path easyrig-power@poweroff.path easyrig-terminal.socket easyrig 2>/dev/null || true
+  rm -rf $BASE $UNIT $UPDATER.path $UPDATER.service "${POWER}.path" "${POWER}.service" $TERMINAL.socket "$TERMINAL@.service" $RULES $STATE
   systemctl daemon-reload
   if [ "$1" = yes ]; then
     rm -rf $DATA $CONF $TOKEN

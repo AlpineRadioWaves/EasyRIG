@@ -6,11 +6,13 @@ import importlib.util
 import json
 import re
 import shutil
+import socket
 import sqlite3
 import ssl
 import struct
 import subprocess
 import tempfile
+import threading
 import time
 import sys
 import unittest
@@ -1056,7 +1058,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.person("Admin", PASSWORD))[1], 200)
 
         # Nothing of the station's settings, not even to read.
-        for method, path in (("PUT", "/api/rig"), ("PUT", "/api/rotor"), ("PUT", "/api/antenna"), ("PUT", "/api/audio"), ("GET", "/api/sdr"), ("PUT", "/api/sdr"), ("PUT", "/api/tx"), ("PUT", "/api/cluster"), ("PUT", "/api/station"), ("PUT", "/api/club"), ("POST", "/api/users"),
+        for method, path in (("PUT", "/api/rig"), ("PUT", "/api/rotor"), ("PUT", "/api/antenna"), ("PUT", "/api/audio"), ("GET", "/api/sdr"), ("PUT", "/api/sdr"), ("PUT", "/api/tx"), ("PUT", "/api/cluster"), ("POST", "/api/system/reboot"), ("GET", "/ws/terminal"), ("PUT", "/api/station"), ("PUT", "/api/club"), ("POST", "/api/users"),
                              ("DELETE", "/api/users?name=Eva"), ("POST", "/api/club/end"), ("PUT", "/api/mail"), ("GET", "/api/models"), ("POST", "/api/update/install"), ("POST", "/api/update/check")):
             self.assertEqual(await self.call(one, method, path, {}), (403, {"error": "admin"}), path)
         self.assertEqual(set((await self.call(one, "GET", "/api/settings"))[1]), {"operator", "services"})
@@ -1348,6 +1350,88 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
             self.assertNotEqual(both[0::2], both[1::2])
             self.assertEqual(await radio.command({"cmd": "split", "value": False}), "")
             await sound(1)
+
+    async def test_system(self):
+        """Restart, power off and terminal: only on an installed station and only for administrators."""
+        await self.login()
+
+        async def ask(action):
+            async with self.http.post(self.base + "/api/system/" + action, json={}, headers=self.own) as r:
+                return r.status, await r.json()
+
+        async with self.http.get(self.base + "/api/settings") as r:
+            self.assertIsNone((await r.json())["system"])  # simulation, Mac
+        self.assertEqual(await ask("reboot"), (400, {"error": "sys_no"}))
+        async with self.http.ws_connect(self.base + "/ws/terminal", headers=self.own) as ws:
+            self.assertEqual(await ws.receive_json(timeout=5), {"error": "sys_no"})
+
+        folder = Path(tempfile.mkdtemp())
+        self.server.system.requests, self.server.system.socket = folder, folder / "terminal.sock"
+        async with self.http.get(self.base + "/api/settings") as r:
+            self.assertFalse((await r.json())["system"]["terminal"])
+        self.assertEqual((await ask("reboot"))[0], 200)
+        self.assertEqual([p.name for p in folder.iterdir()], ["reboot"])
+        self.assertEqual((await ask("halt"))[0], 400)
+        self.server.rig.state["ptt"] = True
+        self.assertEqual(await ask("poweroff"), (400, {"error": "transmitting"}))
+        self.server.rig.state["ptt"] = False
+        self.assertFalse((folder / "poweroff").exists())
+
+        # The way systemd does it: one process for every connection. A shell instead of the login.
+        running = []
+
+        def serve():
+            while True:
+                try:
+                    link = listener.accept()[0]
+                except OSError:
+                    return
+                running.append(subprocess.Popen([sys.executable, "-I", str(Path(easyrig.__file__).parent / "terminal.py"), "/bin/sh"], stdin=link))
+                link.close()
+
+        listener = socket.socket(socket.AF_UNIX)
+        listener.bind(str(folder / "terminal.sock"))
+        listener.listen()
+        threading.Thread(target=serve, daemon=True).start()
+        async with self.http.get(self.base + "/terminal") as r:
+            self.assertIn("style-src 'self' 'unsafe-inline'", r.headers["Content-Security-Policy"])
+        async with self.http.get(self.base + "/") as r:
+            self.assertNotIn("unsafe", r.headers["Content-Security-Policy"])
+        with self.assertRaises(aiohttp.WSServerHandshakeError):  # another web page
+            await self.http.ws_connect(self.base + "/ws/terminal", headers={"Origin": "https://example.org"})
+
+        async def until(ws, text):
+            seen = b""
+            while text not in seen:
+                msg = await ws.receive(timeout=10)
+                self.assertEqual(msg.type, aiohttp.WSMsgType.BINARY, seen)
+                seen += msg.data
+            return seen
+
+        async with self.http.ws_connect(self.base + "/ws/terminal", headers=self.own) as ws:
+            await ws.send_json({"size": [91, 33]})
+            await ws.send_bytes(b"stty size; echo $((6*7))x; sleep 1000\n")
+            self.assertIn(b"33 91", await until(ws, b"42x"))
+        until_gone = time.monotonic() + 5
+        while running[0].poll() is None:  # the closed page ends the shell
+            self.assertLess(time.monotonic(), until_gone)
+            await asyncio.sleep(0.05)
+        async with self.http.ws_connect(self.base + "/ws/terminal", headers=self.own) as ws:
+            await ws.send_bytes(b"echo $((6*7))x\n")
+            await until(ws, b"42x")
+            await ws.send_bytes(b"exit\n")
+            while (await ws.receive(timeout=5)).type == aiohttp.WSMsgType.BINARY:
+                pass
+            self.assertTrue(ws.closed)
+        async with self.http.ws_connect(self.base + "/ws/terminal", headers=self.own) as ws:
+            await ws.send_bytes(b"echo $((6*7))x\n")
+            await until(ws, b"42x")
+            with mock.patch.object(club, "is_admin", return_value=False):  # the rights are taken away
+                until_gone = time.monotonic() + 5
+                while not ws.closed and time.monotonic() < until_gone:
+                    msg = await ws.receive(timeout=5)
+            self.assertTrue(ws.closed)
+        listener.close()
 
     async def test_spots(self):
         await self.login()

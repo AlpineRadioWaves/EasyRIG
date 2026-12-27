@@ -1204,6 +1204,7 @@ function settingsPage() {
       ["dx", "DX-Cluster", () => (s.cluster.enabled ? s.cluster.host : cluster.enabled ? t("sim") : t("none")), clusterCard(s)],
       ["club", t("users"), () => (s.club.on ? String(s.club.users.length) : t("none")), clubCards(s)],
       ["acc", t("access"), () => location.hostname, h("div.stack", null, accessCard(s), passwordCard())],
+      ...(s.system ? [["sys", "SYSTEM", () => s.system.name, systemCards(s.system)]] : []), // only on an installed station, not on a Mac
     ];
     // All pages stay in place and only one is visible, so nothing typed is lost when changing tabs.
     const show = (id) => {
@@ -1638,6 +1639,20 @@ function accessCard(s) {
     h("p", null, `${t("valid")}: ${s.tls.names.filter((n) => !["localhost", "127.0.0.1", "::1"].includes(n)).join(", ")}`),
     h("p", null, t("tlsNote")), h("div.row", null, h("a.b.main", { href: "/api/easyrig-ca.crt", download: "easyrig-ca.crt" }, t("tlsGet"))),
     h("div", null, h("div.quiet", null, t("finger")), h("div.finger", null, s.tls.fingerprint)));
+}
+
+/** The computer: restart, power off, terminal. */
+function systemCards(system) {
+  const note = h("p.note", { role: "status" });
+  const ask = (action, key) => h("button.b", { type: "button", onclick: async () => {
+    if (!confirm(t(key + "Q"))) return;
+    try { await api("POST", "system/" + action); note.className = "note good"; note.textContent = t(key + "Ok"); }
+    catch (err) { note.className = "note error"; note.textContent = fail(err.message); }
+  } }, t(key));
+  return h("div.stack", null,
+    h("section.panel", null, h("h1", null, "SYSTEM"), h("p", null, system.name), h("div.row", null, ask("reboot", "sysBoot"), ask("poweroff", "sysOff")), h("p", null, t("sysOffN")), note),
+    h("section.panel", null, h("h2", null, "Terminal"), h("p", null, t("sysTermN")), system.terminal ? null : h("p.warn", null, t("e_sys_no")),
+      h("div", null, h("a.b" + (system.terminal ? ".main" : ""), { href: "/terminal#" + lang, target: "_blank", rel: "noopener" }, t("sysTerm")))));
 }
 
 function passwordCard() {

@@ -9,6 +9,7 @@ Remote control of an amateur radio station in the browser: a Raspberry Pi (or an
 | Works now | Planned |
 |---|---|
 | CAT control for all transceivers supported by Hamlib 4.7.2; the page only shows what the connected radio can do | |
+| Restart, power off and a terminal for the computer, in the settings under SYSTEM | |
 | Both VFOs and split; at radios with a second receiver (FTDX101, IC-7610, TS-990S and others) split sounds in stereo, VFO A left and VFO B right | |
 | Transmitting voice with the microphone in the browser; stop at high SWR, maximum time, power limit, allowed bands, receive at once when the connection breaks | |
 | Frequency, band, mode, VFO A/B, A=B, filter, shift, notch, RF gain, mic gain, compressor, power, S-meter | |
@@ -53,4 +54,4 @@ Ohne Funkgerät ausprobieren (Mac oder Linux): `./simulation.sh`, dann <https://
 
 ## Licence
 
-GPL-3.0, see [LICENSE](LICENSE). Font: B612, SIL Open Font License. The UltraBeam protocol comes from [UltraBeam-RCU-01-Controller](https://github.com/AlpineRadioWaves/UltraBeam-RCU-01-Controller). Country data: AD1C Country Files, see [countries.LICENSE.txt](easyrig/countries.LICENSE.txt). Flags: [flag-icons](https://github.com/lipis/flag-icons), MIT, see [LICENSE.txt](easyrig/static/flags/LICENSE.txt).
+GPL-3.0, see [LICENSE](LICENSE). Font: B612, SIL Open Font License. The UltraBeam protocol comes from [UltraBeam-RCU-01-Controller](https://github.com/AlpineRadioWaves/UltraBeam-RCU-01-Controller). Country data: AD1C Country Files, see [countries.LICENSE.txt](easyrig/countries.LICENSE.txt). Flags: [flag-icons](https://github.com/lipis/flag-icons), MIT, see [LICENSE.txt](easyrig/static/flags/LICENSE.txt). Terminal: [xterm.js](https://github.com/xtermjs/xterm.js), MIT, see [LICENSE.txt](easyrig/static/xterm/LICENSE.txt).

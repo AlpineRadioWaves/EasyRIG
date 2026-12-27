@@ -20,7 +20,8 @@ from .logbook import Logbook, LogError
 from . import club, cluster, mail, rotor, sdr, tx, ultrabeam
 from .rig import Rig, check_settings
 from .tasks import end
-from .update import Updater, UpdateError
+from .system import System, characters, size
+from .update import RUNNING, Updater, UpdateError
 from .upload import Uploader, UploadError
 
 log = logging.getLogger("easyrig")
@@ -95,7 +96,7 @@ class Server:
         self.club_book = None  # the same for the club station as a whole
         self.codes, self.mails, self._mailing = mail.Codes(), auth.Throttle(), set()
         self.sockets, self.models, self._tasks = {}, [], []
-        self.updater = Updater()
+        self.updater, self.system = Updater(), System()
         self.lookup = Lookup(self.config)
         self.uploader = None  # needs the running loop
         self.ssl = None
@@ -106,7 +107,10 @@ class Server:
         app = web.Application(middlewares=[self.guard], client_max_size=32 * 1024 * 1024)
         r = app.router
         r.add_get("/", self.page)
+        r.add_get("/terminal", self.terminal_page)
         r.add_get("/api/me", self.me)
+        r.add_post("/api/system/{action}", self.power)
+        r.add_get("/ws/terminal", self.ws_terminal)
         r.add_post("/api/setup", self.setup)
         r.add_post("/api/login", self.login)
         r.add_post("/api/logout", self.logout)
@@ -518,7 +522,8 @@ class Server:
         except (json.JSONDecodeError, UnicodeDecodeError):
             return problem("invalid")
         if not response.prepared:
-            response.headers.update(HEADERS)
+            for name, value in HEADERS.items():
+                response.headers.setdefault(name, value)
             response.headers.setdefault("Cache-Control", "no-store" if path.startswith("/api/") else "no-cache")
         return response
 
@@ -636,7 +641,7 @@ class Server:
             return web.json_response({"operator": mine.config["station"], "services": services})
         info = await self._hash(self.certs.info)
         return web.json_response({
-            "operator": None if mine is self else mine.config["station"], "station": self.config["station"], "rig": self.config["rig"], "rotor": self.config["rotor"], "antenna": self.config["antenna"], "rotors": self.rotors, "audio": self.config["audio"], "sdr": self.config["sdr"], "tx": self.config["tx"], "cluster": self._cluster_info(), "services": services,
+            "operator": None if mine is self else mine.config["station"], "station": self.config["station"], "rig": self.config["rig"], "rotor": self.config["rotor"], "antenna": self.config["antenna"], "rotors": self.rotors, "audio": self.config["audio"], "sdr": self.config["sdr"], "tx": self.config["tx"], "cluster": self._cluster_info(), "system": self.system.info(), "services": services,
             "ports": serial_ports(), "sounds": await audio.list_devices(), "tls": info, "club": self._club(), "mail": self._mail(),
             "club_services": {**self.club_book.lookup.info(), **self.club_book.uploader.info()} if self.club_book else None})
 
@@ -803,6 +808,76 @@ class Server:
         except UpdateError as err:
             return problem(str(err))
         return web.json_response(self.updater.info())
+
+    # -- the computer: only administrators get here, see guard() ------------
+
+    async def power(self, request):
+        action = request.match_info["action"]
+        if self.rig.state["ptt"]:
+            return problem("transmitting")
+        if self.updater.state() in RUNNING:
+            return problem("sys_update")
+        try:
+            self.system.ask(action)
+        except (ValueError, OSError):
+            return problem("sys_no")
+        log.warning("%s requested by %s from %s", action, request["user"], request.remote)
+        return web.json_response({"ok": True})
+
+    async def terminal_page(self, request):
+        # The terminal emulator sets its colours with a style element of its own.
+        return web.FileResponse(STATIC / "terminal.html", headers={
+            "Content-Security-Policy": HEADERS["Content-Security-Policy"] + "; style-src 'self' 'unsafe-inline'"})
+
+    async def ws_terminal(self, request):
+        ws = web.WebSocketResponse(heartbeat=15, max_msg_size=1024 * 1024, compress=False)
+        await ws.prepare(request)
+        user, token = request["user"], request["token"]
+        try:
+            if not self.system.requests:
+                raise OSError("not installed")
+            reader, writer = await self.system.terminal()
+        except (OSError, asyncio.TimeoutError) as err:
+            log.warning("terminal: %s", err)
+            await ws.send_json({"error": "sys_no"})
+            await ws.close()
+            return ws
+        self.people[ws] = (token, user)
+        log.warning("terminal opened by %s from %s", user, request.remote)
+
+        async def show():
+            while True:
+                data = await reader.read(16384)
+                if not data:
+                    break
+                await ws.send_bytes(data)
+            await ws.close()
+
+        async def allowed():
+            """Who loses the rights loses the terminal, too."""
+            while self.sessions.user(token) == user and club.is_admin(self.config, user):
+                await asyncio.sleep(2)
+            await ws.close()
+
+        tasks = [asyncio.ensure_future(show()), asyncio.ensure_future(allowed())]
+        try:
+            async for msg in ws:
+                if msg.type == WSMsgType.BINARY:
+                    writer.write(characters(msg.data))
+                elif msg.type == WSMsgType.TEXT:
+                    try:
+                        writer.write(size(*json.loads(msg.data)["size"]))
+                    except (ValueError, TypeError, KeyError):
+                        continue
+                await writer.drain()
+        except ConnectionError:
+            pass
+        finally:
+            self.people.pop(ws, None)
+            writer.close()
+            await end(*tasks)
+            log.warning("terminal closed (%s)", user)
+        return ws
 
     # -- logbook ----------------------------------------------------------
 

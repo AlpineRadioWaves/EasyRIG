@@ -83,6 +83,12 @@ Transmitting is locked at first. The very first time, connect a **dummy load** a
 
 Switch it on under **DX-Cluster**. The Austrian node is filled in already, any other one works too. If your callsign is already signed in there with another program, enter a variant such as `OE1ABC-2`.
 
+### 8. Restart, power off, terminal
+
+Administrators find all three in the settings under **SYSTEM**. After powering off, the computer can only be switched on again on site.
+
+The terminal asks for the user name and password of the Linux system, not for those of EasyRIG. For root rights put `sudo` in front of a command. If the station can be reached from the internet, do that through a VPN only and use good passwords for both.
+
 ### Afterwards
 
 | | |
@@ -191,6 +197,12 @@ Senden ist zunächst gesperrt. Beim allerersten Mal eine **Dummyload** anschlie�
 ### 7. DX-Cluster
 
 Unter **DX-Cluster** einschalten. Der Knoten des ÖVSV ist schon eingetragen, jeder andere geht auch. Ist dein Rufzeichen dort schon mit einem anderen Programm angemeldet, trage eine Variante wie `OE1ABC-2` ein.
+
+### 8. Neustart, Herunterfahren, Terminal
+
+Admins finden alles drei in den Einstellungen unter **SYSTEM**. Nach dem Herunterfahren lässt sich der Computer nur vor Ort wieder einschalten.
+
+Das Terminal fragt nach Benutzername und Passwort des Linux-Systems, nicht nach denen von EasyRIG. Für Root-Rechte `sudo` vor den Befehl setzen. Soll die Station aus dem Internet erreichbar sein, dann nur über ein VPN und mit guten Passwörtern für beides.
 
 ### Danach
 

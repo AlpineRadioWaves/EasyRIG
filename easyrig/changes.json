@@ -1,5 +1,50 @@
 [
   {
+    "version": "0.14.0",
+    "date": "2026-12-27",
+    "notes": {
+      "de": [
+        "Einstellungen, SYSTEM: Computer neu starten oder herunterfahren und ein Terminal, nur für Admins und nur auf einer installierten Station"
+      ],
+      "en": [
+        "Settings, SYSTEM: restart or shut down the computer and a terminal, only for administrators and only on an installed station"
+      ],
+      "fr": [
+        "Réglages, SYSTEM : redémarrer ou éteindre l’ordinateur et un terminal, réservé aux administrateurs et aux stations installées"
+      ],
+      "es": [
+        "Ajustes, SYSTEM: reiniciar o apagar el ordenador y un terminal, solo para administradores y en una estación instalada"
+      ],
+      "pt": [
+        "Definições, SYSTEM: reiniciar ou desligar o computador e um terminal, só para administradores e numa estação instalada"
+      ],
+      "nl": [
+        "Instellingen, SYSTEM: computer herstarten of afsluiten en een terminal, alleen voor beheerders en op een geïnstalleerd station"
+      ],
+      "da": [
+        "Indstillinger, SYSTEM: genstart eller luk computeren ned og en terminal, kun for administratorer og på en installeret station"
+      ],
+      "sv": [
+        "Inställningar, SYSTEM: starta om eller stäng av datorn och en terminal, bara för administratörer och på en installerad station"
+      ],
+      "nb": [
+        "Innstillinger, SYSTEM: start datamaskinen på nytt eller slå den av og en terminal, bare for administratorer og på en installert stasjon"
+      ],
+      "ru": [
+        "Настройки, SYSTEM: перезагрузка или выключение компьютера и терминал, только для администраторов и на установленной станции"
+      ],
+      "zh": [
+        "设置，SYSTEM：重新启动或关闭计算机，以及终端，仅限管理员且仅限已安装的电台"
+      ],
+      "ja": [
+        "設定の SYSTEM：コンピューターの再起動とシャットダウン、ターミナル。管理者専用で、インストールした局でのみ表示"
+      ],
+      "ko": [
+        "설정, SYSTEM: 컴퓨터 다시 시작 또는 종료와 터미널. 관리자 전용이며 설치된 무선국에서만 표시"
+      ]
+    }
+  },
+  {
     "version": "0.13.0",
     "date": "2026-12-27",
     "notes": {
