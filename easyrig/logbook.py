@@ -197,6 +197,12 @@ class Logbook:
                 by_id[up["qso"]][up["service"]] = [up["state"], up["detail"]]
         return total, rows
 
+    def worked(self):
+        """Countries and stations in the log, for marking what is new."""
+        lands = [r[0] for r in self.db.execute("SELECT DISTINCT country FROM qso WHERE country != ''")]
+        calls = [" ".join(r) for r in self.db.execute("SELECT DISTINCT call, band, CASE submode WHEN '' THEN mode ELSE submode END FROM qso WHERE mode = 'FT8' OR submode IN ('FT4', 'FT2')")]
+        return {"countries": lands, "calls": calls}
+
     def known(self, call):
         """Name, location and locator from the latest QSO with this station that has them."""
         base = max(call.upper().split("/"), key=len)

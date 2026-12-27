@@ -4,6 +4,7 @@ import array
 import asyncio
 import importlib.util
 import json
+import math
 import re
 import shutil
 import socket
@@ -25,7 +26,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, bands, club, cluster, device, hamlib, lookup, mail, rig, rotor, sdr, sdr_worker, tx, ultrabeam, update, upload
+from easyrig import audio, auth, bands, club, cluster, device, ft, ftx, hamlib, lookup, mail, rig, rotor, sdr, sdr_worker, tx, ultrabeam, update, upload
 from easyrig.app import Server
 from easyrig.bands import band_of
 from easyrig.certs import Certificates
@@ -33,6 +34,7 @@ from easyrig.config import Config
 from easyrig.countries import country
 from easyrig.logbook import LogError, Logbook, clean
 from easyrig.tasks import end
+from fake_air import Air, Station
 from fake_devices import FakeMail, FakeRotator, FakeRtlTcp, FakeUltrabeam
 from fake_ftdx10 import FTDX101, FakeRadio
 
@@ -314,6 +316,187 @@ class SdrWorkerTest(unittest.IsolatedAsyncioTestCase):
             await receiver.stop()
             fake.close()
             shutil.rmtree(folder, True)
+
+
+class DigitalTest(unittest.IsolatedAsyncioTestCase):
+    """FT8, FT4 and FT2."""
+
+    def test_understand(self):
+        for text, kind, to, de, grid, report in (
+                ("CQ K1ABC FN42", "cq", "", "K1ABC", "FN42", ""), ("CQ DX JA5QFH PM74", "cq", "", "JA5QFH", "PM74", ""), ("CQ 290 K1ABC", "cq", "", "K1ABC", "", ""),
+                ("OE4JHW EA4QZT IN80", "grid", "OE4JHW", "EA4QZT", "IN80", ""), ("OE4JHW EA4QZT -12", "report", "OE4JHW", "EA4QZT", "", "-12"),
+                ("OE4JHW EA4QZT R+03", "roger", "OE4JHW", "EA4QZT", "", "+03"), ("OE4JHW EA4QZT RR73", "rr73", "OE4JHW", "EA4QZT", "", ""),
+                ("<...> DL1ABC 73", "73", "...", "DL1ABC", "", ""), ("TNX 73 GL", "other", "", "", "", ""), ("K1ABC RR73; W9XYZ <KH1/KH7Z> -08", "other", "", "", "", "")):
+            what = ft.understand(text)
+            self.assertEqual((what["kind"], what["to"], what["de"], what["grid"], what["report"]), (kind, to, de, grid, report), text)
+        self.assertEqual(ft.base("DL/OE4JHW/P"), "OE4JHW")
+
+    def test_decoder_lines(self):
+        ft8, ft2 = ftx.MODES["FT8"], ftx.MODES["FT2"]
+        self.assertEqual(ftx.parse_line("110115   9  0.9 1234 ~  GJ0KYZ RK9AX MO05", ft8), {"db": 9, "dt": 0.9, "hz": 1234, "text": "GJ0KYZ RK9AX MO05"})
+        self.assertEqual(ftx.parse_line("000000 -20 -0.3  600 ~  OE4JHW EA4QZT -12                     ? a3", ft8)["text"], "OE4JHW EA4QZT -12")
+        self.assertEqual(ftx.parse_line("000000 -10  0.0  600 +  CQ K1ABC FN42", ft2)["hz"], 1200)
+        self.assertIsNone(ftx.parse_line("<DecodeFinished>   0   1        0", ft8))
+
+    def test_signal(self):
+        for mode in ftx.MODES.values():
+            sound = ftx.sound(ft.fake_tones("CQ K1ABC FN42", mode), mode, 1000)
+            self.assertEqual(len(sound), round(mode.length * ftx.RATE))
+            self.assertGreater(max(sound), 31000)
+            self.assertLess(abs(sound[0]), 500)
+        # In pieces the same as at once, and as loud as before.
+        tone = array.array("h", [int(10000 * math.sin(2 * math.pi * 1000 * i / 16000)) for i in range(16000)])
+        whole, parts, change = ftx.Resampler(3, 4).feed(tone), array.array("h"), ftx.Resampler(3, 4)
+        for i in range(0, len(tone), 640):
+            parts += change.feed(tone[i:i + 640])
+        self.assertEqual(whole, parts)
+        self.assertAlmostEqual(len(whole), 12000, delta=20)
+        self.assertAlmostEqual(max(whole[100:]), 10000, delta=150)
+
+    def test_capture_level(self):
+        text = """Simple mixer control 'PCM',0
+  Capabilities: pvolume pswitch pswitch-joined
+  Front Left: Playback 100 [78%] [-20.00dB] [on]
+Simple mixer control 'Mic',0
+  Capabilities: cvolume cswitch cswitch-joined
+  Front Left: Capture 12 [40%] [12.00dB] [on]
+"""
+        self.assertEqual(ft.find_capture(text), ("'Mic',0", 40))
+        self.assertEqual(ft.find_capture(""), (None, None))
+
+    async def station(self, air, call, grid, sim=False):
+        radio = mock.Mock(state={"band": "20 m", "freq": 14084000, "mode": "PKTUSB"}, caps={"modes": ["PKTUSB"]}, tx_freq=lambda: 14084000)
+        radio.command = mock.AsyncMock(return_value="")
+        sound, folder = Station(air), tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        one = ft.Digital(Config(folder), sim, radio, sound, sound, asyncio.Event(), lambda user: self.watched)
+        one.state["possible"] = True
+        one.start()
+        one.do = lambda cmd, value=None: one.command({"cmd": cmd, "value": value}, call, call, grid)
+        self.watched = True
+        return one
+
+    @unittest.skipUnless(ftx.available(), "needs WSJT-X")
+    async def test_two_stations(self):
+        """Everything real except the radio waves: two stations work each other in FT2."""
+        air = Air()
+        a, b = await self.station(air, "OE4JHW", "JN87"), await self.station(air, "EA4QZT", "IN80")
+        waves = asyncio.ensure_future(air.run())
+        try:
+            for one in (a, b):
+                self.assertEqual(await one.do("mode", "FT2"), "")
+                self.assertEqual(await one.do("monitor", True), "")
+            await a.do("first", True)
+            await a.do("tx_hz", 1200)
+            self.assertEqual(await a.do("cq"), "")
+            clicked, until = False, time.monotonic() + 60
+            while not (a.state["ask"] and b.state["ask"] and not a.state["enabled"] and not b.state["enabled"]):
+                self.assertLess(time.monotonic(), until, (a.lines, b.lines))
+                await asyncio.sleep(0.05)
+                call = next((line for line in b.lines if line["kind"] == "cq"), None)
+                if call and not clicked:
+                    clicked = True
+                    self.assertEqual(await b.do("pick", call["id"]), "")
+            for one, other, grid in ((a, "EA4QZT", "IN80"), (b, "OE4JHW", "JN87")):
+                ask = one.state["ask"]
+                self.assertEqual((ask["call"], ask["locator"], ask["mode"], ask["band"]), (other, grid, "FT2", "20 m"))
+                self.assertAlmostEqual(ask["freq"], 14085200, delta=5)
+                self.assertRegex(ask["rst_sent"] + ask["rst_rcvd"], r"^[+-]\d\d[+-]\d\d$")
+            self.assertEqual([line["text"] for line in b.lines if line["tx"]][:3][0], "OE4JHW EA4QZT IN80")
+            self.assertIn("OE4JHW EA4QZT 73", [line["text"] for line in b.lines if line["tx"]])
+        finally:
+            for one in (a, b):
+                await one.stop()
+            waves.cancel()
+
+    async def test_course(self):
+        """Every step without waiting for the clock."""
+        air = Air()
+        one = await self.station(air, "OE4JHW", "JN87", True)
+        s = one.state
+
+        def hear(text, hz=1000, db=-7, number=101):
+            lines = [one._line(number * 15, text, "20 m", db=db, dt=0.1, hz=hz)]
+            one._show(lines)
+            one._follow(lines)
+            return lines[0]["id"]
+
+        try:
+            self.assertEqual(await one.do("enable", True), "")  # CQ is always possible
+            await one.do("halt")
+            self.assertEqual(await one.do("pick", hear("CQ EA4QZT IN80")), "")
+            self.assertEqual((s["his"], s["his_grid"], s["next"], s["texts"][0], s["report"], s["even"], s["tx_hz"], s["enabled"]), ("EA4QZT", "IN80", 1, "EA4QZT OE4JHW JN87", "-07", True, 1000, True))
+            hear("OE4JHW EA4QZT -12")
+            self.assertEqual((s["next"], s["got"], s["texts"][2], s["ask"]), (3, "-12", "EA4QZT OE4JHW R-07", None))
+            hear("OE4JHW EA4QZT RR73")
+            self.assertEqual((s["next"], s["ask"]["call"], s["ask"]["rst_rcvd"]), (5, "EA4QZT", "-12"))
+            first = s["ask"]["id"]
+            hear("OE4JHW EA4QZT RR73")
+            self.assertEqual(s["ask"]["id"], first)  # asked once
+            one._sent(5)
+            self.assertEqual((s["enabled"], s["next"]), (False, 6))
+            await one.do("log", False)
+            self.assertIsNone(s["ask"])
+
+            # Called while calling CQ, only if wanted.
+            await one.do("cq")
+            hear("OE4JHW LA3QNG JO59")
+            self.assertEqual(s["his"], "")
+            await one.do("first", True)
+            hear("OE4JHW LA3QNG JO59")
+            self.assertEqual((s["his"], s["next"]), ("LA3QNG", 2))
+            hear("OE4JHW LA3QNG R-15")
+            self.assertEqual(s["next"], 4)
+            one._sent(4)
+            self.assertEqual(s["ask"]["call"], "LA3QNG")
+            hear("OE4JHW LA3QNG R-15")  # has not read it: once more
+            self.assertEqual((one._closing, s["next"]), (False, 4))
+
+            # The other one works somebody else.
+            await one.do("pick", hear("CQ PA3QNL JO22"))
+            hear("DJ2QXX PA3QNL -09")
+            self.assertEqual((s["enabled"], s["note"]), (False, "ft_busy"))
+            self.assertEqual(await one.do("his", "NOCALL"), "call")
+            self.assertEqual(await one.do("nonsense"), "invalid")
+            self.assertEqual(await one.do("tx_hz", "x"), "invalid")
+
+            # Nobody there, nobody awake, other band: no transmission.
+            one._touched, one._band = time.time(), "20 m"
+            self.assertEqual(one._allowed(), "")
+            self.watched = False
+            self.assertEqual(one._allowed(), "ft_alone")
+            one._touched -= ft.WATCH + 1
+            self.assertEqual(one._allowed(), "ft_watch")
+            one._band = "40 m"
+            self.assertEqual(one._allowed(), "ft_moved")
+            await one.do("pick", hear("CQ PA3QNL JO22"))
+            self.watched = False
+            await one._transmit(time.time())
+            self.assertEqual((s["enabled"], s["note"], one.sender.count), (False, "ft_alone", 0))
+        finally:
+            await one.stop()
+
+    async def test_cut_off(self):
+        air = Air()
+        one = await self.station(air, "OE4JHW", "JN87", True)
+        try:
+            await one.do("cq")
+            one._cut = False
+            task = one._sending = asyncio.ensure_future(one._transmit(time.time()))
+            while not one.state["sending"]:
+                await asyncio.sleep(0.02)
+            begun = time.monotonic()
+            one.cut()  # SWR
+            await task
+            self.assertLess(time.monotonic() - begun, 0.5)
+            self.assertEqual((one.state["enabled"], one.state["sending"], one.sender.who), (False, "", None))
+            self.assertEqual(await one.do("tune", True), "")
+            while not one.state["tune"]:
+                await asyncio.sleep(0.02)
+            await one.do("halt")
+            self.assertFalse(one.state["tune"])
+        finally:
+            await one.stop()
 
 
 class SpotTest(unittest.TestCase):
@@ -1350,6 +1533,53 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
             self.assertNotEqual(both[0::2], both[1::2])
             self.assertEqual(await radio.command({"cmd": "split", "value": False}), "")
             await sound(1)
+
+    async def test_digital(self):
+        """In the simulation: a whole transmission of FT2 with all protections, and the entry in the log."""
+        await self.login()
+        await (await self.http.put(self.base + "/api/station", json={"call": "OE4XYZ", "locator": "JN87", "iaru": 1}, headers=self.own)).read()
+        while self.server.rig.state["status"] != "online":
+            await asyncio.sleep(0.1)
+        state = self.server.ft.state
+        async with self.http.ws_connect(self.base + "/ws", headers=self.own) as page:
+            async def do(cmd, value=None):
+                await page.send_json({"dev": "ft", "cmd": cmd, "value": value})
+
+            async def wait(check, seconds=12):
+                until = time.monotonic() + seconds
+                while not check():
+                    self.assertLess(time.monotonic(), until, state)
+                    await asyncio.sleep(0.02)
+
+            await do("mode", "FT2")
+            await wait(lambda: self.server.rig.state["freq"] == 14084000 and self.server.rig.state["mode"] == "PKTUSB")
+            await do("cq")
+            while True:
+                answer = await page.receive_json(timeout=5)
+                if "error" in answer:
+                    break
+            self.assertEqual((answer["error"], answer["dev"]), ("tx_off", "ft"))
+            self.assertFalse(state["enabled"])
+            async with self.http.put(self.base + "/api/tx", json={"enabled": True, "swr": 3, "seconds": 60, "power": 50, "bands": ["20 m"], "limits": True}, headers=self.own) as r:
+                self.assertEqual(r.status, 200)
+            await do("cq")
+            await wait(lambda: state["sending"] == "CQ OE4XYZ JN87" and self.server.rig._link.ptt)
+            await wait(lambda: self.server.rig.state["meters"].get("RFPOWER_METER_WATTS", 0) > 3)
+            await wait(lambda: not state["sending"] and not self.server.rig._link.ptt)
+            self.assertIsNone(self.server.tx.state["stop"])
+            await wait(lambda: self.server.ft.lines and any(not line["tx"] for line in self.server.ft.lines))
+            await do("halt")
+            await wait(lambda: not state["enabled"])
+        async with self.http.get(self.base + "/api/lines") as r:
+            self.assertGreater(len(await r.json()), 1)
+        began = int(time.time()) - 60
+        async with self.http.post(self.base + "/api/log", json={"call": "EA4QZT", "mode": "FT2", "freq": 14085200, "rst_sent": "-07", "began": began}, headers=self.own) as r:
+            self.assertEqual(r.status, 200)
+        text = self.server.log.adif({})
+        self.assertIn("<MODE:4>MFSK<SUBMODE:3>FT2", text)
+        self.assertIn("<TIME_ON:6>" + time.strftime("%H%M%S", time.gmtime(began)), text)
+        async with self.http.get(self.base + "/api/worked") as r:
+            self.assertEqual(await r.json(), {"countries": ["Spain"], "calls": ["EA4QZT 20 m FT2"]})
 
     async def test_system(self):
         """Restart, power off and terminal: only on an installed station and only for administrators."""

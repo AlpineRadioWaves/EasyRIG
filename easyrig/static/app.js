@@ -1,5 +1,6 @@
 import english from "/static/lang/en.js";
 import { Receiver, TOP } from "/static/receiver.js";
+import { Fall, LOW, HIGH } from "/static/digital.js";
 import { Spectrum } from "/static/spectrum.js";
 import { Microphone } from "/static/mic.js";
 
@@ -78,7 +79,7 @@ async function api(method, path, body) {
 // -- state -----------------------------------------------------------------
 
 const app = document.getElementById("app");
-const rig = {}, rotor = {}, antenna = {}, sdr = {}, tx = {}, cluster = {};
+const rig = {}, rotor = {}, antenna = {}, sdr = {}, tx = {}, cluster = {}, ft = {};
 let spots = [], newest = 0; // of the DX cluster
 let me = {}, tab = "station", live = [], socket = null, connected = false, capsKey = "", ticker = null;
 let message = "", messageOf = "rig", messageTimer = 0, draft = {};
@@ -178,6 +179,9 @@ function connect() {
     Object.assign(sdr, data.sdr);
     Object.assign(tx, data.tx);
     Object.assign(cluster, data.cluster);
+    Object.assign(ft, data.ft);
+    if (data.lines) { ftLines = [...ftLines, ...data.lines].slice(-400); ftNew?.(data.lines); }
+    askLog();
     if (data.spots) { spots = [...data.spots.reverse(), ...spots].slice(0, 1000); newSpots?.(); }
     receiver.mute(!!tx.on);
     const key = [rig.status, JSON.stringify(rig.caps), rotor.enabled, antenna.enabled, sdr.enabled, tx.enabled, cluster.enabled].join();
@@ -216,13 +220,14 @@ function draw() {
   live = [];
   document.documentElement.lang = lang === "zh" ? "zh-Hans" : lang; // decides which form of a character is drawn
   receiver.canvas = null;
-  newSpots = null;
+  newSpots = ftNew = receiver.tap = null;
+  setTimeout(() => receiver.watch(!!receiver.tap && !!me.login));
   if (mic.wanted && !store.get("latch")) mic.press(false);
   const watched = spectrum.wanted;
   spectrum.wanted = false;
   setTimeout(() => { if (watched && !spectrum.wanted) spectrum.close(); });
   if (!me.login) { receiver.on && receiver.stop(); app.replaceChildren(...gate()); return; }
-  const pages = { station: stationPage, cluster: clusterPage, log: logPage, settings: settingsPage, about: aboutPage };
+  const pages = { station: stationPage, digital: digitalPage, cluster: clusterPage, log: logPage, settings: settingsPage, about: aboutPage };
   const status = h("span");
   live.push(() => { status.textContent = `${rig.name || "Transceiver"} ${t("st_" + (rig.status || "connecting"))}`; });
   const picker = languagePicker();
@@ -318,7 +323,8 @@ function gate() {
 
 // -- transceiver -----------------------------------------------------------
 
-function rigPanel() {
+/** onBand: what a band button does instead of the usual. */
+function rigPanel(onBand) {
   if (rig.status !== "online") {
     const reason = h("p");
     live.push(() => { reason.textContent = rig.status === "unset" ? t("noRigN") : t(rig.error ? "r_" + rig.error : "st_" + (rig.status || "connecting")); });
@@ -330,12 +336,12 @@ function rigPanel() {
   return h("section.panel.tight", { "aria-label": "Transceiver" },
     h("div.top", null, frequency("A"), caps.vfos && frequency("B"), meters()),
     h("div.row", { role: "group", "aria-label": t("band") }, caps.bands.map((name) => {
-      const b = h("button.b", { type: "button", onclick: () => command({ cmd: "band", value: name }) }, name);
+      const b = h("button.b", { type: "button", onclick: () => (onBand ? onBand(name) : command({ cmd: "band", value: name })) }, name);
       live.push(() => press(b, rig.band === name));
       return b;
     })),
     h("div.row.apart", null, modes(), vfos()),
-    knobs(), tx.enabled && transmitBar(), note);
+    knobs(), tx.enabled && !onBand && transmitBar(), note);
 }
 
 /** One VFO. Both have their fixed place; the one in use is highlighted and can be tuned, a click on the other switches to it, the mouse wheel tunes both. */
@@ -1119,6 +1125,170 @@ function clusterPage() {
     : h("section.panel.tight.grow", null, h("div.row.apart", null, h("div.row", null, funnel, h("h2", null, "DX-Cluster"), status), search), filters, note, info,
       h("div.scroll", null, h("table.dx", null, h("thead", null, h("tr", null, ["DE", "kHz", "DX", "", t("ctry"), "Mode", t("comment"), "UTC"].map((x) => h("th", { scope: "col" }, x)))), rows)));
   return [h("main", null, rigPanel(), body), side()];
+}
+
+// -- FT8, FT4, FT2 -----------------------------------------------------------
+
+const SLOT = { FT8: 15, FT4: 7.5, FT2: 3.75 }, WIDE = { FT8: 50, FT4: 83, FT2: 167 };
+let ftLines = [], ftNew = null, ftFrom = 0, worked = { countries: new Set(), calls: new Set() };
+const ftDo = (cmd, value) => command({ dev: "ft", cmd, value, log: logNow().id });
+const digits = (ms) => new Date(ms).toISOString().slice(11, 19).replaceAll(":", "");
+const loadWorked = async () => {
+  try { const got = await api("GET", inLog("worked")); worked = { countries: new Set(got.countries), calls: new Set(got.calls) }; } catch { /* only the marks are missing */ }
+};
+
+function digitalPage() {
+  if (ft.possible === false) return [h("main", null, rigPanel(), h("section.panel.grow", null, h("h1", null, "FT8 / FT4 / FT2"), h("p", null, t("e_ft_none")))), side()];
+  const note = h("p.error.note", { role: "status" });
+  live.push(() => { note.textContent = messageOf === "ft" && message ? message : ft.note ? fail(ft.note) : Math.abs(ft.late ?? 0) >= 1 ? t("ftClock") : ""; });
+
+  // Mode, monitor and how far the period has come.
+  const modes = Object.keys(SLOT).map((m) => { const b = h("button.b", { type: "button", onclick: () => ftDo("mode", m) }, m); live.push(() => press(b, ft.mode === m)); return b; });
+  const monitor = h("button.b", { type: "button", onclick: () => ftDo("monitor", !ft.on) }, "Monitor");
+  const what = h("span.quiet"), past = h("div"), seconds = h("strong.seconds");
+  live.push(() => press(monitor, !!ft.on));
+  const canvas = h("canvas", { width: 1120, height: 120, role: "img", "aria-label": t("wf") }), hint = h("p"), marks = [["Rx", "rx_hz"], ["Tx", "tx_hz"]].map(([name, key]) => {
+    const m = h("div.mark.of" + name, null, name);
+    live.push(() => { m.style.left = (ft[key] - LOW) / (HIGH - LOW) * 100 + "%"; m.style.width = (WIDE[ft.mode] || 50) / (HIGH - LOW) * 100 + "%"; });
+    return m;
+  });
+  live.push(() => { hint.hidden = !!ft.on; hint.textContent = t("ftOff"); });
+  const fall = new Fall(canvas, () => SLOT[ft.mode] || 15);
+  receiver.tap = (block) => { if (ft.on) fall.feed(block); };
+  const box = h("div.ftfall", { title: t("ftHz"), onclick: (e) => {
+    const r = box.getBoundingClientRect(), hz = Math.round(LOW + (e.clientX - r.left) / r.width * (HIGH - LOW));
+    if (!e.shiftKey) ftDo("rx_hz", hz);
+    if (e.shiftKey || !ft.hold) ftDo("tx_hz", hz);
+  } }, canvas, marks, hint);
+  const timer = setInterval(() => {
+    if (!past.isConnected) { clearInterval(timer); return; }
+    const slot = SLOT[ft.mode] || 15, now = Date.now() / 1000 % slot;
+    past.style.width = now / slot * 100 + "%";
+    past.style.background = ft.sending || ft.tune ? "var(--bad)" : ft.on ? "var(--good)" : "var(--quiet)";
+    seconds.textContent = `${Math.floor(now)} / ${slot.toLocaleString(lang)} s`;
+    what.textContent = ft.sending ? `${t("txOn")}: ${ft.sending}` : ft.tune ? t("ftTune") : t("ftSlotRx");
+  }, 100);
+
+  // Both windows.
+  const onlyCq = h("input", { type: "checkbox", checked: store.get("ftcq") === "1", onchange: () => { store.set("ftcq", onlyCq.checked ? "1" : ""); fill(); } });
+  const table = (land) => { const body = h("tbody"); return { body, view: h("div.lines", null, h("table.ft", null, h("thead", null, h("tr", null, h("th", null, "UTC"), h("th.n", null, "dB"), h("th.n", null, "DT"), h("th.n", null, "Hz"), h("th", null, t("ftMsg")), land && h("th", null, t("ctry")))), body)) }; };
+  const all = table(true), mine = table(false);
+  const row = (l, land) => {
+    const known = l.de && worked.calls.has(`${l.de} ${l.band} ${l.mode}`), fresh = l.country && !worked.countries.has(l.country);
+    const pick = () => ftDo("pick", l.id);
+    return h("tr" + (l.tx ? ".sent" : l.me ? ".me" : l.kind === "cq" ? ".cq" : "") + (known ? ".known" : ""), { tabindex: l.tx || !l.de ? null : 0, ondblclick: pick, onkeydown: (e) => { if (e.key === "Enter") pick(); } },
+      h("td", null, digits(l.time)), h("td.n", null, l.tx ? "TX" : (l.db > 0 ? "+" : "") + l.db), h("td.n", null, l.dt === null ? "" : l.dt.toFixed(1)), h("td.n", null, l.hz), h("td", null, l.text),
+      land && h("td.land", null, fresh && [h("span.badge", null, t("ftNew")), " "], l.code ? countryName(l) : l.country));
+  };
+  const ours = (l) => l.tx || l.me || Math.abs(l.hz - ft.rx_hz) <= 10 || (ft.his && (l.de === ft.his || l.to === ft.his));
+  const add = (lines) => {
+    for (const [win, wanted, land] of [[all, (l) => !l.tx && (!onlyCq.checked || l.kind === "cq" || l.me), true], [mine, ours, false]]) {
+      const down = win.view.scrollHeight - win.view.scrollTop - win.view.clientHeight < 40;
+      for (const l of lines.filter((l) => l.id > ftFrom && wanted(l))) {
+        if (win.time !== l.time && land && win.time) win.body.append(h("tr.line", null, h("td", { colspan: 6 }, [digits(l.time), l.band].filter(Boolean).join(", "))));
+        win.time = l.time;
+        win.body.append(row(l, land));
+      }
+      while (win.body.childElementCount > 300) win.body.firstChild.remove();
+      if (down) win.view.scrollTop = win.view.scrollHeight;
+    }
+  };
+  const fill = () => { for (const win of [all, mine]) { win.body.replaceChildren(); win.time = 0; } add(ftLines); for (const win of [all, mine]) win.view.scrollTop = win.view.scrollHeight; };
+  ftNew = add;
+  Promise.all([api("GET", "lines"), loadWorked()]).then(([lines]) => { ftLines = lines; if (all.body.isConnected) fill(); }).catch(() => {});
+  const title = h("h2"), wait = h("p.waiting", { role: "status" });
+  live.push(() => {
+    title.textContent = `${t("ftRx")} ${ft.rx_hz} Hz`;
+    wait.textContent = ft.enabled && ft.his && !ft.sending && ft.next < 6 ? `${t("ftWait")} ${ft.his} …` : "";
+  });
+
+  // The buttons in between.
+  const button = (label, act, look = "") => h("button.b" + look, { type: "button", onclick: act }, label);
+  const go = button(t("ftTx"), () => ftDo("enable", !ft.enabled)), halt = button(t("txHalt"), () => ftDo("halt"), ".halt"), tune = button(t("ftTune"), () => ftDo("tune", !ft.tune));
+  live.push(() => { press(go, !!ft.enabled); press(tune, !!ft.tune); });
+  const alarm = h("div.alarm", { role: "alert" }), reason = h("p");
+  alarm.append(reason, button(t("txAck"), () => command({ dev: "tx", cmd: "ack" }), ".main"));
+  live.push(() => { alarm.hidden = !tx.stop; if (tx.stop) reason.textContent = t("stop_" + tx.stop.why) + (tx.stop.swr ? ` SWR ${tx.stop.swr.toLocaleString(lang, { maximumFractionDigits: 1 })}` : ""); });
+
+  // The station we work.
+  const input = (key, attrs = {}) => {
+    const i = h("input.i", { autocomplete: "off", spellcheck: "false", ...attrs, onchange: () => ftDo(key, i.value.trim()), onkeydown: (e) => { if (e.key === "Enter") i.blur(); } });
+    live.push(() => { if (document.activeElement !== i) i.value = ft[key] ?? ""; });
+    return i;
+  };
+  const number = (key, min, max) => input(key, { type: "number", min, max, step: 1 });
+  const slotPick = h("select.i", { onchange: () => ftDo("even", slotPick.value === "1") });
+  live.push(() => {
+    const s = SLOT[ft.mode] || 15, name = (n) => [n * s, n * s + 2 * s].map((x) => x.toLocaleString(lang)).join(" / ") + " s";
+    if (slotPick.dataset.mode !== ft.mode) { slotPick.dataset.mode = ft.mode; slotPick.replaceChildren(...options([["1", `1. (${name(0)})`], ["2", `2. (${name(1)})`]], "")); }
+    if (document.activeElement !== slotPick) slotPick.value = ft.even ? "1" : "2";
+  });
+  const tick = (key) => { const c = h("input", { type: "checkbox", onchange: () => ftDo(key, c.checked) }); live.push(() => { c.checked = !!ft[key]; }); return h("label.row", null, c, t("ft_" + key)); };
+  const about = h("span.quiet");
+  live.push(() => {
+    const line = ft.his && ftLines.findLast((l) => l.de === ft.his && l.country), home = coordinates(me.station.locator || ""), there = coordinates(ft.his_grid || "");
+    const way = home && there && path(home, there), miles = me.station.units === "mi";
+    about.textContent = !ft.his ? "" : [line && (line.code ? countryName(line) : line.country), way && `${way.heading}°`, way && `${Math.round(miles ? way.km / 1.609344 : way.km).toLocaleString(lang)} ${miles ? "mi" : "km"}`].filter(Boolean).join(", ");
+  });
+  const std = [1, 2, 3, 4, 5, 6].flatMap((n) => {
+    const own = n > 4, text = h("input.i", { readonly: !own, "aria-label": "Tx " + n, spellcheck: "false", maxlength: 37, onchange: own ? () => command({ dev: "ft", cmd: "text", value: { number: n, text: text.value }, log: logNow().id }) : null });
+    const next = h("input", { type: "radio", name: "ftnext", "aria-label": `${t("ftNext")}: Tx ${n}`, onchange: () => ftDo("next", n) }), now = button("Tx " + n, () => ftDo("now", n));
+    live.push(() => { if (document.activeElement !== text) text.value = ft.texts?.[n - 1] || ""; next.checked = ft.next === n; now.classList.toggle("up", ft.next === n); });
+    return [text, next, now];
+  });
+  const legend = [["cq", "CQ"], ["me", t("ftMe")], ["sent", t("ftSent")], ["new", t("ftLand")]].map(([kind, name]) => h("span", null, h("i." + kind), name));
+
+  // Both levels, below the UltraBeam.
+  const heard = h("div"), alc = h("div"), alcText = h("strong"), rxText = h("strong");
+  const slide = (key, max) => { const wanted = hold("ft" + key), s = h("input", { type: "range", min: 0, max, step: max / 100, "aria-label": t(key === "gain" ? "ftTxL" : "ftSlotRx"), oninput: () => wanted.send(() => ({ dev: "ft", cmd: key, value: Number(s.value), log: logNow().id })) }); live.push(() => { if (!wanted.active() && ft[key] !== null) s.value = ft[key]; }); return s; };
+  const capture = slide("capture", 100);
+  live.push(() => {
+    capture.hidden = ft.capture === null;
+    const db = ft.on ? receiver.peak : -100, a = (rig.meters?.ALC || 0) * 100;
+    heard.style.width = Math.max(0, Math.min(100, (db + 60) / 0.6)) + "%";
+    heard.style.background = db > -3 ? "var(--bad)" : "var(--good)";
+    rxText.textContent = ft.on ? Math.round(db) + " dB" : "";
+    alc.style.width = Math.min(100, a) + "%";
+    alc.style.background = a > 10 ? "var(--bad)" : "var(--good)";
+    alcText.textContent = ft.sending || ft.tune ? `ALC ${Math.round(a)} %` : "";
+  });
+  const levels = h("section.panel.tight", null, h("h2", null, t("ftLevels")), h("div.knob", null, h("div", null, h("span", null, t("ftSlotRx")), rxText), capture, h("div.track", null, heard)),
+    h("div.knob", null, h("div", null, h("span", null, t("ftTxL")), alcText), slide("gain", 1), h("div.track", null, alc)), h("p", null, t("ftLvlN")));
+
+  const aside = side();
+  aside.append(levels);
+  return [h("main", null, rigPanel((name) => ftDo("band", name)),
+    h("section.panel.tight", null, h("div.row.apart", null, h("div.row", null, modes, monitor), h("div.row.period", null, what, h("div.track", null, past), seconds)), box, h("div.scale", { "aria-hidden": true }, [200, 760, 1320, 1880, 2440, 3000].map((f) => h("span", null, f === HIGH ? f + " Hz" : f)))),
+    h("div.pair", null, h("section.panel.tight", null, h("div.row.apart", null, h("h2", null, t("ftBand")), h("label.row", null, onlyCq, t("ftCq"))), all.view), h("section.panel.tight", null, title, mine.view, wait)),
+    h("section.panel.tight", null, h("div.keys", null, go, halt, button(t("ftCall"), () => ftDo("cq")), tune, button(t("ftClear"), () => { ftFrom = ftLines.at(-1)?.id || 0; fill(); }), button(t("log"), () => ftDo("log", true))),
+      h("div.legend", null, legend, h("span", null, t("ftDbl"))), note, alarm),
+    h("div.pair", null, h("section.panel.tight", null, h("div.row.apart", null, h("h2", null, t("ftWith")), about),
+      h("div.two", null, field(t("callsign"), input("his", { maxlength: 12, class: "i strong", autocapitalize: "characters" })), field("Locator", input("his_grid", { maxlength: 6 })), field(t("ftReport"), input("report", { maxlength: 3 })), field(t("ftSlot"), slotPick),
+        field("Tx Hz", number("tx_hz", 200, 2900)), field("Rx Hz", number("rx_hz", 200, 2900))), h("div.row", null, tick("auto"), tick("hold"), tick("first"))),
+    h("section.panel.tight", null, h("div.std", null, h("h2", null, t("ftStd")), h("span.quiet", null, t("ftNext")), h("span.quiet", null, t("ftNow")), std)))), aside];
+}
+
+/** After a complete QSO, as in WSJT-X: log it? */
+let asked = 0;
+function askLog() {
+  const q = ft.ask;
+  if (!q || q.user !== me.user || q.id === asked) return;
+  asked = q.id;
+  const input = (value, attrs) => h("input.i", { value: value ?? "", autocomplete: "off", ...attrs });
+  const call = input(q.call, { required: true, maxlength: 20 }), grid = input(q.locator, { maxlength: 8 }), sent = input(q.rst_sent, { maxlength: 6 }), rcvd = input(q.rst_rcvd, { maxlength: 6 }), name = input("", { maxlength: 60 }), comment = input("", { maxlength: 200 });
+  const error = h("p.error.note", { role: "alert" }), done = () => { box.close(); box.remove(); ftDo("log", false); };
+  const box = h("dialog.panel", { "aria-label": t("ftAsk"), oncancel: (e) => { e.preventDefault(); done(); } }, h("form.stack.close.log", { onsubmit: async (e) => {
+    e.preventDefault();
+    try {
+      await api("POST", inLog("log"), { call: call.value, mode: q.mode, freq: q.freq, locator: grid.value, rst_sent: sent.value, rst_rcvd: rcvd.value, name: name.value, comment: comment.value, began: q.began });
+      done();
+      loadWorked();
+    } catch (err) { error.textContent = fail(err.message); }
+  } }, h("div.row.apart", null, h("h2", null, t("ftAsk")), logPicker()), h("p", null, `${new Date(q.began * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC, ${q.mode}, ${q.band}, ${(q.freq / 1000).toFixed(2)} kHz`),
+  h("div.two", null, field(t("callsign"), call), field("Locator", grid), field("RST " + t("sentL"), sent), field("RST " + t("rcvdL"), rcvd), field(t("name"), name), field(t("comment"), comment)), error,
+  h("div.row", null, h("button.b.main", { type: "submit" }, t("save")), h("button.b", { type: "button", onclick: done }, t("ftNoLog")))));
+  document.body.append(box);
+  box.showModal();
 }
 
 // -- logbook ---------------------------------------------------------------

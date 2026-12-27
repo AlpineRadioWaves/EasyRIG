@@ -1,0 +1,719 @@
+"""Operating FT8, FT4 and FT2: the periods, the course of a QSO and what the page shows.
+
+The course follows WSJT-X. Every transmission goes through tx.py, so all protections apply here, too.
+On top of that sending ends when nobody has a page open or nobody has touched anything for a while.
+"""
+
+import array
+import asyncio
+import logging
+import math
+import random
+import re
+import shutil
+import tempfile
+import time
+
+from . import ftx
+from .bands import band_of
+from .countries import country
+from .tasks import end
+
+log = logging.getLogger("easyrig.ft")
+CALL = re.compile(r"(?:[A-Z0-9]{1,4}/)?(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{3,8}(?:/[A-Z0-9]{1,4})?")
+GRID = re.compile(r"[A-R]{2}\d\d")
+REPORT = re.compile(r"(R?)([+-]\d\d)")
+WATCH = 360  # seconds after which somebody has to touch something again
+CHUNK = 640
+KEEP = 400  # lines
+
+
+def base(call):
+    return max(call.strip("<>").split("/"), key=len) if call else ""
+
+
+def understand(text):
+    """What a message says: to, from, and the kind: cq, grid, report, roger, rr73, 73, other."""
+    words = text.upper().split()
+    nothing = {"kind": "other", "to": "", "de": "", "grid": "", "report": ""}
+    calls = [w.strip("<>") for w in words]
+    if len(words) >= 2 and words[0] == "CQ":
+        # CQ K1ABC FN42, CQ DX K1ABC FN42, CQ 290 K1ABC; the word in between is never a whole call
+        at = 1 if CALL.fullmatch(calls[1]) else 2
+        if at < len(calls) and CALL.fullmatch(calls[at]):
+            grid = calls[at + 1] if at + 1 < len(calls) and GRID.fullmatch(calls[at + 1]) else ""
+            return {**nothing, "kind": "cq", "de": calls[at], "grid": grid}
+        return nothing
+    if not 2 <= len(words) <= 3 or not (CALL.fullmatch(calls[0]) or calls[0] == "...") or not CALL.fullmatch(calls[1]):
+        return nothing
+    found = {**nothing, "to": calls[0], "de": calls[1]}
+    extra = words[2] if len(words) == 3 else ""
+    report = REPORT.fullmatch(extra)
+    if report:
+        return {**found, "kind": "roger" if report.group(1) else "report", "report": report.group(2)}
+    if extra in ("RR73", "RRR"):
+        return {**found, "kind": "rr73"}
+    if extra == "73":
+        return {**found, "kind": "73"}
+    if not extra or GRID.fullmatch(extra):
+        return {**found, "kind": "grid", "grid": extra}
+    return nothing
+
+
+class Digital:
+    def __init__(self, config, sim, rig, sound, sender, changed, present):
+        self.config, self.sim, self.rig, self.sound, self.sender, self.changed = config, sim, rig, sound, sender, changed
+        self.present = present  # is a page of this user open?
+        self.lines, self.fresh, self._number = [], [], 0
+        self._tasks, self._decoding, self._sending = [], None, None
+        self._buffer, self._end, self._idle = array.array("h"), 0.0, 0
+        self._tones, self._took, self._touched, self._closing, self._cut = {}, {}, 0.0, False, False
+        self._band, self._asked, self._began, self._texts, self._folder = "", False, 0.0, {}, None
+        self.world = World() if sim else None
+        self.state = {"possible": sim or ftx.available(), "on": False, "mode": "FT8", "call": "", "grid": "", "enabled": False, "sending": "", "tune": False,
+                      "next": 6, "texts": [""] * 6, "his": "", "his_grid": "", "report": "", "got": "", "tx_hz": 1500, "rx_hz": 1500, "even": True,
+                      "hold": False, "auto": True, "first": False, "gain": 0.2, "capture": None, "ask": None, "note": "", "user": "", "late": None}
+        saved = config["ft"]
+        self.state.update({k: saved[k] for k in ("gain", "hold", "auto", "first") if k in saved})
+
+    @property
+    def mode(self):
+        return ftx.MODES[self.state["mode"]]
+
+    def _put(self, **values):
+        self.state.update(values)
+        self.changed.set()
+
+    def start(self):
+        self._tasks = [asyncio.ensure_future(self._periods())]
+
+    async def stop(self):
+        await self._halt()
+        await self._monitor(False)
+        await end(*self._tasks)
+
+    # -- commands -----------------------------------------------------------
+
+    async def command(self, msg, user, call, grid):
+        """Returns an error word or ''."""
+        s, kind, value = self.state, msg.get("cmd"), msg.get("value")
+        if not s["possible"]:
+            return "ft_none"
+        if kind == "present":  # the page is open, nobody has touched anything
+            return ""
+        self._touched = time.time()
+        if (call, grid[:4]) != (s["call"], s["grid"]) and not s["enabled"]:
+            self._put(call=call, grid=grid[:4])
+            self._write()
+        try:
+            return await getattr(self, "_do_" + str(kind))(value, user) or ""
+        except (AttributeError, ValueError, TypeError, KeyError, StopIteration):
+            log.info("ft command: %s", msg)
+            return "invalid"
+
+    async def _do_monitor(self, value, user):
+        await self._monitor(bool(value))
+
+    async def _do_mode(self, value, user):
+        if value not in ftx.MODES:
+            return "invalid"
+        if value != self.state["mode"]:
+            await self._halt()
+            on = self.state["on"]
+            await self._monitor(False)
+            self._took = {}
+            self._put(mode=value)
+            if on:
+                await self._monitor(True)
+        return await self._go(self.rig.state["band"])
+
+    async def _do_band(self, value, user):
+        await self._halt()
+        return await self._go(value)
+
+    async def _go(self, band):
+        """The usual frequency of this mode on this band, in the data mode of the radio."""
+        khz = ftx.DIAL[self.state["mode"]].get(band)
+        if not khz:
+            return "ft_band"
+        modes = self.rig.caps["modes"] if self.rig.caps else []
+        word = await self.rig.command({"cmd": "freq", "value": round(khz * 1000)})
+        wanted = next((m for m in ("PKTUSB", "USB") if m in modes), None)
+        if not word and wanted and self.rig.state["mode"] != wanted:
+            word = await self.rig.command({"cmd": "mode", "value": wanted})
+        return word
+
+    async def _do_enable(self, value, user):
+        if not value:
+            self._put(enabled=False)
+            return ""
+        return await self._go_on_air(user)
+
+    def _enable(self, user):
+        s = self.state
+        if not s["call"]:
+            return "ft_call"
+        word = self.sender.refusal(data=True)
+        if word and word != "transmitting":
+            return word
+        if not s["texts"][s["next"] - 1]:
+            return "ft_his"
+        self._band, self._closing = self.rig.state["band"], False
+        self._put(enabled=True, user=user, note="")
+        return ""
+
+    async def _go_on_air(self, user):
+        word = self._enable(user)
+        if not word:
+            await self._monitor(True)
+        return word
+
+    async def _do_halt(self, value, user):
+        await self._halt()
+
+    async def _do_cq(self, value, user):
+        self._forget()
+        self._put(next=6)
+        return await self._go_on_air(user)
+
+    async def _do_pick(self, value, user):
+        """Double click on a line."""
+        line = next(line for line in self.lines if line["id"] == value)
+        if line["tx"] or not line["de"] or base(line["de"]) == base(self.state["call"]):
+            return ""
+        self._put(user=user)
+        self._take(line)
+        return "" if self.state["next"] == 6 else await self._go_on_air(user)  # after a 73 there is nothing left to say
+
+    async def _do_next(self, value, user):
+        self._closing = False
+        self._put(next=int(value) if 1 <= int(value) <= 6 else 6)
+
+    async def _do_now(self, value, user):
+        await self._do_next(value, user)
+        return await self._go_on_air(user)
+
+    async def _do_his(self, value, user):
+        call = re.sub(r"\s", "", str(value)).upper()[:12]
+        if call and not CALL.fullmatch(call):
+            return "call"
+        if call != self.state["his"]:
+            self._forget()
+            self._put(his=call, enabled=False, next=1 if call else 6)
+            self._write()
+
+    async def _do_his_grid(self, value, user):
+        grid = str(value).strip().upper()[:6]
+        self._put(his_grid=grid if GRID.match(grid) else "")
+
+    async def _do_report(self, value, user):
+        self._put(report="%+03d" % max(-30, min(30, int(value))))
+        self._write()
+
+    async def _do_text(self, value, user):
+        """Own words for the last two messages."""
+        number, text = int(value["number"]), " ".join(str(value["text"]).upper().split())[:37]
+        if number not in (5, 6):
+            return "invalid"
+        if text and not await self._tones_for(text):
+            return "ft_text"
+        self._texts[number] = text
+        self._write()
+
+    async def _do_tx_hz(self, value, user):
+        self._put(tx_hz=max(200, min(2900, int(value))))
+
+    async def _do_rx_hz(self, value, user):
+        self._put(rx_hz=max(200, min(2900, int(value))))
+
+    async def _do_even(self, value, user):
+        self._put(even=bool(value))
+
+    async def _flag(self, name, value):
+        self._put(**{name: value})
+        self.config["ft"] = {**self.config["ft"], name: value}
+        self.config.save()
+
+    async def _do_hold(self, value, user):
+        await self._flag("hold", bool(value))
+
+    async def _do_auto(self, value, user):
+        await self._flag("auto", bool(value))
+
+    async def _do_first(self, value, user):
+        await self._flag("first", bool(value))
+
+    async def _do_gain(self, value, user):
+        await self._flag("gain", max(0.0, min(1.0, float(value))))
+
+    async def _do_capture(self, value, user):
+        if self.sim:
+            self._put(capture=int(value))
+        else:
+            self._put(capture=await capture_level(self.sound.device, max(0, min(100, int(value)))))
+
+    async def _do_log(self, value, user):
+        """Someone wants to log now, or the question has been answered."""
+        if value:
+            if not self.state["his"]:
+                return "ft_his"
+            self._asked = False
+            self._ask(user)
+        else:
+            self._put(ask=None)
+
+    async def _do_tune(self, value, user):
+        if not value or self.state["tune"]:
+            await self._halt()
+            return ""
+        if self._sending and not self._sending.done():
+            return "transmitting"
+        word = self.sender.refusal(data=True)
+        if word:
+            return word
+        self._cut = False
+        self._sending = asyncio.ensure_future(self._carrier(user))
+
+    # -- receiving ------------------------------------------------------------
+
+    async def _monitor(self, on):
+        if on == self.state["on"]:
+            return
+        if on:
+            self._buffer, self._end, self._idle = array.array("h"), 0.0, time.time()
+            self._folder = tempfile.mkdtemp(prefix="easyrig-ft-")
+            if self.sim:
+                self.sound.scene = self.world.scene
+                self.world.mode = self.mode
+                self._put(capture=self.state["capture"] if self.state["capture"] is not None else 60)
+            else:
+                self._put(capture=await capture_level(self.sound.device))
+            self._put(on=True, note="")
+            self._tasks.append(asyncio.ensure_future(self._listen()))
+        else:
+            self._put(on=False, enabled=False)
+            task = self._tasks.pop() if len(self._tasks) > 1 else None
+            await end(*filter(None, [task, self._decoding]))
+            self._decoding = None
+            self.sound.scene = None
+            shutil.rmtree(self._folder, True)
+
+    async def _listen(self):
+        queue, mode = self.sound.listen(), self.mode
+        change, per_second = ftx.resampler(mode), ftx.WORK * mode.stretch
+        try:
+            while True:
+                channels, data = await queue.get()
+                samples = array.array("h", data)
+                if channels == 2:
+                    samples = samples[0::2]
+                if not self.sim:  # invented messages need no decoder
+                    self._buffer += change.feed(samples)
+                    self._end = time.time()
+                    if len(self._buffer) > (mode.slot + 6) * per_second:
+                        del self._buffer[:int(3 * per_second)]
+        finally:
+            await self.sound.leave(queue)
+
+    def _depth(self):
+        """As thorough as this computer manages in time; while transmitting the answer has to be ready."""
+        mode = self.mode
+        room = mode.slot - mode.listen + 1.0 if self.state["enabled"] else mode.slot * 0.75
+        return next((d for d in (3, 2) if self._took.get(d, 0) <= room), 1)
+
+    async def _decode(self, start):
+        s, mode = self.state, self.mode
+        begun, depth, early = time.time(), self._depth(), 0.25 if mode.stretch == 2 else 0.0
+        if self.sim:
+            await asyncio.sleep(0.1)
+            found = self.world.heard(start, mode)
+        else:
+            per_second = ftx.WORK * mode.stretch
+            # The buffer ends at self._end; a little later than that in truth, because sound cards deliver in pieces.
+            first = len(self._buffer) - round((self._end - 0.05 - start + early) * per_second)
+            piece = self._buffer[max(0, first):]
+            if first < 0:
+                piece = array.array("h", bytes(-2 * first)) + piece
+            piece = piece[:int(mode.slot * per_second)]
+            progress = {1: 1, 2: 1, 3: 3, 4: 4, 5: 5}.get(s["next"], 0) if s["his"] else 0
+            try:
+                found = await ftx.decode(self._folder, piece, mode, early, depth, s["rx_hz"], s["call"], s["grid"], s["his"], s["his_grid"], progress)
+            except (asyncio.TimeoutError, OSError) as err:
+                log.warning("decoder: %s", err or "too slow")
+                self._took[depth] = 99
+                return
+            took = time.time() - begun
+            self._took[depth] = took if depth not in self._took else 0.6 * self._took[depth] + 0.4 * took
+        band = band_of(self.rig.state["freq"])
+        new = [self._line(start, g["text"], band, db=g["db"], dt=g["dt"], hz=g["hz"]) for g in found]
+        if new:
+            late = sorted(g["dt"] for g in found)[len(found) // 2]
+            self._put(late=late)  # many stations far off: our own clock is wrong
+        self._show(new)
+        self._follow(new)
+
+    def _line(self, start, text, band, db=None, dt=None, hz=0, tx=False):
+        what = understand(text)
+        self._number += 1
+        land = country(what["de"]) if what["de"] else None
+        mine = base(self.state["call"])
+        return {"id": self._number, "time": int(start * 1000), "db": db, "dt": dt, "hz": hz, "text": text, "tx": tx, "band": band, "mode": self.state["mode"], **what,
+                "me": bool(mine) and not tx and base(what["to"]) == mine, "country": land["name"] if land else "", "code": land["code"] if land else ""}
+
+    def _show(self, new):
+        self.lines = (self.lines + new)[-KEEP:]
+        self.fresh += new
+        if new:
+            self.changed.set()
+
+    # -- the course of a QSO ----------------------------------------------------
+
+    def _forget(self):
+        self._closing = self._asked = False
+        self._began = 0.0
+        self._put(his="", his_grid="", report="", got="", note="")
+        self._write()
+
+    def _write(self):
+        """The six messages."""
+        s = self.state
+        me, his, report = s["call"], s["his"], s["report"] or "-10"
+        texts = ["%s %s %s" % (his, me, s["grid"]), "%s %s %s" % (his, me, report), "%s %s R%s" % (his, me, report), "%s %s RR73" % (his, me), "%s %s 73" % (his, me)]
+        texts = [" ".join(t.split()) if his and me else "" for t in texts] + [("CQ %s %s" % (me, s["grid"])).strip() if me else ""]
+        for number, text in self._texts.items():
+            if text and (number == 6 or his):
+                texts[number - 1] = text
+        self._put(texts=texts)
+
+    def _take(self, line):
+        """Work the station of this line."""
+        s = self.state
+        if base(line["de"]) != base(s["his"]):
+            self._forget()
+        number = int(line["time"] / 1000 / self.mode.slot + 0.01)
+        self._put(his=line["de"], his_grid=line["grid"] or s["his_grid"], report="%+03d" % max(-30, min(30, line["db"] or 0)), rx_hz=line["hz"], even=number % 2 == 1,
+                  tx_hz=s["tx_hz"] if s["hold"] else line["hz"], note="")
+        self._closing = False
+        if line["me"]:
+            self._answer(line)
+        else:
+            self._put(next=1)
+        self._write()
+
+    def _answer(self, line):
+        """What comes next after a message to us."""
+        kind = line["kind"]
+        if kind == "grid":
+            self._put(next=2)
+        elif kind == "report":
+            self._put(next=3, got=line["report"])
+        elif kind == "roger":
+            self._closing = False
+            self._put(next=4, got=line["report"])
+        elif kind == "rr73":
+            self._ask(self.state["user"])
+            self._put(next=5)
+        elif kind == "73":
+            self._ask(self.state["user"])
+            self._finish()
+
+    def _follow(self, new):
+        s = self.state
+        if not s["auto"]:
+            return
+        his = base(s["his"])
+        ours = [line for line in new if line["me"]]
+        answer = next((line for line in ours if his and base(line["de"]) == his), None)
+        if answer:
+            if s["enabled"] or self._closing:
+                self._put(rx_hz=answer["hz"])
+                self._answer(answer)
+                self._write()
+        elif s["enabled"] and s["next"] == 6 and s["first"] and ours:
+            self._take(ours[0])
+        elif s["enabled"] and s["next"] in (1, 2) and any(base(line["de"]) == his and line["to"] and not line["me"] for line in new):
+            self._put(enabled=False, note="ft_busy")  # works somebody else, do not get in the way
+
+    def _finish(self):
+        self._closing = False
+        self._put(enabled=False, next=6)
+
+    def _ask(self, user):
+        """The QSO is complete: the page asks whether it shall be logged."""
+        s = self.state
+        if self._asked:
+            return
+        self._asked = True
+        self._number += 1
+        self._put(ask={"id": self._number, "call": s["his"], "locator": s["his_grid"], "mode": s["mode"], "freq": self.rig.tx_freq() + s["tx_hz"], "band": band_of(self.rig.tx_freq()),
+                       "rst_sent": s["report"], "rst_rcvd": s["got"], "began": int(self._began or time.time()), "user": user})
+
+    # -- sending ------------------------------------------------------------------
+
+    def cut(self):
+        """tx.py has ended the transmission."""
+        self._cut = True
+        self._put(enabled=False)
+
+    async def _halt(self):
+        self._put(enabled=False)
+        self._cut = True
+        if self._sending and not self._sending.done():
+            await self.sender.release(self)
+            await asyncio.wait({self._sending}, timeout=3)
+
+    async def _tones_for(self, text):
+        key = (self.mode.name == "FT8", text)
+        if key not in self._tones:
+            tones = None
+            if self.sim:
+                tones = fake_tones(text, self.mode)
+            else:
+                mine = self.state["call"]
+                # A call with a prefix does not fit into every message; in brackets it is sent as a short code.
+                for form in (text, text.replace(mine, "<%s>" % mine) if "/" in mine else text):
+                    tones = tones or await ftx.tones_of(form, self.mode)
+            if len(self._tones) > 60:
+                self._tones.clear()
+            self._tones[key] = tones
+        return self._tones[key]
+
+    def _allowed(self):
+        """Why sending ends without anybody having touched a button."""
+        s = self.state
+        if self.rig.state["band"] != self._band:
+            return "ft_moved"
+        if time.time() - self._touched > WATCH:
+            return "ft_watch"
+        if not self.present(s["user"]):
+            return "ft_alone"
+        return ""
+
+    async def _periods(self):
+        while True:
+            slot = self.mode.slot
+            number = int(time.time() // slot)
+            start = number * slot
+            try:
+                await self._period(number, start)
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # whatever one period brings, the next one comes
+                log.exception("period")
+            await asyncio.sleep(max(0.01, start + slot - time.time()))
+
+    async def _period(self, number, start):
+        s, mode = self.state, self.mode
+        if s["enabled"] and (number % 2 == 0) == s["even"]:
+            # The answer to what has just been decoded may still begin a little late.
+            if self._decoding and not self._decoding.done():
+                await asyncio.wait({self._decoding}, timeout=max(0.01, start + self._latest() - time.time()))
+            if self._closing:
+                self._finish()  # they have not asked again
+            if s["enabled"] and time.time() < start + self._latest() + 0.3 and not (self._sending and not self._sending.done()):
+                self._cut = False
+                self._sending = asyncio.ensure_future(self._transmit(start))
+                return
+        if not s["on"]:
+            return
+        await asyncio.sleep(max(0, start + mode.listen - time.time()))
+        if s["on"] and self.mode is mode and not s["sending"]:
+            if self._decoding and not self._decoding.done():
+                await asyncio.wait({self._decoding}, timeout=1)
+            self._decoding = asyncio.ensure_future(self._decode(start))
+
+    def _latest(self):
+        mode = self.mode
+        return min(2.0, mode.slot - mode.length - 0.15)
+
+    async def _transmit(self, start):
+        s, mode, text = self.state, self.mode, self.state["texts"][self.state["next"] - 1]
+        word = self._allowed()
+        tones = await self._tones_for(text) if text and not word else None
+        if not tones:
+            self._put(enabled=False, note=word or "ft_text")
+            return
+        samples = ftx.sound(tones, mode, s["tx_hz"])
+        which = s["next"]
+        word = await self.sender.press(self, s["user"], data=True)
+        if word:
+            self._put(enabled=False, note=word)
+            return
+        if not self._began and which < 6:
+            self._began = start
+        self._put(sending=text)
+        self._show([self._line(start, text, band_of(self.rig.tx_freq()), hz=s["tx_hz"], tx=True)])
+        try:
+            begin = start + mode.start
+            lag = time.time() - begin
+            if lag > 0 and mode.stretch == 1:
+                samples = samples[int(lag * ftx.RATE):]  # what follows stays in time, the others read it anyway
+            elif lag < 0:
+                samples = array.array("h", bytes(2 * int(-lag * ftx.RATE))) + samples
+            whole = await self._play(samples)
+        finally:
+            await self.sender.release(self)
+            self._put(sending="")
+        if self.sim and whole:
+            self.world.told(text, start, mode, s["tx_hz"])
+        if whole and s["next"] == which:
+            self._sent(which)
+
+    def _sent(self, which):
+        if which == 4:
+            self._ask(self.state["user"])
+            self._closing = True  # one more period: they may not have read it
+        elif which == 5:
+            self._finish()
+
+    async def _play(self, samples):
+        """Pass the sound on in time. False if it has been cut off."""
+        loop = asyncio.get_running_loop()
+        begun, sent = loop.time(), 0
+        while sent < len(samples):
+            if self._cut:
+                return False
+            gain = self.state["gain"]
+            self.sender.audio(self, array.array("h", [int(v * gain) for v in samples[sent:sent + CHUNK]]).tobytes())
+            sent += CHUNK
+            # A quarter of a second ahead, so that a short hiccup of this computer is not heard.
+            await asyncio.sleep(max(0, begun + sent / ftx.RATE - 0.25 - loop.time()))
+        await asyncio.sleep(max(0, begun + len(samples) / ftx.RATE + 0.15 - loop.time()))
+        return not self._cut
+
+    async def _carrier(self, user):
+        """A steady tone for tuning, ten seconds at most."""
+        word = await self.sender.press(self, user, data=True)
+        if word:
+            self._put(note=word)
+            return
+        self._put(tune=True, note="")
+        step = 2 * math.pi * self.state["tx_hz"] / ftx.RATE
+        try:
+            await self._play(array.array("h", [int(32000 * math.sin(step * i)) for i in range(10 * ftx.RATE)]))
+        finally:
+            await self.sender.release(self)
+            self._put(tune=False)
+
+
+# -- level of the sound card ------------------------------------------------------
+
+async def capture_level(device, value=None):
+    """Read or set the recording level in percent; None if this sound card has none."""
+    m = re.search(r"CARD=([^,]+)", device or "")
+    if not m or not shutil.which("amixer"):
+        return None
+
+    async def ask(*args):
+        proc = await asyncio.create_subprocess_exec("amixer", "-c", m.group(1), *args, env={"LC_ALL": "C", "PATH": "/usr/bin:/bin"}, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+        return (await proc.communicate())[0].decode(errors="replace")
+
+    name, level = find_capture(await ask("scontents"))
+    if name is None or value is None:
+        return level
+    return find_capture(await ask("sset", name, "capture", "%d%%" % value))[1]
+
+
+def find_capture(text):
+    """The first control that can set the recording level."""
+    for part in re.split(r"(?m)^(?=Simple mixer control )", text):
+        name, level = re.match(r"Simple mixer control ('[^']+',\d+)", part), re.search(r"Capture[^\n\[]*\[(\d+)%\]", part)
+        if name and level and re.search(r"Capabilities:.*\bcvolume", part):
+            return name.group(1), int(level.group(1))
+    return None, None
+
+
+# -- an invented band for the simulation ---------------------------------------------
+
+def fake_tones(text, mode):
+    """Looks like the real thing in the waterfall, but means nothing."""
+    rnd = random.Random(text)
+    if mode.name == "FT8":
+        sync, data = [3, 1, 4, 0, 6, 5, 2], [rnd.randrange(8) for _ in range(58)]
+        return sync + data[:29] + sync + data[29:] + sync
+    data = [rnd.randrange(4) for _ in range(87)]
+    return [0, 0, 1, 3, 2, *data[:29], 1, 0, 2, 3, *data[29:58], 2, 3, 1, 0, *data[58:], 3, 2, 0, 1, 0]
+
+
+class World:
+    """Stations that do not exist. They call CQ, work each other and answer whoever calls them."""
+
+    PLACES = (("F5", "JN18"), ("SP9", "KO00"), ("LA3", "JO59"), ("JA5", "PM74"), ("UR6", "KN78"), ("EA4", "IN80"), ("PA3", "JO22"), ("G4", "IO91"), ("I2", "JN45"),
+              ("ZS2", "KF26"), ("DJ2", "JO31"), ("K9", "EN52"), ("VK7", "QE37"), ("OK6", "JN79"), ("PY2", "GG66"), ("OH4", "KP32"), ("EI6", "IO63"), ("SV3", "KM18"))
+
+    def __init__(self):
+        self.rnd, self.mode, self.waiting, self.sounds = random.Random(), ftx.MODES["FT8"], {}, {}
+        self.stations = []
+        for at, (prefix, grid) in enumerate(self.PLACES):
+            letters = "Q" + "".join(self.rnd.choice("ABCDEFGHJKLMNPRSTUVWXYZ") for _ in range(2))
+            self.stations.append({"call": prefix + letters, "grid": grid, "hz": 330 + at * 137 + self.rnd.randrange(60), "odd": at % 2, "db": self.rnd.randrange(-20, 6)})
+
+    def _say(self, station, number):
+        """What this station sends in this period, always the same when asked again."""
+        told = self.waiting.get((station["call"], number))
+        if told:
+            return told
+        rnd = random.Random("%s %d" % (station["call"], number // 8))
+        if rnd.random() < 0.55:
+            return "CQ %s %s" % (station["call"], station["grid"])
+        if rnd.random() < 0.35:
+            return ""
+        other = rnd.choice([s for s in self.stations if s["odd"] != station["odd"]])
+        step = number // 2 % 4
+        return "%s %s %s" % (other["call"], station["call"], (station["grid"], "%+03d" % other["db"], "R%+03d" % other["db"], "RR73")[step])
+
+    def on_air(self, number):
+        for station in self.stations:
+            if number % 2 == station["odd"]:
+                text = self._say(station, number)
+                if text:
+                    yield station, text
+
+    def heard(self, start, mode):
+        number = round(start / mode.slot)
+        return [{"db": max(-24, s["db"] + random.randrange(-2, 3)), "dt": round(random.uniform(-0.1, 0.4), 1), "hz": s["hz"], "text": text} for s, text in self.on_air(number)]
+
+    def told(self, text, start, mode, hertz):
+        """Somebody hears us and answers in the next period."""
+        what, number = understand(text), round(start / mode.slot) + 1
+        for key in [k for k in self.waiting if k[1] < number - 6]:
+            del self.waiting[key]
+        if what["kind"] == "cq":
+            choice = [s for s in self.stations if s["odd"] == number % 2]
+            station = random.choice(choice) if choice and random.random() < 0.7 else None
+            answer = station and "%s %s %s" % (what["de"], station["call"], station["grid"])
+        else:
+            station = next((s for s in self.stations if s["call"] == what["to"]), None)
+            report = "%+03d" % random.randrange(-18, 2)
+            answer = station and {"grid": "%s %s %s" % (what["de"], what["to"], report), "report": "%s %s R%s" % (what["de"], what["to"], report),
+                                  "roger": "%s %s RR73" % (what["de"], what["to"]), "rr73": "%s %s 73" % (what["de"], what["to"])}.get(what["kind"])
+        if answer:
+            self.waiting[(station["call"], number)] = answer
+
+    def scene(self, begin, count):
+        """The sound of the band from this moment on, for the waterfall."""
+        mode, out = self.mode, array.array("h")
+        while len(out) < count:
+            now = begin + len(out) / ftx.RATE
+            number = int(now // mode.slot)
+            if number not in self.sounds:
+                for old in [n for n in self.sounds if n < number - 1]:
+                    del self.sounds[old]
+                self.sounds[number] = self._mix(number)
+            sound = self.sounds[number]
+            at = int((now - number * mode.slot) * ftx.RATE)
+            piece = sound[at:at + count - len(out)]
+            out += piece if len(piece) else array.array("h", bytes(2))
+        return out
+
+    def _mix(self, number):
+        mode = self.mode
+        total, at = int(mode.slot * ftx.RATE), int(mode.start * ftx.RATE)
+        rnd = random.Random(number)
+        noise = [rnd.gauss(0, 260) for _ in range(4001)]
+        parts = [(10 ** (s["db"] / 20) * 0.05, ftx.sound(fake_tones(text, mode), mode, s["hz"])) for s, text in list(self.on_air(number))[:8]]
+        out = [noise[i * 7919 % 4001] for i in range(total)]
+        for gain, sound in parts:
+            stop = min(total, at + len(sound))
+            out[at:stop] = [a + gain * b for a, b in zip(out[at:stop], sound)]
+        return array.array("h", [int(max(-32000, min(32000, v))) for v in out])

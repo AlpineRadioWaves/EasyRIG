@@ -6,12 +6,13 @@ import logging
 import os
 import re
 import ssl
+import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from aiohttp import WSMsgType, web
 
-from . import __version__, audio, auth, hamlib
+from . import __version__, audio, auth, ft, hamlib
 from .certs import Certificates, host_label, local_addresses
 from .config import Config
 from .countries import country
@@ -28,7 +29,7 @@ log = logging.getLogger("easyrig")
 STATIC = Path(__file__).parent / "static"
 OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset"}
 # All that the users of a club station may do, everything else is for the administrator.
-FOR_USERS = re.compile(r"GET (/ws|/ws/audio|/ws/spectrum|/ws/mic|/api/(spots|settings|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt))"
+FOR_USERS = re.compile(r"GET (/ws|/ws/audio|/ws/spectrum|/ws/mic|/api/(spots|lines|worked|settings|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt))"
                        r"|POST /api/(log|log/import|log/\d+/send|password)|PUT /api/(operator|targets|services|log/\d+)|DELETE /api/log/\d+")
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; connect-src 'self' wss:; img-src 'self' data:; "
@@ -135,6 +136,8 @@ class Server:
         r.add_put("/api/sdr", self.put_sdr)
         r.add_put("/api/tx", self.put_tx)
         r.add_put("/api/cluster", self.put_cluster)
+        r.add_get("/api/lines", self.get_lines)
+        r.add_get("/api/worked", self.get_worked)
         r.add_get("/api/spots", self.get_spots)
         r.add_get("/api/models", self.get_models)
         r.add_get("/api/models/{id:\\d+}", self.get_model)
@@ -184,6 +187,8 @@ class Server:
         self.sdr = sdr.Sdr(self.config, self.sim, self.rig, self.rig.changed)
         self.tx = tx.Transmitter(self.config, self.sim, self.rig, self.antenna, self.audio, self.rig.changed)
         self.tx.ended = self._let_go
+        self.ft = ft.Digital(self.config, self.sim, self.rig, self.audio, self.tx, self.rig.changed, lambda user: any(who == user for _, who in self.people.values()))
+        self.ft.start()
         self.cluster = cluster.Cluster(self.config, self.sim, self.rig.changed)
         self.cluster.start()
         for device in (self.rig, self.rotor, self.antenna):
@@ -195,6 +200,7 @@ class Server:
         try:
             await asyncio.Event().wait()
         finally:
+            await self.ft.stop()
             await self.tx.stop()  # before everything else
             await end(*self._tasks)
             for ws in list(self.people):
@@ -218,13 +224,16 @@ class Server:
             new, self.cluster.fresh = self.cluster.fresh, []
             if new:
                 await self._tell({"spots": new[-200:]})
+            lines, self.ft.fresh = self.ft.fresh, []
+            if lines:
+                await self._tell({"lines": lines})
             for ws, last in list(self.sockets.items()):
                 await self._push(ws, last)
             await asyncio.sleep(0.1)
 
     async def _push(self, ws, last):
         diff = {}
-        for name, device in (("rig", self.rig), ("rotor", self.rotor), ("antenna", self.antenna), ("sdr", self.sdr), ("tx", self.tx), ("cluster", self.cluster)):
+        for name, device in (("rig", self.rig), ("rotor", self.rotor), ("antenna", self.antenna), ("sdr", self.sdr), ("tx", self.tx), ("cluster", self.cluster), ("ft", self.ft)):
             seen = last.setdefault(name, {})
             changed = {k: v for k, v in device.state.items() if k not in seen or seen[k] != v}
             if changed:
@@ -950,6 +959,9 @@ class Server:
         if not data.get("mode"):
             return problem("mode")
         data.pop("time", None)  # always the server's UTC
+        began = data.pop("began", None)  # FT8: when the QSO began
+        if isinstance(began, int) and 0 <= time.time() - began < 3600:
+            data["time"] = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(began))
         data["operator"] = data["owner"] = ""
         if mine is self.club_book:
             data["operator"] = self._mine(request).config["station"]["call"]
@@ -1016,6 +1028,19 @@ class Server:
 
     # -- live connections -------------------------------------------------
 
+    def _on_air(self, user, book):
+        """Callsign and locator for FT8: those of the club station or of the user, where the antenna is."""
+        logs, station = self._logs(user), self.config["station"]
+        mine = station if user == auth.ADMIN else self.members[user].config["station"]
+        call = self.config["club"]["call"] if (book if book in logs else logs[0]) == "club" else mine["call"]
+        return call, station["locator"][:4].upper()
+
+    async def get_lines(self, request):
+        return web.json_response(self.ft.lines)
+
+    async def get_worked(self, request):
+        return web.json_response(self._book(request).log.worked())
+
     async def ws_state(self, request):
         ws = web.WebSocketResponse(heartbeat=15, max_msg_size=4096)
         await ws.prepare(request)
@@ -1032,7 +1057,10 @@ class Server:
                 except ValueError:
                     continue
                 if isinstance(data, dict) and isinstance(data.get("cmd"), str):
-                    error = await {"rotor": self.rotor, "antenna": self.antenna, "sdr": self.sdr, "tx": self.tx}.get(str(data.get("dev")), self.rig).command(data)
+                    if data.get("dev") == "ft":
+                        error = await self.ft.command(data, request["user"], *self._on_air(request["user"], data.get("log")))
+                    else:
+                        error = await {"rotor": self.rotor, "antenna": self.antenna, "sdr": self.sdr, "tx": self.tx}.get(str(data.get("dev")), self.rig).command(data)
                     if error:
                         last.clear()  # show the real state again
                         await ws.send_json({"error": error, "dev": str(data.get("dev") or "rig")[:10]})
@@ -1098,6 +1126,9 @@ class Server:
 
     async def _let_go(self, ws):
         """The button on that page is not pressed any more, whatever the page thinks."""
+        if ws is self.ft:
+            self.ft.cut()
+            return
         try:
             await asyncio.wait_for(ws.send_json({"ended": True}), 1)
         except (ConnectionError, RuntimeError, asyncio.TimeoutError):

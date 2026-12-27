@@ -11,6 +11,7 @@ import random
 import re
 import shutil
 import sys
+import time
 
 from .tasks import end
 
@@ -64,8 +65,10 @@ def sim_loop(seconds=8):
 class Output:
     """Transmit audio to the sound card of the radio, only while EasyRIG transmits."""
 
-    def __init__(self, sim, device):
+    def __init__(self, sim, device, ahead=False):
+        """ahead: the sound comes from this computer a little early, so it can wait here instead of being dropped."""
         self.sim, self.device, self.level, self._proc = sim, device, 0.0, None
+        self.limit = RATE * 2 if ahead else CHUNK * 8
 
     async def start(self):
         if self.sim:
@@ -83,7 +86,7 @@ class Output:
         samples = array.array("h", data[:len(data) // 2 * 2])
         self.level = max(self.level * 0.8, max((abs(v) for v in samples), default=0) / 32768)
         # What does not get through at once is dropped, or the voice would come later and later.
-        if self._proc and self._proc.returncode is None and self._proc.stdin.transport.get_write_buffer_size() < CHUNK * 8:
+        if self._proc and self._proc.returncode is None and self._proc.stdin.transport.get_write_buffer_size() < self.limit:
             self._proc.stdin.write(data)
 
     async def stop(self):
@@ -100,6 +103,7 @@ class AudioHub:
         self.sim, self.device, self.error = sim, "", ""
         self._listeners, self._task, self._loop_data = set(), None, None
         self.ears = lambda: None  # see Rig.ears()
+        self.scene = None  # simulation: the sound of an invented FT8 band
 
     async def configure(self, device):
         if device != self.device:
@@ -152,7 +156,10 @@ class AudioHub:
         size, pos, due = CHUNK * 2, 0, loop.time()
         while True:
             data = self._loop_data[pos:pos + size]
-            if self.ears() is None:
+            if self.scene:
+                data = (await loop.run_in_executor(None, self.scene, time.time(), CHUNK)).tobytes()
+                self._send((1, data))
+            elif self.ears() is None:
                 self._send((1, data))
             else:  # the second receiver hears somebody else
                 far = (pos + len(self._loop_data) // size // 2 * size) % (len(self._loop_data) // size * size)

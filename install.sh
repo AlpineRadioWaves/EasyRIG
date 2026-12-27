@@ -108,6 +108,15 @@ install_sdr() {
   fi
 }
 
+# FT8, FT4 and FT2: only the decoder and the coder of WSJT-X are used, its window is never opened.
+install_wsjtx() {
+  step packages "Programme für FT8, FT4 und FT2 installieren" "Installing the programs for FT8, FT4 and FT2"
+  if apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends wsjtx >"$TMP/output" 2>&1 </dev/null && command -v jt9 >/dev/null; then return 0; fi
+  tail -n 5 "$TMP/output"
+  say "WSJT-X ließ sich nicht installieren, FT8, FT4 und FT2 fehlen daher. Alles andere funktioniert trotzdem." \
+    "WSJT-X could not be installed, so FT8, FT4 and FT2 are missing. Everything else works anyway."
+}
+
 # build_soapy repository commit name
 build_soapy() {
   apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends g++ make cmake libsoapysdr-dev >"$TMP/output" 2>&1 </dev/null &&
@@ -518,6 +527,7 @@ main() {
   install_packages
   mkdir -p $BASE
   install_sdr
+  install_wsjtx
   install_hamlib
   install_app
   choose_ports

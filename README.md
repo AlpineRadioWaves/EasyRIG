@@ -9,11 +9,12 @@ Remote control of an amateur radio station in the browser: a Raspberry Pi (or an
 | Works now | Planned |
 |---|---|
 | CAT control for all transceivers supported by Hamlib 4.7.2; the page only shows what the connected radio can do | |
+| FT8, FT4 and FT2 with automatic sequence as in WSJT-X, two windows, marks for new countries, asks before logging | |
 | Load, updates, restart, power off and a terminal for the computer, in the settings under SYSTEM | |
 | Both VFOs and split; at radios with a second receiver (FTDX101, IC-7610, TS-990S and others) split sounds in stereo, VFO A left and VFO B right | |
 | Transmitting voice with the microphone in the browser; stop at high SWR, maximum time, power limit, allowed bands, receive at once when the connection breaks | |
 | Frequency, band, mode, VFO A/B, A=B, filter, shift, notch, RF gain, mic gain, compressor, power, S-meter | |
-| ALC, compressor, power and SWR display while someone transmits at the radio | FT8 / FT4 / FT2 |
+| ALC, compressor, power and SWR display while someone transmits at the radio | |
 | Receive audio and audio waterfall | Winlink with VARA |
 | Logbook with ADIF and CSV export and ADIF import | POTA / SOTA / BOTA / TOTA / WWFF, propagation |
 | DX cluster with filters; a click tunes the radio and takes over the callsign | |

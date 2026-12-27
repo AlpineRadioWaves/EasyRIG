@@ -16,6 +16,7 @@ from .hamlib import RigError
 from .tasks import end
 
 log = logging.getLogger("easyrig.tx")
+DATA = ("PKTUSB", "USB")  # for FT8 and the like
 VOICE = ("USB", "LSB", "AM", "AMN", "FM", "FMN")
 SILENCE = 1.0  # seconds without audio from the page
 BLIND = 3.0  # seconds without a reading of the SWR
@@ -84,7 +85,7 @@ class Transmitter:
             return "tx_antenna"
         return ""
 
-    def refusal(self):
+    def refusal(self, data=False):
         r = self.rig.state
         if not self.config["tx"]["enabled"]:
             return "tx_off"
@@ -94,27 +95,27 @@ class Transmitter:
             return "offline"
         if self.state["on"] or r["ptt"]:
             return "transmitting"
-        if any(v and v["mode"] not in VOICE for v in self.rig.sending()):
-            return "tx_mode"
+        if any(v and v["mode"] not in (DATA if data else VOICE) for v in self.rig.sending()):
+            return "ft_mode" if data else "tx_mode"
         if not self.sim and not self.sound.device:
             return "tx_sound"
         return self._band() or self._antenna()
 
     # -- on and off -------------------------------------------------------
 
-    async def press(self, who, user):
-        """Returns an error word or ''."""
+    async def press(self, who, user, data=False):
+        """Returns an error word or ''. data: tones from this computer instead of a microphone."""
         async with self._lock:
-            word = self.refusal()
-            if word in ("", "tx_mode", "tx_band", "tx_split", "tx_antenna"):  # all that depends on what may have changed a moment ago
+            word = self.refusal(data)
+            if word in ("", "tx_mode", "ft_mode", "tx_band", "tx_split", "tx_antenna"):  # all that depends on what may have changed a moment ago
                 try:
                     await self.rig.refresh()
                 except (RigError, OSError, RuntimeError, AttributeError):
                     return "offline"
-                word = self.refusal()
+                word = self.refusal(data)
             if word:
                 return word
-            output = Output(self.sim, self.sound.device)
+            output = Output(self.sim, self.sound.device, data)
             try:
                 await output.start()
             except OSError:
@@ -135,7 +136,8 @@ class Transmitter:
                     self._put(stop={"why": "stuck", "swr": None})
                 return "refused"
             self._who, self._output, self._heard = who, output, time.monotonic()
-            self._until = time.monotonic() + self.config["tx"]["seconds"]
+            # One message of FT8 takes 12.6 seconds and must fit in.
+            self._until = time.monotonic() + max(self.config["tx"]["seconds"], 15 if data else 0)
             self._put(on=True, user=user, left=self.config["tx"]["seconds"], stop=None)
             log.info("transmitting: %s, %s Hz", user, self.rig.state["freq"])
             self._task = asyncio.ensure_future(self._watch())

@@ -83,7 +83,17 @@ Transmitting is locked at first. The very first time, connect a **dummy load** a
 
 Switch it on under **DX-Cluster**. The Austrian node is filled in already, any other one works too. If your callsign is already signed in there with another program, enter a variant such as `OE1ABC-2`.
 
-### 8. SYSTEM: load, updates, restart, terminal
+### 8. FT8, FT4, FT2
+
+1. The clock of the computer has to be right to within a second. Raspberry Pi OS and the others take the time from the internet; `timedatectl` shows whether that works.
+2. On the FT8 / FT4 / FT2 page choose the mode and the band. EasyRIG sets the usual frequency and DATA-U. **Monitor** starts decoding.
+3. At the radio the audio for DATA has to come from USB, as for WSJT-X. **Yaesu FTDX10, FTDX101:** RADIO SETTING, MODE PSK/DATA, DATA MOD SOURCE: REAR, REAR SELECT: USB.
+4. Into a dummy load press **Tune** and set the level for transmitting so that the ALC just begins to move.
+5. A double click on a station starts the QSO. When it is complete, EasyRIG asks whether to log it.
+
+Transmitting ends by itself when nobody has the page open, after six minutes without any input, and when the other station answers somebody else.
+
+### 9. SYSTEM: load, updates, restart, terminal
 
 Administrators find all of this in the settings under **SYSTEM**. The updates of the operating system also work without the browser: `sudo bash /opt/easyrig/install.sh --system-refresh` looks for them, `--system-upgrade` installs them. After powering off, the computer can only be switched on again on site.
 
@@ -198,7 +208,17 @@ Senden ist zunächst gesperrt. Beim allerersten Mal eine **Dummyload** anschlie�
 
 Unter **DX-Cluster** einschalten. Der Knoten des ÖVSV ist schon eingetragen, jeder andere geht auch. Ist dein Rufzeichen dort schon mit einem anderen Programm angemeldet, trage eine Variante wie `OE1ABC-2` ein.
 
-### 8. SYSTEM: Auslastung, Updates, Neustart, Terminal
+### 8. FT8, FT4, FT2
+
+1. Die Uhr des Computers muss auf eine Sekunde genau gehen. Raspberry Pi OS und die anderen holen sich die Zeit aus dem Internet; `timedatectl` zeigt, ob das klappt.
+2. Auf der Seite FT8 / FT4 / FT2 Betriebsart und Band wählen. EasyRIG stellt die übliche Frequenz und DATA-U ein. **Monitor** startet das Dekodieren.
+3. Am Funkgerät muss der Ton für DATA von USB kommen, wie bei WSJT-X. **Yaesu FTDX10, FTDX101:** RADIO SETTING, MODE PSK/DATA, DATA MOD SOURCE: REAR, REAR SELECT: USB.
+4. An einer Dummyload **Abstimmen** drücken und den Pegel für das Senden so einstellen, dass die ALC gerade anfängt auszuschlagen.
+5. Ein Doppelklick auf eine Station startet das QSO. Ist es fertig, fragt EasyRIG, ob es ins Log soll.
+
+Das Senden endet von selbst, wenn niemand mehr die Seite offen hat, nach sechs Minuten ohne Eingabe und wenn die Gegenstation jemand anderem antwortet.
+
+### 9. SYSTEM: Auslastung, Updates, Neustart, Terminal
 
 Admins finden das alles in den Einstellungen unter **SYSTEM**. Die Updates des Betriebssystems gehen auch ohne Browser: `sudo bash /opt/easyrig/install.sh --system-refresh` sucht danach, `--system-upgrade` installiert sie. Nach dem Herunterfahren lässt sich der Computer nur vor Ort wieder einschalten.
 

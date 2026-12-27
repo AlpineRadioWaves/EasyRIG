@@ -1,5 +1,63 @@
 [
   {
+    "version": "0.16.0",
+    "date": "2026-12-27",
+    "notes": {
+      "de": [
+        "FT8, FT4 und FT2: Bandaktivität und eigenes QSO in zwei Fenstern, automatischer Ablauf wie in WSJT-X, Frage vor dem Eintrag ins Log",
+        "Neue Länder sind markiert; das Senden endet von selbst, wenn niemand mehr die Seite offen hat"
+      ],
+      "en": [
+        "FT8, FT4 and FT2: band activity and your own QSO in two windows, automatic sequence as in WSJT-X, asks before logging",
+        "New countries are marked; transmitting ends by itself when nobody has the page open any more"
+      ],
+      "fr": [
+        "FT8, FT4 et FT2 : activité de la bande et votre QSO dans deux fenêtres, séquence automatique comme dans WSJT-X, question avant l’enregistrement",
+        "Les nouveaux pays sont signalés ; l’émission s’arrête d’elle-même quand plus personne n’a la page ouverte"
+      ],
+      "es": [
+        "FT8, FT4 y FT2: actividad de la banda y su QSO en dos ventanas, secuencia automática como en WSJT-X, pregunta antes de guardar",
+        "Los países nuevos se marcan; la transmisión termina sola cuando nadie tiene la página abierta"
+      ],
+      "pt": [
+        "FT8, FT4 e FT2: atividade da banda e o seu QSO em duas janelas, sequência automática como no WSJT-X, pergunta antes de registar",
+        "Países novos são assinalados; a emissão termina sozinha quando ninguém tem a página aberta"
+      ],
+      "nl": [
+        "FT8, FT4 en FT2: bandactiviteit en je eigen QSO in twee vensters, automatisch verloop zoals in WSJT-X, vraagt voor het loggen",
+        "Nieuwe landen zijn gemarkeerd; het zenden stopt vanzelf als niemand de pagina meer open heeft"
+      ],
+      "da": [
+        "FT8, FT4 og FT2: båndaktivitet og din egen QSO i to vinduer, automatisk forløb som i WSJT-X, spørger før logning",
+        "Nye lande er markeret; sendingen slutter af sig selv, når ingen har siden åben"
+      ],
+      "sv": [
+        "FT8, FT4 och FT2: bandaktivitet och ditt eget QSO i två fönster, automatiskt förlopp som i WSJT-X, frågar före loggning",
+        "Nya länder markeras; sändningen slutar av sig själv när ingen har sidan öppen"
+      ],
+      "nb": [
+        "FT8, FT4 og FT2: båndaktivitet og din egen QSO i to vinduer, automatisk forløp som i WSJT-X, spør før logging",
+        "Nye land er merket; sendingen slutter av seg selv når ingen har siden åpen"
+      ],
+      "ru": [
+        "FT8, FT4 и FT2: активность диапазона и своё QSO в двух окнах, автоматический ход как в WSJT-X, вопрос перед записью в журнал",
+        "Новые страны отмечены; передача прекращается сама, когда страница ни у кого не открыта"
+      ],
+      "zh": [
+        "FT8、FT4 和 FT2：两个窗口分别显示波段活动和自己的通联，自动流程与 WSJT-X 相同，记录前会询问",
+        "新国家会被标记；无人打开页面时发射自动停止"
+      ],
+      "ja": [
+        "FT8、FT4、FT2：バンドの状況と自分の交信を 2 つのウィンドウに表示、WSJT-X のような自動進行、記録前に確認",
+        "新しい国に印を表示。ページを開いている人がいなくなると送信は自動で止まります"
+      ],
+      "ko": [
+        "FT8, FT4, FT2: 두 창에 밴드 활동과 내 교신 표시, WSJT-X와 같은 자동 진행, 기록 전 확인",
+        "새 국가 표시. 페이지를 연 사람이 없으면 송신이 자동으로 멈춤"
+      ]
+    }
+  },
+  {
     "version": "0.15.0",
     "date": "2026-12-27",
     "notes": {

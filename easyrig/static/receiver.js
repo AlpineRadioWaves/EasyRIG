@@ -1,7 +1,7 @@
 // Receive audio: network -> loudspeaker and waterfall.
 const RATE = 16000, SIZE = 1024, TOP = 3200; // Hz shown in the waterfall
 
-function makeFFT(n) {
+export function makeFFT(n) {
   const cos = new Float32Array(n / 2), sin = new Float32Array(n / 2), window = new Float32Array(n), order = new Uint16Array(n);
   const bits = Math.log2(n);
   for (let i = 0; i < n / 2; i++) { cos[i] = Math.cos(2 * Math.PI * i / n); sin[i] = Math.sin(2 * Math.PI * i / n); }
@@ -42,6 +42,8 @@ export class Receiver {
     this.on = false;
     this.error = "";
     this.volume = 0.6;
+    this.watched = false; // somebody wants to see the sound without hearing it
+    this.tap = null; // gets every piece of the left side
     this.canvas = null;
     this.fft = makeFFT(SIZE);
     this.last = [new Float32Array(SIZE), new Float32Array(SIZE)];
@@ -68,7 +70,7 @@ export class Receiver {
   }
 
   connect() {
-    if (!this.on) return;
+    if (!(this.on || this.watched) || this.ws) return;
     const ws = this.ws = new WebSocket(`wss://${location.host}/ws/audio`);
     ws.binaryType = "arraybuffer";
     this.channels = 1;
@@ -83,18 +85,30 @@ export class Receiver {
       const raw = new DataView(e.data), n = this.channels, size = e.data.byteLength / 2 / n;
       const sides = Array.from({ length: n }, (_, side) => Float32Array.from({ length: size }, (_, i) => raw.getInt16((i * n + side) * 2, true) / 32768));
       this.draw(sides);
-      this.node.port.postMessage([sides[0], sides[n - 1]]);
+      this.tap?.(sides[0]);
+      this.node?.port.postMessage([sides[0], sides[n - 1]]);
     };
-    ws.onclose = () => { if (this.on && this.ws === ws) setTimeout(() => this.connect(), 2000); };
+    ws.onclose = () => { if (this.ws === ws) { this.ws = null; setTimeout(() => this.connect(), 2000); } };
   }
 
   stop() {
     this.on = false;
-    this.ws?.close();
     this.context?.close();
-    this.ws = this.context = null;
+    this.context = this.node = this.gain = null;
+    if (!this.watched) this.hangUp();
     this.error = "";
     this.onChange();
+  }
+
+  hangUp() {
+    const ws = this.ws;
+    this.ws = null;
+    ws?.close();
+  }
+
+  watch(on) {
+    this.watched = on;
+    if (on) this.connect(); else if (!this.on) this.hangUp();
   }
 
   setVolume(value) {
