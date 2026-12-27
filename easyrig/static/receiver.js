@@ -28,7 +28,7 @@ function makeFFT(n) {
   };
 }
 
-const COLORS = new Uint8Array(256 * 3);
+export const COLORS = new Uint8Array(256 * 3);
 for (let i = 0; i < 256; i++) {
   const v = i / 255;
   COLORS[i * 3] = 255 * Math.min(1, v * v * 1.7);
@@ -47,6 +47,7 @@ export class Receiver {
     this.last = new Float32Array(SIZE);
     this.bins = new Float32Array(Math.ceil(TOP / RATE * SIZE));
     this.floor = -70;
+    this.peak = -100; // dB below full scale, falls slowly
   }
 
   async start() {
@@ -94,6 +95,9 @@ export class Receiver {
   }
 
   draw(block) {
+    let top = 0;
+    for (const v of block) top = Math.max(top, Math.abs(v));
+    this.peak = Math.max(this.peak - 0.6, 20 * Math.log10(top + 1e-5));
     this.last.copyWithin(0, block.length);
     this.last.set(block, SIZE - block.length);
     if (!this.canvas || document.hidden) return;

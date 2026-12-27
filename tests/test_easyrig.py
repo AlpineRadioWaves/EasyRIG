@@ -1,11 +1,13 @@
 """python3 -m unittest discover tests   (needs aiohttp and openssl; the radio test needs Hamlib)"""
 
 import asyncio
+import importlib.util
 import json
 import re
 import shutil
 import sqlite3
 import ssl
+import struct
 import subprocess
 import tempfile
 import time
@@ -20,7 +22,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import auth, club, device, hamlib, lookup, mail, rig, rotor, ultrabeam, update, upload
+from easyrig import auth, club, device, hamlib, lookup, mail, rig, rotor, sdr, sdr_worker, ultrabeam, update, upload
 from easyrig.app import Server
 from easyrig.bands import band_of
 from easyrig.certs import Certificates
@@ -28,7 +30,7 @@ from easyrig.config import Config
 from easyrig.countries import country
 from easyrig.logbook import LogError, Logbook, clean
 from easyrig.tasks import end
-from fake_devices import FakeMail, FakeRotator, FakeUltrabeam
+from fake_devices import FakeMail, FakeRotator, FakeRtlTcp, FakeUltrabeam
 from fake_ftdx10 import FakeRadio
 
 PASSWORD = "correct horse"
@@ -158,6 +160,119 @@ class SmallTest(Folder):
             text = path.read_text()
             for word in ("set_ptt", "send_morse", "send_voice", "TUNE", "set_powerstat"):
                 self.assertNotIn(word, text, path.name)
+
+
+class EditTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.log = Logbook(self.dir)
+        self.id = self.log.add({"call": "K1ABC", "mode": "USB", "freq": 14205000, "time": "2026-01-02 10:00:00", "name": "Joe"})
+
+    def test_correct(self):
+        self.log.set_upload(self.id, "wavelog", "ok")
+        self.log.set_upload(self.id, "clublog", "wait")
+        self.assertEqual(self.log.update(self.id, {"name": "Joe", "mode": "USB"})["submode"], "USB")
+        self.assertEqual(self.log.find()[1][0]["uploads"]["wavelog"], ["ok", ""])  # nothing changed
+        new = self.log.update(self.id, {"call": "ja1abc", "freq": 7100000, "mode": "CW", "time": "2026-01-02 10:05:00", "owner": "x"})
+        self.assertEqual([new[k] for k in ("call", "band", "mode", "submode", "country", "time", "name", "owner")],
+                         ["JA1ABC", "40 m", "CW", "", "Japan", "2026-01-02 10:05:00", "Joe", ""])
+        row = self.log.find()[1][0]
+        self.assertEqual((row["call"], row["uploads"]), ("JA1ABC", {"wavelog": ["changed", ""], "clublog": ["wait", ""]}))
+
+    def test_mistakes(self):
+        other = self.log.add({"call": "K2ABC", "mode": "USB", "freq": 14205000, "time": "2026-01-02 10:00:30"})
+        for changes, word in (({"call": "K1ABC"}, "known"), ({"call": "?"}, "call"), ({"time": "x"}, "time"), ({"time": ""}, "time")):
+            with self.assertRaises(LogError) as caught:
+                self.log.update(other, changes)
+            self.assertEqual(str(caught.exception), word)
+        self.assertIsNone(self.log.update(999, {}))
+        self.assertEqual(self.log.find()[0], 2)
+
+
+class SdrTest(unittest.TestCase):
+    CONF = {"fixed": False, "tap": "antenna", "offset": 0, "if_freq": 9000, "flip": False, "gain": -1, "antenna": ""}
+
+    def test_rates(self):
+        for ranges, rate in (([(225001, 300000), (900001, 3200000)], 2048000), ([(2500000, 2500000), (10000000, 10000000)], 2500000),
+                             ([(r, r) for r in (192000, 256000, 384000, 768000)], 768000), ([(62500, 2000000)], 2000000), ([], 2048000)):
+            self.assertEqual(sdr_worker.pick_rate(ranges), rate)
+
+    def test_follows(self):
+        view = sdr.View()
+        first = view.order(self.CONF, 14200000, 50000, 2048000)
+        self.assertEqual((first["low"], first["high"], first["start"]), (14175000, 14225000, 14175000))
+        self.assertGreater(first["tune"], first["high"])  # the false carrier in the middle stays outside
+        near = view.order(self.CONF, 14201000, 50000, 2048000)
+        self.assertEqual((near["tune"], near["start"]), (first["tune"], 14176000))
+        for freq in (1840000, 7100000, 50100000, 14200000):
+            for span in sdr.SPANS[:-1]:
+                o = view.order(self.CONF, freq, span, 2048000)
+                self.assertEqual(o["start"] + span / 2, freq)
+                self.assertLess(max(o["high"] - o["tune"], o["tune"] - o["low"]), 1024000, (freq, span))
+        self.assertEqual(view.order({**self.CONF, "offset": 125000}, 7100000, 50000, 2048000)["low"], 132075000)
+
+    def test_if_output(self):
+        view, conf = sdr.View(), {**self.CONF, "tap": "if"}
+        a, b = (view.order(conf, f, 20000, 2048000) for f in (7000000, 21000000))
+        self.assertEqual((a["tune"], a["low"], a["high"]), (b["tune"], b["low"], b["high"]))
+        self.assertEqual((a["low"], a["high"], b["start"]), (8990000, 9010000, 20990000))
+        # Standing still while the transceiver moves: the window moves the other way.
+        fixed = sdr.View()
+        fixed.order({**conf, "fixed": True}, 7000000, 20000, 2048000)
+        self.assertEqual(fixed.order({**conf, "fixed": True, "flip": True}, 7005000, 20000, 2048000)["low"], 8995000)
+
+    def test_settings(self):
+        old = {"span": 50000, "fixed": False}
+        for device_, word in (("", "sdr_choose"), ("rtl_tcp=x", "sdr_address"), ("rtl_tcp=a b:1", "sdr_address"), ("driver=a\nb", "invalid")):
+            with self.assertRaises(ValueError) as caught:
+                sdr.check_settings({"enabled": True, "device": device_}, old)
+            self.assertEqual(str(caught.exception), word)
+        new = sdr.check_settings({"enabled": True, "device": "driver=rtlsdr,serial=0001", "offset": "125000,5", "gain": 40}, old)
+        self.assertEqual((new["offset"], new["gain"], new["span"]), (125000.5, 40, 50000))
+
+
+@unittest.skipUnless(importlib.util.find_spec("numpy"), "numpy is missing")
+class SdrWorkerTest(unittest.IsolatedAsyncioTestCase):
+    async def test_rtl_tcp(self):
+        """The real worker with a receiver that only exists in software: a carrier on 14.205 MHz, then on 7.1 MHz."""
+        folder, fake = tempfile.mkdtemp(), FakeRtlTcp((14205000, 7100000))
+        config = Config(folder)
+        config["sdr"] = {**config["sdr"], "enabled": True, "device": "rtl_tcp=127.0.0.1:%d" % fake.port}
+        radio = mock.Mock(state={"freq": 14200000})
+        receiver = sdr.Sdr(config, False, radio, asyncio.Event())
+        lines = receiver.listen()
+        try:
+            for freq, carrier in ((14200000, 14205000), (7105000, 7100000)):
+                radio.state["freq"] = freq
+                for _ in range(100):
+                    data = await asyncio.wait_for(lines.get(), 15)
+                    start, span = struct.unpack("<dd", data[:16])
+                    if start + span / 2 == freq:
+                        break
+                levels = data[16:]
+                peak = start + (levels.index(max(levels)) + 0.5) * span / 1024
+                self.assertAlmostEqual(peak, carrier, delta=100)
+                self.assertGreater(max(levels) - sorted(levels)[512], 60)  # 30 dB above the noise
+            self.assertEqual(receiver.state["status"], "online")
+            self.assertEqual(max(receiver.state["spans"]), 1000000)
+            self.assertIn((9, 2), fake.heard)  # below 24 MHz without the tuner
+            proc = receiver._proc
+            receiver.leave(lines)
+            await receiver.stop()
+            self.assertEqual(proc.returncode, 0)
+            # Nobody there any more
+            fake.close()
+            receiver.listen()
+            for _ in range(100):
+                await asyncio.sleep(0.1)
+                if receiver.state["error"]:
+                    break
+            self.assertEqual(receiver.state["error"], "sdr_network")
+        finally:
+            await receiver.stop()
+            fake.close()
+            shutil.rmtree(folder, True)
 
 
 class TurnsTest(unittest.TestCase):
@@ -838,12 +953,12 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.person("Admin", PASSWORD))[1], 200)
 
         # Nothing of the station's settings, not even to read.
-        for method, path in (("PUT", "/api/rig"), ("PUT", "/api/rotor"), ("PUT", "/api/antenna"), ("PUT", "/api/audio"), ("PUT", "/api/club"), ("POST", "/api/users"),
+        for method, path in (("PUT", "/api/rig"), ("PUT", "/api/rotor"), ("PUT", "/api/antenna"), ("PUT", "/api/audio"), ("GET", "/api/sdr"), ("PUT", "/api/sdr"), ("PUT", "/api/station"), ("PUT", "/api/club"), ("POST", "/api/users"),
                              ("DELETE", "/api/users?name=Eva"), ("POST", "/api/club/end"), ("PUT", "/api/mail"), ("GET", "/api/models"), ("POST", "/api/update/install"), ("POST", "/api/update/check")):
             self.assertEqual(await self.call(one, method, path, {}), (403, {"error": "admin"}), path)
-        self.assertEqual(set((await self.call(one, "GET", "/api/settings"))[1]), {"station", "services"})
+        self.assertEqual(set((await self.call(one, "GET", "/api/settings"))[1]), {"operator", "services"})
         # The place stays that of the station.
-        self.assertEqual((await self.call(one, "PUT", "/api/station", {"call": "OE1ABC/P", "name": "Max", "locator": "AA00"}))[1]["locator"], "JN87")
+        self.assertEqual((await self.call(one, "PUT", "/api/operator", {"call": "OE1ABC/P", "name": "Max", "locator": "AA00"}))[1]["locator"], "JN87")
         self.assertEqual(self.server.config["station"]["call"], "OE4XYZ")
 
         # Everybody has his own logbook and accounts.
@@ -921,7 +1036,12 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.call(two, "DELETE", "/api/log/%d?log=club" % row["id"]))[0], 403)
         mine = (await self.call(two, "POST", "/api/log?log=club", {"call": "K1ABC", "mode": "CW"}))[1]["id"]
         self.assertEqual((await self.call(two, "GET", "/api/log?log=club"))[1]["total"], 2)
-        self.assertEqual(await self.call(two, "DELETE", "/api/log/%d?log=club" % mine), (200, {"ok": True}))
+        # He corrects his own QSOs, but nobody except an administrator deletes there.
+        self.assertEqual((await self.call(two, "DELETE", "/api/log/%d?log=club" % mine))[0], 403)
+        self.assertEqual((await self.call(two, "PUT", "/api/log/%d?log=club" % row["id"], {"name": "x"}))[0], 403)
+        status, entry = await self.call(two, "PUT", "/api/log/%d?log=club" % mine, {"call": "k1abd", "owner": "admin", "operator": "X1X"})
+        self.assertEqual((status, entry["call"], entry["owner"], entry["operator"]), (200, "K1ABD", "Eva", ""))
+        self.assertEqual((await self.call(admin, "DELETE", "/api/log/%d?log=club" % mine))[0], 200)
         self.assertNotIn("club_services", (await self.call(two, "GET", "/api/settings"))[1])
 
         # The accounts of the club are set by the administrator only and are not his own.
@@ -940,6 +1060,78 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.person("Eva", "first password"))[1], 200)
         self.assertEqual((await self.call(admin, "POST", "/api/users", {"name": "Eva", "email": "eva@"}))[1]["error"], "email")
         self.assertEqual((await self.call(admin, "POST", "/api/users", {"name": "New"}))[1]["error"], "short")
+
+    async def test_user_as_administrator(self):
+        admin = await self.club_station()
+        await self.call(admin, "PUT", "/api/club", {"on": True, "minutes": 30, "pause": 10, "call": "OE4XYZ"})
+        await self.call(admin, "PUT", "/api/station", {"call": "OE4JHW", "locator": "JN87"})
+        for name, more in (("OE1ABC", {"log": "both"}), ("OE2BOS", {"log": "both"})):
+            await self.call(admin, "POST", "/api/users", {"name": name, "password": "first password", **more})
+        boss = (await self.person("OE2BOS", "first password"))[0]
+        self.assertEqual((await self.call(boss, "GET", "/api/models"))[0], 403)
+        answer = (await self.call(admin, "POST", "/api/users", {"name": "OE2BOS", "log": "both", "admin": True}))[1]
+        self.assertEqual([u["admin"] for u in answer["users"]], [False, True])
+        self.assertIsNone(self.server.turns.holder)  # no time limit any more
+        self.assertEqual((await self.call(boss, "GET", "/api/log"))[0], 401)  # has to sign in again
+
+        one = (await self.person("OE1ABC", "first password"))[0]
+        made = (await self.call(one, "POST", "/api/log?log=club", {"call": "K1ABC", "mode": "CW"}))[1]["id"]
+        boss, status, _, _ = await self.person("OE2BOS", "first password")
+        self.assertEqual(status, 200)  # although somebody is at the station
+        self.assertEqual(self.server.turns.holder, "OE1ABC")
+        me = (await self.call(boss, "GET", "/api/me"))[1]
+        self.assertEqual((me["admin"], me["station"]["call"]), (True, "OE2BOS"))
+        s = (await self.call(boss, "GET", "/api/settings"))[1]
+        self.assertEqual((s["station"]["call"], s["operator"]["call"]), ("OE4JHW", "OE2BOS"))
+        await self.call(boss, "PUT", "/api/operator", {"call": "OE2BOS/P"})
+        self.assertEqual(self.server.config["station"]["call"], "OE4JHW")
+        self.assertEqual((await self.call(boss, "PUT", "/api/station", {"call": "OE4JHW", "locator": "JN88"}))[0], 200)
+        self.assertEqual((await self.call(boss, "GET", "/api/log"))[1]["total"], 0)  # his own logbook
+        self.assertEqual((await self.call(boss, "DELETE", "/api/log/%d?log=club" % made))[0], 200)
+        await self.call(admin, "POST", "/api/users", {"name": "OE2BOS", "log": "both"})
+        self.assertEqual((await self.person("OE2BOS", "first password"))[1], 409)  # an ordinary user again, so he has to wait
+
+    async def test_direction_buttons(self):
+        admin = await self.club_station()
+        await self.call(admin, "POST", "/api/users", {"name": "OE1ABC", "password": "first password"})
+        one = (await self.person("OE1ABC", "first password"))[0]
+        empty = {"name": "", "to": ""}
+        for bad in ([{"name": "Joe", "to": ""}], [{"name": "", "to": "90"}], [{"name": "Joe", "to": "361"}], [{"name": "Joe", "to": "ZZ99"}], ["x"], None):
+            self.assertEqual((await self.call(one, "PUT", "/api/targets", {"targets": bad}))[1], {"error": "target"}, bad)
+        answer = await self.call(one, "PUT", "/api/targets", {"targets": [{"name": "Joe", "to": "fn42AB"}, empty, {"name": "Nord", "to": "360°"}]})
+        self.assertEqual(answer, (200, [{"name": "Joe", "to": "FN42ab"}, empty, {"name": "Nord", "to": "0"}]))
+        self.assertEqual((await self.call(one, "GET", "/api/me"))[1]["targets"], answer[1])
+        self.assertEqual((await self.call(admin, "GET", "/api/me"))[1]["targets"], [])
+        self.assertEqual((await self.call(one, "PUT", "/api/targets", {"targets": [empty] * 6}))[1], [])
+
+    async def test_simulated_spectrum(self):
+        await self.login()
+        async with self.http.put(self.base + "/api/sdr", json={"enabled": True}, headers=self.own) as r:
+            self.assertEqual((await r.json())["error"], "sdr_choose")
+        async with self.http.get(self.base + "/api/sdr") as r:
+            device_ = (await r.json())["devices"][0]
+        async with self.http.put(self.base + "/api/sdr", json={"enabled": True, "device": device_["id"], "name": device_["name"]}, headers=self.own) as r:
+            self.assertEqual(r.status, 200)
+        async with self.http.ws_connect(self.base + "/ws", headers=self.own) as ws, self.http.ws_connect(self.base + "/ws/spectrum", headers=self.own) as lines:
+            async def line(freq, span):
+                until = time.monotonic() + 5
+                while time.monotonic() < until:
+                    data = (await lines.receive(timeout=5)).data
+                    if struct.unpack("<dd", data[:16]) == (freq - span / 2, span):
+                        return self.assertEqual(len(data), 16 + 1024)
+                self.fail("the spectrum does not follow")
+            await line(14205000, 50000)
+            await ws.send_json({"cmd": "freq", "value": 7100000})
+            await line(7100000, 50000)
+            await ws.send_json({"dev": "sdr", "cmd": "span", "value": 200000})
+            await line(7100000, 200000)
+            await ws.send_json({"dev": "sdr", "cmd": "fixed", "value": True})
+            await asyncio.sleep(0.3)
+            await ws.send_json({"cmd": "freq", "value": 7110000})
+            await asyncio.sleep(0.5)
+            await line(7100000, 200000)
+            await ws.send_json({"cmd": "freq", "value": 7195000})
+            await line(7195000, 200000)
 
     async def test_forgotten_password(self):
         admin = await self.club_station()

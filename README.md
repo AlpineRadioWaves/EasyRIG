@@ -13,7 +13,8 @@ Remote control of an amateur radio station in the browser: a Raspberry Pi (or an
 | ALC, compressor, power and SWR display while someone transmits at the radio | FT8 / FT4 / FT2 |
 | Receive audio and audio waterfall | Winlink with VARA |
 | Logbook with ADIF and CSV export and ADIF import | DX cluster, POTA / SOTA / BOTA / TOTA / WWFF, propagation |
-| HTTPS with a self-signed certificate, password login | Spectrum scope |
+| Spectrum and waterfall from an external SDR that follows the transceiver: everything with a SoapySDR driver (RTL-SDR, SDRplay, Airspy, HackRF, LimeSDR, Pluto ...) or rtl_tcp in the network | |
+| HTTPS with a self-signed certificate, password login | |
 | Club station: several users with their own logbook and accounts and a common logbook under the club callsign, one at the station at a time, with a time limit | |
 | Name, location and locator from QRZ.com and HamQTH with your own accounts | |
 | QSO upload to Wavelog / Cloudlog and Club Log | |
@@ -39,6 +40,7 @@ The script installs the packages, builds Hamlib, sets up the service and finally
 |---|---|
 | Update | in the browser under ABOUT, or run the same script again: it fetches the latest version, settings and logbook stay |
 | Update while the repository is private | store a GitHub token with read access once: `sudo bash /opt/easyrig/install.sh --token` |
+| SDRplay receiver | its driver comes from the maker, who asks to accept a licence: `sudo bash /opt/easyrig/install.sh --sdrplay` |
 | Forgotten password | `sudo bash /opt/easyrig/install.sh --reset-password` |
 | Remove | `sudo bash /opt/easyrig/install.sh --uninstall` (add `--purge` to delete the logbook too) |
 | Messages | `journalctl -u easyrig` |
@@ -98,6 +100,7 @@ Am Ende zeigt das Script die Adresse und einen sechsstelligen Code. Adresse öff
 
 - **Aktualisieren:** im Browser unter ABOUT oder dasselbe Script noch einmal starten. Es holt die neueste Version, Einstellungen und Logbuch bleiben.
 - **Aktualisieren, solange das Repo privat ist:** einmal ein GitHub-Token mit Leserecht hinterlegen: `sudo bash /opt/easyrig/install.sh --token`
+- **SDRplay-Empfänger:** Der Treiber kommt vom Hersteller, der eine Lizenz bestätigt haben will: `sudo bash /opt/easyrig/install.sh --sdrplay`
 - **Passwort vergessen:** `sudo bash /opt/easyrig/install.sh --reset-password`
 - **Entfernen:** `sudo bash /opt/easyrig/install.sh --uninstall` (mit `--purge` auch das Logbuch)
 - **Meldungen:** `journalctl -u easyrig`

@@ -132,6 +132,33 @@ class Logbook:
     def close(self):
         self.db.close()
 
+    def update(self, qso_id, changes):
+        """Correct a QSO. Returns the new entry, or None if there is none with this number."""
+        row = self.db.execute("SELECT * FROM qso WHERE id = ?", (qso_id,)).fetchone()
+        if not row:
+            return None
+        old = {k: row[k] for k in row.keys() if k != "id"}
+        entry = {**old, **{k: v for k, v in changes.items() if k in old and k not in ("operator", "owner", "country", "submode")}}
+        if "mode" in changes and changes["mode"] != (old["submode"] or old["mode"]):
+            entry["submode"] = ""
+        elif "mode" in changes:
+            entry["mode"] = old["mode"]
+        if str(entry["call"]).strip().upper() != old["call"]:
+            entry["country"] = ""  # looked up again
+        if not entry["time"]:
+            raise LogError("time")
+        new = clean(entry)
+        changed = [k for k in new if new[k] != old[k]]
+        if changed:
+            try:
+                with self.db:
+                    self.db.execute("UPDATE qso SET %s WHERE id = ?" % ", ".join(k + " = ?" for k in changed), [new[k] for k in changed] + [qso_id])
+                    # The services keep the old version; correcting it there is up to the operator.
+                    self.db.execute("UPDATE upload SET state = 'changed', detail = '' WHERE qso = ? AND state = 'ok'", (qso_id,))
+            except sqlite3.IntegrityError:
+                raise LogError("known") from None
+        return {**new, "id": qso_id}
+
     def owner(self, qso_id):
         row = self.db.execute("SELECT owner FROM qso WHERE id = ?", (qso_id,)).fetchone()
         return row["owner"] if row else None

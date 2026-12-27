@@ -146,3 +146,57 @@ class FakeMail:
             pass
         finally:
             peer.close()
+
+
+class FakeRtlTcp:
+    """An RTL-SDR in the network that hears a carrier on each of the given frequencies."""
+
+    def __init__(self, carriers):
+        self.carriers, self.heard, self.tuned = carriers, [], 0
+        self.server = socket.create_server(("127.0.0.1", 0))
+        self.port = self.server.getsockname()[1]
+        threading.Thread(target=self._serve, daemon=True).start()
+
+    def close(self):
+        try:
+            self.server.shutdown(socket.SHUT_RDWR)  # wakes up the thread that waits in accept
+        except OSError:
+            pass
+        self.server.close()
+
+    def _serve(self):
+        while True:
+            try:
+                peer, _ = self.server.accept()
+            except OSError:
+                return
+            threading.Thread(target=self._orders, args=(peer,), daemon=True).start()
+            threading.Thread(target=self._samples, args=(peer,), daemon=True).start()
+
+    def _orders(self, peer):
+        lines = peer.makefile("rb")
+        try:
+            while True:
+                what, value = struct.unpack(">BI", lines.read(5))
+                self.heard.append((what, value))
+                if what == 1:
+                    self.tuned = value
+        except (OSError, struct.error):
+            pass
+
+    def _samples(self, peer):
+        import numpy
+        rate, size, begun, count = 2048000, 65536, time.monotonic(), 0
+        noise = numpy.random.default_rng(1).normal(0, 1, (size, 2))
+        try:
+            peer.sendall(b"RTL0" + struct.pack(">II", 5, 29))
+            while True:
+                n = numpy.arange(count, count + size)
+                wave = sum(numpy.exp(2j * numpy.pi * ((f - self.tuned) / rate * n % 1)) for f in self.carriers if abs(f - self.tuned) < rate / 2)
+                wave = numpy.zeros(size, complex) + wave * 0.1
+                raw = numpy.stack([wave.real, wave.imag], 1) * 127.5 + noise + 127.5
+                peer.sendall(raw.clip(0, 255).astype(numpy.uint8).tobytes())
+                count += size
+                time.sleep(max(0, begun + count / rate - time.monotonic()))
+        except OSError:
+            pass

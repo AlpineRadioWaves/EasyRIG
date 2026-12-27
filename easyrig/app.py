@@ -17,7 +17,7 @@ from .config import Config
 from .countries import country
 from .lookup import SERVICES, Lookup
 from .logbook import Logbook, LogError
-from . import club, mail, rotor, ultrabeam
+from . import club, mail, rotor, sdr, ultrabeam
 from .rig import Rig, check_settings
 from .tasks import end
 from .update import Updater, UpdateError
@@ -27,8 +27,8 @@ log = logging.getLogger("easyrig")
 STATIC = Path(__file__).parent / "static"
 OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset"}
 # All that the users of a club station may do, everything else is for the administrator.
-FOR_USERS = re.compile(r"GET (/ws|/ws/audio|/api/(settings|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt))"
-                       r"|POST /api/(log|log/import|log/\d+/send|password)|PUT /api/(station|services)|DELETE /api/log/\d+")
+FOR_USERS = re.compile(r"GET (/ws|/ws/audio|/ws/spectrum|/api/(settings|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt))"
+                       r"|POST /api/(log|log/import|log/\d+/send|password)|PUT /api/(operator|targets|services|log/\d+)|DELETE /api/log/\d+")
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; connect-src 'self' wss:; img-src 'self' data:; "
                                "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
@@ -85,7 +85,7 @@ class Server:
         self.log, self.certs = Logbook(data_dir), Certificates(data_dir)
         self.rig, self.audio = Rig(self.config, sim), audio.AudioHub(sim)
         self.rotor = rotor.Rotor(self.config, sim, self.rig.changed)
-        self.antenna = None  # needs the running loop
+        self.antenna = self.sdr = None  # need the running loop
         self.rotors = []
         self.audio.device = self.config["audio"]["device"]
         self.sessions, self.throttle = auth.Sessions(self.config), auth.Throttle()
@@ -119,15 +119,20 @@ class Server:
         r.add_post("/api/users", self.put_user)
         r.add_delete("/api/users", self.del_user)
         r.add_put("/api/station", self.put_station)
+        r.add_put("/api/operator", self.put_operator)
+        r.add_put("/api/targets", self.put_targets)
         r.add_put("/api/rig", self.put_rig)
         r.add_put("/api/rotor", self.put_rotor)
         r.add_put("/api/antenna", self.put_antenna)
         r.add_put("/api/audio", self.put_audio)
+        r.add_get("/api/sdr", self.get_sdr)
+        r.add_put("/api/sdr", self.put_sdr)
         r.add_get("/api/models", self.get_models)
         r.add_get("/api/models/{id:\\d+}", self.get_model)
         r.add_get("/api/log", self.get_log)
         r.add_post("/api/log", self.add_log)
-        r.add_delete("/api/log/{id:\\d+}", self.del_log)
+        r.add_put(r"/api/log/{id:\d+}", self.edit_log)
+        r.add_delete(r"/api/log/{id:\d+}", self.del_log)
         r.add_get("/api/log/export.{kind:adi|csv}", self.export_log)
         r.add_post("/api/log/import", self.import_log)
         r.add_get("/api/easyrig-ca.crt", self.get_ca)
@@ -140,6 +145,7 @@ class Server:
         r.add_put("/api/services", self.put_services)
         r.add_get("/ws", self.ws_state)
         r.add_get("/ws/audio", self.ws_audio)
+        r.add_get("/ws/spectrum", self.ws_spectrum)
         r.add_static("/static/", STATIC)
         return app
 
@@ -165,6 +171,7 @@ class Server:
             self.models = await hamlib.list_models()
         self.rotors = hamlib.devices()["rotors"]
         self.antenna = ultrabeam.Ultrabeam(self.config, self.sim, self.rig, self.rig.changed)
+        self.sdr = sdr.Sdr(self.config, self.sim, self.rig, self.rig.changed)
         for device in (self.rig, self.rotor, self.antenna):
             device.start()
         self.uploader = Uploader(self.config, self.log, self.sim)
@@ -180,6 +187,7 @@ class Server:
             for member in [*self.members.values(), *filter(None, [self.club_book])]:
                 await member.close()
             await self.audio.close()
+            await self.sdr.stop()
             for device in (self.antenna, self.rotor, self.rig):
                 await device.stop()
             await runner.cleanup()
@@ -197,7 +205,7 @@ class Server:
 
     async def _push(self, ws, last):
         diff = {}
-        for name, device in (("rig", self.rig), ("rotor", self.rotor), ("antenna", self.antenna)):
+        for name, device in (("rig", self.rig), ("rotor", self.rotor), ("antenna", self.antenna), ("sdr", self.sdr)):
             seen = last.setdefault(name, {})
             changed = {k: v for k, v in device.state.items() if k not in seen or seen[k] != v}
             if changed:
@@ -316,7 +324,7 @@ class Server:
 
     def _club(self):
         """For the settings page: names only, never the hashes."""
-        return {**self.config["club"], "users": [{"name": u["name"], "email": u.get("email", ""), "log": u.get("log", "own")} for u in self.config["club"]["users"]]}
+        return {**self.config["club"], "users": [{"name": u["name"], "email": u.get("email", ""), "log": u.get("log", "own"), "admin": bool(u.get("admin"))} for u in self.config["club"]["users"]]}
 
     async def end_turn(self, request):
         user = self.turns.holder
@@ -347,12 +355,14 @@ class Server:
         if not old and not hashed:
             return problem("short")  # deleted in the meantime
         users = [u for u in self.config["club"]["users"] if u is not old]
-        name = old["name"] if old else name
-        self.config["club"]["users"] = sorted(users + [{**(old or {}), "name": name, "email": email, "log": books, **hashed}], key=lambda u: u["name"].casefold())
+        name, admin = old["name"] if old else name, bool(data.get("admin"))
+        self.config["club"]["users"] = sorted(users + [{**(old or {}), "name": name, "email": email, "log": books, "admin": admin, **hashed}], key=lambda u: u["name"].casefold())
         self.config.save()
         if hashed or (old and old.get("email", "") != email):
             self.codes.drop(name)
-        if old and (hashed or old.get("log", "own") != books):
+        if old and (hashed or old.get("log", "own") != books or bool(old.get("admin")) != admin):
+            if admin:
+                self.turns.forget(name)  # no time limit any more
             await self._send_away(name)
         await self._sync_members()
         return web.json_response(self._club())
@@ -479,7 +489,7 @@ class Server:
             user = self.sessions.user(token)
             if not user or (user != auth.ADMIN and user not in self.members):
                 return problem("login", 401)
-            if user != auth.ADMIN:
+            if not club.is_admin(self.config, user):
                 if not FOR_USERS.fullmatch("%s %s" % (request.method, path)):
                     return problem("admin", 403)
                 refused = self.turns.take(user)
@@ -509,13 +519,15 @@ class Server:
         user = self.sessions.user(request.cookies.get(auth.COOKIE))
         if user != auth.ADMIN and user not in self.members:
             user = None
-        refused = self.turns.take(user) if user and user != auth.ADMIN else {}
+        admin = club.is_admin(self.config, user)
+        refused = self.turns.take(user) if user and not admin else {}
         answer = {"version": __version__, "sim": self.sim, "setup": not self.config["auth"], "login": bool(user) and not refused,
                   "club": self.config["club"]["on"], "reset": self._reset_possible()}
         if refused:
             answer["why"] = refused
         elif user:
-            answer.update(station=(self if user == auth.ADMIN else self.members[user]).config["station"], user=user, admin=user == auth.ADMIN)
+            answer.update(station=(self if user == auth.ADMIN else self.members[user]).config["station"], user=user, admin=admin,
+                          targets=(self if user == auth.ADMIN else self.members[user]).config["targets"])
             own = answer["station"]["call"]
             answer["logs"] = [{"id": b, "call": own if b == "own" else self.config["club"]["call"]} for b in self._logs(user)]
         return web.json_response(answer)
@@ -563,9 +575,9 @@ class Server:
             self.throttle.failed(who)
             return problem("password", 403)
         self.throttle.ok(who)
-        if name != auth.ADMIN:
-            if name not in self.members:
-                return problem("password", 403)  # removed in the meantime
+        if name != auth.ADMIN and name not in self.members:
+            return problem("password", 403)  # removed in the meantime
+        if not club.is_admin(self.config, name):
             refused = self.turns.take(name)
             if refused:
                 return web.json_response(refused, status=409)
@@ -602,24 +614,42 @@ class Server:
 
     async def settings(self, request):
         mine = self._mine(request)
-        if mine is not self:
-            return web.json_response({"station": mine.config["station"], "services": {**mine.lookup.info(), **mine.uploader.info()}})
+        services = {**mine.lookup.info(), **mine.uploader.info()}
+        if not club.is_admin(self.config, request["user"]):
+            return web.json_response({"operator": mine.config["station"], "services": services})
         info = await self._hash(self.certs.info)
         return web.json_response({
-            "station": self.config["station"], "rig": self.config["rig"], "rotor": self.config["rotor"], "antenna": self.config["antenna"], "rotors": self.rotors, "audio": self.config["audio"], "services": {**self.lookup.info(), **self.uploader.info()},
+            "operator": None if mine is self else mine.config["station"], "station": self.config["station"], "rig": self.config["rig"], "rotor": self.config["rotor"], "antenna": self.config["antenna"], "rotors": self.rotors, "audio": self.config["audio"], "sdr": self.config["sdr"], "services": services,
             "ports": serial_ports(), "sounds": await audio.list_devices(), "tls": info, "club": self._club(), "mail": self._mail(),
             "club_services": {**self.club_book.lookup.info(), **self.club_book.uploader.info()} if self.club_book else None})
+
+    async def put_operator(self, request):
+        """Call and name of a user; the place of the station is up to the administrator."""
+        data, mine = await request.json(), self._mine(request)
+        call = str(data.get("call", "")).strip().upper()
+        if call and not re.fullmatch(r"[A-Z0-9/]{3,20}", call):
+            return problem("call")
+        if mine is self:
+            return problem("invalid")
+        mine.config["station"] = {**mine.config.data["station"], "call": call, "name": station_details(data)["name"]}
+        mine.config.save()
+        return web.json_response(mine.config["station"])
+
+    async def put_targets(self, request):
+        """The buttons in the rotator panel, everybody has his own."""
+        mine = self._mine(request)
+        try:
+            mine.config["targets"] = rotor.check_targets((await request.json())["targets"])
+        except (ValueError, TypeError, KeyError, AttributeError):
+            return problem("target")
+        mine.config.save()
+        return web.json_response(mine.config["targets"])
 
     async def put_station(self, request):
         data = await request.json()
         call, locator = str(data.get("call", "")).strip().upper(), str(data.get("locator", "")).strip()
         if call and not re.fullmatch(r"[A-Z0-9/]{3,20}", call):
             return problem("call")
-        mine = self._mine(request)
-        if mine is not self:  # the place of the station is up to the administrator
-            mine.config["station"] = {**mine.config.data["station"], "call": call, "name": station_details(data)["name"]}
-            mine.config.save()
-            return web.json_response(mine.config["station"])
         if locator and not re.fullmatch(r"[A-Ra-r]{2}\d{2}([A-Xa-x]{2}(\d{2})?)?", locator):
             return problem("locator")
         locator = locator[:4].upper() + locator[4:].lower()
@@ -680,6 +710,20 @@ class Server:
         self.config.save()
         await self.audio.configure(device)
         return web.json_response(self.config["audio"])
+
+    async def get_sdr(self, request):
+        """The receivers that are plugged in; looking takes a few seconds."""
+        return web.json_response(await sdr.list_devices(self.sim))
+
+    async def put_sdr(self, request):
+        try:
+            conf = sdr.check_settings(await request.json(), self.config["sdr"])
+        except (ValueError, TypeError) as err:
+            return problem(str(err) if str(err) in ("sdr_choose", "sdr_address") else "invalid")
+        self.config["sdr"] = conf
+        self.config.save()
+        await self.sdr.restart()
+        return web.json_response(conf)
 
     async def get_models(self, request):
         return web.json_response(self.models)
@@ -747,8 +791,9 @@ class Server:
         return web.json_response(await mine.lookup.find(call))
 
     async def put_services(self, request):
-        # Only the administrator sets up the accounts of the club.
-        mine = self._book(request) if request["user"] == auth.ADMIN else self._mine(request)
+        # Only an administrator sets up the accounts of the club.
+        common = request.query.get("log") == "club" and self.club_book and club.is_admin(self.config, request["user"])
+        mine = self.club_book if common else self._mine(request)
         data = await request.json()
         stored = {}
         for service in SERVICES:
@@ -778,9 +823,8 @@ class Server:
         data.pop("time", None)  # always the server's UTC
         data["operator"] = data["owner"] = ""
         if mine is self.club_book:
-            admin = request["user"] == auth.ADMIN
             data["operator"] = self._mine(request).config["station"]["call"]
-            data["owner"] = "" if admin else request["user"]
+            data["owner"] = "" if request["user"] == auth.ADMIN else request["user"]
         try:
             new = mine.log.add(data)
         except LogError as err:
@@ -798,10 +842,26 @@ class Server:
             return problem("send_" + err.word)
         return web.json_response({"ok": True})
 
+    def _may_change(self, request, book, number):
+        """In the common logbook users only correct their own QSOs."""
+        return book is not self.club_book or club.is_admin(self.config, request["user"]) or book.log.owner(number) == request["user"]
+
+    async def edit_log(self, request):
+        book, number, data = self._book(request), int(request.match_info["id"]), await request.json()
+        if not self._may_change(request, book, number):
+            return problem("admin", 403)
+        try:
+            entry = book.log.update(number, data)
+        except LogError as err:
+            return problem(str(err), 409 if str(err) == "known" else 400)
+        if not entry:
+            return problem("gone", 404)
+        return web.json_response(entry)
+
     async def del_log(self, request):
         book, number = self._book(request), int(request.match_info["id"])
-        if book is self.club_book and request["user"] not in (auth.ADMIN, book.log.owner(number)):
-            return problem("admin", 403)  # in the common logbook only his own QSOs
+        if book is self.club_book and not club.is_admin(self.config, request["user"]):
+            return problem("admin", 403)  # users never delete anything in the common logbook
         return web.json_response({"ok": book.log.delete(number)})
 
     async def export_log(self, request):
@@ -816,7 +876,7 @@ class Server:
 
     async def import_log(self, request):
         mine = self._book(request)
-        if mine is self.club_book and request["user"] != auth.ADMIN:
+        if mine is self.club_book and not club.is_admin(self.config, request["user"]):
             return problem("admin", 403)
         raw = await request.read()
         try:
@@ -843,7 +903,7 @@ class Server:
                 except ValueError:
                     continue
                 if isinstance(data, dict) and isinstance(data.get("cmd"), str):
-                    error = await {"rotor": self.rotor, "antenna": self.antenna}.get(str(data.get("dev")), self.rig).command(data)
+                    error = await {"rotor": self.rotor, "antenna": self.antenna, "sdr": self.sdr}.get(str(data.get("dev")), self.rig).command(data)
                     if error:
                         last.clear()  # show the real state again
                         await ws.send_json({"error": error, "dev": str(data.get("dev") or "rig")[:10]})
@@ -881,4 +941,25 @@ class Server:
             self.people.pop(ws, None)
             await end(task)
             await self.audio.leave(queue)
+        return ws
+
+    async def ws_spectrum(self, request):
+        """Binary lines: start and width in Hz (two doubles), then the levels, see sdr_worker."""
+        ws = web.WebSocketResponse(heartbeat=15, max_msg_size=1024, compress=False)
+        await ws.prepare(request)
+        self.people[ws] = (request["token"], request["user"])
+        lines = self.sdr.listen()
+
+        async def pump():
+            while True:
+                await ws.send_bytes(await lines.get())
+
+        task = asyncio.ensure_future(pump())
+        try:
+            async for _ in ws:
+                pass
+        finally:
+            self.people.pop(ws, None)
+            await end(task)
+            self.sdr.leave(lines)
         return ws

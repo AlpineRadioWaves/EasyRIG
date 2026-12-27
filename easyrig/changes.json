@@ -1,5 +1,102 @@
 [
   {
+    "version": "0.11.0",
+    "date": "2026-12-27",
+    "notes": {
+      "de": [
+        "Audio und Spektrum: externes SDR als Spektrum und Wasserfall, das dem Transceiver folgt (RTL-SDR, SDRplay, Airspy, HackRF und weitere)",
+        "Ein Klick ins Spektrum stimmt den Transceiver ab, Breite von 10 kHz bis 2 MHz",
+        "QSOs lassen sich im Logbuch und in der Station bearbeiten (Stift) und löschen (rotes X)",
+        "Klubstation: Benutzer können Administrator sein; im gemeinsamen Logbuch löschen nur Administratoren",
+        "Rotor: Die Richtungstasten passen zum eigenen Kontinent, und jeder Benutzer kann sie selbst belegen"
+      ],
+      "en": [
+        "Audio and spectrum: an external SDR as spectrum and waterfall that follows the transceiver (RTL-SDR, SDRplay, Airspy, HackRF and more)",
+        "A click in the spectrum tunes the transceiver, width from 10 kHz to 2 MHz",
+        "QSOs can be corrected (pencil) and deleted (red X) in the logbook and on the station page",
+        "Club station: users can be administrators; only administrators delete in the common logbook",
+        "Rotator: the direction buttons suit the own continent, and every user can set his own"
+      ],
+      "fr": [
+        "Audio et spectre : un SDR externe affiche spectre et cascade et suit l’appareil (RTL-SDR, SDRplay, Airspy, HackRF et autres)",
+        "Un clic dans le spectre accorde l’appareil, largeur de 10 kHz à 2 MHz",
+        "Les QSO peuvent être corrigés (crayon) et supprimés (X rouge) dans le journal et sur la page station",
+        "Station de club : des utilisateurs peuvent être administrateurs ; eux seuls suppriment dans le journal commun",
+        "Rotor : les touches de direction s’adaptent au continent et chacun peut définir les siennes"
+      ],
+      "es": [
+        "Audio y espectro: un SDR externo muestra espectro y cascada y sigue al transceptor (RTL-SDR, SDRplay, Airspy, HackRF y otros)",
+        "Un clic en el espectro sintoniza el transceptor, ancho de 10 kHz a 2 MHz",
+        "Los QSO se pueden corregir (lápiz) y borrar (X roja) en el libro y en la página de estación",
+        "Estación de club: los usuarios pueden ser administradores; solo ellos borran en el libro común",
+        "Rotor: los botones de dirección se adaptan al continente y cada usuario puede definir los suyos"
+      ],
+      "pt": [
+        "Áudio e espectro: um SDR externo mostra espectro e cascata e acompanha o transcetor (RTL-SDR, SDRplay, Airspy, HackRF e outros)",
+        "Um clique no espectro sintoniza o transcetor, largura de 10 kHz a 2 MHz",
+        "Os QSO podem ser corrigidos (lápis) e apagados (X vermelho) no livro e na página da estação",
+        "Estação de clube: utilizadores podem ser administradores; só estes apagam no livro comum",
+        "Rotor: os botões de direção adaptam-se ao continente e cada utilizador pode definir os seus"
+      ],
+      "nl": [
+        "Audio en spectrum: een externe SDR toont spectrum en waterval en volgt de transceiver (RTL-SDR, SDRplay, Airspy, HackRF en meer)",
+        "Een klik in het spectrum stemt de transceiver af, breedte van 10 kHz tot 2 MHz",
+        "QSO's kunnen in het logboek en op de stationspagina worden bewerkt (potlood) en verwijderd (rode X)",
+        "Clubstation: gebruikers kunnen beheerder zijn; alleen beheerders verwijderen in het gezamenlijke logboek",
+        "Rotor: de richtingstoetsen passen bij het eigen continent en iedere gebruiker kan ze zelf instellen"
+      ],
+      "da": [
+        "Lyd og spektrum: en ekstern SDR viser spektrum og vandfald og følger transceiveren (RTL-SDR, SDRplay, Airspy, HackRF med flere)",
+        "Et klik i spektret afstemmer transceiveren, bredde fra 10 kHz til 2 MHz",
+        "QSO'er kan rettes (blyant) og slettes (rødt X) i logbogen og på stationssiden",
+        "Klubstation: brugere kan være administratorer; kun de sletter i den fælles logbog",
+        "Rotor: retningsknapperne passer til eget kontinent, og hver bruger kan vælge sine egne"
+      ],
+      "sv": [
+        "Ljud och spektrum: en extern SDR visar spektrum och vattenfall och följer transceivern (RTL-SDR, SDRplay, Airspy, HackRF med flera)",
+        "Ett klick i spektrumet ställer in transceivern, bredd från 10 kHz till 2 MHz",
+        "QSO kan rättas (penna) och tas bort (rött X) i loggboken och på stationssidan",
+        "Klubbstation: användare kan vara administratörer; bara de tar bort i den gemensamma loggboken",
+        "Rotor: riktningsknapparna passar den egna kontinenten och varje användare kan välja egna"
+      ],
+      "nb": [
+        "Lyd og spektrum: en ekstern SDR viser spektrum og fossefall og følger transceiveren (RTL-SDR, SDRplay, Airspy, HackRF med flere)",
+        "Et klikk i spektrumet stiller inn transceiveren, bredde fra 10 kHz til 2 MHz",
+        "QSO-er kan rettes (blyant) og slettes (rød X) i loggboken og på stasjonssiden",
+        "Klubbstasjon: brukere kan være administratorer; bare de sletter i den felles loggboken",
+        "Rotor: retningsknappene passer til eget kontinent, og hver bruker kan velge sine egne"
+      ],
+      "ru": [
+        "Звук и спектр: внешний SDR показывает спектр и водопад и следует за трансивером (RTL-SDR, SDRplay, Airspy, HackRF и другие)",
+        "Щелчок по спектру настраивает трансивер, ширина от 10 кГц до 2 МГц",
+        "QSO можно исправлять (карандаш) и удалять (красный X) в журнале и на странице станции",
+        "Клубная станция: пользователи могут быть администраторами; в общем журнале удаляют только они",
+        "Поворотное устройство: кнопки направлений соответствуют континенту, каждый может задать свои"
+      ],
+      "zh": [
+        "音频和频谱：外接 SDR 显示频谱和瀑布图并跟随电台（RTL-SDR、SDRplay、Airspy、HackRF 等）",
+        "点击频谱即可调谐电台，宽度从 10 kHz 到 2 MHz",
+        "可在日志和电台页面编辑（铅笔）和删除（红色 X）QSO",
+        "俱乐部电台：用户可设为管理员；公共日志中只有管理员可以删除",
+        "旋转器：方向按钮适应所在大洲，每位用户可自行设置"
+      ],
+      "ja": [
+        "オーディオとスペクトラム：外部 SDR でスペクトラムとウォーターフォールを表示し、無線機に追従（RTL-SDR、SDRplay、Airspy、HackRF など）",
+        "スペクトラムをクリックすると無線機が同調、幅は 10 kHz～2 MHz",
+        "ログブックとステーション画面で QSO を編集（鉛筆）、削除（赤い X）できます",
+        "クラブ局：ユーザーを管理者にできます。共通ログブックで削除できるのは管理者だけです",
+        "ローテーター：方向ボタンは自分の大陸に合わせて変わり、ユーザーごとに設定できます"
+      ],
+      "ko": [
+        "오디오와 스펙트럼: 외부 SDR이 스펙트럼과 워터폴을 표시하고 무전기를 따라감 (RTL-SDR, SDRplay, Airspy, HackRF 등)",
+        "스펙트럼을 클릭하면 무전기가 동조, 폭은 10 kHz~2 MHz",
+        "로그북과 무선국 화면에서 QSO 편집(연필)과 삭제(빨간 X) 가능",
+        "클럽 무선국: 사용자를 관리자로 지정 가능, 공동 로그북에서는 관리자만 삭제",
+        "로테이터: 방향 버튼이 자신의 대륙에 맞게 바뀌며 사용자마다 직접 설정 가능"
+      ]
+    }
+  },
+  {
     "version": "0.10.0",
     "date": "2026-12-27",
     "notes": {

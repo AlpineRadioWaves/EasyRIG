@@ -92,6 +92,11 @@ def check_settings(raw):
     return {"on": bool(raw.get("on")), "minutes": whole("minutes"), "pause": whole("pause"), "call": call}
 
 
+def is_admin(config, name):
+    """The built-in account, or a user with that right."""
+    return name == ADMIN or bool(name and (find_user(config, name) or {}).get("admin"))
+
+
 LOGS = {"own": ["own"], "both": ["own", "club"], "club": ["club"]}  # which logbooks a user may use
 
 

@@ -5,6 +5,7 @@
 #   sudo bash install.sh --local            install exactly the files next to this script
 #   sudo bash install.sh --token            store a GitHub token, only while the repository is private
 #   sudo bash install.sh --reset-password   new code for the first login
+#   sudo bash install.sh --sdrplay          driver for SDRplay receivers, asks to accept the licence of the maker
 #   sudo bash install.sh --uninstall        remove the program, keep settings and logbook
 #   sudo bash install.sh --uninstall --purge   remove everything, the logbook too
 set -euo pipefail
@@ -23,6 +24,10 @@ TOKEN=/etc/easyrig.token
 STATE=/run/easyrig-update
 RULES=/etc/udev/rules.d/60-easyrig.rules
 HAMLIB=4.7.2
+SDRPLAY_API=SDRplay_RSP_API-Linux-3.15.2.run
+SDRPLAY_SHA=3a97ca764263bbe76fb0f2220e6408942357e8864c19e1408a6d6987af382fe3
+SOAPY_SDRPLAY=c7b8ea762cd1a1de7bf8bb7b4f228ceba912ac0b
+SOAPY_AIRSPYHF=0b3daf0b47c3c1d0857c873bb184f6a86a37333c
 HAMLIB_SHA=ae1fcf2dbc80ea0786ea8f047b09399c3f7737d1930442f61a031708ed33e88f
 
 # say "German" "English"
@@ -78,6 +83,57 @@ install_packages() {
     die "Dieses System ist zu alt, EasyRIG braucht Python 3.9 oder neuer." "This system is too old, EasyRIG needs Python 3.9 or newer."
 }
 
+# External receivers for the spectrum. EasyRIG works without them, so a missing package is no reason to stop.
+install_sdr() {
+  local module wanted=()
+  step packages "Unterstützung für SDR-Empfänger installieren" "Installing the support for SDR receivers"
+  for module in python3-numpy python3-soapysdr soapysdr-module-{rtlsdr,airspy,airspyhf,hackrf,lms7,bladerf,plutosdr,redpitaya,rfspace,remote}; do
+    if [ -n "$(apt-cache madison "$module" 2>/dev/null)" ]; then wanted+=("$module"); fi
+  done
+  if ! apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends "${wanted[@]}" >"$TMP/output" 2>&1 </dev/null; then
+    tail -n 5 "$TMP/output"
+    say "Die SDR-Unterstützung ließ sich nicht installieren. Alles andere funktioniert trotzdem." \
+      "The SDR support could not be installed. Everything else works anyway."
+    return 0
+  fi
+  # Older systems have no ready-made module for the Airspy HF+.
+  if [[ " ${wanted[*]} " != *airspyhf* ]] && [ ! -f $BASE/soapy/airspyhf ] && [ -n "$(apt-cache madison libairspyhf-dev 2>/dev/null)" ]; then
+    apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends libairspyhf-dev >/dev/null 2>&1 </dev/null &&
+      build_soapy SoapyAirspyHF $SOAPY_AIRSPYHF airspyhf || true
+  fi
+}
+
+# build_soapy repository commit name
+build_soapy() {
+  apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends g++ make cmake libsoapysdr-dev >"$TMP/output" 2>&1 </dev/null &&
+    curl -fL --retry 3 -sS -o "$TMP/$1.tar.gz" "https://github.com/pothosware/$1/archive/$2.tar.gz" &&
+    mkdir -p "$TMP/$1/build" && tar -xzf "$TMP/$1.tar.gz" -C "$TMP/$1" --strip-components=1 &&
+    cmake -S "$TMP/$1" -B "$TMP/$1/build" -DCMAKE_BUILD_TYPE=Release >"$TMP/output" 2>&1 &&
+    make -C "$TMP/$1/build" >"$TMP/output" 2>&1 && make -C "$TMP/$1/build" install >"$TMP/output" 2>&1 &&
+    ldconfig && mkdir -p $BASE/soapy && echo "$2" >"$BASE/soapy/$3"
+}
+
+# SDRplay only gives its driver to those who accept its licence, so its own installer has to ask.
+install_sdrplay() {
+  [ -d $BASE/app ] || die "Bitte zuerst EasyRIG installieren." "Please install EasyRIG first."
+  { : </dev/tty; } 2>/dev/null || die "Bitte in einem Terminal starten, der Hersteller stellt Fragen." "Please run this in a terminal, the maker asks questions."
+  export DEBIAN_FRONTEND=noninteractive
+  quiet apt-get -o DPkg::Lock::Timeout=600 update
+  install_sdr
+  step download "Treiber von SDRplay laden" "Downloading the driver of SDRplay"
+  curl -fL --retry 3 -sS -o "$TMP/$SDRPLAY_API" "https://www.sdrplay.com/software/$SDRPLAY_API" ||
+    die "Der Treiber ließ sich nicht laden. Es gibt ihn auch auf https://www.sdrplay.com/api/" "The driver could not be downloaded. It is also available at https://www.sdrplay.com/api/"
+  echo "$SDRPLAY_SHA  $TMP/$SDRPLAY_API" | sha256sum -c --quiet - || die "Der Download ist beschädigt oder neu." "The download is damaged or new."
+  say "Jetzt fragt SDRplay nach der Lizenz. Bitte lesen und bestätigen." "SDRplay now asks about its licence. Please read and confirm it."
+  chmod +x "$TMP/$SDRPLAY_API"
+  "$TMP/$SDRPLAY_API" </dev/tty || die "Der Treiber von SDRplay wurde nicht installiert." "The driver of SDRplay was not installed."
+  step install "SDRplay mit EasyRIG verbinden" "Connecting SDRplay to EasyRIG"
+  build_soapy SoapySDRPlay3 $SOAPY_SDRPLAY sdrplay || { tail -n 25 "$TMP/output"; die "Das ist fehlgeschlagen, siehe oben." "That failed, see above."; }
+  systemctl restart easyrig
+  say "Fertig. Das SDR lässt sich jetzt unter Einstellungen, Audio und Spektrum auswählen." \
+    "Done. The SDR can now be chosen in the settings under Audio and spectrum."
+}
+
 install_hamlib() {
   [ "$(cat $BASE/hamlib/.version 2>/dev/null || true)" = $HAMLIB ] && return
   step hamlib "Hamlib $HAMLIB für die Transceiver bauen. Auf einem Raspberry Pi dauert das einige Minuten." \
@@ -110,7 +166,7 @@ install_app() {
   /usr/bin/python3 -m compileall -q $BASE/app.new
 
   id easyrig >/dev/null 2>&1 || useradd --system --home-dir $DATA --no-create-home --shell /usr/sbin/nologin easyrig
-  usermod -aG dialout,audio easyrig
+  usermod -aG dialout,audio,plugdev easyrig
   install -d -o easyrig -g easyrig -m 700 $DATA
 
   # ModemManager takes USB serial adapters for modems and disturbs the CAT connection.
@@ -120,9 +176,18 @@ SUBSYSTEM=="tty", ATTRS{idVendor}=="10c4", ENV{ID_MM_DEVICE_IGNORE}="1"
 SUBSYSTEM=="tty", ATTRS{idVendor}=="0403", ENV{ID_MM_DEVICE_IGNORE}="1"
 SUBSYSTEM=="tty", ATTRS{idVendor}=="067b", ENV{ID_MM_DEVICE_IGNORE}="1"
 SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ENV{ID_MM_DEVICE_IGNORE}="1"
+# SDR receivers: RTL-SDR, Airspy, Airspy HF+, HackRF, LimeSDR, bladeRF, Pluto, SDRplay
+SUBSYSTEM=="usb", ATTR{idVendor}=="0bda", ATTR{idProduct}=="283[28]", GROUP="plugdev", MODE="0660"
+SUBSYSTEM=="usb", ATTR{idVendor}=="1d50", ATTR{idProduct}=="60a1|6089|604b|cc15|6108", GROUP="plugdev", MODE="0660"
+SUBSYSTEM=="usb", ATTR{idVendor}=="03eb", ATTR{idProduct}=="800c", GROUP="plugdev", MODE="0660"
+SUBSYSTEM=="usb", ATTR{idVendor}=="0403", ATTR{idProduct}=="601f", GROUP="plugdev", MODE="0660"
+SUBSYSTEM=="usb", ATTR{idVendor}=="2cf0", GROUP="plugdev", MODE="0660"
+SUBSYSTEM=="usb", ATTR{idVendor}=="0456", ATTR{idProduct}=="b673", GROUP="plugdev", MODE="0660"
+SUBSYSTEM=="usb", ATTR{idVendor}=="1df7", GROUP="plugdev", MODE="0660"
 EOF
   udevadm control --reload 2>/dev/null || true
   udevadm trigger --subsystem-match=tty 2>/dev/null || true
+  udevadm trigger --subsystem-match=usb --action=change 2>/dev/null || true
 
   cat >$UNIT <<EOF
 [Unit]
@@ -308,6 +373,7 @@ main() {
       --purge) purge=yes ;;
       --reset-password) action=reset ;;
       --token) action=token ;;
+      --sdrplay) action=sdrplay ;;
       --local) source=local ;;
       *) die "Unbekannte Option: $arg" "Unknown option: $arg" ;;
     esac
@@ -322,7 +388,9 @@ main() {
   esac
   rm -f /run/easyrig/update # the request from the web page, if there was one
   TMP=$(mktemp -d)
+  ACTION=$action
   trap 'finish $?' EXIT
+  if [ $action = sdrplay ]; then install_sdrplay; state "done"; return; fi
   local mine installed
   mine=$(version "$HERE")
   installed=$(version $BASE/app)
@@ -350,6 +418,7 @@ main() {
   fi
   install_packages
   mkdir -p $BASE
+  install_sdr
   install_hamlib
   install_app
   choose_ports
@@ -360,7 +429,10 @@ main() {
 
 finish() {
   rm -rf "$TMP"
-  if [ "$1" != 0 ]; then state failed; fi
+  if [ "$1" != 0 ]; then
+    # Only an update is shown on the web page.
+    if [ "$ACTION" = sdrplay ]; then state "done"; else state failed; fi
+  fi
 }
 
 main "$@"

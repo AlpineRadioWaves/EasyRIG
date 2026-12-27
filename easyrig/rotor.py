@@ -1,6 +1,7 @@
 """The rotator, through Hamlib's rotctld."""
 
 import asyncio
+import re
 import time
 
 from . import hamlib
@@ -134,6 +135,23 @@ class Rotor(Device):
         return ""
 
     _asked = 0.0
+
+
+def check_targets(raw):
+    """The six buttons for directions; an empty one means: choose for me."""
+    found = []
+    for entry in list(raw)[:6]:
+        name, to = " ".join(str(entry.get("name") or "").split())[:12], str(entry.get("to") or "").strip().replace("°", "")
+        if bool(name) != bool(to):
+            raise ValueError("target")
+        if re.fullmatch(r"\d{1,3}", to) and int(to) <= 360:
+            to = str(int(to) % 360)
+        elif re.fullmatch(r"[A-Ra-r]{2}\d{2}([A-Xa-x]{2}(\d{2})?)?", to):
+            to = to[:4].upper() + to[4:].lower()
+        elif to:
+            raise ValueError("target")
+        found.append({"name": name, "to": to})
+    return found if any(t["name"] for t in found) else []
 
 
 def check_settings(raw, rotors, sim):
