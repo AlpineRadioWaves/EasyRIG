@@ -405,7 +405,7 @@ export default {
   txPower: "Najveća snaga (%)",
   txSwrN: "Nakon zaustavljanja odašiljanje ostaje zaključano dok netko ne potvrdi.",
   txBands: "Odašiljanje dopušteno na",
-  txBandsN: "Označite samo opsege za koje je priključena odgovarajuća antena.",
+  txBandsN: "Uključite samo opsege za koje je priključena odgovarajuća antena.",
   txLimits: "Poštuj granice opsega IARU regije",
   txLimitsN: "Nacionalne granice mogu biti uže. Za to odgovara operator.",
   txFtdx10: "U SSB-u EasyRIG tijekom odašiljanja prebacuje izvor zvuka na USB i zatim natrag, pa mikrofon na uređaju ostaje upotrebljiv. Razinu podesite na uređaju s RPORT GAIN. Za AM i FM ondje postavite MOD SOURCE na REAR i REAR SELECT na USB.",
@@ -762,4 +762,6 @@ export default {
   e_tx_lent: "PACTOR modem upravo koristi primopredajnik.",
   e_tx_moved: "Primopredajnik nije na frekvenciji modema.",
   stop_moved: "Odašiljanje zaustavljeno: primopredajnik je promijenjen tijekom veze.",
+  dxAge: "Najveća starost spotova",
+  dxAgeN: "Stariji spotovi nestaju s popisa i karte.",
 };

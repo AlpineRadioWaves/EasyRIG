@@ -405,7 +405,7 @@ export default {
   txPower: "Potência máxima (%)",
   txSwrN: "Após uma paragem, a emissão fica bloqueada até alguém confirmar.",
   txBands: "Emissão permitida em",
-  txBandsN: "Marque só as bandas para as quais há uma antena adequada ligada.",
+  txBandsN: "Ligue só as bandas para as quais há uma antena adequada ligada.",
   txLimits: "Respeitar os limites da região IARU",
   txLimitsN: "Os limites nacionais podem ser mais estreitos. O operador é responsável por isso.",
   txFtdx10: "Em SSB o EasyRIG muda a fonte de áudio para USB ao emitir e depois repõe-na, por isso o microfone do rádio continua utilizável. Ajuste o nível no rádio com RPORT GAIN. Para AM e FM ponha lá MOD SOURCE em REAR e REAR SELECT em USB.",
@@ -762,4 +762,6 @@ export default {
   e_tx_lent: "O modem PACTOR está a usar o transcetor.",
   e_tx_moved: "O transcetor não está na frequência do modem.",
   stop_moved: "Emissão parada: o transcetor foi alterado durante a ligação.",
+  dxAge: "Idade máxima dos spots",
+  dxAgeN: "Os spots mais antigos desaparecem da lista e do mapa.",
 };

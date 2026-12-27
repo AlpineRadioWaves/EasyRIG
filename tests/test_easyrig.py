@@ -1103,6 +1103,7 @@ class SpotTest(unittest.TestCase):
         old = {"host": "a.org", "call": "OE1ABC", "password": "x"}
         self.assertEqual(cluster.check_settings({"host": "A.org ", "port": 7300, "call": "oe1abc"}, old)["password"], "x")
         self.assertEqual(cluster.check_settings({"host": "b.org", "port": 7300, "call": "oe1abc"}, old)["password"], "")
+        self.assertEqual([cluster.check_settings({"host": "b.org", "port": 7300, **more}, old)["age"] for more in ({}, {"age": 5})], [15, 5])
         for raw in ({"host": "", "port": 1}, {"host": "a b", "port": 1}, {"host": "a", "port": 0}, {"host": "a", "port": 1, "call": "?"}, {"host": "a", "port": 1, "password": "a\nb"}):
             with self.assertRaises(ValueError):
                 cluster.check_settings(raw, old)

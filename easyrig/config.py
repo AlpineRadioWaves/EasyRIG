@@ -24,7 +24,7 @@ DEFAULTS = {
     "tx": {"enabled": False, "swr": 3.0, "seconds": 180, "power": 100, "bands": [b[0] for b in BANDS], "limits": True},
     "remote": {"enabled": False},  # access from outside the local network
     "ft": {"gain": 0.2, "hold": False, "auto": True, "first": False},
-    "cluster": {"enabled": False, "host": "dxcluster.oevsv.at", "port": 7300, "call": "", "password": ""},
+    "cluster": {"enabled": False, "host": "dxcluster.oevsv.at", "port": 7300, "call": "", "password": "", "age": 15},
     "winlink": {"call": "", "password": "", "folders": [], "contacts": [], "stations": {}},
     "modems": {"telnet": {"enabled": True}, "pactor": {"enabled": False, "model": "", "port": "", "baud": 57600, "level": 3, "psk": 140, "fsk": 60}},
     "targets": [],

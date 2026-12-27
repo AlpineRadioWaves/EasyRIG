@@ -405,7 +405,7 @@ export default {
   txPower: "Maksimal effekt (%)",
   txSwrN: "Efter et stop er sending spærret, indtil nogen bekræfter.",
   txBands: "Sending tilladt på",
-  txBandsN: "Sæt kun flueben ved bånd, hvor en passende antenne er tilsluttet.",
+  txBandsN: "Slå kun bånd til, hvor en passende antenne er tilsluttet.",
   txLimits: "Overhold IARU-regionens båndgrænser",
   txLimitsN: "Nationalt kan grænserne være snævrere. Det er operatørens ansvar.",
   txFtdx10: "I SSB skifter EasyRIG selv lydkilden til USB under sending og tilbage bagefter, så radioens mikrofon stadig kan bruges. Niveauet indstilles på radioen med RPORT GAIN. Til AM og FM skal MOD SOURCE stå på REAR og REAR SELECT på USB.",
@@ -762,4 +762,6 @@ export default {
   e_tx_lent: "PACTOR-modemet bruger transceiveren.",
   e_tx_moved: "Transceiveren står ikke på modemets frekvens.",
   stop_moved: "Sending stoppet: transceiveren blev ændret under forbindelsen.",
+  dxAge: "Spots må højst være så gamle",
+  dxAgeN: "Ældre spots forsvinder fra listen og kortet.",
 };

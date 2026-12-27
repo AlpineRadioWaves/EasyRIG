@@ -889,9 +889,13 @@ class Server:
             conf = cluster.check_settings(await request.json(), self.config["cluster"])
         except (ValueError, TypeError) as err:
             return problem(str(err) if str(err) in ("dx_host", "call") else "invalid")
-        self.config["cluster"] = conf
+        old, self.config["cluster"] = self.config["cluster"], conf
         self.config.save()
-        await self.cluster.restart()
+        if {**old, "age": 0} == {**conf, "age": 0}:  # no reason to log in again
+            self.cluster.state["age"] = conf["age"]
+            self.rig.changed.set()
+        else:
+            await self.cluster.restart()
         return web.json_response(self._cluster_info())
 
     async def get_spots(self, request):

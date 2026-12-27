@@ -89,7 +89,10 @@ def check_settings(raw, old):
     password = str(raw.get("password") or "")
     if re.search(r"[\r\n]", password):
         raise ValueError("invalid")
-    return {"enabled": bool(raw.get("enabled")), "host": host, "port": port, "call": call, "password": password[:100] or (old["password"] if same else "")}
+    age = int(raw.get("age") or old.get("age") or 15)
+    if not 1 <= age <= 1440:
+        raise ValueError("invalid")
+    return {"age": age, "enabled": bool(raw.get("enabled")), "host": host, "port": port, "call": call, "password": password[:100] or (old["password"] if same else "")}
 
 
 class Cluster:
@@ -104,7 +107,7 @@ class Cluster:
         c = self.config["cluster"]
         invented = self.sim and not c["enabled"]
         self.state = {"enabled": c["enabled"] or invented, "status": status if c["enabled"] else "online" if invented else "unset", "error": error,
-                      "name": "Simulation" if invented else c["host"]}
+                      "name": "Simulation" if invented else c["host"], "age": c["age"]}
         self.changed.set()
 
     def start(self):

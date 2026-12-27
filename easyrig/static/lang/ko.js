@@ -405,7 +405,7 @@ export default {
   txPower: "최대 송신 출력 (%)",
   txSwrN: "정지 후에는 누군가 확인할 때까지 송신이 잠깁니다.",
   txBands: "송신 허용 밴드",
-  txBandsN: "알맞은 안테나가 연결된 밴드만 선택하세요.",
+  txBandsN: "알맞은 안테나가 연결된 밴드만 켜세요.",
   txLimits: "IARU 지역의 밴드 범위 준수",
   txLimitsN: "국가별 범위가 더 좁을 수 있으며 책임은 운용자에게 있습니다.",
   txFtdx10: "SSB에서는 송신하는 동안 EasyRIG가 음원을 USB로 바꾸고 끝나면 되돌리므로 무전기의 마이크도 계속 쓸 수 있습니다. 레벨은 무전기의 RPORT GAIN으로 조정하세요. AM과 FM에서는 MOD SOURCE를 REAR, REAR SELECT를 USB로 설정해야 합니다.",
@@ -762,4 +762,6 @@ export default {
   e_tx_lent: "PACTOR 모뎀이 트랜시버를 사용 중입니다.",
   e_tx_moved: "트랜시버가 모뎀 주파수에 있지 않습니다.",
   stop_moved: "송신 중지: 연결 중에 트랜시버가 변경되었습니다.",
+  dxAge: "스폿 최대 경과 시간",
+  dxAgeN: "이보다 오래된 스폿은 목록과 지도에서 사라집니다.",
 };

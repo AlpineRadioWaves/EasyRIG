@@ -405,7 +405,7 @@ export default {
   txPower: "Höchste Sendeleistung (%)",
   txSwrN: "Nach einem Stopp bleibt das Senden gesperrt, bis jemand quittiert.",
   txBands: "Senden erlaubt auf",
-  txBandsN: "Nur Bänder ankreuzen, für die eine passende Antenne angeschlossen ist.",
+  txBandsN: "Nur Bänder einschalten, für die eine passende Antenne angeschlossen ist.",
   txLimits: "Bandgrenzen der IARU-Region einhalten",
   txLimitsN: "National können engere Grenzen gelten. Dafür ist der Operator verantwortlich.",
   txFtdx10: "In SSB schaltet EasyRIG die Tonquelle beim Senden selbst auf USB und danach wieder zurück, das Mikrofon am Gerät bleibt also nutzbar. Den Pegel stellst du am Gerät mit RPORT GAIN ein. Für AM und FM müssen dort MOD SOURCE auf REAR und REAR SELECT auf USB stehen.",
@@ -762,4 +762,6 @@ export default {
   e_tx_lent: "Das PACTOR-Modem verwendet gerade den Transceiver.",
   e_tx_moved: "Der Transceiver steht nicht auf der Frequenz für das Modem.",
   stop_moved: "Senden gestoppt: Der Transceiver wurde während der Verbindung verstellt.",
+  dxAge: "Höchstalter der Spots",
+  dxAgeN: "Ältere Spots verschwinden aus der Liste und von der Karte.",
 };

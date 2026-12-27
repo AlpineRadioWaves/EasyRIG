@@ -36,6 +36,7 @@ function h(tag, attrs, ...children) {
     else if (key === "value" || key === "checked" || key === "disabled" || key === "hidden") el[key] = value;
     else if (value !== undefined && value !== null && value !== false) el.setAttribute(key, value === true ? "" : value);
   }
+  if (attrs?.type === "checkbox") el.setAttribute("role", "switch"); // it looks like one, too
   el.append(...children.flat(Infinity).filter((c) => c !== null && c !== undefined && c !== false));
   return el;
 }
@@ -1555,11 +1556,11 @@ function clusterPage() {
     h("td", null, s.flag && h("img.flag", { src: `/static/flags/${s.flag}.svg`, alt: "", loading: "lazy", width: 28, height: 21 })),
     h("td", null, s.code ? countryName(s) : s.country), h("td", null, s.mode), h("td.remark", null, s.text), h("td", null, new Date(s.time * 1000).toISOString().slice(11, 16)));
   const show = () => {
-    const found = spots.filter(wantedSpot), top = found.slice(0, 200);
+    const oldest = Date.now() / 1000 - cluster.age * 60, young = spots.filter((s) => s.time >= oldest), found = young.filter(wantedSpot), top = found.slice(0, 200);
     const shown = map ? map.show(found) : found.length;
     if (!map) rows.replaceChildren(...top.map((s) => row(s, newest && s.id > newest)));
     if (spots.length) newest = Math.max(...spots.map((s) => s.id));
-    info.textContent = !spots.length ? t("dxNone") : map && !worked.places ? t("wxLoad") : !shown ? t("dxNoMatch") : "";
+    info.textContent = !young.length ? t("dxNone") : map && !worked.places ? t("wxLoad") : !shown ? t("dxNoMatch") : "";
     info.hidden = !info.textContent;
     const active = [dx.bands, dx.modes, dx.without, dx.by, dx.to].filter((x) => x.length).length;
     count.textContent = active || "";
@@ -1595,7 +1596,7 @@ function clusterPage() {
   newest = 0;
   worked.places = null; // another log may have been chosen
   setTimeout(() => choose(store.get("dxview") === "map" ? "map" : ""));
-  const timer = setInterval(() => { if (!place.isConnected) clearInterval(timer); else if (map && !document.hidden) refresh(); }, 60000);
+  const timer = setInterval(() => { if (!place.isConnected) clearInterval(timer); else if (!document.hidden) { if (map) refresh(); else show(); } }, 60000);
   if (cluster.enabled) api("GET", "spots").then((all) => { spots = all; show(); }).catch(() => {});
   const body = !cluster.enabled ? h("section.panel.grow", null, h("h1", null, "DX-CLUSTER"), h("p", null, t("dxOff")), me.admin && h("div", null, h("button.b.main", { type: "button", onclick: () => { tab = "settings"; setting = "dx"; draw(); } }, t("settings"))))
     : h("section.panel.tight.grow", null, h("div.row.apart", null, h("div.row", null, funnel, reset, h("h2", null, "DX-Cluster"), h("div.row.two", { role: "group" }, list, chart), status), search), filters, note, info, place);
@@ -2157,6 +2158,7 @@ function clusterCard(s) {
   const c = s.cluster, text = (value, attrs) => h("input.i", { value: value || "", maxlength: 200, autocomplete: "off", autocapitalize: "none", spellcheck: "false", ...attrs });
   const on = h("input", { type: "checkbox", checked: c.enabled }), host = text(c.host, { required: true }), port = h("input.i", { type: "number", value: c.port, min: 1, max: 65535, required: true });
   const call = text(c.call, { maxlength: 15, autocapitalize: "characters", placeholder: s.station.call }), secret = h("input.i", { type: "password", autocomplete: "new-password", placeholder: c.stored ? t("tpKept") : "" });
+  const age = h("select.i", null, options([5, 10, 15, 20, 30, 45, 60, 90, 120].map((m) => [m, m + " min"]), c.age));
   const status = h("p");
   live.push(() => {
     status.hidden = !s.cluster.enabled;
@@ -2164,13 +2166,13 @@ function clusterCard(s) {
     status.className = cluster.status === "online" ? "good" : "";
   });
   return card("DX-Cluster", t("saveCon"), async () => {
-    s.cluster = await api("PUT", "cluster", { enabled: on.checked, host: host.value, port: port.value, call: call.value, password: secret.value });
+    s.cluster = await api("PUT", "cluster", { enabled: on.checked, host: host.value, port: port.value, call: call.value, password: secret.value, age: Number(age.value) });
     secret.value = "";
     secret.placeholder = s.cluster.stored ? t("tpKept") : "";
-    spots = [];
+    spots = []; // read again when the page is opened
     update();
   }, h("label.row", null, on, t("dxOn")), h("div.fields", null, field(t("tpUrl"), host), field("Port", port)), h("div.fields", null, field(t("callsign"), call), field(t("pw"), visible(secret))),
-  h("p", null, t("dxCallN")), me.sim && h("p", null, t("dxSim")), status);
+  h("p", null, t("dxCallN")), h("div.fields", null, field(t("dxAge"), age)), h("p", null, t("dxAgeN")), me.sim && h("p", null, t("dxSim")), status);
 }
 
 function sdrCard(s) {

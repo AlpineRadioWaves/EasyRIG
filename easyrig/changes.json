@@ -1,5 +1,83 @@
 [
   {
+    "version": "0.24.1",
+    "date": "2026-12-27",
+    "notes": {
+      "de": [
+        "Kleine Schalter statt Kästchen: grün = ein, rot = aus",
+        "DX-Cluster: Höchstalter der Spots (15 min)"
+      ],
+      "en": [
+        "Small switches instead of checkboxes: green = on, red = off",
+        "DX-Cluster: Maximum age of the spots (15 min)"
+      ],
+      "fr": [
+        "De petits interrupteurs remplacent les cases : vert = marche, rouge = arrêt",
+        "DX-Cluster: Âge maximal des spots (15 min)"
+      ],
+      "es": [
+        "Pequeños interruptores en lugar de casillas: verde = encendido, rojo = apagado",
+        "DX-Cluster: Antigüedad máxima de los spots (15 min)"
+      ],
+      "pt": [
+        "Pequenos interruptores em vez de caixas: verde = ligado, vermelho = desligado",
+        "DX-Cluster: Idade máxima dos spots (15 min)"
+      ],
+      "it": [
+        "Piccoli interruttori al posto delle caselle: verde = acceso, rosso = spento",
+        "DX-Cluster: Età massima degli spot (15 min)"
+      ],
+      "nl": [
+        "Kleine schakelaars in plaats van vakjes: groen = aan, rood = uit",
+        "DX-Cluster: Maximale leeftijd van de spots (15 min)"
+      ],
+      "da": [
+        "Små kontakter i stedet for felter: grøn = til, rød = fra",
+        "DX-Cluster: Spots må højst være så gamle (15 min)"
+      ],
+      "sv": [
+        "Små reglage i stället för kryssrutor: grönt = på, rött = av",
+        "DX-Cluster: Högsta ålder på spots (15 min)"
+      ],
+      "nb": [
+        "Små brytere i stedet for avkryssingsbokser: grønn = på, rød = av",
+        "DX-Cluster: Høyeste alder på spots (15 min)"
+      ],
+      "cs": [
+        "Malé přepínače místo políček: zelená = zapnuto, červená = vypnuto",
+        "DX-Cluster: Nejvyšší stáří spotů (15 min)"
+      ],
+      "pl": [
+        "Małe przełączniki zamiast pól: zielony = włączone, czerwony = wyłączone",
+        "DX-Cluster: Maksymalny wiek spotów (15 min)"
+      ],
+      "hr": [
+        "Mali prekidači umjesto kućica: zeleno = uključeno, crveno = isključeno",
+        "DX-Cluster: Najveća starost spotova (15 min)"
+      ],
+      "hu": [
+        "Kis kapcsolók a jelölőnégyzetek helyett: zöld = be, piros = ki",
+        "DX-Cluster: A spotok legnagyobb kora (15 min)"
+      ],
+      "ru": [
+        "Небольшие переключатели вместо флажков: зелёный = включено, красный = выключено",
+        "DX-Cluster: Наибольший возраст спотов (15 min)"
+      ],
+      "zh": [
+        "复选框改为小开关：绿色 = 开，红色 = 关",
+        "DX-Cluster: Spot 最长保留时间 (15 min)"
+      ],
+      "ja": [
+        "チェックボックスの代わりに小さなスイッチ：緑＝オン、赤＝オフ",
+        "DX-Cluster: スポットの最大経過時間 (15 min)"
+      ],
+      "ko": [
+        "체크박스 대신 작은 스위치: 초록 = 켜짐, 빨강 = 꺼짐",
+        "DX-Cluster: 스폿 최대 경과 시간 (15 min)"
+      ]
+    }
+  },
+  {
     "version": "0.24.0",
     "date": "2026-12-27",
     "notes": {
