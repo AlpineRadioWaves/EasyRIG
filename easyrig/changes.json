@@ -1,5 +1,36 @@
 [
   {
+    "version": "0.3.0",
+    "date": "2026-12-27",
+    "notes": {
+      "de": [
+        "Einstellungen mit senkrechten Tabs am linken Rand",
+        "Meine Station mit Name, Standort, Land, Seehöhe, IARU-Region, Zonen, Zeitzone und Einheiten",
+        "Die Uhr zeigt die Lokalzeit der eingestellten Zeitzone"
+      ],
+      "en": [
+        "Settings with vertical tabs on the left",
+        "My station with name, location, country, altitude, IARU region, zones, time zone and units",
+        "The clock shows the local time of the chosen time zone"
+      ],
+      "fr": [
+        "Réglages avec onglets verticaux à gauche",
+        "Ma station avec nom, lieu, pays, altitude, région UIRA, zones, fuseau horaire et unités",
+        "L’horloge affiche l’heure locale du fuseau choisi"
+      ],
+      "es": [
+        "Ajustes con pestañas verticales a la izquierda",
+        "Mi estación con nombre, ubicación, país, altitud, región IARU, zonas, zona horaria y unidades",
+        "El reloj muestra la hora local de la zona elegida"
+      ],
+      "pt": [
+        "Definições com separadores verticais à esquerda",
+        "A minha estação com nome, local, país, altitude, região IARU, zonas, fuso horário e unidades",
+        "O relógio mostra a hora local do fuso escolhido"
+      ]
+    }
+  },
+  {
     "version": "0.2.0",
     "date": "2026-12-27",
     "notes": {

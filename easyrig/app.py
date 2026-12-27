@@ -42,6 +42,34 @@ def serial_ports():
     return ports
 
 
+def station_details(data):
+    """Everything about the station but call and locator; all of it may stay empty."""
+    def text(key):
+        return " ".join(str(data.get(key) or "").split())[:60]
+
+    def whole(key, low, high):
+        value = str(data.get(key) or "").strip()
+        if not value:
+            return ""
+        if not re.fullmatch(r"-?\d{1,5}", value) or not low <= int(value) <= high:
+            raise ValueError(key)
+        return int(value)
+
+    def pattern(key, allowed):
+        value = str(data.get(key) or "")
+        if value and not re.fullmatch(allowed, value):
+            raise ValueError(key)
+        return value
+
+    altitude = str(data.get("altitude", "")).strip()
+    return {
+        "name": text("name"), "qth": text("qth"), "country": pattern("country", r"[A-Z]{2}"),
+        "altitude": 0 if altitude == "0" else whole("altitude", -500, 9000),
+        "iaru": whole("iaru", 1, 3), "itu": whole("itu", 1, 90), "cq": whole("cq", 1, 40),
+        "timezone": pattern("timezone", r"[A-Za-z0-9_+/-]{1,64}"), "units": "mi" if data.get("units") == "mi" else "km",
+    }
+
+
 class Server:
     def __init__(self, data_dir, sim=False, https_port=443, http_port=80):
         self.config, self.sim = Config(data_dir), sim
@@ -198,8 +226,11 @@ class Server:
         return web.FileResponse(STATIC / "index.html")
 
     async def me(self, request):
-        return web.json_response({"version": __version__, "sim": self.sim, "setup": not self.config["auth"],
-                                  "login": self.sessions.valid(request.cookies.get(auth.COOKIE))})
+        login = self.sessions.valid(request.cookies.get(auth.COOKIE))
+        answer = {"version": __version__, "sim": self.sim, "setup": not self.config["auth"], "login": login}
+        if login:
+            answer["timezone"] = self.config["station"]["timezone"]
+        return web.json_response(answer)
 
     def _let_in(self):
         response = web.json_response({"ok": True})
@@ -275,7 +306,10 @@ class Server:
         if locator and not re.fullmatch(r"[A-Ra-r]{2}\d{2}([A-Xa-x]{2}(\d{2})?)?", locator):
             return problem("locator")
         locator = locator[:4].upper() + locator[4:].lower()
-        self.config["station"] = {"call": call, "locator": locator}
+        try:
+            self.config["station"] = {"call": call, "locator": locator, **station_details(data)}
+        except ValueError:
+            return problem("invalid")
         self.config.save()
         return web.json_response(self.config["station"])
 

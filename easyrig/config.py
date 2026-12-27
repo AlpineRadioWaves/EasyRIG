@@ -8,7 +8,8 @@ import tempfile
 from pathlib import Path
 
 DEFAULTS = {
-    "station": {"call": "", "locator": ""},
+    "station": {"call": "", "name": "", "qth": "", "country": "", "locator": "", "altitude": "",
+                "iaru": "", "itu": "", "cq": "", "timezone": "", "units": "km"},
     "rig": {"model": 0, "maker": "", "name": "", "port": "", "baud": 0, "civ": ""},
     "audio": {"device": ""},
     "auth": {},

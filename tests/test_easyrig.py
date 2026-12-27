@@ -238,6 +238,22 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         await self.login()
         self.assertNotEqual((await self.post("/api/setup", {"code": self.code, "password": "something else"}))[0], 200)
 
+    async def test_station(self):
+        await self.login()
+
+        async def put(**data):
+            async with self.http.put(self.base + "/api/station", json=data, headers=self.own) as r:
+                return r.status, await r.json()
+        status, saved = await put(call="oe1abc", locator="jn88EE", name=" Max  M. ", qth="Wien", country="AT", altitude="0", iaru="1", itu="28",
+                                  cq="15", timezone="Europe/Vienna", units="km")
+        self.assertEqual(status, 200)
+        self.assertEqual((saved["call"], saved["locator"], saved["name"], saved["altitude"], saved["cq"]), ("OE1ABC", "JN88ee", "Max M.", 0, 15))
+        async with self.http.get(self.base + "/api/me") as r:
+            self.assertEqual((await r.json())["timezone"], "Europe/Vienna")
+        self.assertEqual((await put(call="OE1ABC"))[0], 200)  # everything else may stay empty
+        for bad in ({"iaru": "4"}, {"cq": "41"}, {"itu": "x"}, {"timezone": "<b>"}, {"country": "Austria"}, {"locator": "ZZ99"}):
+            self.assertEqual((await put(**bad))[0], 400, bad)
+
     async def test_foreign_origin(self):
         await self.login()
         self.assertEqual((await self.post("/api/log", {"call": "OE1ABC"}, Origin="https://evil.example"))[0], 403)

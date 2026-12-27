@@ -403,15 +403,21 @@ function stationPage() {
   side(true)];
 }
 
+/** The time zone from the settings; undefined means that of this device. */
+function stationZone() {
+  try { new Intl.DateTimeFormat("en", { timeZone: me.timezone || undefined }); return me.timezone || undefined; }
+  catch { return undefined; } // this browser does not know the zone
+}
+
 function side(form) {
   const utc = h("strong"), local = h("strong"), utcDay = h("div.quiet"), localDay = h("div.quiet");
   const day = { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" };
   const tick = () => {
-    const now = new Date();
+    const now = new Date(), zone = stationZone();
     utc.textContent = now.toISOString().slice(11, 19);
-    local.textContent = [now.getHours(), now.getMinutes(), now.getSeconds()].map((n) => String(n).padStart(2, "0")).join(":");
+    local.textContent = now.toLocaleTimeString("en-GB", { timeZone: zone, hourCycle: "h23" });
     utcDay.textContent = now.toLocaleDateString(lang, { ...day, timeZone: "UTC" });
-    localDay.textContent = now.toLocaleDateString(lang, day);
+    localDay.textContent = now.toLocaleDateString(lang, { ...day, timeZone: zone });
   };
   tick();
   clearInterval(ticker);
@@ -490,12 +496,42 @@ function logPage() {
 
 // -- settings --------------------------------------------------------------
 
+let setting = "me";
 function settingsPage() {
-  const box = h("div.cols");
+  const side = h("nav.panel.side", { "aria-label": t("settings") }), body = h("div.body");
   Promise.all([api("GET", "settings"), api("GET", "models")]).then(([s, models]) => {
-    box.replaceChildren(stationCard(s), rigCard(s, models), soundCard(s), accessCard(s), passwordCard());
-  }).catch((err) => box.replaceChildren(h("p.error", null, fail(err.message))));
-  return [h("main", null, h("h1", null, t("settings")), box)];
+    const soon = (title, text) => h("section.panel", null, h("h1", null, title), h("p", null, t(text)), h("p", null, t("later")));
+    const pages = [
+      ["me", t("myStation"), () => s.station.call, stationCard(s)],
+      ["rig", "Transceiver", () => rig.name || t("st_unset"), rigCard(s, models)],
+      ["rotor", "Rotor", () => t("soon"), soon("Rotor", "l_rotor")],
+      ["ant", t("antenna"), () => t("soon"), soon(t("antenna"), "l_ant")],
+      ["snd", t("tSnd"), () => (me.sim ? t("sim") : (s.sounds.find((d) => d.id === s.audio.device) || {}).name || t("st_unset")), soundCard(s)],
+      ["tx", t("tTx"), () => t("soon"), soon(t("tTx"), "l_tx")],
+      ["log", t("logbook"), () => t("soon"), soon(t("logbook"), "l_log")],
+      ["wl", "Winlink, VARA", () => t("soon"), soon("Winlink, VARA", "l_wl")],
+      ["dx", "DX-Cluster", () => t("soon"), soon("DX-Cluster", "l_dx")],
+      ["acc", t("access"), () => location.hostname, h("div.stack", null, accessCard(s), passwordCard())],
+    ];
+    // All pages stay in place and only one is visible, so nothing typed is lost when changing tabs.
+    const show = (id) => {
+      setting = id;
+      pages.forEach(([key, , , page], i) => {
+        page.hidden = key !== id;
+        if (key === id) { side.children[i].setAttribute("aria-current", "page"); side.scrollLeft = side.children[i].offsetLeft - side.offsetLeft - 16; }
+        else side.children[i].removeAttribute("aria-current");
+      });
+    };
+    side.replaceChildren(...pages.map(([id, name, value]) => {
+      const now = h("span.quiet");
+      live.push(() => { now.textContent = value(); });
+      return h("button", { type: "button", onclick: () => show(id) }, h("span", null, name), now);
+    }));
+    body.replaceChildren(...pages.map(([, , , page]) => page));
+    show(setting);
+    update();
+  }).catch((err) => body.replaceChildren(h("p.error", null, fail(err.message))));
+  return [h("div.setup", null, side, body)];
 }
 
 /** A card whose button saves and says how it went. */
@@ -505,22 +541,59 @@ function card(title, label, action, ...content) {
     e.preventDefault();
     try { note.textContent = (await action()) || t("saved"); note.className = "note good"; }
     catch (err) { note.textContent = fail(err.message); note.className = "note error"; }
-  } }, h("h2", null, title), content, h("div.row", null, h("button.b.main", { type: "submit" }, label)), note);
+  } }, typeof title === "string" ? h("h1", null, title) : title, content, h("div.row", null, h("button.b.main", { type: "submit" }, label)), note);
+}
+
+const COUNTRIES = "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW".split(" ");
+
+/** Middle of a locator square in degrees, null when the locator is not valid. */
+function coordinates(locator) {
+  if (!/^[A-R]{2}\d{2}([A-X]{2}(\d{2})?)?$/i.test(locator)) return null;
+  const at = (i) => { const c = locator.toUpperCase()[i]; return /\d/.test(c) ? Number(c) : c.charCodeAt(0) - 65; };
+  let lon = at(0) * 20 - 180 + at(2) * 2, lat = at(1) * 10 - 90 + at(3), size = 1;
+  if (locator.length > 4) { size = 1 / 24; lon += at(4) * 2 * size; lat += at(5) * size; }
+  if (locator.length > 6) { size = 1 / 240; lon += at(6) * 2 * size; lat += at(7) * size; }
+  return { lat: lat + size / 2, lon: lon + size, digits: Math.min(3, locator.length / 2 - 1) };
 }
 
 function stationCard(s) {
-  const call = h("input.i", { value: s.station.call, autocapitalize: "characters", autocomplete: "off" }), loc = h("input.i", { value: s.station.locator, autocomplete: "off" });
+  const v = s.station, text = (value, attrs) => h("input.i", { value: value ?? "", maxlength: 60, autocomplete: "off", ...attrs });
+  const whole = (value, min, max) => text(value, { type: "number", min, max, step: 1 });
+  const names = new Intl.DisplayNames([lang], { type: "region" });
+  const countries = COUNTRIES.map((c) => [c, names.of(c)]).sort((a, b) => a[1].localeCompare(b[1], lang));
+  const zones = Intl.supportedValuesOf ? Intl.supportedValuesOf("timeZone") : ["Europe/Vienna", "Europe/Berlin", "Europe/Zurich", "Europe/London", "Pacific/Honolulu"];
+  const extra = ["UTC", v.timezone].filter((z) => z && !zones.includes(z));
+  const f = {
+    call: text(v.call, { autocapitalize: "characters", maxlength: 20 }), name: text(v.name), qth: text(v.qth),
+    country: h("select.i", null, options([["", t("choose")], ...countries], v.country)), locator: text(v.locator, { maxlength: 8 }), altitude: whole(v.altitude, -500, 9000),
+    iaru: h("select.i", null, options([["", t("choose")], ...[1, 2, 3].map((n) => [n, `Region ${n} (${t("ir" + n)})`])], v.iaru)), itu: whole(v.itu, 1, 90), cq: whole(v.cq, 1, 40),
+    timezone: h("select.i", null, options([["", t("tzAuto")], ...[...new Set(extra)].map((z) => [z, z]), ...zones.map((z) => [z, z])], v.timezone)),
+    units: h("select.i", null, options([["km", t("km")], ["mi", t("mi")]], v.units)),
+  };
+  const where = h("p");
+  const place = () => {
+    const c = coordinates(f.locator.value.trim()), show = (n, plus, minus) => `${Math.abs(n).toLocaleString(lang, { minimumFractionDigits: c.digits, maximumFractionDigits: c.digits })}° ${n < 0 ? minus : plus}`;
+    const east = { de: "O" }[lang] || "E", west = ["fr", "es", "pt"].includes(lang) ? "O" : "W";
+    where.textContent = c ? `${t("llOk")} ${show(c.lat, "N", "S")}, ${show(c.lon, east, west)}` : f.locator.value.trim() ? t("llBad") : t("locN");
+  };
+  f.locator.addEventListener("input", place);
+  place();
   return card(t("myStation"), t("save"), async () => {
-    const r = await api("PUT", "station", { call: call.value, locator: loc.value });
-    call.value = r.call;
-    loc.value = r.locator;
-  }, field(t("callsign"), call), field("Locator", loc), h("p", null, t("locN")));
+    s.station = await api("PUT", "station", Object.fromEntries(Object.entries(f).map(([key, input]) => [key, input.value])));
+    for (const key of Object.keys(f)) f[key].value = s.station[key];
+    me.timezone = s.station.timezone;
+    place();
+    update();
+  }, h("h2", null, t("sMe")), h("div.fields", null, field(t("callsign"), f.call), field(t("name"), f.name)),
+  h("h2", null, t("sLoc")), h("div.fields", null, field(t("qth"), f.qth), field(t("ctry"), f.country), field("Locator", f.locator), field(t("asl"), f.altitude)), where,
+  h("h2", null, t("sReg")), h("div.fields", null, field(t("iaru"), f.iaru), field(t("itu"), f.itu), field(t("zCq"), f.cq)), h("p", null, t("iaruN")),
+  h("h2", null, t("sTime")), h("div.fields", null, field(t("tz"), f.timezone), field(t("unit"), f.units)), h("p", null, t("tzN")));
 }
 
 function rigCard(s, models) {
   const status = h("p");
   live.push(() => { status.textContent = `${rig.name || "Transceiver"} ${t("st_" + (rig.status || "connecting"))}${rig.error ? ". " + t("r_" + rig.error) : ""}`; status.className = rig.status === "online" ? "good" : ""; });
-  if (me.sim) return h("section.panel", null, h("h2", null, "Transceiver, CAT"), h("p", null, t("simN")), status);
+  if (me.sim) return h("section.panel", null, h("h1", null, "Transceiver"), h("p", null, t("simN")), status);
   const makers = [...new Set(models.map((m) => m.maker))];
   const now = models.find((m) => m.id === s.rig.model) || models.find((m) => m.maker === "Yaesu" && /FTDX-?10$/.test(m.name)) || models[0] || {};
   const grade = (m) => (m.status === "Stable" ? "" : ` (${t(m.status === "Beta" ? "beta" : "alpha")})`);
@@ -543,23 +616,23 @@ function rigCard(s, models) {
   const port = h("select.i", { onchange: () => { addressBox.hidden = port.value !== "?"; } }, options([["", t("choose")], ...s.ports.map((p) => [p.id, p.name]), ["?", t("other")]], free ? "?" : s.rig.port));
   addressBox.hidden = !free;
   if (now.id) fill(now.id);
-  return card("Transceiver, CAT", t("saveCon"), async () => {
+  return card("Transceiver", t("saveCon"), async () => {
     await api("PUT", "rig", { model: Number(model.value), port: port.value === "?" ? address.value.trim() : port.value, baud: Number(baud.value), civ: icom() ? civ.value : "" });
   }, h("p", null, `${models.length} ${t("models")}`), h("div.two", null, field(t("maker"), maker), field(t("model"), model)), field(t("port"), port), addressBox,
   h("p", null, t("portN")), h("div.two", null, field(t("baud"), baud), civBox), status, h("div", null, h("button.b", { type: "button", onclick: () => draw() }, t("refresh"))));
 }
 
 function soundCard(s) {
-  if (me.sim) return "";
+  if (me.sim) return h("section.panel", null, h("h1", null, t("tSnd")), h("p", null, t("simA")));
   const missing = s.audio.device && !s.sounds.some((d) => d.id === s.audio.device) ? [[s.audio.device, s.audio.device]] : [];
   const guess = s.audio.device || (s.sounds.find((d) => /codec/i.test(d.name)) || {}).id || "";
   const pick = h("select.i", null, options([["", t("choose")], ...missing, ...s.sounds.map((d) => [d.id, d.name])], guess));
-  return card(t("sound"), t("save"), async () => { await api("PUT", "audio", { device: pick.value }); }, field(t("sound"), pick), h("p", null, t("soundN")), h("p", null, t("rigNote")));
+  return card(t("tSnd"), t("save"), async () => { await api("PUT", "audio", { device: pick.value }); s.audio.device = pick.value; update(); }, field(t("sound"), pick), h("p", null, t("soundN")), h("p", null, t("rigNote")));
 }
 
 function accessCard(s) {
   const until = new Date(s.tls.until + "T12:00:00Z").toLocaleDateString(lang, { day: "2-digit", month: "2-digit", year: "numeric" });
-  return h("section.panel", null, h("h2", null, t("access")), h("p.good", null, t("tlsOn")), h("p", null, `${t("tlsUntil")} ${until}`),
+  return h("section.panel", null, h("h1", null, t("access")), h("p.good", null, t("tlsOn")), h("p", null, `${t("tlsUntil")} ${until}`),
     h("p", null, `${t("valid")}: ${s.tls.names.filter((n) => !["localhost", "127.0.0.1", "::1"].includes(n)).join(", ")}`),
     h("p", null, t("tlsNote")), h("div.row", null, h("a.b.main", { href: "/api/easyrig-ca.crt", download: "easyrig-ca.crt" }, t("tlsGet"))),
     h("div", null, h("div.quiet", null, t("finger")), h("div.finger", null, s.tls.fingerprint)));
@@ -567,7 +640,7 @@ function accessCard(s) {
 
 function passwordCard() {
   const make = (kind) => h("input.i", { type: "password", autocomplete: kind, required: true }), old = make("current-password"), one = make("new-password"), two = make("new-password");
-  const box = card(t("pw"), t("pwChange"), async () => {
+  const box = card(h("h2", null, t("pw")), t("pwChange"), async () => {
     if (one.value !== two.value) throw new Error("same");
     await api("POST", "password", { old: old.value, new: one.value });
     old.value = one.value = two.value = "";

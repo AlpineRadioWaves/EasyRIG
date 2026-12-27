@@ -101,3 +101,20 @@ h3 { margin: 0; font-size: 14px; }
   .panel { padding: 16px; }
   .status { margin-left: 0; }
 }
+
+header nav button { text-transform: uppercase; }
+.setup { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 16px; align-items: stretch; }
+.setup .side { flex: 1 1 230px; flex-wrap: nowrap; flex-direction: column; padding: 10px; gap: 2px; }
+.setup .side button { min-height: 52px; padding: 6px 14px; display: flex; flex-direction: column; justify-content: center; text-align: left; color: var(--text); }
+.setup .side button[aria-current=page] { color: var(--accent); font-weight: 700; }
+.setup .side .quiet { font-size: 13px; font-weight: 400; overflow-wrap: anywhere; }
+.setup .body { flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; }
+.setup .body > .panel { flex: 1; padding: 24px 28px; }
+.setup .body h1 ~ h2 { margin-top: 10px; }
+.stack { display: flex; flex-direction: column; gap: 16px; }
+@media (max-width: 620px) {
+  .setup .side { flex: 1 1 100%; min-width: 0; flex-direction: row; overflow-x: auto; }
+  .setup .side button { flex: none; min-height: 44px; }
+  .setup .side .quiet { display: none; }
+  .setup .body > .panel { padding: 16px; }
+}
