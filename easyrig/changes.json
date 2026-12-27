@@ -1,5 +1,83 @@
 [
   {
+    "version": "0.22.1",
+    "date": "2026-12-27",
+    "notes": {
+      "de": [
+        "Anschluss für Transceiver, Rotor und Antenne sowie die Soundkarte sind jetzt auch in der Simulation sichtbar und auswählbar",
+        "DX-Cluster-Karte: Zoom mit dem Mausrad nur bei gedrückter STRG- oder COMMAND-Taste, das Fenster mit den Spots wird bei vielen Stationen breiter und lässt sich mit ESC schließen"
+      ],
+      "en": [
+        "The ports of transceiver, rotator and antenna and the sound card can now be seen and chosen in the simulation, too",
+        "DX cluster map: the mouse wheel only zooms while CTRL or COMMAND is held, the window with the spots gets wider for many stations and closes with ESC"
+      ],
+      "fr": [
+        "Les ports du transceiver, du rotor et de l’antenne ainsi que la carte son sont maintenant visibles aussi dans la simulation",
+        "Carte du DX cluster : zoom à la molette seulement avec CTRL ou COMMAND, la fenêtre des spots s’élargit s’il y a beaucoup de stations et se ferme avec ESC"
+      ],
+      "es": [
+        "Los puertos de transceptor, rotor y antena y la tarjeta de sonido se ven y eligen ahora también en la simulación",
+        "Mapa del DX cluster: la rueda solo hace zoom con CTRL o COMMAND, la ventana de spots se ensancha con muchas estaciones y se cierra con ESC"
+      ],
+      "pt": [
+        "As portas do transcetor, do rotor e da antena e a placa de som podem agora ser escolhidas também na simulação",
+        "Mapa do DX cluster: a roda do rato só faz zoom com CTRL ou COMMAND, a janela dos spots alarga com muitas estações e fecha com ESC"
+      ],
+      "nl": [
+        "De poorten van transceiver, rotor en antenne en de geluidskaart zijn nu ook in de simulatie te kiezen",
+        "DX-clusterkaart: het muiswiel zoomt alleen met CTRL of COMMAND, het venster met spots wordt breder bij veel stations en sluit met ESC"
+      ],
+      "da": [
+        "Porte til transceiver, rotor og antenne samt lydkortet kan nu også vælges i simuleringen",
+        "DX-clusterkort: musehjulet zoomer kun med CTRL eller COMMAND, vinduet med spots bliver bredere ved mange stationer og lukkes med ESC"
+      ],
+      "sv": [
+        "Portar för transceiver, rotor och antenn samt ljudkortet kan nu väljas även i simuleringen",
+        "DX-klusterkarta: mushjulet zoomar bara med CTRL eller COMMAND, fönstret med spottar blir bredare vid många stationer och stängs med ESC"
+      ],
+      "nb": [
+        "Porter for transceiver, rotor og antenne samt lydkortet kan nå også velges i simuleringen",
+        "DX-clusterkart: musehjulet zoomer bare med CTRL eller COMMAND, vinduet med spotter blir bredere ved mange stasjoner og lukkes med ESC"
+      ],
+      "ru": [
+        "Порты трансивера, поворотного устройства и антенны и звуковую карту теперь можно выбрать и в симуляции",
+        "Карта DX-кластера: колесо мыши меняет масштаб только с CTRL или COMMAND, окно спотов при большом числе станций становится шире и закрывается по ESC"
+      ],
+      "zh": [
+        "电台、旋转器、天线的端口以及声卡现在在模拟中也可以查看和选择",
+        "DX 集群地图：仅在按住 CTRL 或 COMMAND 时滚轮才缩放；电台较多时 spot 窗口会变宽，可用 ESC 关闭"
+      ],
+      "ja": [
+        "無線機、ローテーター、アンテナのポートとサウンドカードをシミュレーションでも選択できるようになりました",
+        "DX クラスター地図：CTRL または COMMAND を押している間だけホイールでズーム、局が多いとスポットの窓が横に広がり、ESC で閉じられます"
+      ],
+      "ko": [
+        "트랜시버, 로테이터, 안테나의 포트와 사운드 카드를 이제 시뮬레이션에서도 선택할 수 있습니다",
+        "DX 클러스터 지도: CTRL 또는 COMMAND를 누른 상태에서만 휠로 확대/축소, 무선국이 많으면 스팟 창이 넓어지고 ESC로 닫힙니다"
+      ],
+      "it": [
+        "Le porte di ricetrasmettitore, rotore e antenna e la scheda audio si possono ora scegliere anche nella simulazione",
+        "Mappa del DX cluster: la rotella fa zoom solo con CTRL o COMMAND, la finestra degli spot si allarga con molte stazioni e si chiude con ESC"
+      ],
+      "cs": [
+        "Porty transceiveru, rotátoru a antény i zvukovou kartu lze nyní vybrat také v simulaci",
+        "Mapa DX clusteru: kolečko zoomuje jen s klávesou CTRL nebo COMMAND, okno se spoty se při mnoha stanicích rozšíří a zavře se klávesou ESC"
+      ],
+      "pl": [
+        "Porty transceivera, rotora i anteny oraz kartę dźwiękową można teraz wybrać także w symulacji",
+        "Mapa DX clustera: kółko myszy przybliża tylko z CTRL lub COMMAND, okno spotów poszerza się przy wielu stacjach i zamyka klawiszem ESC"
+      ],
+      "hr": [
+        "Portovi primopredajnika, rotatora i antene te zvučna kartica sada se mogu odabrati i u simulaciji",
+        "Karta DX clustera: kotačić zumira samo uz CTRL ili COMMAND, prozor sa spotovima širi se kod mnogo postaja i zatvara tipkom ESC"
+      ],
+      "hu": [
+        "A rádió, a forgató és az antenna portja, valamint a hangkártya már a szimulációban is kiválasztható",
+        "DX cluster térkép: a görgő csak CTRL vagy COMMAND mellett nagyít, a spotok ablaka sok állomásnál szélesebb lesz, és ESC-kel bezárható"
+      ]
+    }
+  },
+  {
     "version": "0.22.0",
     "date": "2026-12-27",
     "notes": {

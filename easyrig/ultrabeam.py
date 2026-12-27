@@ -479,7 +479,7 @@ class Ultrabeam:
 
 
 def check_settings(raw, sim):
-    enabled, port = bool(raw.get("enabled")), "" if sim else valid_port(raw.get("port"))
+    enabled, port = bool(raw.get("enabled")), valid_port(raw.get("port"))
     if enabled and not sim and not port.startswith("/dev/"):
         raise ValueError("port")
     if raw.get("range") not in RANGES or raw.get("step") not in STEPS:

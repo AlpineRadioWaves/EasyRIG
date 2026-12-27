@@ -614,4 +614,6 @@ export default {
   mAge: "Spots des 60 dernières minutes",
   mGo: "Régler sur",
   oInfo: "Ouvrir les informations sur cette référence dans un nouvel onglet",
+  simP: "Le choix est enregistré mais n’est pas utilisé dans la simulation.",
+  mWheel: "molette : zoom",
 };

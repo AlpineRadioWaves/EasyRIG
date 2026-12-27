@@ -83,7 +83,7 @@ Transmitting is locked at first. The very first time, connect a **dummy load** a
 
 Switch it on under **DX-Cluster**. The Austrian node is filled in already, any other one works too. If your callsign is already signed in there with another program, enter a variant such as `OE1ABC-2`.
 
-The **DX-Cluster** page shows the spots as a list or on a map. On the map countries that are not in your log yet are red, those that are missing on the band or in the mode blue, the others green. Modes are counted as CW, voice and digital. A point stands in the middle of the country. Zoom with the mouse wheel or + and −, then drag. A click on a point shows the spots, with a button to tune to each of them.
+The **DX-Cluster** page shows the spots as a list or on a map. On the map countries that are not in your log yet are red, those that are missing on the band or in the mode blue, the others green. Modes are counted as CW, voice and digital. A point stands in the middle of the country. Zoom with + and − or with CTRL (COMMAND on a Mac) and the mouse wheel, then drag. A click on a point shows the spots, with a button to tune to each of them.
 
 The **xOTA** page fetches BOTA, POTA, TOTA and WWFF from the internet by itself. SOTA spots come from the DX cluster, so it has to be switched on for them.
 
@@ -218,7 +218,7 @@ Senden ist zunächst gesperrt. Beim allerersten Mal eine **Dummyload** anschlie�
 
 Unter **DX-Cluster** einschalten. Der Knoten des ÖVSV ist schon eingetragen, jeder andere geht auch. Ist dein Rufzeichen dort schon mit einem anderen Programm angemeldet, trage eine Variante wie `OE1ABC-2` ein.
 
-Die Seite **DX-Cluster** zeigt die Spots als Liste oder auf einer Karte. Auf der Karte sind Länder, die noch nicht in deinem Log stehen, rot, solche, die auf dem Band oder in der Betriebsart fehlen, blau, die übrigen grün. Gezählt wird nach CW, Sprache und Digital. Ein Punkt steht in der Mitte des Landes. Zoomen mit dem Mausrad oder + und −, dann ziehen. Ein Klick auf einen Punkt zeigt die Spots, mit einer Taste zum Einstellen.
+Die Seite **DX-Cluster** zeigt die Spots als Liste oder auf einer Karte. Auf der Karte sind Länder, die noch nicht in deinem Log stehen, rot, solche, die auf dem Band oder in der Betriebsart fehlen, blau, die übrigen grün. Gezählt wird nach CW, Sprache und Digital. Ein Punkt steht in der Mitte des Landes. Zoomen mit + und − oder mit STRG (am Mac COMMAND) und dem Mausrad, dann ziehen. Ein Klick auf einen Punkt zeigt die Spots, mit einer Taste zum Einstellen.
 
 Die Seite **xOTA** holt BOTA, POTA, TOTA und WWFF selbst aus dem Internet. SOTA-Spots kommen aus dem DX-Cluster, dafür muss er eingeschaltet sein.
 

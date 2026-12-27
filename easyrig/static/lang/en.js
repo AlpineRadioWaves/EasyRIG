@@ -614,4 +614,6 @@ export default {
   mAge: "Spots of the last 60 minutes",
   mGo: "Tune to",
   oInfo: "Open information about this reference in a new tab",
+  simP: "The choice here is stored but not used in the simulation.",
+  mWheel: "mouse wheel: zoom",
 };

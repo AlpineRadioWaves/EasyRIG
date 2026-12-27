@@ -614,4 +614,6 @@ export default {
   mAge: "Spots fra de seneste 60 minutter",
   mGo: "Indstil",
   oInfo: "Åbn oplysninger om denne reference i en ny fane",
+  simP: "Valget gemmes, men bruges ikke i simuleringen.",
+  mWheel: "musehjul: zoom",
 };

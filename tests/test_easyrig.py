@@ -29,6 +29,7 @@ sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
 from easyrig import audio, auth, bands, club, cluster, device, ft, ftx, hamlib, lookup, mail, origin, rig, rotor, sdr, sdr_worker, tx, ultrabeam, update, upload, weather, xota
+from easyrig import app as server
 from easyrig.app import Server
 from easyrig.bands import band_of
 from easyrig.certs import Certificates
@@ -572,6 +573,25 @@ class GitUpdateTest(unittest.IsolatedAsyncioTestCase):
         await updater._task
         self.assertEqual((updater.state(), len(restarted)), ("failed", 1))  # nothing of the user is overwritten
         self.assertEqual((folder / "b" / "easyrig" / "changes.json").read_text(), "changed by hand")
+
+
+class ChoiceTest(unittest.IsolatedAsyncioTestCase):
+    def test_sound_cards_of_a_mac(self):
+        raw = json.dumps({"SPAudioDataType": [{"_name": "coreaudio_device", "_items": [
+            {"_name": "MacBook Pro Speakers", "coreaudio_device_output": 2}, {"_name": "USB Audio CODEC", "coreaudio_device_input": 2}, {"_name": "USB Audio CODEC", "coreaudio_device_input": 2, "coreaudio_device_output": 2}]}]})
+        self.assertEqual(audio.parse_mac(raw), [{"id": "mac:USB Audio CODEC", "name": "USB Audio CODEC"}])
+        self.assertEqual(audio.parse_mac("{}"), [])
+
+    async def test_examples_only_in_the_simulation(self):
+        with mock.patch.object(audio, "_list_devices", mock.AsyncMock(return_value=[])):
+            self.assertEqual(await audio.list_devices(False), [])
+            self.assertEqual(len(await audio.list_devices(True)), 2)
+        with mock.patch.object(Path, "glob", lambda *_: []):
+            self.assertEqual(server.serial_ports(False), [])
+            self.assertTrue(all(device.valid_port(p["id"]) for p in server.serial_ports(True)))
+        files = {"cu.*": ["/dev/cu.usbserial-14201", "/dev/cu.Bluetooth-Incoming-Port", "/dev/cu.debug-console"]}
+        with mock.patch.object(Path, "glob", lambda _, pattern: [Path(p) for p in files.get(pattern, [])]):
+            self.assertEqual(server.serial_ports(True), [{"id": "/dev/cu.usbserial-14201", "name": "usbserial-14201"}])
 
 
 class SpotMapTest(unittest.TestCase):

@@ -166,7 +166,7 @@ def check_settings(raw, rotors, sim):
     known = next((r for r in rotors if r["id"] == model), None)
     if enabled and not known:
         raise ValueError("model")
-    port = "" if sim else valid_port(raw.get("port"))
+    port = valid_port(raw.get("port"))
     if enabled and not sim and not port:
         raise ValueError("port")
     return {"enabled": enabled, "model": model if known else 0, "maker": known["maker"] if known else "", "name": known["name"] if known else "",

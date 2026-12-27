@@ -614,4 +614,6 @@ export default {
   mAge: "Spotter fra de siste 60 minuttene",
   mGo: "Still inn",
   oInfo: "Åpne informasjon om denne referansen i en ny fane",
+  simP: "Valget lagres, men brukes ikke i simuleringen.",
+  mWheel: "musehjul: zoom",
 };

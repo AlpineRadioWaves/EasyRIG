@@ -614,4 +614,6 @@ export default {
   mAge: "Az utolsó 60 perc spotjai",
   mGo: "Hangolás",
   oInfo: "A referencia adatainak megnyitása új lapon",
+  simP: "A választás mentésre kerül, de a szimuláció nem használja.",
+  mWheel: "egérgörgő: nagyítás",
 };

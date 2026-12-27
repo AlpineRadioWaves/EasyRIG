@@ -614,4 +614,6 @@ export default {
   mAge: "Spoty za posledních 60 minut",
   mGo: "Naladit",
   oInfo: "Otevřít informace o této referenci v nové záložce",
+  simP: "Volba se uloží, ale v simulaci se nepoužije.",
+  mWheel: "kolečko myši: zoom",
 };

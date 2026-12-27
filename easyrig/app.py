@@ -46,12 +46,19 @@ def problem(word, status=400):
     return web.json_response({"error": word}, status=status)
 
 
-def serial_ports():
+SIM_PORTS = ("CP2105 Enhanced COM Port", "CP2105 Standard COM Port", "FT232R USB UART", "PL2303 Serial")  # for trying the settings without any device
+
+
+def serial_ports(sim=False):
     by_id = sorted(Path("/dev/serial/by-id").glob("*")) if Path("/dev/serial/by-id").is_dir() else []
     ports = [{"id": str(p), "name": p.name.replace("usb-", "", 1).replace("_", " ")} for p in by_id]
     seen = {str(p.resolve()) for p in by_id}
     for pattern in ("ttyUSB*", "ttyACM*", "ttyAMA*"):
         ports += [{"id": str(p), "name": p.name} for p in sorted(Path("/dev").glob(pattern)) if str(p) not in seen]
+    # On a Mac, only for the simulation so far.
+    ports += [{"id": str(p), "name": p.name[3:]} for p in sorted(Path("/dev").glob("cu.*")) if not re.search("bluetooth|debug|wlan", p.name, re.I)]
+    if sim and not ports:
+        ports = [{"id": "/dev/simulation%d" % i, "name": name + " (Simulation)"} for i, name in enumerate(SIM_PORTS)]
     return ports
 
 
@@ -738,7 +745,7 @@ class Server:
         info = await self._hash(self.certs.info)
         return web.json_response({
             "operator": None if mine is self else mine.config["station"], "station": self.config["station"], "rig": self.config["rig"], "rotor": self.config["rotor"], "antenna": self.config["antenna"], "rotors": self.rotors, "audio": self.config["audio"], "sdr": self.config["sdr"], "tx": self.config["tx"], "cluster": self._cluster_info(), "system": self.system.info(), "remote": self._remote(request), "services": services,
-            "ports": serial_ports(), "sounds": await audio.list_devices(), "tls": info, "club": self._club(), "mail": self._mail(),
+            "ports": serial_ports(self.sim), "sounds": await audio.list_devices(self.sim), "tls": info, "club": self._club(), "mail": self._mail(),
             "club_services": {**self.club_book.lookup.info(), **self.club_book.uploader.info()} if self.club_book else None})
 
     async def put_operator(self, request):
@@ -822,7 +829,7 @@ class Server:
 
     async def put_audio(self, request):
         device = str((await request.json()).get("device", ""))
-        if device and device not in [d["id"] for d in await audio.list_devices()]:
+        if device and device not in [d["id"] for d in await audio.list_devices(self.sim)]:
             return problem("device")
         self.config["audio"] = {"device": device}
         self.config.save()

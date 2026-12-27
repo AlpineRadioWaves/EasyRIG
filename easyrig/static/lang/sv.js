@@ -614,4 +614,6 @@ export default {
   mAge: "Spottar från de senaste 60 minuterna",
   mGo: "Ställ in",
   oInfo: "Öppna information om denna referens i en ny flik",
+  simP: "Valet sparas men används inte i simuleringen.",
+  mWheel: "mushjul: zooma",
 };

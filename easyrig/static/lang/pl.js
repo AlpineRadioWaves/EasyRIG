@@ -614,4 +614,6 @@ export default {
   mAge: "Spoty z ostatnich 60 minut",
   mGo: "Dostrój",
   oInfo: "Otwórz informacje o tej referencji w nowej karcie",
+  simP: "Wybór zostanie zapisany, ale w symulacji nie jest używany.",
+  mWheel: "kółko myszy: zoom",
 };

@@ -1422,8 +1422,9 @@ function spotMap(take) {
   const plus = h("button.b.small", { type: "button", "aria-label": "Zoom +", onclick: () => zoom(1 / 1.6) }, "+"), minus = h("button.b.small", { type: "button", "aria-label": "Zoom −", onclick: () => zoom(1.6) }, "−");
   const inside = (e) => { const r = svg.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, r.width]; };
   svg.addEventListener("wheel", (e) => {
-    if (!e.deltaY || (e.deltaY > 0 && !zoomed())) return; // otherwise the page scrolls
-    e.preventDefault();
+    if (!e.ctrlKey && !e.metaKey) return; // the page scrolls
+    e.preventDefault(); // otherwise the browser would zoom the page
+    if (!e.deltaY) return;
     const [u, v] = inside(e);
     zoom(e.deltaY < 0 ? 1 / 1.25 : 1.25, u, v);
   }, { passive: false });
@@ -1479,11 +1480,12 @@ function spotMap(take) {
   const close = () => { open = ""; details(); };
   const line = (s) => {
     const { rank, missing } = spotValue(s), mode = spotMode(s);
+    const said = [`DE ${s.de}`, s.text].filter(Boolean).join(": ");
     return h("div.spotline", null, h("div.row.apart", null, h("span.call", null, lens(s.call), h("strong", null, s.call)), h("strong", null, `${spotKhz(s)} kHz`)),
       h("div", null, [s.band, s.mode, new Date(s.time * 1000).toISOString().slice(11, 16) + " UTC"].filter(Boolean).join(", ")),
-      h("div.quiet", null, [`DE ${s.de}`, s.text].filter(Boolean).join(": ")),
-      h("div.rank." + rank, null, rank === "part" ? `${t("ftNew")}: ${missing.join(", ")}` : t(rank === "new" ? "mNew" : "mHave")),
-      h("button.b.small.main", { type: "button", title: t("dxTake"), onclick: () => take(s) }, `${t("mGo")}: ${spotKhz(s)} kHz${mode ? ", " + modeName(mode) : ""}`));
+      h("div.quiet.said", { title: said }, said),
+      h("div.act", null, h("div.rank." + rank, null, rank === "part" ? `${t("ftNew")}: ${missing.join(", ")}` : t(rank === "new" ? "mNew" : "mHave")),
+      h("button.b.small.main", { type: "button", title: t("dxTake"), onclick: () => take(s) }, t("mGo"), h("span.where", null, `: ${spotKhz(s)} kHz${mode ? ", " + modeName(mode) : ""}`))));
   };
   const details = () => {
     const list = lands.get(open) || [], first = list[0], now = open && open + list.map((s) => s.id).join();
@@ -1494,10 +1496,16 @@ function spotMap(take) {
     if (!first) return;
     card.setAttribute("aria-label", first.code ? countryName(first) : first.country);
     card.replaceChildren(h("div.row.apart", null, h("strong.nation", null, first.flag && h("img.flag", { src: `/static/flags/${first.flag}.svg`, alt: "", width: 28, height: 21 }), first.code ? countryName(first) : first.country),
-      h("button.b.small", { type: "button", "aria-label": t("hide"), title: t("hide"), onclick: close }, "×")), ...list.slice(0, 20).map(line));
+      h("button.b.small", { type: "button", "aria-label": t("hide"), title: `${t("hide")} (ESC)`, onclick: close }, "×")), h("div.spotlines", null, list.slice(0, 24).map(line)));
     // Beside the point, on the side with more room.
+    // With many spots it gets wider before it gets longer.
+    const room = box.clientWidth - 16, many = list.length > 2, high = Math.max(1, Math.floor((box.clientHeight - 80) / (many ? 98 : 146)));
+    const columns = Math.max(1, Math.min(Math.floor((room - 24) / 224), Math.ceil(Math.min(list.length, 24) / high))), wide = Math.min(room, columns === 1 ? 290 : columns * 229 + 24);
+    card.classList.toggle("compact", many);
+    card.style.setProperty("--columns", columns);
     const left = Math.min(100, Math.max(0, (mapX(first.lon) - view.x) / view.w * 100)), top = (mapY(first.lat) - view.y) / view.w / 0.44 * 100;
-    Object.assign(card.style, { left: left < 50 ? left + 2 + "%" : "", right: left < 50 ? "" : 102 - left + "%", top: top < 50 ? "8px" : "", bottom: top < 50 ? "" : "8px" });
+    const at = left / 100 * box.clientWidth, x = left < 50 ? at + 20 : at - 20 - wide;
+    Object.assign(card.style, { width: wide + "px", left: Math.min(room + 8 - wide, Math.max(8, x)) + "px", top: many || top < 50 ? "8px" : "", bottom: many || top < 50 ? "" : "8px" });
   };
   const show = (found) => {
     if (!worked.places) return 0; // before the log is known everything would look new
@@ -1523,9 +1531,14 @@ function spotMap(take) {
     details();
     return lands.size;
   };
+  const escape = (e) => {
+    if (!svg.isConnected) document.removeEventListener("keydown", escape);
+    else if (e.key === "Escape" && open && !e.defaultPrevented) { e.preventDefault(); const land = open; close(); [...dots.children].find((el) => el.dataset.land === land)?.focus({ preventScroll: true }); }
+  };
+  setTimeout(() => document.addEventListener("keydown", escape));
   sky();
   look();
-  const legend = h("div.row.maplegend", null, [["new", "mNew"], ["part", "mPart"], ["have", "mHave"]].map(([rank, key]) => h("span", null, h("i." + rank), t(key))), h("span.quiet", null, t("mAge")));
+  const legend = h("div.row.maplegend", null, [["new", "mNew"], ["part", "mPart"], ["have", "mHave"]].map(([rank, key]) => h("span", null, h("i." + rank), t(key))), h("span.quiet", null, t("mAge")), h("span.quiet", null, `${/Mac|iP/.test(navigator.platform) ? "COMMAND" : lang === "de" ? "STRG" : "CTRL"} + ${t("mWheel")}`));
   return { box: h("div", null, box, legend), show, sky };
 }
 
@@ -2052,7 +2065,7 @@ function rotorCard(s) {
   const port = portPicker(s.ports, c.port), baud = h("select.i", null, options([[0, t("auto")], ...[600, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 460800].map((b) => [b, b])], c.baud));
   const stop = number(c.stop, 0, 359), offset = number(c.offset, -180, 180), beam = number(c.beam, 10, 180);
   const rest = h("div.stack.close", { hidden: !c.enabled }, h("p", null, `${s.rotors.length} ${t("models")}`), h("div.fields", null, field(t("maker"), maker), field(t("proto"), model)),
-    me.sim ? h("p", null, t("rotSim")) : [h("div.fields", null, port.box, field(t("baud"), baud)), h("p", null, t("rotNet"))],
+    h("div.fields", null, port.box, field(t("baud"), baud)), h("p", null, t("rotNet")), me.sim && h("p", null, `${t("rotSim")} ${t("simP")}`),
     h("div.fields", null, field(t("stopAt") + " (°)", stop), field(t("offs") + " (°)", offset), field(t("beam") + " (°)", beam)), h("p", null, t("rotStopN")));
   return card("Rotor", t("saveCon"), async () => {
     s.rotor = await api("PUT", "rotor", { enabled: on.checked, model: Number(model.value), port: port.value(), baud: Number(baud.value), stop: stop.value, offset: offset.value, beam: beam.value });
@@ -2063,7 +2076,7 @@ function antennaCard(s) {
   const c = s.antenna, on = h("input", { type: "checkbox", checked: c.enabled, onchange: () => { rest.hidden = !on.checked; } });
   const range = h("select.i", null, options([["20", "Ultrabeam 6-20 m"], ["40", "Ultrabeam 6-40 m"]], c.range)), port = portPicker(s.ports, c.port);
   const step = h("select.i", null, options([[0, t("now")], [25, "25 kHz"], [50, "50 kHz"], [100, "100 kHz"]], c.step));
-  const rest = h("div.stack.close", { hidden: !c.enabled }, h("div.fields", null, field(t("antT"), range), field(t("step"), step)), me.sim ? h("p", null, t("antSim")) : h("div.fields", null, port.box), h("p", null, t("antN")));
+  const rest = h("div.stack.close", { hidden: !c.enabled }, h("div.fields", null, field(t("antT"), range), field(t("step"), step)), h("div.fields", null, port.box), me.sim && h("p", null, `${t("antSim")} ${t("simP")}`), h("p", null, t("antN")));
   return card(t("antenna"), t("saveCon"), async () => {
     s.antenna = await api("PUT", "antenna", { enabled: on.checked, range: range.value, step: Number(step.value), port: port.value() });
   }, h("p", null, t("showN")), h("label.row", null, on, t("hasUb")), rest, stateLine(antenna, () => "Ultrabeam"));
@@ -2093,8 +2106,8 @@ function rigCard(s, models) {
   if (now.id) fill(now.id);
   return card("Transceiver", t("saveCon"), async () => {
     await api("PUT", "rig", { model: Number(model.value), port: port.value(), baud: Number(baud.value) || 0, civ: icom() ? civ.value : "" });
-  }, h("p", null, `${models.length} ${t("models")}`), h("div.two", null, field(t("maker"), maker), field(t("model"), model)), me.sim ? h("p", null, t("simN")) : [port.box, h("p", null, t("portN")), h("div.two", null, field(t("baud"), baud), civBox)], status,
-  !me.sim && h("div", null, h("button.b", { type: "button", onclick: () => draw() }, t("refresh"))));
+  }, h("p", null, `${models.length} ${t("models")}`), h("div.two", null, field(t("maker"), maker), field(t("model"), model)), port.box, h("p", null, t("portN")), h("div.two", null, field(t("baud"), baud), civBox), me.sim && h("p", null, `${t("simN")} ${t("simP")}`), status,
+  h("div", null, h("button.b", { type: "button", onclick: () => draw() }, t("refresh"))));
 }
 
 function soundCard(s) {
@@ -2113,11 +2126,10 @@ function soundCard(s) {
     if (!receiver.error) note.textContent = receiver.on && db > -3 ? t("lvlHigh") : t("lvlN");
   }, 100);
   const meter = [h("div.row", null, test, h("span", null, t("lvl")), level), h("div.track", null, bar), note];
-  if (me.sim) return h("section.panel", null, h("h1", null, t("sound")), h("p", null, t("simA")), meter);
   const missing = s.audio.device && !s.sounds.some((d) => d.id === s.audio.device) ? [[s.audio.device, s.audio.device]] : [];
   const guess = s.audio.device || (s.sounds.find((d) => /codec/i.test(d.name)) || {}).id || "";
   const pick = h("select.i", null, options([["", t("choose")], ...missing, ...s.sounds.map((d) => [d.id, d.name])], guess));
-  return card(t("sound"), t("save"), async () => { await api("PUT", "audio", { device: pick.value }); s.audio.device = pick.value; update(); }, field(t("sound"), pick), h("p", null, t("soundN")), h("p", null, t("rigNote")), meter);
+  return card(t("sound"), t("save"), async () => { await api("PUT", "audio", { device: pick.value }); s.audio.device = pick.value; update(); }, field(t("sound"), pick), me.sim ? h("p", null, `${t("simA")} ${t("simP")}`) : [h("p", null, t("soundN")), h("p", null, t("rigNote"))], meter);
 }
 
 function txCard(s) {

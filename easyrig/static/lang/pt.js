@@ -614,4 +614,6 @@ export default {
   mAge: "Spots dos últimos 60 minutos",
   mGo: "Sintonizar",
   oInfo: "Abrir informações sobre esta referência num novo separador",
+  simP: "A escolha é guardada, mas não é usada na simulação.",
+  mWheel: "roda do rato: zoom",
 };

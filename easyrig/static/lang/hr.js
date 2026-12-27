@@ -614,4 +614,6 @@ export default {
   mAge: "Spotovi zadnjih 60 minuta",
   mGo: "Podesi",
   oInfo: "Otvori podatke o ovoj referenci u novoj kartici",
+  simP: "Odabir se sprema, ali se u simulaciji ne koristi.",
+  mWheel: "kotačić miša: zum",
 };

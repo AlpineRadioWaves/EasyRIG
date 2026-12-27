@@ -614,4 +614,6 @@ export default {
   mAge: "Spots van de laatste 60 minuten",
   mGo: "Instellen",
   oInfo: "Informatie over deze referentie in een nieuw tabblad openen",
+  simP: "De keuze wordt opgeslagen, maar in de simulatie niet gebruikt.",
+  mWheel: "muiswiel: zoomen",
 };

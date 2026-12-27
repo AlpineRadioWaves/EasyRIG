@@ -5,6 +5,7 @@ Mono, except in split at a radio with two receivers: then the left ear hears VFO
 
 import array
 import asyncio
+import json
 import logging
 import math
 import random
@@ -28,8 +29,27 @@ def parse_cards(text):
     return cards
 
 
-async def list_devices():
+def parse_mac(text):
+    """The names of the inputs from `system_profiler SPAudioDataType -json`."""
+    groups = json.loads(text).get("SPAudioDataType") or []
+    names = [item["_name"] for group in groups for item in group.get("_items") or [] if item.get("coreaudio_device_input")]
+    return [{"id": "mac:" + name, "name": name} for name in dict.fromkeys(names)]
+
+
+async def list_devices(sim=False):
+    """In the simulation nothing is opened, the choice can only be tried."""
+    found = await _list_devices(sim)
+    return found or ([{"id": "sim:codec", "name": "USB Audio CODEC (Simulation)"}, {"id": "sim:other", "name": "USB PnP Sound Device (Simulation)"}] if sim else [])
+
+
+async def _list_devices(sim):
     if not shutil.which("arecord"):
+        if sim and shutil.which("system_profiler"):
+            try:
+                proc = await asyncio.create_subprocess_exec("system_profiler", "SPAudioDataType", "-json", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+                return parse_mac((await asyncio.wait_for(proc.communicate(), 10))[0].decode(errors="replace"))
+            except (OSError, ValueError, KeyError, TypeError, AttributeError, asyncio.TimeoutError) as err:
+                log.info("sound cards: %s", err)
         return []
     proc = await asyncio.create_subprocess_exec("arecord", "-l", env={"LC_ALL": "C", "PATH": "/usr/bin:/bin"},
                                                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
