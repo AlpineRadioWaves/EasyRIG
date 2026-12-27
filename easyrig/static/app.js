@@ -4,6 +4,7 @@ import { Fall, LOW, HIGH } from "/static/digital.js";
 import { Spectrum } from "/static/spectrum.js";
 import { Microphone } from "/static/mic.js";
 import { LAND, BORDERS } from "/static/world.js";
+import { cwPage } from "/static/cw.js";
 import { winlinkPage, winlinkCard, modemCards, formsCard } from "/static/winlink.js";
 
 // -- helpers ---------------------------------------------------------------
@@ -83,7 +84,7 @@ async function api(method, path, body) {
 // -- state -----------------------------------------------------------------
 
 const app = document.getElementById("app");
-const rig = {}, rotor = {}, antenna = {}, sdr = {}, tx = {}, cluster = {}, ft = {}, winlink = {};
+const rig = {}, rotor = {}, antenna = {}, sdr = {}, tx = {}, cluster = {}, ft = {}, winlink = {}, cw = {};
 let spots = [], newest = 0; // of the DX cluster
 let me = {}, tab = "station", live = [], socket = null, connected = false, capsKey = "", ticker = null;
 let message = "", messageOf = "rig", messageTimer = 0, draft = {};
@@ -186,6 +187,7 @@ function connect() {
     Object.assign(cluster, data.cluster);
     Object.assign(ft, data.ft);
     Object.assign(winlink, data.winlink);
+    Object.assign(cw, data.cw);
     if (data.lines) { ftLines = [...ftLines, ...data.lines].slice(-400); ftNew?.(data.lines); }
     askLog();
     if (data.spots) { spots = [...data.spots.reverse(), ...spots].slice(0, 1000); newSpots?.(); }
@@ -210,7 +212,7 @@ function connect() {
 // -- frame -----------------------------------------------------------------
 
 function tabs() {
-  return [["station", t("station")], ["digital", "FT8 / FT4 / FT2"], ["winlink", "Winlink"], ["cluster", "DX-Cluster"],
+  return [["station", t("phone")], ["cw", "CW"], ["digital", "FT8 / FT4 / FT2"], ["winlink", "Winlink"], ["cluster", "DX-Cluster"],
     ["xota", "xOTA"], ["weather", t("wx")], ["log", t("logbook")], ["settings", t("settings")], ["about", "ABOUT"]];
 }
 
@@ -282,7 +284,7 @@ function draw() {
   spectrum.wanted = false;
   setTimeout(() => { if (watched && !spectrum.wanted) spectrum.close(); });
   if (!me.login) { receiver.on && receiver.stop(); app.replaceChildren(...gate()); return; }
-  const pages = { station: stationPage, digital: digitalPage, cluster: clusterPage, log: logPage, weather: weatherPage, xota: xotaPage, winlink: mailPage, settings: settingsPage, about: aboutPage };
+  const pages = { station: stationPage, cw: morsePage, digital: digitalPage, cluster: clusterPage, log: logPage, weather: weatherPage, xota: xotaPage, winlink: mailPage, settings: settingsPage, about: aboutPage };
   const status = h("span");
   live.push(() => { status.textContent = `${rig.name || "Transceiver"} ${t("st_" + (rig.status || "connecting"))}`; });
   const picker = languagePicker();
@@ -491,7 +493,7 @@ function slimRig(onBand, open) {
   return h("section.panel.tight", { "aria-label": "Transceiver" }, h("div.row.apart", null, h("div.row.slimrow", null, at, what, pick), h("div.row.slimrow", null, level, open)), edgeNote(), note);
 }
 
-function rigPanel(onBand, fold) {
+function rigPanel(onBand, fold, own) {
   if (rig.status !== "online") {
     const reason = h("p");
     live.push(() => { reason.textContent = rig.status === "unset" ? t("noRigN") : t(rig.error ? "r_" + rig.error : "st_" + (rig.status || "connecting")); });
@@ -510,7 +512,7 @@ function rigPanel(onBand, fold) {
       live.push(() => press(b, rig.band === name));
       return b;
     })), modes(), vfos(), flip))),
-    knobs(), tx.enabled && !onBand && transmitBar(), note);
+    own ? h("div.knobs.roomy", null, own(knobList())) : knobs(), tx.enabled && !onBand && !own && transmitBar(), note);
 }
 
 /** One VFO. Both have their fixed place; the one in use is highlighted and can be tuned, a click on the other switches to it, the mouse wheel tunes both. */
@@ -739,7 +741,13 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") mic.press(
 const USUAL = { USB: 2400, LSB: 2400, CW: 500, CWR: 500, RTTY: 500, RTTYR: 500, PKTUSB: 3000, PKTLSB: 3000, AM: 9000, AMN: 6000, FM: 16000, FMN: 9000, PKTFM: 16000, PKTFMN: 9000 };
 
 function knobs() {
-  const { levels, funcs, widths } = rig.caps, list = [];
+  const list = Object.entries(knobList()).filter(([name]) => name !== "CWPITCH").map(([, make]) => make()); // a control is only made where it is shown
+  return list.length ? h("div.knobs", null, list) : null;
+}
+
+/** Name -> control, in the usual order; only what this radio has. */
+function knobList() {
+  const { levels, funcs, widths } = rig.caps, list = {};
   const percent = (v) => Math.round(v * 100) + " %", hertz = (v) => Math.round(v) + " Hz", voice = () => VOICE.includes(rig.mode);
   const level = (name, label, text, usable, func, normal) => {
     if (!levels[name]) return;
@@ -747,8 +755,8 @@ function knobs() {
     let step = levels[name].step || (max - min) / 100;
     if (step < 1) step = (max - min) / Math.round((max - min) / step); // 0.003922 would end at 99.6 %, 1/255 reaches 100 %
     // Some radios report 1..3200 in steps of 10; the slider should still stop at 1000, not at 1001.
-    list.push(knob({ name, label, min: step >= 1 ? Math.ceil(min / step) * step : min, max, step, func: funcs.includes(func) && func, usable, text, normal: normal === undefined ? null : () => normal,
-      read: () => rig.levels[name], write: (value) => ({ cmd: "level", name, value }) }));
+    list[name] = () => knob({ name, label, min: step >= 1 ? Math.ceil(min / step) * step : min, max, step, func: funcs.includes(func) && func, usable, text, normal: normal === undefined ? null : () => normal,
+      read: () => rig.levels[name], write: (value) => ({ cmd: "level", name, value }) });
   };
   level("MICGAIN", t("mic"), percent, voice);
   level("COMP", t("comp"), percent, voice, "COMP");
@@ -757,14 +765,15 @@ function knobs() {
     // The steps differ from mode to mode, the slider moves along the list.
     const steps = () => widths[rig.mode] || [];
     const closest = (width) => steps().reduce((best, w, i, all) => (Math.abs(w - width) < Math.abs(all[best] - width) ? i : best), 0);
-    list.push(knob({ name: "width", label: t("flt"), min: 0, max: () => Math.max(1, steps().length - 1), step: 1, usable: () => steps().length > 1,
+    list.width = () => knob({ name: "width", label: t("flt"), min: 0, max: () => Math.max(1, steps().length - 1), step: 1, usable: () => steps().length > 1,
       text: (i) => (hold("width").active() ? steps()[i] ?? rig.width : rig.width) + " Hz", read: () => closest(rig.width), write: (i) => ({ cmd: "width", value: steps()[i] }),
-      normal: () => closest(USUAL[rig.mode] || 2400) }));
+      normal: () => closest(USUAL[rig.mode] || 2400) });
   }
   const filter = () => !!widths[rig.mode];
   level("IF", "Shift", (v) => (v > 0 ? "+" : "") + hertz(v), filter, "", 0);
   level("NOTCHF", "Notch", hertz, filter, "MN", 1500);
-  return list.length ? h("div.knobs", null, list) : null;
+  level("CWPITCH", t("cwPitch"), hertz, () => true, "", 600);
+  return list;
 }
 
 function powerKnob() {
@@ -788,7 +797,7 @@ function knob({ name, label, min, max, step, func, usable, text, read, write, no
   if (check && reset) check.setAttribute("aria-label", label);
   const box = h("div.knob", null, h("div", null, title, value), slider);
   live.push(() => {
-    const ok = usable() && (!rig.ptt || (tx.on && ["MICGAIN", "COMP", "RFPOWER"].includes(name)));
+    const ok = usable() && (!rig.ptt || (tx.on && ["MICGAIN", "COMP", "RFPOWER", "cwspeed"].includes(name)));
     box.classList.toggle("off", !ok);
     if (check) { check.checked = !!rig.funcs[func]; check.disabled = !ok; }
     slider.disabled = !ok || (check && !check.checked);
@@ -815,7 +824,8 @@ app.addEventListener("wheel", (e) => {
 
 // -- station ---------------------------------------------------------------
 
-function stationPage() {
+/** Loudness, the switch for receiving and the spectrum or the sound below it. */
+function receivePanel(power) {
   const volume = h("input", { type: "range", "aria-label": t("vol"), min: 0, max: 1, step: 0.01, value: receiver.volume,
     oninput: (e) => { receiver.setVolume(Number(e.target.value)); store.set("volume", e.target.value); } });
   const button = h("button.b.main", { type: "button", onclick: () => (receiver.on ? receiver.stop() : receiver.start().catch(() => { receiver.stop(); say(fail("other")); })) });
@@ -824,9 +834,17 @@ function stationPage() {
   const show = (view) => { store.set("view", view); draw(); };
   const heading = !sdr.enabled ? h("h2", null, t("wf")) : h("div.equal.views", { role: "group" }, [["sdr", t("spec")], ["audio", "Audio"]].map(([id, name]) =>
     h("button.b", { type: "button", "aria-pressed": String((id === "sdr") === wide), onclick: () => show(id) }, name)));
-  return [h("main", null, rigPanel(),
-    h("section.panel.tight", null, h("div.row.controls", null, heading, button, h("div.knob.volume", null, h("div", null, t("vol")), volume), powerKnob()), wide ? bandView() : audioView()),
-    logPanels()), side()];
+  return h("section.panel.tight", null, h("div.row.controls", null, heading, button, h("div.knob.volume", null, h("div", null, t("vol")), volume), power), wide ? bandView() : audioView());
+}
+
+function stationPage() {
+  return [h("main", null, rigPanel(), receivePanel(powerKnob()), logPanels()), side()];
+}
+
+function morsePage() {
+  const page = cwPage({ h, t, api, fail, store, rig, tx, cw, me, press, knob, command, powerKnob, draft: () => draft, mine: () => logNow().call || me.station.call || "", live: (f) => live.push(f), update, options, field, here: () => tab === "cw" && me.login,
+    note: () => (messageOf === "cw" ? message : ""), goSettings: () => { tab = "settings"; setting = "tx"; draw(); } });
+  return [h("main", null, rigPanel(null, null, page.knobs), h("div.cwpair", null, receivePanel(), page.panel), logPanels()), side()];
 }
 
 function audioView() {
@@ -1108,7 +1126,7 @@ function editQso(q, after) {
 
 function logPanels() {
   const note = h("p.note", { role: "status" }), about = h("p.about"), title = h("h2"), rows = h("tbody"), none = h("p", null, t("noneYet")), stop = h("p.error", { role: "alert", hidden: true });
-  const text = (key, attrs) => h("input.i", { value: draft[key] || "", maxlength: 60, autocomplete: "off", ...attrs, oninput: (e) => { draft[key] = e.target.value; } });
+  const text = (key, attrs) => h("input.i", { "data-key": key, value: draft[key] || "", maxlength: 60, autocomplete: "off", ...attrs, oninput: (e) => { draft[key] = e.target.value; } });
   const call = text("call", { required: true, maxlength: 20, autocapitalize: "characters", spellcheck: "false" });
   const f = { name: text("name"), qth: text("qth"), locator: text("locator", { maxlength: 8 }), comment: text("comment", { maxlength: 200 }) };
   const rst = { rst_sent: text("rst_sent", { maxlength: 6 }), rst_rcvd: text("rst_rcvd", { maxlength: 6 }) };
@@ -1855,7 +1873,7 @@ function settingsPage() {
       ["rotor", "Rotor", () => (rotor.enabled ? rotor.name || t("st_unset") : t("none")), h("div.stack", null, rotorCard(s), targetsCard())],
       ["ant", t("antenna"), () => (antenna.enabled ? antenna.name : t("none")), antennaCard(s)],
       ["snd", t("tSnd"), () => [me.sim ? t("sim") : (s.sounds.find((d) => d.id === s.audio.device) || {}).name || t("st_unset"), sdr.enabled && sdr.name].filter(Boolean).join(", "), h("div.stack", null, soundCard(s), sdrCard(s))],
-      ["tx", t("tTx"), () => (tx.enabled ? `SWR ${tx.swr.toLocaleString(lang, { minimumFractionDigits: 1 })}, ${tx.seconds} s` : t("txIsOff")), txCard(s)],
+      ["tx", t("tTx"), () => (tx.enabled ? `SWR ${tx.swr.toLocaleString(lang, { minimumFractionDigits: 1 })}, ${tx.seconds} s` : t("txIsOff")), h("div.stack", null, txCard(s), keyerCard(s))],
       ["third", "Third Party Integration", accounts, h("div.stack", null, thirdPartyCard(s, "own"), s.club_services && s.club.call && thirdPartyCard(s, "club"))],
       ["wl", "Winlink", () => s.winlink.call || t("st_unset"), winlinkCard(kit, s)],
       ["modems", "Modems", () => [s.modems.telnet.enabled && "Telnet", s.modems.pactor.enabled && "PACTOR", s.modems.varahf.enabled && "VARA HF", s.modems.varafm.enabled && "VARA FM", s.modems.packet.enabled && "Packet"].filter(Boolean).join(", ") || t("none"), h("div.stack", null, modemCards(kit, s), formsCard(kit))],
@@ -2155,6 +2173,14 @@ function txCard(s) {
   h("div.fields", null, field(t("txSwr"), swr), field(t("txTime"), seconds), field(t("txPower"), power)), h("p", null, t("txSwrN")),
   h("h2", null, t("txBands")), h("div.row.ticks", null, bands.map(([name, b]) => h("label.row", null, b, name))), h("p", null, t("txBandsN")),
   h("label.row", null, limits, t("txLimits")), region, h("p", null, t("txLimitsN")), h("h2", null, "Yaesu FTDX10, FTDX101"), h("p", null, t("txFtdx10")));
+}
+
+/** Where the key of the radio is. */
+function keyerCard(s) {
+  const port = portPicker(s.ports, s.keyer.port), line = h("select.i", null, options([["dtr", "DTR"], ["rts", "RTS"]], s.keyer.line)), state = h("p");
+  live.push(() => { state.textContent = ["cable", "busy"].includes(cw.status) ? t("r_" + cw.status) : cw.status === "offline" ? t("noRig") : t("cw_" + (cw.status || "unset")); state.className = cw.status === "online" ? "good" : ""; });
+  return card(t("cwKey"), t("save"), async () => { s.keyer = await api("PUT", "keyer", { port: port.value(), line: line.value }); }, h("p", null, t("cwKeyN")), h("div.fields", null, port.box, field(t("cwLine"), line)),
+    h("p", null, t("cwKeyY")), h("p.warn", null, t("cwKeyW")), state);
 }
 
 function clusterCard(s) {

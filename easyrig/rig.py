@@ -18,8 +18,8 @@ from .hamlib import RigError
 
 log = logging.getLogger("easyrig.rig")
 
-LEVELS = ("MICGAIN", "COMP", "RF", "RFPOWER", "IF", "NOTCHF")
-WHOLE = ("IF", "NOTCHF")
+LEVELS = ("MICGAIN", "COMP", "RF", "RFPOWER", "IF", "NOTCHF", "CWPITCH")
+WHOLE = ("IF", "NOTCHF", "CWPITCH")
 FUNCS = ("COMP", "MN")
 FTDX10, FTDX101 = 1042, (1040, 1044)
 # Menu items of some Yaesus for SSB: transmit audio from the rear, and there from USB. With that the front
@@ -78,7 +78,7 @@ class SimLink:
         self.a, self.b = caps["pair"] or ("VFOA", "VFOB")
         self.vfo, self.split, self.both = self.a, False, False
         self.data = {self.a: [freq, mode, self._width(mode)], self.b: [freq + 20000, mode, self._width(mode)]}
-        start = {"MICGAIN": 0.45, "COMP": 0.35, "RF": 1.0, "RFPOWER": 0.8, "IF": 0, "NOTCHF": 1000}
+        start = {"MICGAIN": 0.45, "COMP": 0.35, "RF": 1.0, "RFPOWER": 0.8, "IF": 0, "NOTCHF": 1000, "CWPITCH": 600}
         self.level = {k: max(v["min"], min(v["max"], start[k])) for k, v in caps["levels"].items()}
         self.func = {f: int(f == "COMP") for f in caps["funcs"]}
         self.s, self.ptt, self.voice = -15.0, False, lambda: 0.0

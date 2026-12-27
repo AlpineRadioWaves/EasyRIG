@@ -1,5 +1,101 @@
 [
   {
+    "version": "0.29.0",
+    "date": "2026-12-27",
+    "notes": {
+      "de": [
+        "Neuer Tab CW: Text eintippen oder F1 bis F8 drücken, mit Mithörton und sofortigem Stopp",
+        "Üben ohne zu senden",
+        "Der Tab STATION heißt jetzt PHONIE"
+      ],
+      "en": [
+        "New tab CW: type text or press F1 to F8, with sidetone and immediate stop",
+        "Practice without transmitting",
+        "The tab STATION is now called PHONE"
+      ],
+      "fr": [
+        "Nouvel onglet CW : saisir du texte ou F1 à F8, avec écoute locale et arrêt immédiat",
+        "S’exercer sans émettre",
+        "L’onglet STATION s’appelle maintenant PHONIE"
+      ],
+      "es": [
+        "Nueva pestaña CW: escribir texto o F1 a F8, con tono local y parada inmediata",
+        "Practicar sin transmitir",
+        "La pestaña ESTACIÓN se llama ahora FONÍA"
+      ],
+      "pt": [
+        "Novo separador CW: escrever texto ou F1 a F8, com tom local e paragem imediata",
+        "Praticar sem emitir",
+        "O separador ESTAÇÃO chama-se agora FONIA"
+      ],
+      "it": [
+        "Nuova scheda CW: scrivere testo o F1-F8, con tono locale e arresto immediato",
+        "Esercizio senza trasmettere",
+        "La scheda STAZIONE ora si chiama FONIA"
+      ],
+      "nl": [
+        "Nieuw tabblad CW: tekst typen of F1 tot F8, met meeluistertoon en directe stop",
+        "Oefenen zonder te zenden",
+        "Het tabblad STATION heet nu FONIE"
+      ],
+      "da": [
+        "Ny fane CW: skriv tekst eller tryk F1 til F8, med medhør og øjeblikkeligt stop",
+        "Øv uden at sende",
+        "Fanen STATION hedder nu FONIE"
+      ],
+      "sv": [
+        "Ny flik CW: skriv text eller tryck F1 till F8, med medhörning och omedelbart stopp",
+        "Öva utan att sända",
+        "Fliken STATION heter nu FONI"
+      ],
+      "nb": [
+        "Ny fane CW: skriv tekst eller trykk F1 til F8, med medhør og umiddelbar stopp",
+        "Øv uten å sende",
+        "Fanen STASJON heter nå FONI"
+      ],
+      "cs": [
+        "Nová karta CW: psaní textu nebo F1 až F8, s příposlechem a okamžitým zastavením",
+        "Cvičení bez vysílání",
+        "Karta STANICE se nyní jmenuje FONIE"
+      ],
+      "pl": [
+        "Nowa karta CW: wpisywanie tekstu lub F1 do F8, z podsłuchem i natychmiastowym zatrzymaniem",
+        "Ćwiczenie bez nadawania",
+        "Karta STACJA nazywa się teraz FONIA"
+      ],
+      "hr": [
+        "Nova kartica CW: upis teksta ili F1 do F8, s kontrolnim tonom i trenutnim zaustavljanjem",
+        "Vježbanje bez odašiljanja",
+        "Kartica POSTAJA sada se zove FONIJA"
+      ],
+      "hu": [
+        "Új CW lap: szöveg beírása vagy F1-F8, önhallgatással és azonnali leállítással",
+        "Gyakorlás adás nélkül",
+        "Az ÁLLOMÁS lap neve mostantól FÓNIA"
+      ],
+      "ru": [
+        "Новая вкладка CW: ввод текста или F1-F8, самоконтроль и мгновенная остановка",
+        "Тренировка без передачи",
+        "Вкладка СТАНЦИЯ теперь называется ТЕЛЕФОНИЯ"
+      ],
+      "zh": [
+        "新增 CW 标签页：输入文本或按 F1 至 F8，带侧音并可立即停止",
+        "不发射的练习模式",
+        "“电台”标签页现改名为“话音”"
+      ],
+      "ja": [
+        "新しいタブ CW：文字入力または F1～F8、サイドトーンと即時停止に対応",
+        "送信せずに練習可能",
+        "タブ「ステーション」は「電話」に改名"
+      ],
+      "ko": [
+        "새 CW 탭: 텍스트 입력 또는 F1~F8, 사이드톤과 즉시 중지",
+        "송신 없이 연습",
+        "‘무선국’ 탭의 이름이 ‘전화’로 변경"
+      ]
+    }
+  },
+  {
     "version": "0.28.0",
     "date": "2026-12-27",
     "notes": {

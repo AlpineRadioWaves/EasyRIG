@@ -22,7 +22,7 @@ from .lookup import SERVICES, Lookup
 from .origin import Origins
 from .logbook import Logbook, LogError
 from .mailbox import MailError
-from . import club, cluster, forms, mail, packet, pactor, pat, rotor, sdr, tx, ultrabeam, winlink
+from . import club, cluster, cw, forms, mail, packet, pactor, pat, rotor, sdr, tx, ultrabeam, winlink
 from .rig import Rig, check_settings
 from .tasks import end
 from .system import System, characters, size
@@ -35,8 +35,8 @@ log = logging.getLogger("easyrig")
 STATIC = Path(__file__).parent / "static"
 OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset", "/api/busy"}
 # All that the users of a club station may do, everything else is for the administrator.
-FOR_USERS = re.compile(r"GET (/ws|/ws/audio|/ws/spectrum|/ws/mic|/api/(spots|lines|worked|weather|xota|settings|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|gateways/\w+|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
-                       r"|POST /api/(log|log/import|log/\d+/send|password|winlink/\w+)|PUT /api/(operator|targets|services|log/\d+)|DELETE /api/log/\d+")
+FOR_USERS = re.compile(r"GET (/ws|/ws/audio|/ws/spectrum|/ws/mic|/api/(spots|lines|worked|weather|xota|settings|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|gateways/\w+|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
+                       r"|POST /api/(log|log/import|log/\d+/send|password|winlink/\w+)|PUT /api/(operator|targets|services|cw|log/\d+)|DELETE /api/log/\d+")
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; connect-src 'self' wss:; img-src 'self' data:; "
                                "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
@@ -100,7 +100,7 @@ class Server:
         self.log, self.certs = Logbook(data_dir), Certificates(data_dir)
         self.rig, self.audio = Rig(self.config, sim), audio.AudioHub(sim)
         self.rotor = rotor.Rotor(self.config, sim, self.rig.changed)
-        self.antenna = self.sdr = self.tx = self.cluster = None  # need the running loop
+        self.antenna = self.sdr = self.tx = self.cluster = self.cw = None  # need the running loop
         self.rotors = []
         self.audio.device = self.config["audio"]["device"]
         self.audio.ears = self.rig.ears
@@ -156,6 +156,9 @@ class Server:
         r.add_get("/api/sdr", self.get_sdr)
         r.add_put("/api/sdr", self.put_sdr)
         r.add_put("/api/tx", self.put_tx)
+        r.add_put("/api/keyer", self.put_keyer)
+        r.add_get("/api/cw", self.get_cw)
+        r.add_put("/api/cw", self.put_cw)
         r.add_put("/api/cluster", self.put_cluster)
         r.add_get("/api/lines", self.get_lines)
         r.add_get("/api/worked", self.get_worked)
@@ -220,6 +223,8 @@ class Server:
         self.sdr = sdr.Sdr(self.config, self.sim, self.rig, self.rig.changed)
         self.tx = tx.Transmitter(self.config, self.sim, self.rig, self.antenna, self.audio, self.rig.changed)
         self.tx.ended = self._let_go
+        self.cw = cw.Cw(self.config, self.sim, self.rig, self.tx, self.rig.changed)
+        self.cw.start_task()
         self.ft = ft.Digital(self.config, self.sim, self.rig, self.audio, self.tx, self.rig.changed, lambda user: any(who == user for _, who in self.people.values()))
         self.ft.start()
         self.cluster = cluster.Cluster(self.config, self.sim, self.rig.changed)
@@ -239,6 +244,7 @@ class Server:
         finally:
             await self.ft.stop()
             await self.tx.stop()  # before everything else
+            await self.cw.close()
             await self.winlink.close()
             await end(*self._tasks)
             for ws in list(self.people):
@@ -316,7 +322,7 @@ class Server:
     async def _push(self, ws, last):
         diff, user = {}, self.people.get(ws, ("", ""))[1]
         mine = self.winlink if user == auth.ADMIN else getattr(self.members.get(user), "winlink", None)
-        for name, device in (*([("winlink", mine)] if mine else []), ("rig", self.rig), ("rotor", self.rotor), ("antenna", self.antenna), ("sdr", self.sdr), ("tx", self.tx), ("cluster", self.cluster), ("ft", self.ft)):
+        for name, device in (*([("winlink", mine)] if mine else []), ("rig", self.rig), ("rotor", self.rotor), ("antenna", self.antenna), ("sdr", self.sdr), ("tx", self.tx), ("cluster", self.cluster), ("ft", self.ft), ("cw", self.cw)):
             seen = last.setdefault(name, {})
             changed = {k: v for k, v in device.state.items() if k not in seen or seen[k] != v}
             if changed:
@@ -768,7 +774,7 @@ class Server:
             return web.json_response({"operator": mine.config["station"], "services": services, "winlink": self._account(mine)})
         info = await self._hash(self.certs.info)
         return web.json_response({
-            "operator": None if mine is self else mine.config["station"], "station": self.config["station"], "rig": self.config["rig"], "rotor": self.config["rotor"], "antenna": self.config["antenna"], "rotors": self.rotors, "audio": self.config["audio"], "sdr": self.config["sdr"], "tx": self.config["tx"], "cluster": self._cluster_info(), "system": self.system.info(), "remote": self._remote(request), "services": services,
+            "operator": None if mine is self else mine.config["station"], "station": self.config["station"], "rig": self.config["rig"], "rotor": self.config["rotor"], "antenna": self.config["antenna"], "rotors": self.rotors, "audio": self.config["audio"], "sdr": self.config["sdr"], "tx": self.config["tx"], "keyer": self.config["keyer"], "cluster": self._cluster_info(), "system": self.system.info(), "remote": self._remote(request), "services": services,
             "ports": serial_ports(self.sim), "sounds": await audio.list_devices(self.sim), "tls": info, "club": self._club(), "mail": self._mail(), "modems": self.config["modems"], "pactor_models": [{"id": k, "name": n, "level": l, "baud": b} for k, (n, l, b) in pactor.MODELS.items()], "winlink": self._account(mine), "direwolf": bool(packet.program()),
             "club_services": {**self.club_book.lookup.info(), **self.club_book.uploader.info()} if self.club_book else None})
 
@@ -822,7 +828,7 @@ class Server:
 
     def _own_port(self, name, port):
         """Two devices on one serial port would disturb each other."""
-        for other in ("rig", "rotor", "antenna"):
+        for other in ("rig", "rotor", "antenna", "keyer"):
             conf = self.config[other]
             if other != name and port.startswith("/dev/") and conf.get("enabled", True) and conf["port"] and os.path.realpath(conf["port"]) == os.path.realpath(port):
                 raise ValueError("port_used")
@@ -884,6 +890,36 @@ class Server:
         self.config.save()
         self.tx.reset()
         return web.json_response(conf)
+
+    async def put_keyer(self, request):
+        """Where the key of the radio is. Kept apart from the texts, which everybody has for himself."""
+        try:
+            conf = cw.check_settings(await request.json())
+            if conf["port"]:
+                self._own_port("keyer", conf["port"])
+                pact = self.config["modems"]["pactor"]
+                if pact["enabled"] and pact["port"] and os.path.realpath(pact["port"]) == os.path.realpath(conf["port"]):
+                    raise ValueError("port_used")
+        except (ValueError, TypeError) as err:
+            return problem(str(err) if str(err) in ("port", "port_used") else "invalid")
+        await self.tx.release()
+        await self.cw.close()
+        self.config["keyer"] = conf
+        self.config.save()
+        self.cw.start_task()
+        return web.json_response(conf)
+
+    async def get_cw(self, request):
+        return web.json_response(self._mine(request).config["cw"])
+
+    async def put_cw(self, request):
+        mine = self._mine(request)
+        try:
+            mine.config["cw"] = cw.check_texts(await request.json())
+        except (ValueError, TypeError, AttributeError) as err:
+            return problem("cw_char" if str(err) == "cw_char" else "invalid")
+        mine.config.save()
+        return web.json_response(mine.config["cw"])
 
     def _cluster_info(self):
         c = self.config["cluster"]
@@ -1031,7 +1067,7 @@ class Server:
         except (ValueError, TypeError, AttributeError) as err:
             return problem("port" if str(err) == "port" else "invalid")
         port = new["pactor"]["port"]
-        if port and port in {self.config[name]["port"] for name in ("rig", "rotor", "antenna")}:
+        if port and port in {self.config[name]["port"] for name in ("rig", "rotor", "antenna", "keyer")}:
             return problem("port_used")
         if new["pactor"]["enabled"] and not (port and new["pactor"]["model"]):
             return problem("port" if not port else "model")
@@ -1399,7 +1435,9 @@ class Server:
         slow = set()
 
         async def run(data):
-            if data.get("dev") == "ft":
+            if data.get("dev") == "cw":
+                error = await self.cw.command(ws, request["user"], data)
+            elif data.get("dev") == "ft":
                 error = await self.ft.command(data, request["user"], *self._on_air(request["user"], data.get("log")))
             else:
                 error = await {"rotor": self.rotor, "antenna": self.antenna, "sdr": self.sdr, "tx": self.tx}.get(str(data.get("dev")), self.rig).command(data)
@@ -1416,12 +1454,13 @@ class Server:
                 except ValueError:
                     continue
                 if isinstance(data, dict) and isinstance(data.get("cmd"), str):
-                    if data.get("dev") == "antenna":  # its controller may take seconds, and STOP must not wait for that
+                    if data.get("dev") == "antenna" or data.get("dev") == "cw" and data["cmd"] != "beat":  # its controller may take seconds, and STOP must not wait for that
                         slow.add(asyncio.ensure_future(run(data)))
                         slow = {task for task in slow if not task.done()}
                     else:
                         await run(data)
         finally:
+            await self.tx.release(ws)  # he was sending in telegraphy
             self.sockets.pop(ws, None)
             self.people.pop(ws, None)
         return ws

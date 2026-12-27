@@ -10,6 +10,9 @@ import io
 import ipaddress
 import json
 import math
+import termios
+import pty
+import os
 import re
 import shutil
 import socket
@@ -34,7 +37,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, bands, club, cluster, device, forms, ft, ftx, hamlib, lookup, mail, mailbox, origin, packet, pactor, pat, rig, rotor, sdr, sdr_worker, steppir, tx, ultrabeam, update, upload, vara, weather, winlink, xota
+from easyrig import audio, auth, bands, club, cluster, cw, device, forms, ft, ftx, hamlib, keyer, lookup, mail, mailbox, origin, packet, pactor, pat, rig, rotor, sdr, sdr_worker, steppir, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import app as server
 from easyrig.app import Server
 from easyrig.bands import band_of
@@ -180,6 +183,7 @@ class SmallTest(Folder):
             for word in ("send_morse", "send_voice", "TUNE", "set_powerstat"):
                 self.assertNotIn(word, text, path.name)
             self.assertEqual("set_ptt" in text, path.name == "rig.py", path.name)
+            self.assertEqual("add=" in text or '"keyer.py"' in text, path.name == "cw.py", path.name)  # the key for telegraphy, and send() asks tx.py first
             if path.name not in ("tx.py", "rig.py"):
                 self.assertNotIn(".key(True", text, path.name)
 
@@ -1287,6 +1291,177 @@ class WinlinkTest(unittest.IsolatedAsyncioTestCase):
         out = wl.box().list("out")
         self.assertEqual(len(out), 1)
         self.assertTrue(wl.box().read("out", out[0]["mid"]).get("X-P2Ponly"))  # nor does Telnet later
+
+
+class CwTest(unittest.IsolatedAsyncioTestCase):
+    """The real keyer.py on a virtual port; only the two lines are pretended."""
+
+    async def asyncSetUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.master, slave = pty.openpty()
+        self.addCleanup(os.close, self.master)
+        self.addCleanup(os.close, slave)
+        self.notes = self.dir / "notes"
+        self.notes.touch()
+        self.config = Config(self.dir)
+        self.config["keyer"] = {"port": os.ttyname(slave), "line": "dtr"}
+        self.config["station"]["iaru"] = 1
+        self.config["tx"].update(enabled=True, seconds=60)
+        self.rig = FakeRig()
+        self.rig.caps["modes"].append("CW")
+        self.tx = tx.Transmitter(self.config, False, self.rig, QUIET, types.SimpleNamespace(device=""), self.rig.changed)
+        real, here = asyncio.create_subprocess_exec, Path(__file__).parent
+
+        async def pretend(program, dash, script, *rest, **more):
+            return await real(program, str(here / "fake_line.py"), str(self.notes), script, *rest, **more)
+        self.patch = mock.patch.object(cw.asyncio, "create_subprocess_exec", pretend)
+        self.patch.start()
+        self.addCleanup(self.patch.stop)
+        self.cw = cw.Cw(self.config, False, self.rig, self.tx, self.rig.changed)
+        self.cw.start_task()
+        self.me, self.beating = object(), True
+        self.beat = asyncio.ensure_future(self._beat())
+
+    async def asyncTearDown(self):
+        self.beat.cancel()
+        await self.tx.stop()
+        await self.cw.close()
+        shutil.rmtree(self.dir, True)
+
+    async def _beat(self):
+        """The page is there, and the radio reads its meters."""
+        while True:
+            await asyncio.sleep(0.05)
+            self.rig.readings += 1
+            if self.beating:
+                await self.cw.command(self.me, "x", {"cmd": "beat"})
+
+    async def until(self, check, seconds=8):
+        end = time.monotonic() + seconds
+        while not check():
+            self.assertLess(time.monotonic(), end, (self.cw.state, self.tx.state))
+            await asyncio.sleep(0.01)
+
+    def key(self):
+        """[(length, down)] of the DTR line, and that it is off now."""
+        steps = [(float(at), on == "1") for at, bits, on in (line.split() for line in self.notes.read_text().splitlines()) if int(bits) & termios.TIOCM_DTR]
+        steps = [s for i, s in enumerate(steps) if i == 0 or s[1] != steps[i - 1][1]]
+        return [(b[0] - a[0], a[1]) for a, b in zip(steps, steps[1:])], not steps[-1][1]
+
+    async def ready(self):
+        await self.until(lambda: self.cw.state["status"] == "online")
+        self.rig.state["mode"] = "CW"
+
+    async def test_rhythm(self):
+        await self.ready()
+        self.assertEqual(await self.cw.command(self.me, "x", {"cmd": "send", "text": "é b <kn>", "speed": 20, "hang": 200}), "")
+        self.assertTrue(self.rig.keyed)
+        await self.until(lambda: not self.cw.state["on"])
+        steps, off = self.key()
+        dit = 0.06
+        want = [(1, 1), (7, 0), (3, 1), (1, 0), (1, 1), (1, 0), (1, 1), (1, 0), (1, 1), (7, 0), (3, 1), (1, 0), (1, 1), (1, 0), (3, 1), (1, 0), (3, 1), (1, 0), (1, 1)]
+        steps = steps[-len(want):]
+        self.assertEqual([down for _, down in steps], [bool(d) for _, d in want])
+        for (length, _), (units, _) in zip(steps, want):
+            self.assertAlmostEqual(length, units * dit, delta=0.02)
+        self.assertTrue(off)
+        self.assertFalse(self.rig.keyed)
+        self.assertIsNone(self.tx.state["stop"])
+        self.assertEqual([line["text"] for line in self.cw.state["lines"]], ["E B <KN>"])
+
+    async def test_more_while_sending(self):
+        await self.ready()
+        await self.cw.send(self.me, "x", {"text": "ee", "speed": 40, "hang": 150})
+        await self.until(lambda: self.cw.state["sent"] >= 1)
+        self.assertEqual(await self.cw.send(self.me, "x", {"text": "tt", "speed": 40, "hang": 150}), "")
+        self.assertEqual(await self.cw.send(object(), "y", {"text": "t"}), "transmitting")
+        await self.until(lambda: self.cw.state["sent"] == 5)
+        await self.until(lambda: not self.cw.state["on"])
+        self.assertEqual(self.cw.state["lines"][-1]["text"], "EE TT")
+        self.assertEqual(self.rig.log.count(True), 1)  # one transmission
+
+    async def test_stop(self):
+        await self.ready()
+        await self.cw.send(self.me, "x", {"text": "0" * 40, "speed": 5})
+        await self.until(lambda: self.key()[1] is False)
+        begun = time.monotonic()
+        await self.tx.command({"cmd": "stop"})
+        await self.until(lambda: self.key()[1])
+        self.assertLess(time.monotonic() - begun, 0.2)
+        self.assertEqual((self.cw.state["on"], self.rig.keyed, self.tx.state["stop"]), (False, False, None))
+        steps = len(self.key()[0])
+        await asyncio.sleep(0.5)
+        self.assertEqual(len(self.key()[0]), steps)
+        self.assertEqual(await self.cw.send(self.me, "x", {"text": "e", "speed": 40, "hang": 50}), "")  # old answers do not disturb the next one
+        await self.until(lambda: not self.cw.state["on"])
+        self.assertEqual(self.cw.state["lines"][-1]["text"], "E")
+
+    async def test_protections(self):
+        await self.ready()
+
+        async def why():
+            await self.until(lambda: not self.cw.state["on"])
+            word = self.tx.state["stop"]["why"]
+            self.assertEqual((self.key()[1] or word == "keyer", self.rig.keyed), (True, False))  # killed: then the system switches the line off
+            self.assertIn(await self.cw.send(self.me, "x", {"text": "e"}), ("tx_locked", "cw_port") if word == "keyer" else ("tx_locked",))
+            await self.tx.acknowledge()
+            return word
+        long = {"text": "0" * 40, "speed": 15}
+        self.assertEqual(await self.cw.send(self.me, "x", long), "")
+        self.rig.state["meters"] = {"SWR": 1.0}
+        await asyncio.sleep(0.3)
+        self.rig.state["meters"] = {"SWR": 4.0}
+        self.assertEqual(await why(), "swr")
+        self.rig.state["meters"] = {"SWR": 1.2}
+        await self.cw.send(self.me, "x", long)
+        self.beating = False
+        self.assertEqual(await why(), "lost")
+        self.beating = True
+        await self.cw.send(self.me, "x", long)
+        self.cw._proc.kill()
+        self.assertEqual(await why(), "keyer")
+        self.assertEqual(await self.cw.send(self.me, "x", long), "cw_port")
+        await self.until(lambda: self.cw.state["status"] == "wait")  # not opened in CW
+        self.assertEqual(await self.cw.command(self.me, "x", {"cmd": "connect"}), "")
+        self.assertEqual((self.cw.state["status"], self.rig.state["mode"]), ("online", "CW"))
+        for change, word in (({"mode": "USB"}, "cw_mode"), ({"mode": "CW", "freq": 7000010}, "tx_band")):
+            self.rig.state.update(change)
+            self.assertEqual(await self.cw.send(self.me, "x", long), word)
+        self.rig.state["freq"] = 14030000
+        for text, word in (("a#b", "cw_char"), ("<A#>", "cw_char"), ("  ", ""), ("E" * 501, "cw_long")):
+            self.assertEqual(await self.cw.send(self.me, "x", {"text": text}), word)
+        self.assertFalse(self.rig.keyed)
+
+    async def test_key_comes_up_without_easyrig(self):
+        await self.cw.close()
+        for hang in (True, False):  # EasyRIG says nothing any more, or it is gone
+            proc = subprocess.Popen([sys.executable, str(Path(__file__).parent / "fake_line.py"), str(self.notes), keyer.__file__, self.config["keyer"]["port"], "dtr"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+            self.addCleanup(proc.stdout.close)
+            self.assertEqual(proc.stdout.readline(), b"ready\n")
+            proc.stdin.write(b'{"speed": 5}\n{"add": "00000000"}\n')
+            proc.stdin.flush()
+            await self.until(lambda: self.key()[1] is False)
+            begun = time.monotonic()
+            if hang:
+                await asyncio.sleep(1.8)
+                self.assertIn(b"lost", proc.stdout.read1())
+                proc.stdin.close()
+            else:
+                proc.stdin.close()
+                await self.until(lambda: self.key()[1], 0.3)
+            self.assertTrue(self.key()[1])
+            await self.until(lambda: proc.poll() is not None, 3)
+            self.assertLess(time.monotonic() - begun, 3)
+
+    def test_tables(self):
+        script = (Path(easyrig.__file__).parent / "static" / "cw.js").read_text()
+        table = {key[1:-1] or key: code for key, code in re.findall(r"""(\w|"."|'"'): "([.-]+)",?""", script.split("const TOKEN")[0])}
+        self.assertEqual(table, keyer.CODES)
+        self.assertEqual(cw.clean("Grüße aus Česko – 73"), "GRUESSE AUS CESKO - 73")
+        kept = cw.check_texts({"texts": [{"name": " a  b ", "text": "{CALL} de {MYCALL} <sk>"}], "speed": 99, "hang": "x"})
+        self.assertEqual(kept, {"texts": [{"name": "a b", "text": "{CALL} de {MYCALL} <sk>"}], "speed": 50, "hang": 300})
+        for bad in ({"texts": [{"text": "{FOO}"}]}, {"texts": [{"text": "a_b"}]}):
+            self.assertRaises(ValueError, cw.check_texts, bad)
 
 
 class XotaTest(unittest.IsolatedAsyncioTestCase):
@@ -2467,6 +2642,37 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.call(one, "GET", "/api/me"))[1]["targets"], answer[1])
         self.assertEqual((await self.call(admin, "GET", "/api/me"))[1]["targets"], [])
         self.assertEqual((await self.call(one, "PUT", "/api/targets", {"targets": [empty] * 6}))[1], [])
+
+    async def test_telegraphy(self):
+        await self.login()
+        state = self.server.cw.state
+
+        async def put(path, data):
+            async with self.http.put(self.base + path, json=data, headers=self.own) as r:
+                return await r.json()
+
+        async def wait(check, seconds=5):
+            until = time.monotonic() + seconds
+            while not check():
+                self.assertLess(time.monotonic(), until, state)
+                await asyncio.sleep(0.02)
+        await wait(lambda: self.server.rig.state["status"] == state["status"] == "online")
+        await put("/api/station", {"call": "OE1ABC", "locator": "JN88", "iaru": 1})
+        await put("/api/tx", {"enabled": True, "swr": 3, "seconds": 60, "power": 50, "bands": ["20 m"], "limits": True})
+        await self.server.rig.command({"cmd": "mode", "value": "CW"})
+        ws = await self.http.ws_connect(self.base + "/ws", headers=self.own)
+        await ws.send_json({"dev": "cw", "cmd": "send", "text": "CQ CQ CQ", "speed": 10})
+        await wait(lambda: state["sent"] > 0 and self.server.rig._link.ptt)
+        await ws.close()  # the page is gone
+        await wait(lambda: not state["on"] and not self.server.rig._link.ptt, 1)
+        self.assertEqual((await put("/api/cw", {"texts": [{"name": "x", "text": "#"}]})), {"error": "cw_char"})
+        self.assertEqual((await put("/api/cw", {"texts": [{"name": "x", "text": "test"}], "speed": 25, "hang": 500}))["speed"], 25)
+        self.assertEqual(self.server.config["cw"]["texts"], [{"name": "x", "text": "test"}])
+        self.assertEqual(await put("/api/keyer", {"port": "/etc/passwd", "line": "dtr"}), {"error": "port"})
+        self.assertEqual(await put("/api/keyer", {"port": "/dev/ttyUSB1", "line": "rts"}), {"port": "/dev/ttyUSB1", "line": "rts"})
+        await wait(lambda: self.server.cw.alive())
+        self.assertIsNone(server.FOR_USERS.fullmatch("PUT /api/keyer"))
+        self.assertTrue(server.FOR_USERS.fullmatch("PUT /api/cw"))
 
     async def test_transmitting(self):
         await self.login()

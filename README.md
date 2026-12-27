@@ -14,6 +14,7 @@ Remote control of an amateur radio station in the browser: a Raspberry Pi (or an
 | Access from outside the local network can be switched off, for each user local, remote or both | |
 | Load, updates, restart, power off and a terminal for the computer, in the settings under SYSTEM | |
 | Both VFOs and split; at radios with a second receiver (FTDX101, IC-7610, TS-990S and others) they are called MAIN and SUB, can be switched on together and sound in stereo, MAIN left and SUB right | |
+| Telegraphy: typed text and texts on F1 to F8 with callsign, name and report from the log, sidetone and practice in the browser, stop at once with ESC; keys the radio through RTS or DTR of a serial port | Decoding received CW, paddle over the network |
 | Transmitting voice with the microphone in the browser; stop at high SWR, maximum time, power limit, allowed bands, receive at once when the connection breaks | |
 | Frequency, band, mode, VFO A/B, A=B, filter, shift, notch, RF gain, mic gain, compressor, power, S-meter with peak hold | |
 | ALC, compressor, power and SWR display while someone transmits at the radio | |

@@ -17,8 +17,10 @@ from .tasks import end
 
 log = logging.getLogger("easyrig.tx")
 DATA = ("PKTUSB", "USB")  # for FT8 and the like
+MORSE = ("CW", "CWR")
 VOICE = ("USB", "LSB", "AM", "AMN", "FM", "FMN")
 SILENCE = 1.0  # seconds without audio from the page
+PATIENCE = 3.0  # the same for telegraphy, where the page only says that it is still there
 BLIND = 3.0  # seconds without a reading of the SWR
 LONGEST = 12  # seconds that a PACTOR modem transmits without a break
 
@@ -35,10 +37,14 @@ def check_settings(raw):
             "power": int(number("power", 1, 100)), "bands": bands, "limits": bool(raw.get("limits"))}
 
 
+def self_keys(output):
+    return getattr(output, "first", False)
+
+
 class Transmitter:
     def __init__(self, config, sim, rig, antenna, sound, changed):
         self.config, self.sim, self.rig, self.antenna, self.sound, self.changed = config, sim, rig, antenna, sound, changed
-        self._who = self._task = self._output = None
+        self._who = self._task = self._output = self._cw = None
         self._heard = self._until = 0
         self.ended = None  # called with the one who transmitted when somebody or something else ended it
         self._lock = asyncio.Lock()
@@ -95,7 +101,7 @@ class Transmitter:
             return "tx_antenna"
         return ""
 
-    def refusal(self, data=False):
+    def refusal(self, data=False, cw=None):
         r = self.rig.state
         if self._lent:
             return "tx_lent"
@@ -107,31 +113,31 @@ class Transmitter:
             return "offline"
         if self.state["on"] or r["ptt"]:
             return "transmitting"
-        if any(v and v["mode"] not in (DATA if data else VOICE) for v in self.rig.sending()):
-            return "ft_mode" if data else "tx_mode"
-        if not self.sim and not self.sound.device:
+        if any(v and v["mode"] not in (MORSE if cw else DATA if data else VOICE) for v in self.rig.sending()):
+            return "cw_mode" if cw else "ft_mode" if data else "tx_mode"
+        if not self.sim and not cw and not self.sound.device:
             return "tx_sound"
         return self._band() or self._antenna()
 
     # -- on and off -------------------------------------------------------
 
-    async def press(self, who, user, data=False):
-        """Returns an error word or ''. data: tones from this computer instead of a microphone."""
+    async def press(self, who, user, data=False, cw=None):
+        """Returns an error word or ''. data: tones from this computer instead of a microphone, cw: what keys (see cw.py)."""
         async with self._lock:
-            word = self.refusal(data)
-            if word in ("", "tx_mode", "ft_mode", "tx_band", "tx_split", "tx_antenna"):  # all that depends on what may have changed a moment ago
+            word = self.refusal(data, cw)
+            if word in ("", "tx_mode", "ft_mode", "cw_mode", "tx_band", "tx_split", "tx_antenna"):  # all that depends on what may have changed a moment ago
                 try:
                     await self.rig.refresh()
                 except (RigError, OSError, RuntimeError, AttributeError):
                     return "offline"
-                word = self.refusal(data)
+                word = self.refusal(data, cw)
             if word:
                 return word
-            output = Output(self.sim, self.sound.device, data)
+            output = cw or Output(self.sim, self.sound.device, data)
             try:
                 await output.start()
             except OSError:
-                return "tx_sound"
+                return "cw_port" if cw else "tx_sound"
             try:
                 limit = self.config["tx"]["power"] / 100
                 levels = self.rig.caps["levels"].get("RFPOWER")
@@ -147,7 +153,7 @@ class Transmitter:
                 if not await self._receive():
                     self._put(stop={"why": "stuck", "swr": None})
                 return "refused"
-            self._who, self._output, self._heard = who, output, time.monotonic()
+            self._who, self._output, self._cw, self._heard = who, output, cw, time.monotonic()
             # One message of FT8 takes 12.6 seconds and must fit in.
             self._until = time.monotonic() + max(self.config["tx"]["seconds"], 15 if data else 0)
             self._put(on=True, user=user, left=self.config["tx"]["seconds"], stop=None)
@@ -162,13 +168,19 @@ class Transmitter:
 
     async def release(self, who=None, why="", swr=None):
         """End transmitting. Without who, whoever it is. why: tell the page and lock where that matters."""
+        # Whoever asks for it may be gone himself in this moment, and half an end would leave the radio transmitting.
+        await asyncio.shield(asyncio.ensure_future(self._release(who, why, swr)))
+
+    async def _release(self, who, why, swr):
         if who is not None and who is not self._who:
             return
         async with self._lock:
             if not self.state["on"]:
                 return
             talker, output = self._who, self._output
-            self._who = self._output = None
+            self._who = self._output = self._cw = None
+            if self_keys(output):
+                await output.stop()  # the key comes up first, that alone ends the signal
             stuck = not await self._receive()
             await output.stop()
             why = "stuck" if stuck else why
@@ -329,12 +341,15 @@ class Transmitter:
                 seen, value = reading, rig.state["meters"].get("SWR")
                 if value is not None or not measures:
                     fresh = now
-                high = high + 1 if value is not None and value >= self.config["tx"]["swr"] else 0
+                if value is not None and value >= self.config["tx"]["swr"]:
+                    high += 1
+                elif not self._cw or (value or 0) > 1.05:
+                    high = 0  # in telegraphy a reading between two elements says nothing
                 if high >= 2:  # twice in a row, a single reading can be wrong
                     why, swr = "swr", value
             if why:
                 pass
-            elif now - self._heard > SILENCE:
+            elif now - self._heard > (PATIENCE if self._cw else SILENCE):
                 why = "lost"
             elif now >= self._until:
                 why = "time"
@@ -344,6 +359,8 @@ class Transmitter:
                 why = "radio"  # switched off at the radio itself or by its own protection
             elif self._band():
                 why = "band"
+            elif self._cw and not self._cw.alive():
+                why = "keyer"
             elif self.antenna.state["enabled"] and self.antenna.state["moving"]:
                 why = "antenna"
             if why:

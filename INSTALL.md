@@ -78,7 +78,7 @@ Transmitting is locked at first. The very first time, connect a **dummy load** a
 1. Under **My station** choose your IARU region.
 2. Set the time-out timer (TOT) at the radio itself. It still works if the computer fails.
 3. Under **Transmit and safety** allow transmitting, set *Maximum power* to 10 % and switch on only the bands you have an antenna for.
-4. On the station page turn on the microphone, hold **TRANSMIT** and watch power, ALC and SWR.
+4. On the page **PHONE** turn on the microphone, hold **TRANSMIT** and watch power, ALC and SWR.
 5. Pull the network cable of your PC while transmitting: the radio has to switch to receive after about one second.
 
 **Yaesu FTDX10:** in SSB EasyRIG switches the audio source by itself while transmitting. Set the level in the radio menu under RADIO SETTING, MODE SSB, RPORT GAIN, so that the ALC only moves a little.
@@ -86,6 +86,16 @@ Transmitting is locked at first. The very first time, connect a **dummy load** a
 **Yaesu FTDX101:** the same as with the FTDX10. EasyRIG switches the receivers MAIN and SUB on and off. With both on, also in split, you hear MAIN on the left and SUB on the right.
 
 **Other radios with two receivers** (IC-7610, TS-990S ...): the sound card has to deliver MAIN on the left and SUB on the right channel, which is usually the default. If the right side stays silent, switch on the second receiver (Dualwatch) at the radio.
+
+#### CW
+
+EasyRIG keys the radio like a morse key, through the line DTR or RTS of a serial port. That port must not be the one for CAT. Keep the **dummy load** connected for the first test:
+
+1. **Yaesu FTDX10, FTDX101:** no other cable is needed, the USB cable has a second port. In the CW menu of the radio set **PC KEYING** to DTR.
+2. In the settings under **Transmit and safety**, at **CW keying**, choose the "Standard COM Port" (usually the entry with `if01`) and the same line. If the radio is in CW, press **Connect keying** on the page **CW**; EasyRIG briefly changes to another mode for that.
+3. On the page **CW** choose the mode CW, type a text and press **Send**. Then test **Stop (ESC)** and closing the browser while transmitting: the radio has to switch to receive.
+
+When the port is opened the radio may send a short pulse in CW, so EasyRIG only opens it in other modes and keeps it open. BK-IN OFF at the radio does **not** prevent transmitting through USB; for practice without a signal use the switch **Practice**. Radios with only one USB port for CAT and keying (such as the IC-7300) are not supported for CW yet, unless they get a separate keying interface.
 
 ### 7. DX cluster
 
@@ -276,7 +286,7 @@ Senden ist zunächst gesperrt. Beim allerersten Mal eine **Dummyload** anschlie�
 1. Unter **Meine Station** die IARU-Region wählen.
 2. Am Funkgerät selbst die Sendezeitbegrenzung (TOT) einstellen. Sie wirkt auch, wenn der Computer ausfällt.
 3. Unter **Senden und Schutz** das Senden erlauben, *Höchste Sendeleistung* auf 10 % stellen und nur Bänder einschalten, für die eine Antenne da ist.
-4. Auf der Seite STATION das Mikrofon einschalten, **SENDEN** gedrückt halten und Leistung, ALC und SWR beobachten.
+4. Auf der Seite **PHONIE** das Mikrofon einschalten, **SENDEN** gedrückt halten und Leistung, ALC und SWR beobachten.
 5. Während des Sendens das Netzwerkkabel am PC ziehen: Das Gerät muss nach etwa einer Sekunde auf Empfang gehen.
 
 **Yaesu FTDX10:** In SSB schaltet EasyRIG die Tonquelle beim Senden selbst um. Den Pegel stellst du im Menü des Geräts unter RADIO SETTING, MODE SSB, RPORT GAIN so ein, dass die ALC nur leicht ausschlägt.
@@ -284,6 +294,16 @@ Senden ist zunächst gesperrt. Beim allerersten Mal eine **Dummyload** anschlie�
 **Yaesu FTDX101:** wie beim FTDX10. EasyRIG schaltet die Empfänger MAIN und SUB ein und aus. Sind beide ein, auch bei Split, hörst du links MAIN und rechts SUB.
 
 **Andere Geräte mit zwei Empfängern** (IC-7610, TS-990S ...): Die Soundkarte muss MAIN auf dem linken und SUB auf dem rechten Kanal liefern, das ist meist ab Werk so. Bleibt die rechte Seite stumm, schalte am Gerät den zweiten Empfänger (Dualwatch) ein.
+
+#### CW
+
+EasyRIG tastet das Funkgerät wie eine Morsetaste, über die Leitung DTR oder RTS an einem seriellen Anschluss. Dieser darf nicht der für CAT sein. Für den ersten Test bleibt die **Dummyload** angeschlossen:
+
+1. **Yaesu FTDX10, FTDX101:** Ein weiteres Kabel ist nicht nötig, das USB-Kabel hat einen zweiten Anschluss. Im CW-Menü des Geräts **PC KEYING** auf DTR stellen.
+2. In den Einstellungen unter **Senden und Schutz** bei **CW-Tastung** den „Standard COM Port“ wählen (meist der Eintrag mit `if01`) und dieselbe Leitung. Steht das Gerät auf CW, auf der Seite **CW** auf **Tastung verbinden** klicken; EasyRIG stellt dafür kurz auf eine andere Betriebsart um.
+3. Auf der Seite **CW** die Betriebsart CW wählen, einen Text eingeben und auf **Senden** klicken. Danach **Stopp (ESC)** testen und während des Sendens den Browser schließen: Das Gerät muss auf Empfang gehen.
+
+Beim Öffnen des Anschlusses kann das Gerät in CW einen kurzen Impuls senden, deshalb öffnet EasyRIG ihn nur in anderen Betriebsarten und hält ihn dann offen. BK-IN OFF am Gerät verhindert das Senden über USB **nicht**; zum Üben ohne Signal gibt es den Schalter **Üben**. Geräte mit nur einem USB-Anschluss für CAT und Tastung (etwa der IC-7300) werden für CW noch nicht unterstützt, außer mit einem eigenen Interface für die Tastung.
 
 ### 7. DX-Cluster
 
