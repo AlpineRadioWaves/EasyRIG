@@ -66,7 +66,7 @@ class Modem:
         self.modes, self.half, self.tone, self.length, self.most = SPEEDS[conf["speed"]]
         self.width, self.gain = 2400 if self.tone else 0, conf["level"] / 100
         self._server = self._process = self._tones = self._output = None
-        self._tasks, self._seen, self._used, self.port = [], {}, 0, 0
+        self._tasks, self._seen, self._used, self.port, self._over = [], {}, 0, 0, False
 
     async def check(self):
         if not program():
@@ -175,7 +175,7 @@ class Modem:
             except OSError:
                 self.fail("md_sound")
                 return False
-            if not await self.tx.key(True):
+            if self._over or not await self.tx.modem_key(True):
                 await output.stop()
                 return False
             self._output = output
@@ -186,7 +186,7 @@ class Modem:
         output, self._output = self._output, None
         if output:
             good = await output.finish()  # what is on its way to the sound card must still be sent
-        done = await self.tx.key(False)
+        done = await self.tx.modem_key(False)
         self._used = time.monotonic()
         if not good and self.tx.lent():
             self.fail("md_sound")
@@ -214,7 +214,7 @@ class Modem:
         except (OSError, ConnectionError, ValueError):
             pass
         finally:
-            await self.tx.key(False)
+            await self.tx.modem_key(False)
             writer.close()
 
     async def finish(self, calm):
@@ -222,10 +222,11 @@ class Modem:
         until = time.monotonic() + 8
         while calm and self._process and self._process.returncode is None and time.monotonic() < until and (self.rig.keyed or time.monotonic() - self._used < 2):
             await asyncio.sleep(0.1)
+        self._over = True  # whoever asks now comes too late
         output, self._output = self._output, None
         if output:
             await output.stop()
-        quiet = await self.tx.key(False)
+        quiet = await self.tx.modem_key(False)
         process, self._process = self._process, None
         if process and process.returncode is None:
             process.kill()

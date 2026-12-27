@@ -1014,7 +1014,7 @@ class WinlinkTest(unittest.IsolatedAsyncioTestCase):
                 self.rig.readings += 1
                 await asyncio.sleep(0.08)
             self.assertFalse(self.rig.keyed)
-            self.assertFalse(await self.tx.key(True))  # not until somebody has looked at it
+            self.assertFalse(await self.tx.modem_key(True))  # not until somebody has looked at it
             self.rig.state["meters"] = {}
         self.assertEqual((await self.over_sound(then=bad_antenna, FAKE_WOLF="stuck", FAKE_PAT="silent"))[:2], ("failed", "stop_swr"))
         self.assertEqual(self.tx.state["stop"], {"why": "swr", "swr": 5.0})
@@ -1026,7 +1026,7 @@ class WinlinkTest(unittest.IsolatedAsyncioTestCase):
         async def leave():
             self.desk.people.clear()
         self.assertEqual((await self.over_sound(then=leave, FAKE_WOLF="stuck", FAKE_PAT="silent"))[:2], ("failed", "wl_alone"))
-        self.assertFalse(await self.tx.key(True))  # nobody has borrowed the radio
+        self.assertFalse(await self.tx.modem_key(True))  # nobody has borrowed the radio
 
     async def test_packet_shift(self):
         """VFO A listens to the output of a repeater, VFO B transmits on its input."""

@@ -250,7 +250,7 @@ class Transmitter:
     def lent(self):
         return bool(self._lent)
 
-    async def key(self, on):
+    async def modem_key(self, on):
         """A modem without a transmitter of its own keys the radio through here. False if it did not work."""
         async with self._lock:
             if not on:
@@ -277,7 +277,7 @@ class Transmitter:
         guard, self._guard = self._guard, None
         if guard is not asyncio.current_task():
             await end(guard)
-        await self.key(False)
+        await self.modem_key(False)
 
     async def _watch_modem(self):
         """The same protections as for our own transmissions, but the only means is to silence the modem."""
@@ -308,8 +308,8 @@ class Transmitter:
             elif self.antenna.state["enabled"] and self.antenna.state["moving"]:
                 why = "antenna"
             if why:
-                self._put(stop={"why": why, "swr": swr})  # from now on key() refuses
-                if rig.keyed and not await self.key(False):
+                self._put(stop={"why": why, "swr": swr})  # from now on modem_key() refuses
+                if rig.keyed and not await self.modem_key(False):
                     self._put(stop={"why": "stuck", "swr": swr})
                 log.warning("the modem is stopped: %s", why)
                 self._lent["cut"](why)
