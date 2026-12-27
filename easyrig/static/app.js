@@ -1373,8 +1373,9 @@ function settingsPage() {
       ["wl", "Winlink, VARA", () => t("soon"), soon("Winlink, VARA", "l_wl")],
       ["dx", "DX-Cluster", () => (s.cluster.enabled ? s.cluster.host : cluster.enabled ? t("sim") : t("none")), clusterCard(s)],
       ["club", t("users"), () => (s.club.on ? String(s.club.users.length) : t("none")), clubCards(s)],
+      ["remote", t("remT"), () => t(s.remote.enabled ? "remYes" : "remNo"), remoteCard(s)],
       ["acc", t("access"), () => location.hostname, h("div.stack", null, accessCard(s), passwordCard())],
-      ...(s.system ? [["sys", "SYSTEM", () => s.system.name, systemCards(s.system)]] : []), // only on an installed station, not on a Mac
+      ["sys", "SYSTEM", () => s.system.name, systemCards(s.system)],
     ];
     // All pages stay in place and only one is visible, so nothing typed is lost when changing tabs.
     const show = (id) => {
@@ -1476,7 +1477,8 @@ function clubCards(s) {
   // One form for new users and for changes.
   const list = h("div.users"), name = text("", { required: true, maxlength: 20 }), email = text("", { type: "email" });
   const books = h("select.i", null, options([["own", t("lOwn")], ["both", t("lBoth")], ["club", t("lClub")]], "own"));
-  const boss = h("input", { type: "checkbox" });
+  const boss = h("input", { type: "checkbox" }), places = { local: "acLocal", remote: "acRemote", both: "acBoth" };
+  const place = h("select.i", null, options(Object.entries(places).map(([id, key]) => [id, t(key)]), "both"));
   const word = () => h("input.i", { type: "password", autocomplete: "new-password" }), one = word(), two = word();
   const edit = (user) => {
     name.value = user?.name || "";
@@ -1484,13 +1486,14 @@ function clubCards(s) {
     email.value = user?.email || "";
     books.value = user?.log || "own";
     boss.checked = !!user?.admin;
+    place.value = user?.access || "both";
     for (const input of [one, two]) { input.value = ""; input.required = !user; input.placeholder = user ? t("tpKept") : ""; }
   };
   const show = (club) => {
     s.club = club;
     people.hidden = now.hidden = post.hidden = !club.on;
     list.replaceChildren(...club.users.map((user) => h("div.row.apart", null,
-      h("div", null, h("strong", null, user.name), user.admin && h("span.tag.boss", null, "Admin"), h("div.quiet", null, [t({ own: "lOwn", both: "lBoth", club: "lClub" }[user.log]), user.email].filter(Boolean).join(", "))), h("div.row", null,
+      h("div", null, h("strong", null, user.name), user.admin && h("span.tag.boss", null, "Admin"), h("div.quiet", null, [t({ own: "lOwn", both: "lBoth", club: "lClub" }[user.log]), `${t("acT")}: ${t(places[user.access])}`, user.email].filter(Boolean).join(", "))), h("div.row", null,
         h("button.b.small", { type: "button", "aria-label": `${t("edit")}: ${user.name}`, onclick: () => { edit(user); email.focus(); } }, t("edit")),
         h("button.b.small", { type: "button", "aria-label": `${t("del")}: ${user.name}`, onclick: async () => {
           if (confirm(`${user.name}\n${t("usrDelQ")}`)) { show(await api("DELETE", "users?name=" + encodeURIComponent(user.name))); edit(); }
@@ -1500,9 +1503,9 @@ function clubCards(s) {
   };
   const people = card(h("h2", null, t("users")), t("usrAdd"), async () => {
     if (one.value !== two.value) throw new Error("same");
-    show(await api("POST", "users", { name: name.value, email: email.value, log: books.value, admin: boss.checked, password: one.value }));
+    show(await api("POST", "users", { name: name.value, email: email.value, log: books.value, access: place.value, admin: boss.checked, password: one.value }));
     edit();
-  }, list, h("div.fields", null, field(t("tpUser"), name), field(t("tpMail"), email), field(t("logbook"), books)), h("p", null, t("usrN")), h("label.row", null, boss, t("usrBoss")),
+  }, list, h("div.fields", null, field(t("tpUser"), name), field(t("tpMail"), email), field(t("logbook"), books), field(t("acT"), place)), h("p", null, t("usrN")), h("p", null, t("acN")), h("label.row", null, boss, t("usrBoss")),
   h("div.fields", null, field(t("pwNew"), visible(one)), field(t("pwAgain"), visible(two))), h("p", null, t("usrKeep")));
   people.querySelector("[type=submit]").after(h("button.b", { type: "button", onclick: () => edit() }, t("clear")));
   edit();
@@ -1803,6 +1806,23 @@ function uploadState(q) {
 }
 const stoppedText = (stopped) => Object.entries(stopped).map(([service, detail]) => `${SERVICES[service]}: ${t("upStop")} (${detail})`).join(" ");
 
+/** Access from outside the local network. */
+function remoteCard(s) {
+  const on = h("input", { type: "checkbox", checked: s.remote.enabled }), you = h("p"), people = h("div.users");
+  const show = () => {
+    you.textContent = `${t("remYou")} ${t("rem_" + s.remote.you)}.`;
+    people.replaceChildren(...s.remote.people.map((p) => h("div.row.apart", null, h("strong", null, p.user), h("span", null, `${t("rem_" + p.from)}, ${p.address}`))));
+  };
+  show();
+  return card(t("remT"), t("save"), async () => {
+    try { s.remote = await api("PUT", "remote", { enabled: on.checked }); } catch (err) { on.checked = s.remote.enabled; throw err; }
+    show();
+    update();
+  }, h("label.row", null, on, t("remOn")), h("p", null, t("remN")),
+  h("div.advice", null, h("h2", null, t("remVpnT")), h("p", null, t("remVpn")), h("p.error", null, h("strong", null, t("remPort")))),
+  h("p", null, t("remUsr")), h("h2", null, t("remNow")), you, people, h("p", null, t("remHow")));
+}
+
 function accessCard(s) {
   const until = new Date(s.tls.until + "T12:00:00Z").toLocaleDateString(lang, { day: "2-digit", month: "2-digit", year: "numeric" });
   return h("section.panel", null, h("h1", null, t("access")), h("p.good", null, t("tlsOn")), h("p", null, `${t("tlsUntil")} ${until}`),
@@ -1821,7 +1841,7 @@ function updateCard() {
     const busy = info.state && info.state !== "failed", newer = info.news.length > 0;
     status.className = newer || busy ? "" : "good";
     status.textContent = busy ? `${t("up_run")} ${t("up_" + info.state)}` : newer ? `${t("up_new")} ${info.latest}` : info.latest ? t("up_ok") : "";
-    note.textContent = info.state === "failed" ? t("up_failed") : newer && !info.possible ? t("e_manual") : "";
+    note.textContent = info.state === "failed" ? t(info.git ? "e_git" : "up_failed") : newer && !info.possible ? t("e_manual") : "";
     last.textContent = info.checked ? `${t("up_last")} ${new Date(info.checked * 1000).toLocaleString(lang)}` : "";
     news.replaceChildren(...changeList(info.news));
     keep.hidden = go.hidden = !newer || !info.possible || busy;
@@ -1913,8 +1933,10 @@ function systemCards(system) {
     try { await api("POST", "system/" + action); note.className = "note good"; note.textContent = t(key + "Ok"); }
     catch (err) { note.className = "note error"; note.textContent = fail(err.message); }
   } }, t(key));
+  const head = h("section.panel", null, h("h1", null, "SYSTEM"), h("p", null, system.name), !system.installed && h("p", null, t("sysMac")));
+  if (!system.installed) return h("div.stack", null, head, updateCard()); // the rest needs what install.sh sets up
   const packages = packageCard();
-  return h("div.stack", null, h("section.panel", null, h("h1", null, "SYSTEM"), h("p", null, system.name)), loadCard(packages.show), h("div.cols", null, updateCard(), packages.box),
+  return h("div.stack", null, head, loadCard(packages.show), h("div.cols", null, updateCard(), packages.box),
     h("section.panel", null, h("h2", null, t("sysPower")), h("div.row", null, ask("reboot", "sysBoot"), ask("poweroff", "sysOff")), h("p", null, t("sysOffN")), note),
     h("section.panel", null, h("h2", null, "Terminal"), h("p", null, t("sysTermN")), system.terminal ? null : h("p.warn", null, t("e_sys_no")),
       h("div", null, h("a.b" + (system.terminal ? ".main" : ""), { href: "/terminal#" + lang, target: "_blank", rel: "noopener" }, t("sysTerm")))));

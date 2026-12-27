@@ -262,3 +262,4 @@ table.ft { width: 100%; min-width: 0; font: 12.5px/1.35 "DejaVu Sans Mono", Menl
 .std .b { min-height: 36px; }
 .std .b.up { border-color: var(--accent); color: var(--accent); }
 .std input[type=radio] { justify-self: center; width: 18px; height: 18px; accent-color: var(--accent); }
+.advice { border: 2px solid var(--accent); border-radius: 6px; padding: 14px 16px; display: grid; gap: 8px; }

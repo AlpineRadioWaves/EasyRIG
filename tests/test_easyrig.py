@@ -3,6 +3,7 @@
 import array
 import asyncio
 import importlib.util
+import ipaddress
 import json
 import math
 import re
@@ -26,7 +27,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, bands, club, cluster, device, ft, ftx, hamlib, lookup, mail, rig, rotor, sdr, sdr_worker, tx, ultrabeam, update, upload
+from easyrig import audio, auth, bands, club, cluster, device, ft, ftx, hamlib, lookup, mail, origin, rig, rotor, sdr, sdr_worker, tx, ultrabeam, update, upload
 from easyrig.app import Server
 from easyrig.bands import band_of
 from easyrig.certs import Certificates
@@ -497,6 +498,69 @@ Simple mixer control 'Mic',0
             self.assertFalse(one.state["tune"])
         finally:
             await one.stop()
+
+
+class OriginTest(unittest.TestCase):
+    def test_where(self):
+        o = origin.Origins()
+        self.assertEqual((o.where("192.168.1.9"), o.where("8.8.8.8"), o.where("127.0.0.1")), ("local", "net", "local"))  # nothing known yet
+        o.networks = origin.parse_ip(json.dumps([
+            {"ifname": "eth0", "addr_info": [{"local": "192.168.1.5", "prefixlen": 24}, {"local": "2a02:1234:5:6::5", "prefixlen": 64}, {"local": "fe80::1", "prefixlen": 64}]},
+            {"ifname": "wg0", "addr_info": [{"local": "10.8.0.1", "prefixlen": 24}]}, {"ifname": "tailscale0", "addr_info": [{"local": "100.90.1.2", "prefixlen": 32}]}]))
+        o.routers = {ipaddress.ip_address("192.168.1.1")}
+        for address, where in (("192.168.1.77", "local"), ("::ffff:192.168.1.77", "local"), ("2a02:1234:5:6::99", "local"), ("fe80::2%eth0", "local"), ("::1", "local"),
+                               ("10.8.0.7", "vpn"), ("100.101.3.4", "vpn"), ("192.168.50.3", "vpn"), ("192.168.1.1", "net"), ("8.8.4.4", "net"), ("2a02:9999::1", "net"), ("", "net"), (None, "net")):
+            self.assertEqual(o.where(address), where, address)
+        self.assertEqual(o.where("127.0.0.1", {"X-Forwarded-For": "1.2.3.4"}), "net")
+
+    def test_mac(self):
+        found = origin.parse_ifconfig("""lo0: flags=8049<UP,LOOPBACK> mtu 16384
+\tinet 127.0.0.1 netmask 0xff000000
+en0: flags=8863<UP,BROADCAST> mtu 1500
+\tinet6 fe80::14a4:1%en0 prefixlen 64 secured scopeid 0xb
+\tinet 192.168.1.23 netmask 0xffffff00 broadcast 192.168.1.255
+utun4: flags=8051<UP,POINTOPOINT> mtu 1280
+\tinet 10.6.0.2 --> 10.6.0.2 netmask 0xffffff00
+""")
+        self.assertEqual([(str(n), t) for n, t in found], [("127.0.0.0/8", False), ("192.168.1.0/24", False), ("fe80::/64", False), ("10.6.0.0/24", True)])
+
+
+class GitUpdateTest(unittest.IsolatedAsyncioTestCase):
+    async def test_update(self):
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+
+        def git(where, *command):
+            subprocess.run(["git", "-C", str(where), "-c", "user.name=x", "-c", "user.email=x@example.org", *command], check=True, capture_output=True)
+
+        def release(version):
+            (folder / "a" / "easyrig" / "changes.json").write_text(json.dumps([{"version": version, "date": "2027-01-01", "notes": {"en": ["x"]}}]))
+            git(folder / "a", "add", "-A")
+            git(folder / "a", "commit", "-qm", version)
+
+        (folder / "a" / "easyrig").mkdir(parents=True)
+        git(folder / "a", "init", "-q", "-b", "main")
+        release("1.0.0")
+        git(folder, "clone", "-q", str(folder / "a"), str(folder / "b"))
+        release("99.0.0")
+        restarted = []
+        with mock.patch.dict(update.os.environ, {"EASYRIG_GIT": str(folder / "b")}):
+            updater = update.Updater(lambda: restarted.append(1))
+        await updater.check()
+        info = updater.info()
+        self.assertEqual((info["latest"], info["possible"], info["git"], info["state"]), ("99.0.0", True, True, ""))
+        updater.install()
+        self.assertEqual(updater.state(), "download")
+        await updater._task
+        self.assertEqual(restarted, [1])
+        self.assertIn("99.0.0", (folder / "b" / "easyrig" / "changes.json").read_text())
+        release("99.1.0")
+        (folder / "b" / "easyrig" / "changes.json").write_text("changed by hand")
+        updater.word = ""
+        updater.install()
+        await updater._task
+        self.assertEqual((updater.state(), len(restarted)), ("failed", 1))  # nothing of the user is overwritten
+        self.assertEqual((folder / "b" / "easyrig" / "changes.json").read_text(), "changed by hand")
 
 
 class SpotTest(unittest.TestCase):
@@ -1241,7 +1305,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.person("Admin", PASSWORD))[1], 200)
 
         # Nothing of the station's settings, not even to read.
-        for method, path in (("PUT", "/api/rig"), ("PUT", "/api/rotor"), ("PUT", "/api/antenna"), ("PUT", "/api/audio"), ("GET", "/api/sdr"), ("PUT", "/api/sdr"), ("PUT", "/api/tx"), ("PUT", "/api/cluster"), ("POST", "/api/system/reboot"), ("POST", "/api/system/upgrade"), ("GET", "/api/system"), ("GET", "/ws/terminal"), ("PUT", "/api/station"), ("PUT", "/api/club"), ("POST", "/api/users"),
+        for method, path in (("PUT", "/api/rig"), ("PUT", "/api/rotor"), ("PUT", "/api/antenna"), ("PUT", "/api/audio"), ("GET", "/api/sdr"), ("PUT", "/api/sdr"), ("PUT", "/api/tx"), ("PUT", "/api/cluster"), ("POST", "/api/system/reboot"), ("POST", "/api/system/upgrade"), ("PUT", "/api/remote"), ("GET", "/api/system"), ("GET", "/ws/terminal"), ("PUT", "/api/station"), ("PUT", "/api/club"), ("POST", "/api/users"),
                              ("DELETE", "/api/users?name=Eva"), ("POST", "/api/club/end"), ("PUT", "/api/mail"), ("GET", "/api/models"), ("POST", "/api/update/install"), ("POST", "/api/update/check")):
             self.assertEqual(await self.call(one, method, path, {}), (403, {"error": "admin"}), path)
         self.assertEqual(set((await self.call(one, "GET", "/api/settings"))[1]), {"operator", "services"})
@@ -1534,6 +1598,68 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await radio.command({"cmd": "split", "value": False}), "")
             await sound(1)
 
+    async def test_remote(self):
+        """From outside only if the administrator allows it, and then only who may."""
+        await self.login()
+        where = ["local"]
+        with mock.patch.object(self.server.origins, "where", lambda *_: where[0]):
+            async def ask(client, method, path, data=None):
+                async with client.request(method, self.base + path, json=data, headers=self.own) as r:
+                    return r.status, await r.json()
+
+            async def me(client):
+                return (await ask(client, "GET", "/api/me"))[1]
+
+            admin = self.http
+            await ask(admin, "PUT", "/api/club", {"on": True, "minutes": 0, "pause": 0, "call": ""})
+            for name, access in (("OE1LOC", "local"), ("OE2REM", "remote"), ("OE3BOTH", "both")):
+                self.assertEqual((await ask(admin, "POST", "/api/users", {"name": name, "password": PASSWORD, "access": access}))[0], 200)
+            self.assertEqual((await ask(admin, "POST", "/api/users", {"name": "OE1LOC", "access": "moon"}))[0], 400)
+
+            # Switched off: nobody gets in from outside, whoever it is.
+            self.assertFalse((await ask(admin, "GET", "/api/settings"))[1]["remote"]["enabled"])
+            where[0] = "net"
+            self.assertEqual(await ask(admin, "GET", "/api/settings"), (401, {"error": "rem_off"}))
+            self.assertEqual((await me(admin))["why"], {"error": "rem_off"})
+            self.assertEqual(await ask(admin, "POST", "/api/login", {"user": "admin", "password": PASSWORD}), (403, {"error": "rem_off"}))
+            with self.assertRaises(aiohttp.WSServerHandshakeError):
+                await admin.ws_connect(self.base + "/ws", headers=self.own)
+            where[0] = "local"
+            self.assertEqual((await ask(admin, "PUT", "/api/remote", {"enabled": True}))[1]["you"], "local")
+
+            async def login(name):
+                client = aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=self.tls), cookie_jar=aiohttp.CookieJar(unsafe=True))
+                self.addAsyncCleanup(client.close)
+                answer = await ask(client, "POST", "/api/login", {"user": name, "password": PASSWORD})
+                if answer[0] == 200:
+                    await ask(client, "POST", "/api/logout", {})
+                return answer
+
+            for place, results in (("local", (200, "rem", 200)), ("vpn", ("loc", 200, 200)), ("net", ("loc", 200, 200))):
+                where[0] = place
+                for name, wanted in zip(("OE1LOC", "OE2REM", "OE3BOTH"), results):
+                    status, answer = await login(name)
+                    if wanted == 200:
+                        self.assertEqual(status, 200, (place, name, answer))
+                    else:
+                        self.assertEqual((status, answer), (403, {"error": {"loc": "rem_user", "rem": "loc_user"}[wanted]}), (place, name))
+            where[0] = "net"
+            wrong = await ask(admin, "POST", "/api/login", {"user": "OE1LOC", "password": "wrong password"})
+            self.assertEqual(wrong[1]["error"], "password")  # tells nothing before the password is right
+
+            # Not from outside: that would lock out whoever does it. Switched off inside, open pages from outside close.
+            self.assertEqual(await ask(admin, "PUT", "/api/remote", {"enabled": False}), (400, {"error": "rem_self"}))
+            async with admin.ws_connect(self.base + "/ws", headers=self.own) as page:
+                await page.receive(timeout=5)
+                where[0] = "local"
+                people = (await ask(admin, "GET", "/api/settings"))[1]["remote"]["people"]
+                self.assertEqual([(p["user"], p["from"]) for p in people], [("admin", "net")])
+                self.assertEqual((await ask(admin, "PUT", "/api/remote", {"enabled": False}))[0], 200)
+                until = time.monotonic() + 5
+                while not page.closed:
+                    self.assertLess(time.monotonic(), until)
+                    await page.receive(timeout=5)
+
     async def test_digital(self):
         """In the simulation: a whole transmission of FT2 with all protections, and the entry in the log."""
         await self.login()
@@ -1590,7 +1716,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
                 return r.status, await r.json()
 
         async with self.http.get(self.base + "/api/settings") as r:
-            self.assertIsNone((await r.json())["system"])  # simulation, Mac
+            self.assertFalse((await r.json())["system"]["installed"])  # simulation, Mac
         self.assertEqual(await ask("reboot"), (400, {"error": "sys_no"}))
         async with self.http.ws_connect(self.base + "/ws/terminal", headers=self.own) as ws:
             self.assertEqual(await ws.receive_json(timeout=5), {"error": "sys_no"})

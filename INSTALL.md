@@ -111,7 +111,13 @@ The terminal asks for the user name and password of the Linux system, not for th
 | Messages if something goes wrong | `journalctl -u easyrig` |
 | Ports | `/etc/easyrig.conf`; if 443 is taken, EasyRIG uses 8443 |
 
-EasyRIG is made for the home network. For access from outside use a VPN such as WireGuard instead of opening a port in the router.
+### Remote operation
+
+Access from outside the local network is switched off at first. An administrator switches it on in the settings under **Remote operation**, and under **Users** chooses for everybody *local*, *remote* or *both*.
+
+**Use a VPN** such as WireGuard or Tailscale. **Port forwarding is potentially unsafe:** it puts the station openly on the internet.
+
+A VPN counts as remote, too. If the router gives VPN devices addresses of the home network, they look local to EasyRIG.
 
 ### Try it without a radio
 
@@ -121,7 +127,7 @@ On a Mac or Linux with Python 3.9 or newer, in the folder of EasyRIG:
 ./simulation.sh
 ```
 
-Then open <https://localhost:8443>. The code is shown in the terminal.
+Then open <https://localhost:8443>. The code is shown in the terminal. New versions come with one click in the settings under **SYSTEM**, if the folder was fetched with `git clone`.
 
 ---
 
@@ -236,7 +242,13 @@ Das Terminal fragt nach Benutzername und Passwort des Linux-Systems, nicht nach 
 | Meldungen, wenn etwas nicht klappt | `journalctl -u easyrig` |
 | Ports | `/etc/easyrig.conf`; ist 443 belegt, nimmt EasyRIG 8443 |
 
-EasyRIG ist für das Heimnetz gedacht. Für Zugriff von außen ein VPN wie WireGuard nutzen und keinen Port im Router öffnen.
+### Remotebetrieb
+
+Der Zugriff von außerhalb des lokalen Netzwerks ist zunächst ausgeschaltet. Ein Admin schaltet ihn in den Einstellungen unter **Remotebetrieb** ein und wählt unter **Benutzer** für jeden *lokal*, *remote* oder *beides*.
+
+**Verwende ein VPN** wie WireGuard oder Tailscale. **Port-Forwarding ist potentiell unsicher:** Damit steht die Station offen im Internet.
+
+Auch ein VPN gilt als remote. Gibt der Router VPN-Geräten Adressen aus dem Heimnetz, sehen sie für EasyRIG lokal aus.
 
 ### Ohne Funkgerät ausprobieren
 
@@ -246,4 +258,4 @@ Am Mac oder unter Linux mit Python ab 3.9, im Ordner von EasyRIG:
 ./simulation.sh
 ```
 
-Dann <https://localhost:8443> öffnen. Der Code steht im Terminal.
+Dann <https://localhost:8443> öffnen. Der Code steht im Terminal. Neue Versionen kommen mit einem Klick in den Einstellungen unter **SYSTEM**, wenn der Ordner mit `git clone` geholt wurde.

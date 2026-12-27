@@ -1,5 +1,76 @@
 [
   {
+    "version": "0.17.0",
+    "date": "2026-12-27",
+    "notes": {
+      "de": [
+        "Neuer Tab „Remotebetrieb“: Zugriff von außerhalb des lokalen Netzwerks ein- und ausschalten, ab Werk ausgeschaltet",
+        "Bei jedem Benutzer wählbar: Zugriff lokal, remote oder beides",
+        "SYSTEM erscheint auch auf dem Mac und in der Simulation, dort mit den Updates von EasyRIG per Knopfdruck"
+      ],
+      "en": [
+        "New tab “Remote operation”: switch access from outside the local network on and off, off by default",
+        "For each user: access local, remote or both",
+        "SYSTEM also appears on a Mac and in the simulation, there with updates of EasyRIG at the push of a button"
+      ],
+      "fr": [
+        "Nouvel onglet « Accès à distance » : activer ou désactiver l’accès hors du réseau local, désactivé par défaut",
+        "Pour chaque utilisateur : accès local, à distance ou les deux",
+        "SYSTEM apparaît aussi sur Mac et en simulation, avec la mise à jour d’EasyRIG par simple clic"
+      ],
+      "es": [
+        "Nueva pestaña «Acceso remoto»: activar o desactivar el acceso desde fuera de la red local, desactivado de fábrica",
+        "Por usuario: acceso local, remoto o ambos",
+        "SYSTEM aparece también en Mac y en la simulación, con la actualización de EasyRIG con un botón"
+      ],
+      "pt": [
+        "Novo separador «Acesso remoto»: ligar ou desligar o acesso de fora da rede local, desligado de origem",
+        "Por utilizador: acesso local, remoto ou ambos",
+        "SYSTEM aparece também no Mac e na simulação, com a atualização do EasyRIG por botão"
+      ],
+      "nl": [
+        "Nieuw tabblad “Bediening op afstand”: toegang van buiten het lokale netwerk in- en uitschakelen, standaard uit",
+        "Per gebruiker: toegang lokaal, op afstand of beide",
+        "SYSTEM verschijnt ook op de Mac en in de simulatie, met updates van EasyRIG met één klik"
+      ],
+      "da": [
+        "Ny fane “Fjernbetjening”: slå adgang uden for det lokale netværk til og fra, slået fra som standard",
+        "For hver bruger: adgang lokal, fjern eller begge",
+        "SYSTEM vises også på Mac og i simuleringen, med opdatering af EasyRIG med et klik"
+      ],
+      "sv": [
+        "Ny flik ”Fjärrdrift”: slå på och av åtkomst utanför det lokala nätverket, av från början",
+        "För varje användare: åtkomst lokal, fjärr eller båda",
+        "SYSTEM visas även på Mac och i simuleringen, med uppdatering av EasyRIG med ett klick"
+      ],
+      "nb": [
+        "Ny fane «Fjernbetjening»: slå tilgang utenfor det lokale nettverket av og på, av som standard",
+        "For hver bruker: tilgang lokal, fjern eller begge",
+        "SYSTEM vises også på Mac og i simuleringen, med oppdatering av EasyRIG med ett klikk"
+      ],
+      "ru": [
+        "Новая вкладка «Удалённая работа»: включение и выключение доступа извне локальной сети, по умолчанию выключено",
+        "Для каждого пользователя: доступ локально, удалённо или оба",
+        "SYSTEM видна и на Mac, и в симуляции, там с обновлением EasyRIG одной кнопкой"
+      ],
+      "zh": [
+        "新标签页“远程操作”：开启或关闭本地网络以外的访问，默认关闭",
+        "每个用户可选：本地、远程或两者",
+        "SYSTEM 现在也显示在 Mac 和模拟中，可一键更新 EasyRIG"
+      ],
+      "ja": [
+        "新しいタブ「リモート運用」：ローカルネットワーク外からの接続をオン・オフ（初期状態はオフ）",
+        "ユーザーごとに選択：ローカル、リモート、両方",
+        "SYSTEM は Mac とシミュレーションでも表示され、ボタンで EasyRIG を更新できます"
+      ],
+      "ko": [
+        "새 탭 \"원격 운용\": 로컬 네트워크 밖에서의 접속을 켜고 끄기, 기본값은 꺼짐",
+        "사용자별 선택: 로컬, 원격 또는 둘 다",
+        "SYSTEM이 Mac과 시뮬레이션에도 표시되며 버튼으로 EasyRIG 업데이트 가능"
+      ]
+    }
+  },
+  {
     "version": "0.16.0",
     "date": "2026-12-27",
     "notes": {

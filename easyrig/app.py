@@ -17,6 +17,7 @@ from .certs import Certificates, host_label, local_addresses
 from .config import Config
 from .countries import country
 from .lookup import SERVICES, Lookup
+from .origin import Origins
 from .logbook import Logbook, LogError
 from . import club, cluster, mail, rotor, sdr, tx, ultrabeam
 from .rig import Rig, check_settings
@@ -97,7 +98,8 @@ class Server:
         self.club_book = None  # the same for the club station as a whole
         self.codes, self.mails, self._mailing = mail.Codes(), auth.Throttle(), set()
         self.sockets, self.models, self._tasks = {}, [], []
-        self.updater, self.system = Updater(), System()
+        self.updater, self.system, self.origins = Updater(self._restart), System(), Origins()
+        self.done, self.restart = asyncio.Event(), False
         self.lookup = Lookup(self.config)
         self.uploader = None  # needs the running loop
         self.ssl = None
@@ -111,6 +113,7 @@ class Server:
         r.add_get("/terminal", self.terminal_page)
         r.add_get("/api/me", self.me)
         r.add_get("/api/system", self.get_system)
+        r.add_put("/api/remote", self.put_remote)
         r.add_post("/api/system/{action}", self.power)
         r.add_get("/ws/terminal", self.ws_terminal)
         r.add_post("/api/setup", self.setup)
@@ -196,9 +199,10 @@ class Server:
         self.uploader = Uploader(self.config, self.log, self.sim)
         self._members_lock = asyncio.Lock()
         await self._sync_members()
-        self._tasks = [asyncio.ensure_future(t) for t in (self._broadcast(), self._housekeeping(), self._announce(), self.uploader.run(), self._clock())]
+        await self.origins.refresh()
+        self._tasks = [asyncio.ensure_future(t) for t in (self._watch_networks(), self._broadcast(), self._housekeeping(), self._announce(), self.uploader.run(), self._clock())]
         try:
-            await asyncio.Event().wait()
+            await self.done.wait()
         finally:
             await self.ft.stop()
             await self.tx.stop()  # before everything else
@@ -215,6 +219,49 @@ class Server:
             await runner.cleanup()
             if redirect:
                 await redirect.cleanup()
+
+    def _restart(self):
+        """After an update from git; whoever has started EasyRIG starts it again."""
+        self.restart = True
+        self.done.set()
+
+    # -- from where somebody comes -------------------------------------------
+
+    async def _watch_networks(self):
+        while True:
+            await asyncio.sleep(30)
+            await self.origins.refresh()
+
+    def _where(self, request):
+        return self.origins.where(request.remote, request.headers)
+
+    def _barred(self, user, where):
+        """Why this user (None: anybody) may not come from there, or ''."""
+        if where != "local" and not self.config["remote"]["enabled"]:
+            return "rem_off"
+        access = (club.find_user(self.config, user) or {}).get("access", "both") if user and user != auth.ADMIN else "both"
+        if access == "local" and where != "local":
+            return "rem_user"
+        return "loc_user" if access == "remote" and where == "local" else ""
+
+    def _arrive(self, ws, request):
+        ws["where"], ws["address"] = self._where(request), request.remote
+        self.people[ws] = (request["token"], request["user"])
+
+    def _remote(self, request):
+        people = {(user, ws["where"], ws["address"]) for ws, (_, user) in self.people.items()}
+        return {**self.config["remote"], "you": self._where(request), "people": [{"user": u, "from": f, "address": a} for u, f, a in sorted(people)]}
+
+    async def put_remote(self, request):
+        enabled = bool((await request.json()).get("enabled"))
+        if not enabled and self._where(request) != "local":
+            return problem("rem_self")  # would lock himself out
+        self.config["remote"] = {"enabled": enabled}
+        self.config.save()
+        for ws, (_, user) in list(self.people.items()):
+            if self._barred(user, ws["where"]):
+                await self._hang_up(lambda token, who, gone=ws: self.people.get(gone) == (token, who) and self._barred(who, gone["where"]))
+        return web.json_response(self._remote(request))
 
     async def _broadcast(self):
         """Send changes to all open pages, at most ten times a second."""
@@ -355,7 +402,7 @@ class Server:
 
     def _club(self):
         """For the settings page: names only, never the hashes."""
-        return {**self.config["club"], "users": [{"name": u["name"], "email": u.get("email", ""), "log": u.get("log", "own"), "admin": bool(u.get("admin"))} for u in self.config["club"]["users"]]}
+        return {**self.config["club"], "users": [{"name": u["name"], "email": u.get("email", ""), "log": u.get("log", "own"), "access": u.get("access", "both"), "admin": bool(u.get("admin"))} for u in self.config["club"]["users"]]}
 
     async def end_turn(self, request):
         user = self.turns.holder
@@ -375,8 +422,11 @@ class Server:
         password, email, books = str(data.get("password") or ""), str(data.get("email") or "").strip(), data.get("log", "own")
         if email and not mail.is_address(email):
             return problem("email")
-        if books not in club.LOGS:
+        access = data.get("access", "both")
+        if books not in club.LOGS or access not in club.ACCESS:
             return problem("invalid")
+        if name == request["user"] and access == ("local" if self._where(request) != "local" else "remote"):
+            return problem("rem_self")
         if books != "own" and not self.config["club"]["call"]:
             return problem("clubcall")
         if len(password) < auth.MIN_LENGTH and (password or not club.find_user(self.config, name)):
@@ -387,11 +437,11 @@ class Server:
             return problem("short")  # deleted in the meantime
         users = [u for u in self.config["club"]["users"] if u is not old]
         name, admin = old["name"] if old else name, bool(data.get("admin"))
-        self.config["club"]["users"] = sorted(users + [{**(old or {}), "name": name, "email": email, "log": books, "admin": admin, **hashed}], key=lambda u: u["name"].casefold())
+        self.config["club"]["users"] = sorted(users + [{**(old or {}), "name": name, "email": email, "log": books, "access": access, "admin": admin, **hashed}], key=lambda u: u["name"].casefold())
         self.config.save()
         if hashed or (old and old.get("email", "") != email):
             self.codes.drop(name)
-        if old and (hashed or old.get("log", "own") != books or bool(old.get("admin")) != admin):
+        if old and (hashed or old.get("log", "own") != books or old.get("access", "both") != access or bool(old.get("admin")) != admin):
             if admin:
                 self.turns.forget(name)  # no time limit any more
             await self._send_away(name)
@@ -515,11 +565,16 @@ class Server:
                 origin is None or urlsplit(origin).netloc != request.host):
             return problem("origin", 403)
         needs_login = path.startswith(("/api/", "/ws")) and path not in OPEN
+        if path in OPEN and path not in ("/api/me", "/api/logout") and self._barred(None, self._where(request)):
+            return problem("rem_off", 403)
         if needs_login:
             token = request.cookies.get(auth.COOKIE)
             user = self.sessions.user(token)
             if not user or (user != auth.ADMIN and user not in self.members):
                 return problem("login", 401)
+            barred = self._barred(user, self._where(request))
+            if barred:
+                return problem(barred, 401)
             if not club.is_admin(self.config, user):
                 if not FOR_USERS.fullmatch("%s %s" % (request.method, path)):
                     return problem("admin", 403)
@@ -551,11 +606,15 @@ class Server:
         user = self.sessions.user(request.cookies.get(auth.COOKIE))
         if user != auth.ADMIN and user not in self.members:
             user = None
+        barred = self._barred(user, self._where(request))
+        user = None if barred else user
         admin = club.is_admin(self.config, user)
         refused = self.turns.take(user) if user and not admin else {}
         answer = {"version": __version__, "sim": self.sim, "setup": not self.config["auth"], "login": bool(user) and not refused,
                   "club": self.config["club"]["on"], "reset": self._reset_possible()}
-        if refused:
+        if barred:
+            answer["why"] = {"error": barred}
+        elif refused:
             answer["why"] = refused
         elif user:
             answer.update(station=(self if user == auth.ADMIN else self.members[user]).config["station"], user=user, admin=admin,
@@ -609,6 +668,9 @@ class Server:
         self.throttle.ok(who)
         if name != auth.ADMIN and name not in self.members:
             return problem("password", 403)  # removed in the meantime
+        barred = self._barred(name, self._where(request))
+        if barred:
+            return problem(barred, 403)
         if not club.is_admin(self.config, name):
             refused = self.turns.take(name)
             if refused:
@@ -651,7 +713,7 @@ class Server:
             return web.json_response({"operator": mine.config["station"], "services": services})
         info = await self._hash(self.certs.info)
         return web.json_response({
-            "operator": None if mine is self else mine.config["station"], "station": self.config["station"], "rig": self.config["rig"], "rotor": self.config["rotor"], "antenna": self.config["antenna"], "rotors": self.rotors, "audio": self.config["audio"], "sdr": self.config["sdr"], "tx": self.config["tx"], "cluster": self._cluster_info(), "system": self.system.info(), "services": services,
+            "operator": None if mine is self else mine.config["station"], "station": self.config["station"], "rig": self.config["rig"], "rotor": self.config["rotor"], "antenna": self.config["antenna"], "rotors": self.rotors, "audio": self.config["audio"], "sdr": self.config["sdr"], "tx": self.config["tx"], "cluster": self._cluster_info(), "system": self.system.info(), "remote": self._remote(request), "services": services,
             "ports": serial_ports(), "sounds": await audio.list_devices(), "tls": info, "club": self._club(), "mail": self._mail(),
             "club_services": {**self.club_book.lookup.info(), **self.club_book.uploader.info()} if self.club_book else None})
 
@@ -860,7 +922,7 @@ class Server:
             await ws.send_json({"error": "sys_no"})
             await ws.close()
             return ws
-        self.people[ws] = (token, user)
+        self._arrive(ws, request)
         log.warning("terminal opened by %s from %s", user, request.remote)
 
         async def show():
@@ -1045,7 +1107,8 @@ class Server:
         ws = web.WebSocketResponse(heartbeat=15, max_msg_size=4096)
         await ws.prepare(request)
         last = {}
-        self.sockets[ws], self.people[ws] = last, (request["token"], request["user"])
+        self.sockets[ws] = last
+        self._arrive(ws, request)
         await ws.send_json(self._turn())
         await self._push(ws, last)
         try:
@@ -1073,7 +1136,7 @@ class Server:
     async def ws_audio(self, request):
         ws = web.WebSocketResponse(heartbeat=15, max_msg_size=1024, compress=False)
         await ws.prepare(request)
-        self.people[ws] = (request["token"], request["user"])
+        self._arrive(ws, request)
         queue = self.audio.listen()
 
         async def pump():
@@ -1107,7 +1170,7 @@ class Server:
         """Binary lines: start and width in Hz (two doubles), then the levels, see sdr_worker."""
         ws = web.WebSocketResponse(heartbeat=15, max_msg_size=1024, compress=False)
         await ws.prepare(request)
-        self.people[ws] = (request["token"], request["user"])
+        self._arrive(ws, request)
         lines = self.sdr.listen()
 
         async def pump():
@@ -1138,7 +1201,7 @@ class Server:
         """The microphone of one page. {"ptt": true} switches to transmit, binary messages are 16 kHz mono audio."""
         ws = web.WebSocketResponse(heartbeat=5, max_msg_size=16384, compress=False, autoclose=False)  # first receive, then say goodbye
         await ws.prepare(request)
-        self.people[ws] = (request["token"], request["user"])
+        self._arrive(ws, request)
         try:
             async for msg in ws:
                 if msg.type == WSMsgType.BINARY:

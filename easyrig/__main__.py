@@ -47,15 +47,15 @@ def main():
             print("Code for the first login: %s" % server.config["setup_code"], flush=True)
         try:
             await task
+            return 42 if server.restart else 0  # simulation.sh starts the new version
         except asyncio.CancelledError:
-            pass
+            return 0
 
     try:
-        asyncio.run(run())
+        return asyncio.run(run())
     except OSError as err:
         print("EasyRIG cannot start: %s" % err, file=sys.stderr)
         return 1
-    return 0
 
 
 if __name__ == "__main__":

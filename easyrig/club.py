@@ -97,6 +97,7 @@ def is_admin(config, name):
     return name == ADMIN or bool(name and (find_user(config, name) or {}).get("admin"))
 
 
+ACCESS = ("both", "local", "remote")  # from where a user may come
 LOGS = {"own": ["own"], "both": ["own", "club"], "club": ["club"]}  # which logbooks a user may use
 
 

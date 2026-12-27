@@ -25,15 +25,13 @@ class System:
         self.state_dir, self._before, self._load = STATE, None, {}
 
     def info(self):
-        """None where the tab does not belong."""
-        if not self.requests:
-            return None
+        """What this computer offers. On a Mac and in the simulation that is little more than the updates of EasyRIG."""
         parts = [socket.gethostname()]
         try:
             parts.insert(0, MODEL.read_text().strip("\0 \n"))  # Raspberry Pi 4 Model B Rev 1.4
         except OSError:
             pass
-        return {"name": ", ".join(parts), "terminal": self.socket.exists()}
+        return {"name": ", ".join(parts), "installed": self.requests is not None, "terminal": self.socket.exists()}
 
     def ask(self, action):
         if action not in ACTIONS or not self.requests:
