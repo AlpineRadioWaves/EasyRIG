@@ -606,4 +606,12 @@ export default {
   rxBoth: "A MAIN és a SUB külön kapcsolható. Ha mindkettő be van kapcsolva, a MAIN balról, a SUB jobbról szól.",
   rxPick: "Kattintás: az üzemmód, a sáv, a szűrő és az S-mérő erre a vevőre vonatkozik",
   peakN: "Három másodpercig mutatja a csúcsértéket. Bekapcsolva megmarad, amíg újra meg nem nyomja.",
+  mList: "Lista",
+  mMap: "Térkép",
+  mNew: "Új ország",
+  mPart: "Új ezen a sávon vagy ebben az üzemmódban",
+  mHave: "Az ország már a naplóban van",
+  mAge: "Az utolsó 60 perc spotjai",
+  mGo: "Hangolás",
+  oInfo: "A referencia adatainak megnyitása új lapon",
 };

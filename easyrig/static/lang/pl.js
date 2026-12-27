@@ -606,4 +606,12 @@ export default {
   rxBoth: "MAIN i SUB można włączać i wyłączać osobno. Gdy włączone są oba, MAIN słychać po lewej, a SUB po prawej.",
   rxPick: "Kliknięcie: emisja, pasmo, filtr i S-metr dotyczą tego odbiornika",
   peakN: "Pokazuje szczyt przez trzy sekundy. Włączony pozostaje do ponownego naciśnięcia.",
+  mList: "Lista",
+  mMap: "Mapa",
+  mNew: "Nowy kraj",
+  mPart: "Nowy w tym paśmie lub tą emisją",
+  mHave: "Kraj już w dzienniku",
+  mAge: "Spoty z ostatnich 60 minut",
+  mGo: "Dostrój",
+  oInfo: "Otwórz informacje o tej referencji w nowej karcie",
 };

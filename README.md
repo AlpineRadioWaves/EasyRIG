@@ -19,10 +19,10 @@ Remote control of an amateur radio station in the browser: a Raspberry Pi (or an
 | ALC, compressor, power and SWR display while someone transmits at the radio | |
 | Receive audio and audio waterfall | Winlink with VARA |
 | Logbook with ADIF and CSV export and ADIF import | |
-| xOTA: spots of BOTA, POTA, SOTA, TOTA and WWFF with filters; a click tunes the radio and takes callsign and reference into the log | |
+| xOTA: spots of BOTA, POTA, SOTA, TOTA and WWFF with filters; a click tunes the radio and takes callsign and reference into the log, a click on the reference opens its page | |
 | Space weather: rating of the HF bands for the own location, solar and geomagnetic values, history and 27-day forecast, data from NOAA SWPC | |
 | Warning close to and beyond the band limits, depending on the mode | |
-| DX cluster with filters; a click tunes the radio and takes over the callsign | |
+| DX cluster with filters as a list or as a world map with grey line, sun and moon; new countries, bands and modes in colour; a click tunes the radio and takes over the callsign | |
 | Spectrum and waterfall from an external SDR that follows the transceiver: everything with a SoapySDR driver (RTL-SDR, SDRplay, Airspy, HackRF, LimeSDR, Pluto ...) or rtl_tcp in the network | |
 | HTTPS with a self-signed certificate, password login | |
 | Club station: several users with their own logbook and accounts and a common logbook under the club callsign, one at the station at a time, with a time limit | |
@@ -60,4 +60,4 @@ Ohne Funkgerät ausprobieren (Mac oder Linux): `./simulation.sh`, dann <https://
 
 ## Licence
 
-GPL-3.0, see [LICENSE](LICENSE). Font: B612, SIL Open Font License. The UltraBeam protocol comes from [UltraBeam-RCU-01-Controller](https://github.com/AlpineRadioWaves/UltraBeam-RCU-01-Controller). Country data: AD1C Country Files, see [countries.LICENSE.txt](easyrig/countries.LICENSE.txt). Flags: [flag-icons](https://github.com/lipis/flag-icons), MIT, see [LICENSE.txt](easyrig/static/flags/LICENSE.txt). Terminal: [xterm.js](https://github.com/xtermjs/xterm.js), MIT, see [LICENSE.txt](easyrig/static/xterm/LICENSE.txt).
+GPL-3.0, see [LICENSE](LICENSE). Font: B612, SIL Open Font License. The UltraBeam protocol comes from [UltraBeam-RCU-01-Controller](https://github.com/AlpineRadioWaves/UltraBeam-RCU-01-Controller). Country data: AD1C Country Files, see [countries.LICENSE.txt](easyrig/countries.LICENSE.txt). Flags: [flag-icons](https://github.com/lipis/flag-icons), MIT, see [LICENSE.txt](easyrig/static/flags/LICENSE.txt). World map: [Natural Earth](https://www.naturalearthdata.com/), public domain. Terminal: [xterm.js](https://github.com/xtermjs/xterm.js), MIT, see [LICENSE.txt](easyrig/static/xterm/LICENSE.txt).

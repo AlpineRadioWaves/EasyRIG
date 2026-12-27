@@ -201,7 +201,11 @@ class Logbook:
         """Countries and stations in the log, for marking what is new."""
         lands = [r[0] for r in self.db.execute("SELECT DISTINCT country FROM qso WHERE country != ''")]
         calls = [" ".join(r) for r in self.db.execute("SELECT DISTINCT call, band, CASE submode WHEN '' THEN mode ELSE submode END FROM qso WHERE mode = 'FT8' OR submode IN ('FT4', 'FT2')")]
-        return {"countries": lands, "calls": calls}
+        places = {}  # the bands of each country and whether it was worked in CW, by voice or digitally
+        for land, band, kind in self.db.execute("""SELECT DISTINCT country, band, CASE WHEN mode = 'CW' THEN 'CW' WHEN mode IN ('SSB', 'FM', 'AM', 'DIGITALVOICE') THEN 'PHONE' ELSE 'DIGI' END
+                                                   FROM qso WHERE country != ''"""):
+            places.setdefault(land, set()).update((band, kind))
+        return {"countries": lands, "calls": calls, "places": {land: sorted(p) for land, p in places.items()}}
 
     def known(self, call):
         """Name, location and locator from the latest QSO with this station that has them."""

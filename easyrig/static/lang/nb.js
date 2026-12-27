@@ -606,4 +606,12 @@ export default {
   rxBoth: "MAIN og SUB kan slås av og på hver for seg. Med begge på hører du MAIN til venstre og SUB til høyre.",
   rxPick: "Klikk: modus, bånd, filter og S-meter gjelder denne mottakeren",
   peakN: "Viser toppverdien i tre sekunder. Slått på blir den stående til du trykker igjen.",
+  mList: "Liste",
+  mMap: "Kart",
+  mNew: "Nytt land",
+  mPart: "Nytt på dette båndet eller i denne modusen",
+  mHave: "Landet er allerede i loggen",
+  mAge: "Spotter fra de siste 60 minuttene",
+  mGo: "Still inn",
+  oInfo: "Åpne informasjon om denne referansen i en ny fane",
 };

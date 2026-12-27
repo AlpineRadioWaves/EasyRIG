@@ -1,5 +1,83 @@
 [
   {
+    "version": "0.21.0",
+    "date": "2026-12-27",
+    "notes": {
+      "de": [
+        "DX-Cluster wahlweise als Karte: neue Länder rot, neu auf dem Band oder in der Betriebsart blau, bereits im Log grün, mit Greyline, Sonne und Mond. Ein Klick auf einen Punkt zeigt die Spots, von dort lässt sich die Frequenz einstellen",
+        "xOTA: Ein Klick auf eine Referenz öffnet die Seite des Programms dazu"
+      ],
+      "en": [
+        "DX cluster also as a map: new countries red, new on the band or in the mode blue, already in the log green, with grey line, sun and moon. A click on a point shows the spots and lets you tune to them",
+        "xOTA: a click on a reference opens the page of the program about it"
+      ],
+      "fr": [
+        "DX cluster aussi en carte : nouveaux pays en rouge, nouveau sur la bande ou dans le mode en bleu, déjà dans le journal en vert, avec ligne grise, soleil et lune. Un clic sur un point affiche les spots et permet de s’y régler",
+        "xOTA : un clic sur une référence ouvre la page du programme"
+      ],
+      "es": [
+        "DX cluster también como mapa: países nuevos en rojo, nuevos en la banda o el modo en azul, ya en el log en verde, con línea gris, sol y luna. Un clic en un punto muestra los spots y permite sintonizarlos",
+        "xOTA: un clic en una referencia abre la página del programa"
+      ],
+      "pt": [
+        "DX cluster também como mapa: países novos a vermelho, novos na banda ou no modo a azul, já no log a verde, com linha cinzenta, sol e lua. Um clique num ponto mostra os spots e permite sintonizá-los",
+        "xOTA: um clique numa referência abre a página do programa"
+      ],
+      "nl": [
+        "DX-cluster ook als kaart: nieuwe landen rood, nieuw op de band of in de mode blauw, al in het log groen, met greyline, zon en maan. Een klik op een punt toont de spots en laat je erop afstemmen",
+        "xOTA: een klik op een referentie opent de pagina van het programma"
+      ],
+      "da": [
+        "DX-cluster også som kort: nye lande røde, nyt på båndet eller i moden blå, allerede i loggen grønne, med gråzone, sol og måne. Et klik på et punkt viser spots og lader dig stille ind på dem",
+        "xOTA: et klik på en reference åbner programmets side"
+      ],
+      "sv": [
+        "DX-kluster även som karta: nya länder röda, nya på bandet eller i trafiksättet blå, redan i loggen gröna, med grålinje, sol och måne. Ett klick på en punkt visar spottarna och låter dig ställa in dem",
+        "xOTA: ett klick på en referens öppnar programmets sida"
+      ],
+      "nb": [
+        "DX-cluster også som kart: nye land røde, nytt på båndet eller i modusen blå, allerede i loggen grønne, med grålinje, sol og måne. Et klikk på et punkt viser spottene og lar deg stille inn på dem",
+        "xOTA: et klikk på en referanse åpner programmets side"
+      ],
+      "ru": [
+        "DX-кластер теперь и на карте: новые страны красные, новые на диапазоне или по виду связи синие, уже в журнале зелёные, с линией терминатора, солнцем и луной. Щелчок по точке показывает споты и позволяет настроиться",
+        "xOTA: щелчок по номеру открывает страницу программы"
+      ],
+      "zh": [
+        "DX 集群可显示为地图：新国家为红色，该波段或模式未通联为蓝色，已在日志中为绿色，并显示灰线、太阳和月亮。点击圆点可查看 spot 并调到该频率",
+        "xOTA：点击编号即可打开该活动的页面"
+      ],
+      "ja": [
+        "DX クラスターを地図でも表示：新しい国は赤、バンドまたはモードで新しい国は青、ログ記録済みは緑。グレーライン、太陽、月も表示。点をクリックするとスポットを表示し、周波数を合わせられます",
+        "xOTA：リファレンスをクリックするとそのプログラムのページを開きます"
+      ],
+      "ko": [
+        "DX 클러스터를 지도로도 표시: 새 국가는 빨강, 밴드나 모드에서 새로우면 파랑, 이미 로그에 있으면 초록, 그레이라인과 해, 달 표시. 점을 클릭하면 스팟이 나타나고 주파수를 맞출 수 있습니다",
+        "xOTA: 참조 번호를 클릭하면 해당 프로그램의 페이지가 열립니다"
+      ],
+      "it": [
+        "DX cluster anche come mappa: nuovi paesi in rosso, nuovi sulla banda o nel modo in blu, già nel registro in verde, con grey line, sole e luna. Un clic su un punto mostra gli spot e permette di sintonizzarli",
+        "xOTA: un clic su una referenza apre la pagina del programma"
+      ],
+      "cs": [
+        "DX cluster i jako mapa: nové země červeně, nové na pásmu nebo druhem provozu modře, už v deníku zeleně, s linií soumraku, Sluncem a Měsícem. Kliknutí na bod ukáže spoty a umožní se naladit",
+        "xOTA: kliknutí na referenci otevře stránku programu"
+      ],
+      "pl": [
+        "DX cluster także jako mapa: nowe kraje na czerwono, nowe w paśmie lub emisji na niebiesko, już w dzienniku na zielono, z szarą linią, Słońcem i Księżycem. Kliknięcie punktu pokazuje spoty i pozwala się dostroić",
+        "xOTA: kliknięcie referencji otwiera stronę programu"
+      ],
+      "hr": [
+        "DX cluster i kao karta: nove zemlje crveno, nove na opsegu ili u vrsti rada plavo, već u dnevniku zeleno, sa sivom linijom, Suncem i Mjesecom. Klik na točku prikazuje spotove i omogućuje podešavanje",
+        "xOTA: klik na referencu otvara stranicu programa"
+      ],
+      "hu": [
+        "DX cluster térképen is: az új országok pirosak, a sávon vagy üzemmódban újak kékek, a már naplózottak zöldek, szürkületi vonallal, Nappal és Holddal. A pontra kattintva látszanak a spotok, és rájuk lehet hangolni",
+        "xOTA: a referenciára kattintva megnyílik a program oldala"
+      ]
+    }
+  },
+  {
     "version": "0.20.0",
     "date": "2026-12-27",
     "notes": {

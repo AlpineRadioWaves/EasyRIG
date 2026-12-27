@@ -606,4 +606,12 @@ export default {
   rxBoth: "MAIN et SUB s’activent séparément. Avec les deux, MAIN est à gauche et SUB à droite.",
   rxPick: "Clic : mode, bande, filtre et S-mètre s’appliquent à ce récepteur",
   peakN: "Affiche la crête pendant trois secondes. Activé, elle reste jusqu’au prochain appui.",
+  mList: "Liste",
+  mMap: "Carte",
+  mNew: "Nouveau pays",
+  mPart: "Nouveau sur cette bande ou dans ce mode",
+  mHave: "Pays déjà dans le journal",
+  mAge: "Spots des 60 dernières minutes",
+  mGo: "Régler sur",
+  oInfo: "Ouvrir les informations sur cette référence dans un nouvel onglet",
 };

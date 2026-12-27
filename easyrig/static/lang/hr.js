@@ -606,4 +606,12 @@ export default {
   rxBoth: "MAIN i SUB mogu se zasebno uključiti i isključiti. Kad su uključena oba, MAIN čujete lijevo, a SUB desno.",
   rxPick: "Klik: vrsta rada, opseg, filtar i S-metar vrijede za ovaj prijamnik",
   peakN: "Prikazuje vršnu vrijednost tri sekunde. Uključeno: ostaje dok ponovno ne pritisnete.",
+  mList: "Popis",
+  mMap: "Karta",
+  mNew: "Nova zemlja",
+  mPart: "Nova na ovom opsegu ili u ovoj vrsti rada",
+  mHave: "Zemlja je već u dnevniku",
+  mAge: "Spotovi zadnjih 60 minuta",
+  mGo: "Podesi",
+  oInfo: "Otvori podatke o ovoj referenci u novoj kartici",
 };

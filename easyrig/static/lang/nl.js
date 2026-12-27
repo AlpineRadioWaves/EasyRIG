@@ -606,4 +606,12 @@ export default {
   rxBoth: "MAIN en SUB zijn apart in en uit te schakelen. Met beide aan hoor je MAIN links en SUB rechts.",
   rxPick: "Klik: mode, band, filter en S-meter gelden voor deze ontvanger",
   peakN: "Toont de piek drie seconden. Ingeschakeld blijft hij staan tot je opnieuw drukt.",
+  mList: "Lijst",
+  mMap: "Kaart",
+  mNew: "Nieuw land",
+  mPart: "Nieuw op deze band of in deze mode",
+  mHave: "Land al in het log",
+  mAge: "Spots van de laatste 60 minuten",
+  mGo: "Instellen",
+  oInfo: "Informatie over deze referentie in een nieuw tabblad openen",
 };

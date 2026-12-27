@@ -574,6 +574,20 @@ class GitUpdateTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((folder / "b" / "easyrig" / "changes.json").read_text(), "changed by hand")
 
 
+class SpotMapTest(unittest.TestCase):
+    def test_what_is_missing(self):
+        book = Logbook(tempfile.mkdtemp())
+        self.addCleanup(book.close)
+        for call, mode, khz in (("JA1ABC", "USB", 14200000), ("JA2ABC", "FT4", 7047500), ("JA3ABC", "RTTY", 14085000), ("DL1ABC", "CW", 7010000)):
+            book.add({"call": call, "mode": mode, "freq": khz, "band": band_of(khz), "time": "2026-12-27 10:00:00"})
+        self.assertEqual(book.worked()["places"], {"Japan": ["20 m", "40 m", "DIGI", "PHONE"], "Fed. Rep. of Germany": ["40 m", "CW"]})
+
+    def test_place_of_a_spot(self):
+        spot = cluster.make_spot("OE4JHW", 14025.0, "VP8LP", "", 0)
+        self.assertEqual((round(spot["lat"]), round(spot["lon"]), spot["country"]), (-52, -59, "Falkland Islands"))
+        self.assertIsNone(cluster.make_spot("OE4JHW", 14025.0, "OE4JHW/MM", "", 0)["lat"])
+
+
 class XotaTest(unittest.IsolatedAsyncioTestCase):
     async def test_report(self):
         fake = FakeSpots()
@@ -1881,7 +1895,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("<MODE:4>MFSK<SUBMODE:3>FT2", text)
         self.assertIn("<TIME_ON:6>" + time.strftime("%H%M%S", time.gmtime(began)), text)
         async with self.http.get(self.base + "/api/worked") as r:
-            self.assertEqual(await r.json(), {"countries": ["Spain"], "calls": ["EA4QZT 20 m FT2"]})
+            self.assertEqual(await r.json(), {"countries": ["Spain"], "calls": ["EA4QZT 20 m FT2"], "places": {"Spain": ["20 m", "DIGI"]}})
 
     async def test_system(self):
         """Restart, power off and terminal: only on an installed station and only for administrators."""

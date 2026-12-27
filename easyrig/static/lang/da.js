@@ -606,4 +606,12 @@ export default {
   rxBoth: "MAIN og SUB kan tændes og slukkes hver for sig. Er begge tændt, hører du MAIN til venstre og SUB til højre.",
   rxPick: "Klik: mode, bånd, filter og S-meter gælder for denne modtager",
   peakN: "Viser spidsværdien i tre sekunder. Slået til bliver den stående, til du trykker igen.",
+  mList: "Liste",
+  mMap: "Kort",
+  mNew: "Nyt land",
+  mPart: "Nyt på dette bånd eller i denne mode",
+  mHave: "Land allerede i loggen",
+  mAge: "Spots fra de seneste 60 minutter",
+  mGo: "Indstil",
+  oInfo: "Åbn oplysninger om denne reference i en ny fane",
 };

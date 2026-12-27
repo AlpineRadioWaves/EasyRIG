@@ -606,4 +606,12 @@ export default {
   rxBoth: "MAIN und SUB lassen sich einzeln ein- und ausschalten. Sind beide ein, hörst du MAIN links und SUB rechts.",
   rxPick: "Klick: Betriebsart, Band, Filter und S-Meter gelten für diesen Empfänger",
   peakN: "Spitzenwert drei Sekunden zeigen. Eingeschaltet bleibt er stehen, bis du die Taste wieder drückst.",
+  mList: "Liste",
+  mMap: "Karte",
+  mNew: "Neues Land",
+  mPart: "Auf diesem Band oder in dieser Betriebsart neu",
+  mHave: "Land bereits im Log",
+  mAge: "Spots der letzten 60 Minuten",
+  mGo: "Einstellen",
+  oInfo: "Infos zu dieser Referenz in einem neuen Tab öffnen",
 };

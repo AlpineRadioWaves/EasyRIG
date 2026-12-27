@@ -606,4 +606,12 @@ export default {
   rxBoth: "MAIN a SUB lze zapínat a vypínat samostatně. Jsou-li zapnuté oba, slyšíte MAIN vlevo a SUB vpravo.",
   rxPick: "Kliknutí: druh provozu, pásmo, filtr a S-metr platí pro tento přijímač",
   peakN: "Ukazuje špičku tři sekundy. Zapnuto: zůstane, dokud tlačítko nestisknete znovu.",
+  mList: "Seznam",
+  mMap: "Mapa",
+  mNew: "Nová země",
+  mPart: "Nová na tomto pásmu nebo tímto druhem provozu",
+  mHave: "Země už je v deníku",
+  mAge: "Spoty za posledních 60 minut",
+  mGo: "Naladit",
+  oInfo: "Otevřít informace o této referenci v nové záložce",
 };

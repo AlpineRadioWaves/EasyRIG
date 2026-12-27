@@ -606,4 +606,12 @@ export default {
   rxBoth: "MAIN och SUB kan slås på och av var för sig. Med båda på hörs MAIN till vänster och SUB till höger.",
   rxPick: "Klick: trafiksätt, band, filter och S-meter gäller den här mottagaren",
   peakN: "Visar toppvärdet i tre sekunder. Påslagen står det kvar tills du trycker igen.",
+  mList: "Lista",
+  mMap: "Karta",
+  mNew: "Nytt land",
+  mPart: "Nytt på detta band eller i detta trafiksätt",
+  mHave: "Landet finns redan i loggen",
+  mAge: "Spottar från de senaste 60 minuterna",
+  mGo: "Ställ in",
+  oInfo: "Öppna information om denna referens i en ny flik",
 };

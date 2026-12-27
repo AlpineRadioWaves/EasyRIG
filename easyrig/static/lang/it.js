@@ -606,4 +606,12 @@ export default {
   rxBoth: "MAIN e SUB si attivano separatamente. Con entrambi, MAIN si sente a sinistra e SUB a destra.",
   rxPick: "Clic: modo, banda, filtro e S-meter valgono per questo ricevitore",
   peakN: "Mostra il picco per tre secondi. Attivato, resta finché premi di nuovo.",
+  mList: "Elenco",
+  mMap: "Mappa",
+  mNew: "Nuovo paese",
+  mPart: "Nuovo su questa banda o in questo modo",
+  mHave: "Paese già nel registro",
+  mAge: "Spot degli ultimi 60 minuti",
+  mGo: "Sintonizza",
+  oInfo: "Apri le informazioni su questa referenza in una nuova scheda",
 };

@@ -606,4 +606,12 @@ export default {
   rxBoth: "MAIN and SUB can be switched on and off separately. With both on you hear MAIN on the left and SUB on the right.",
   rxPick: "Click: mode, band, filter and S-meter apply to this receiver",
   peakN: "Shows the peak for three seconds. Switched on, it stays until you press the button again.",
+  mList: "List",
+  mMap: "Map",
+  mNew: "New country",
+  mPart: "New on this band or in this mode",
+  mHave: "Country already in the log",
+  mAge: "Spots of the last 60 minutes",
+  mGo: "Tune to",
+  oInfo: "Open information about this reference in a new tab",
 };

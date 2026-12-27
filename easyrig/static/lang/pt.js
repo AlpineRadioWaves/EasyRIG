@@ -606,4 +606,12 @@ export default {
   rxBoth: "MAIN e SUB ligam-se em separado. Com ambos, MAIN ouve-se à esquerda e SUB à direita.",
   rxPick: "Clique: modo, banda, filtro e S-meter aplicam-se a este recetor",
   peakN: "Mostra o pico durante três segundos. Ligado, mantém-se até premir de novo.",
+  mList: "Lista",
+  mMap: "Mapa",
+  mNew: "País novo",
+  mPart: "Novo nesta banda ou neste modo",
+  mHave: "País já no log",
+  mAge: "Spots dos últimos 60 minutos",
+  mGo: "Sintonizar",
+  oInfo: "Abrir informações sobre esta referência num novo separador",
 };

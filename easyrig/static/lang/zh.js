@@ -606,4 +606,12 @@ export default {
   rxBoth: "MAIN 和 SUB 可分别开关。两者都打开时，左耳为 MAIN，右耳为 SUB。",
   rxPick: "点击：模式、波段、滤波器和 S 表作用于此接收机",
   peakN: "峰值显示三秒。开启后一直保持，直到再次按下按钮。",
+  mList: "列表",
+  mMap: "地图",
+  mNew: "新国家",
+  mPart: "该波段或该模式尚未通联",
+  mHave: "国家已在日志中",
+  mAge: "最近 60 分钟的 spot",
+  mGo: "调到",
+  oInfo: "在新标签页中打开该编号的信息",
 };

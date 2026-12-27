@@ -48,7 +48,8 @@ def make_spot(de, khz, call, text, when):
     text = " ".join("".join(c if c.isprintable() else " " for c in text).split())[:120]
     here, there = country(de) or {}, country(call) or {}
     return {"de": de, "khz": khz, "call": call, "text": text, "time": int(when), "band": band_of(khz * 1000), "mode": mode_of(khz, text),
-            "country": there.get("name", ""), "code": there.get("code", ""), "flag": there.get("flag", ""), "to": there.get("cont", ""), "by": here.get("cont", "")}
+            "country": there.get("name", ""), "code": there.get("code", ""), "flag": there.get("flag", ""), "to": there.get("cont", ""), "by": here.get("cont", ""),
+            "lat": there.get("lat"), "lon": there.get("lon")}
 
 
 def parse(line, now=None):
