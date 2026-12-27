@@ -1367,6 +1367,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
 
         folder = Path(tempfile.mkdtemp())
         self.server.system.requests, self.server.system.socket = folder, folder / "terminal.sock"
+        self.server.system.state_dir = folder / "nothing"
         async with self.http.get(self.base + "/api/settings") as r:
             self.assertFalse((await r.json())["system"]["terminal"])
         self.assertEqual((await ask("reboot"))[0], 200)
