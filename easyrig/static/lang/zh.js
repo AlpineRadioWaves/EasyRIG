@@ -439,4 +439,7 @@ export default {
   e_dx_host: "请检查集群的地址和端口。",
   e_dx_call: "缺少登录用的呼号。",
   e_dx_offline: "未连接，将再次尝试。",
+  splitN: "异频时 VFO A 接收，VFO B 发射。",
+  stereo: "立体声：左侧 VFO A，右侧 VFO B。",
+  e_tx_split: "电台未报告 VFO B 的发射频率，请关闭异频。",
 };

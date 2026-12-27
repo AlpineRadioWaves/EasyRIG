@@ -75,6 +75,10 @@ Transmitting is locked at first. The very first time, connect a **dummy load** a
 
 **Yaesu FTDX10:** in SSB EasyRIG switches the audio source by itself while transmitting. Set the level in the radio menu under RADIO SETTING, MODE SSB, RPORT GAIN, so that the ALC only moves a little.
 
+**Yaesu FTDX101:** the same as with the FTDX10. In split EasyRIG also switches the SUB receiver on, so that you hear VFO A on the left and VFO B on the right.
+
+**Other radios with two receivers** (IC-7610, TS-990S ...): the sound card has to deliver MAIN on the left and SUB on the right channel, which is usually the default. If the right side stays silent in split, switch on the second receiver (Dualwatch) at the radio.
+
 ### 7. DX cluster
 
 Switch it on under **DX-Cluster**. The Austrian node is filled in already, any other one works too. If your callsign is already signed in there with another program, enter a variant such as `OE1ABC-2`.
@@ -179,6 +183,10 @@ Senden ist zunächst gesperrt. Beim allerersten Mal eine **Dummyload** anschlie�
 5. Während des Sendens das Netzwerkkabel am PC ziehen: Das Gerät muss nach etwa einer Sekunde auf Empfang gehen.
 
 **Yaesu FTDX10:** In SSB schaltet EasyRIG die Tonquelle beim Senden selbst um. Den Pegel stellst du im Menü des Geräts unter RADIO SETTING, MODE SSB, RPORT GAIN so ein, dass die ALC nur leicht ausschlägt.
+
+**Yaesu FTDX101:** wie beim FTDX10. Bei Split schaltet EasyRIG außerdem den SUB-Empfänger ein, damit du links VFO A und rechts VFO B hörst.
+
+**Andere Geräte mit zwei Empfängern** (IC-7610, TS-990S ...): Die Soundkarte muss MAIN auf dem linken und SUB auf dem rechten Kanal liefern, das ist meist ab Werk so. Bleibt die rechte Seite bei Split stumm, schalte am Gerät den zweiten Empfänger (Dualwatch) ein.
 
 ### 7. DX-Cluster
 

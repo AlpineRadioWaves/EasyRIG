@@ -439,4 +439,7 @@ export default {
   e_dx_host: "Kontrollér clusterets adresse og port.",
   e_dx_call: "Kaldesignalet til login mangler.",
   e_dx_offline: "Ingen forbindelse, nyt forsøg følger.",
+  splitN: "I split modtager VFO A, og VFO B sender.",
+  stereo: "Stereo: VFO A til venstre, VFO B til højre.",
+  e_tx_split: "Transceiveren melder ikke sendefrekvensen for VFO B. Slå split fra.",
 };

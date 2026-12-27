@@ -1,5 +1,6 @@
 """python3 -m unittest discover tests   (needs aiohttp and openssl; the radio test needs Hamlib)"""
 
+import array
 import asyncio
 import importlib.util
 import json
@@ -22,7 +23,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import auth, bands, club, cluster, device, hamlib, lookup, mail, rig, rotor, sdr, sdr_worker, tx, ultrabeam, update, upload
+from easyrig import audio, auth, bands, club, cluster, device, hamlib, lookup, mail, rig, rotor, sdr, sdr_worker, tx, ultrabeam, update, upload
 from easyrig.app import Server
 from easyrig.bands import band_of
 from easyrig.certs import Certificates
@@ -31,7 +32,7 @@ from easyrig.countries import country
 from easyrig.logbook import LogError, Logbook, clean
 from easyrig.tasks import end
 from fake_devices import FakeMail, FakeRotator, FakeRtlTcp, FakeUltrabeam
-from fake_ftdx10 import FakeRadio
+from fake_ftdx10 import FTDX101, FakeRadio
 
 PASSWORD = "correct horse"
 
@@ -171,6 +172,25 @@ class SmallTest(Folder):
             self.assertEqual(bands.tx_band(freq, mode, width, region), band, (freq, mode, region))
         for band, *_ in bands.BANDS:
             self.assertIn(band, bands.TX_LIMITS[1])
+
+    def test_second_vfo_and_receiver(self):
+        for model, vfos, split, dual in ((1040, True, True, True), (3078, True, True, True), (2039, True, True, True), (1042, True, True, False), (3073, True, True, False),
+                                         (3081, True, True, False), (1037, True, True, False), (3045, False, False, False)):
+            caps = rig.web_caps(hamlib.sim_radio(model)["caps"], model)
+            self.assertEqual((caps["vfos"], caps["split"], caps["dual"]), (vfos, split, dual), model)
+        known = {r["id"]: r["caps"] for r in hamlib.devices()["radios"]}
+        for model in rig.TWO_RECEIVERS:
+            self.assertEqual(len(known[model]["vfos"]), 2, model)
+        caps = rig.web_caps(known[3078], 3078)  # Hamlib does not tell the limits
+        self.assertEqual(caps["levels"]["MICGAIN"], {"min": 0.0, "max": 1.0, "step": 0.01})
+        self.assertNotIn("NOTCHF", caps["levels"])
+
+    def test_channels(self):
+        hub, both = audio.AudioHub(True), array.array("h", [1, 9, 2, 8]).tobytes()
+        for ears, wanted in ((0, (1, [1, 2])), (1, (1, [9, 8])), ("stereo", (2, [1, 9, 2, 8]))):
+            hub.ears = lambda: ears
+            count, data = hub._mix(both)
+            self.assertEqual((count, list(array.array("h", data))), wanted)
 
     def test_transmit_settings(self):
         good = {"enabled": True, "swr": "2,5", "seconds": 60, "power": 50, "bands": ["20 m", "x"], "limits": True}
@@ -752,12 +772,30 @@ class StubRig:
     def knows_ptt(self):
         return self.ptt_known
 
+    def tx_freq(self):
+        return self.state["freq"]
+
 
 class DeviceTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.dir = tempfile.mkdtemp()
         self.config, self.changed = Config(self.dir), asyncio.Event()
         self.close = []
+
+    async def test_which_vfo_counts(self):
+        radio = rig.Rig(Config(tempfile.mkdtemp()), True)
+        own, other = {"freq": 14200000, "mode": "USB", "width": 2400}, {"freq": 14250000, "mode": "CW", "width": 500}
+        radio.state.update(own, vfo="A", other=other)
+        self.assertEqual(radio.sending(), [own])
+        radio.state.update(split=True, tx="B")
+        self.assertEqual((radio.sending(), radio.tx_freq()), ([other], 14250000))
+        radio.state["vfo"] = "B"  # contradictory: both have to be allowed
+        self.assertEqual(radio.sending(), [own, other])
+        radio.state.update(vfo="A", other=None)
+        self.assertEqual(radio.sending(), [None])
+        config = Config(tempfile.mkdtemp())
+        config["tx"]["limits"] = False
+        self.assertEqual(tx.Transmitter(config, True, radio, None, None, asyncio.Event())._band(), "tx_split")
 
     async def asyncTearDown(self):
         for item in self.close:
@@ -1270,6 +1308,47 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
             speaking.cancel()
             await ws.close()
 
+    async def test_split(self):
+        await self.login()
+        radio, state = self.server.rig, self.server.rig.state
+        while radio.state["status"] != "online":
+            await asyncio.sleep(0.1)
+        self.assertIsNone(radio.ears())  # one receiver: always mono
+        self.assertEqual(await radio.command({"cmd": "split", "value": True}), "")
+        self.assertIsNone(radio.ears())
+        self.assertEqual(await radio.command({"cmd": "freq", "vfo": "B", "value": 14230000}), "")
+        async with self.http.post(self.base + "/api/log", json={"call": "K1ABC", "freq_rx": "14.205"}, headers=self.own) as r:
+            self.assertEqual(r.status, 200)
+        line = self.server.log.adif({})
+        self.assertIn("<FREQ:9>14.230000", line)
+        self.assertIn("<FREQ_RX:6>14.205", line)
+        self.assertEqual(await radio.command({"cmd": "freq", "value": 7100000}), "")  # another band ends split
+        self.assertFalse(radio.state["split"])
+
+        conf = {"model": 1040, "port": "", "baud": 0, "civ": ""}
+        async with self.http.put(self.base + "/api/rig", json={**conf, "port": "/dev/null"}, headers=self.own) as r:
+            self.assertEqual(r.status, 200, await r.text())
+        until = time.monotonic() + 10
+        while radio.state["status"] != "online" or not radio.state["other"]:
+            self.assertLess(time.monotonic(), until)
+            await asyncio.sleep(0.05)
+        async with self.http.ws_connect(self.base + "/ws/audio", headers=self.own) as ws:
+            async def sound(channels):
+                for _ in range(200):
+                    msg = await ws.receive(timeout=20)
+                    if msg.type == aiohttp.WSMsgType.TEXT:
+                        self.assertEqual(json.loads(msg.data), {"channels": channels})
+                    elif len(msg.data) == audio.CHUNK * 2 * channels:
+                        return array.array("h", msg.data)
+                self.fail("wrong size")
+
+            await sound(1)
+            self.assertEqual(await radio.command({"cmd": "split", "value": True}), "")
+            both = await sound(2)
+            self.assertNotEqual(both[0::2], both[1::2])
+            self.assertEqual(await radio.command({"cmd": "split", "value": False}), "")
+            await sound(1)
+
     async def test_spots(self):
         await self.login()
         async with self.http.get(self.base + "/api/spots") as r:
@@ -1598,6 +1677,75 @@ class HamlibTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(sender.state["stop"]["why"], "radio")
                 await wait(lambda: radio.state["status"] == "online" and not (Path(folder) / "transmitting").exists(), 20)
                 self.assertEqual((fake.values["EX010113"], fake.values["EX010114"]), ("0", "0"))
+            finally:
+                await sender.stop()
+                await radio.stop()
+                fake.close()
+                shutil.rmtree(folder, True)
+
+    async def test_ftdx101_split(self):
+        """Main and Sub are A and B, both receive in split, and what counts for transmitting is B."""
+        folder, fake = tempfile.mkdtemp(), FakeRadio(**FTDX101)
+        config = Config(folder)
+        config["rig"] = {**config["rig"], "model": 1040, "maker": "Yaesu", "name": "FTDX101D", "port": fake.port, "baud": 38400}
+        config["tx"] = {**config["tx"], "enabled": True}
+        config["station"]["iaru"] = 1
+        radio = rig.Rig(config)
+        sender = tx.Transmitter(config, False, radio, mock.Mock(state={"enabled": False}), mock.Mock(device="none"), asyncio.Event())
+
+        async def wait(check):
+            until = time.monotonic() + 30
+            while not check():
+                self.assertLess(time.monotonic(), until, (radio.state, sender.state, fake.heard[-20:]))
+                sender.audio("me", b"\0\0" * 640)
+                await asyncio.sleep(0.02)
+
+        with mock.patch.object(tx.Output, "start", mock.AsyncMock()):
+            radio.start()
+            try:
+                await wait(lambda: radio.state["status"] == "online" and radio.state["other"])
+                self.assertEqual((radio.state["vfo"], radio.state["freq"], radio.state["other"]["freq"], radio.state["split"], radio.ears()), ("A", 14205000, 7074000, False, 0))
+                for flag in ("vfos", "split", "dual", "copy"):
+                    self.assertTrue(radio.caps[flag], flag)
+                self.assertEqual(await radio.command({"cmd": "vfo", "value": "B"}), "")
+                self.assertEqual((fake.values["VS"], radio.state["vfo"], radio.ears()), ("1", "B", 1))
+
+                # From B, with a leftover on 40 m and the second receiver muted.
+                self.assertEqual(await radio.command({"cmd": "vfo", "value": "A"}), "")
+                begun = time.monotonic()
+                self.assertEqual(await radio.command({"cmd": "split", "value": True}), "")
+                self.assertLess(time.monotonic() - begun, 1.5)
+                self.assertEqual((fake.values["ST"], fake.values["VS"], fake.values["FR"], fake.values["FB"]), ("1", "0", "00", "014205000"))
+                self.assertEqual((radio.state["split"], radio.state["tx"], radio.ears()), (True, "B", "stereo"))
+                self.assertEqual(await radio.command({"cmd": "freq", "vfo": "B", "value": 14210000}), "")
+                self.assertEqual((fake.values["FA"], fake.values["FB"], radio.tx_freq()), ("014205000", "014210000", 14210000))
+                self.assertEqual(await radio.command({"cmd": "vfo", "value": "B"}), "invalid")
+
+                self.assertEqual(await sender.press("me", "admin"), "")
+                self.assertEqual((fake.values["TX"], fake.values["EX010111"], fake.values["EX010112"], fake.values["EX010113"]), ("1", "1", "1", "0"))
+                readings = radio.readings
+                await wait(lambda: radio.readings > readings + 25)
+                self.assertTrue(sender.state["on"])
+                await sender.release("me")
+                self.assertEqual((fake.values["TX"], fake.values["EX010111"]), ("0", "0"))
+                # Somebody turns the knob of B at the radio, out of the band.
+                fake.values["FB"] = "014352000"  # a moment before
+                self.assertEqual(await sender.press("me", "admin"), "tx_band")
+                self.assertEqual(fake.values["TX"], "0")
+
+                self.assertEqual(await radio.command({"cmd": "split", "value": False}), "")
+                self.assertEqual((fake.values["ST"], fake.values["FR"], radio.ears()), ("0", "01", 0))
+                fake.values["FA"] = "014349500"
+                await asyncio.sleep(0.07)
+                self.assertEqual(await sender.press("me", "admin"), "tx_band")
+                fake.values["FA"] = "014205000"
+                await asyncio.sleep(0.07)
+                self.assertEqual(await sender.press("me", "admin"), "")
+                await sender.release("me")
+                fake.values["ST"] = "1"  # with the button at the radio
+                await wait(lambda: radio.state["split"])
+                self.assertEqual(await radio.command({"cmd": "band", "value": "40 m"}), "")
+                self.assertEqual((fake.values["ST"], radio.state["split"]), ("0", False))
             finally:
                 await sender.stop()
                 await radio.stop()

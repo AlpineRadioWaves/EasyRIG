@@ -88,6 +88,7 @@ class Server:
         self.antenna = self.sdr = self.tx = self.cluster = None  # need the running loop
         self.rotors = []
         self.audio.device = self.config["audio"]["device"]
+        self.audio.ears = self.rig.ears
         self.sessions, self.throttle = auth.Sessions(self.config), auth.Throttle()
         self.turns, self.people = club.Turns(self.config), {}  # people: open connection -> (token, user)
         self.members, self._members_lock = {}, None  # own logbook and accounts of each user
@@ -860,7 +861,7 @@ class Server:
         data = await request.json()
         rig = self.rig.state
         if rig["status"] == "online":
-            data.setdefault("freq", rig["freq"])
+            data.setdefault("freq", self.rig.tx_freq())
             data.setdefault("mode", rig["mode"])
         if not data.get("mode"):
             return problem("mode")
@@ -964,13 +965,16 @@ class Server:
         queue = self.audio.listen()
 
         async def pump():
-            shown = None
+            shown, before = None, 1
             while True:
                 try:
-                    data = await asyncio.wait_for(queue.get(), 2)
+                    channels, data = await asyncio.wait_for(queue.get(), 2)
                     if shown:
                         shown = None
                         await ws.send_json({"error": ""})
+                    if channels != before:
+                        before = channels
+                        await ws.send_json({"channels": channels})
                     await ws.send_bytes(data)
                 except asyncio.TimeoutError:
                     if self.audio.error and self.audio.error != shown:

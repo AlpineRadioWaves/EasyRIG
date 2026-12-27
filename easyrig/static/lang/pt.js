@@ -439,4 +439,7 @@ export default {
   e_dx_host: "Verifique o endereço e a porta do cluster.",
   e_dx_call: "Falta o indicativo para a ligação.",
   e_dx_offline: "Sem ligação, nova tentativa em breve.",
+  splitN: "Em split, o VFO A recebe e o VFO B emite.",
+  stereo: "Estéreo: VFO A à esquerda, VFO B à direita.",
+  e_tx_split: "O transcetor não indica a frequência de emissão do VFO B. Desligue o split.",
 };

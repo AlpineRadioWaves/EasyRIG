@@ -439,4 +439,7 @@ export default {
   e_dx_host: "클러스터의 주소와 포트를 확인하세요.",
   e_dx_call: "로그인할 호출부호가 없습니다.",
   e_dx_offline: "연결되지 않음, 다시 시도합니다.",
+  splitN: "스플릿에서는 VFO A로 수신하고 VFO B로 송신합니다.",
+  stereo: "스테레오: 왼쪽 VFO A, 오른쪽 VFO B.",
+  e_tx_split: "무전기가 VFO B의 송신 주파수를 알려 주지 않습니다. 스플릿을 끄세요.",
 };

@@ -11,7 +11,7 @@ import logging
 import time
 
 from .audio import Output
-from .bands import BY_NAME, tx_band
+from .bands import BY_NAME, band_of, tx_band
 from .hamlib import RigError
 from .tasks import end
 
@@ -61,23 +61,26 @@ class Transmitter:
 
     def _band(self):
         """'' if transmitting is allowed on this frequency, else the reason."""
-        c, r = self.config["tx"], self.rig.state
+        c = self.config["tx"]
         region = self.config["station"].get("iaru") or 0
         if c["limits"]:
             if region not in (1, 2, 3):
                 return "tx_region"
+        for r in self.rig.sending():  # in split this is the other VFO
+            if not r:
+                return "tx_split"
             width = r["width"] or USUAL_WIDTH.get(r["mode"], 2700)
-            band = tx_band(r["freq"], r["mode"], width, region)
-        else:
-            band = r["band"]
-        return "" if band and band in c["bands"] else "tx_band"
+            band = tx_band(r["freq"], r["mode"], width, region) if c["limits"] else band_of(r["freq"])
+            if not band or band not in c["bands"]:
+                return "tx_band"
+        return ""
 
     def _antenna(self):
         a = self.antenna.state
         if not a["enabled"] or a["status"] != "online":
             return ""
         low, high = a["range"]
-        if a["moving"] or (not a["khz"] and low <= self.rig.state["freq"] / 1000 <= high):
+        if a["moving"] or (not a["khz"] and low <= self.rig.tx_freq() / 1000 <= high):
             return "tx_antenna"
         return ""
 
@@ -91,7 +94,7 @@ class Transmitter:
             return "offline"
         if self.state["on"] or r["ptt"]:
             return "transmitting"
-        if r["mode"] not in VOICE:
+        if any(v and v["mode"] not in VOICE for v in self.rig.sending()):
             return "tx_mode"
         if not self.sim and not self.sound.device:
             return "tx_sound"
@@ -103,6 +106,12 @@ class Transmitter:
         """Returns an error word or ''."""
         async with self._lock:
             word = self.refusal()
+            if word in ("", "tx_mode", "tx_band", "tx_split", "tx_antenna"):  # all that depends on what may have changed a moment ago
+                try:
+                    await self.rig.refresh()
+                except (RigError, OSError, RuntimeError, AttributeError):
+                    return "offline"
+                word = self.refusal()
             if word:
                 return word
             output = Output(self.sim, self.sound.device)

@@ -439,4 +439,7 @@ export default {
   e_dx_host: "Controleer adres en poort van het cluster.",
   e_dx_call: "De roepletters voor de aanmelding ontbreken.",
   e_dx_offline: "Geen verbinding, nieuwe poging volgt.",
+  splitN: "In split ontvangt VFO A en zendt VFO B.",
+  stereo: "Stereo: VFO A links, VFO B rechts.",
+  e_tx_split: "De transceiver meldt de zendfrequentie van VFO B niet. Schakel split uit.",
 };

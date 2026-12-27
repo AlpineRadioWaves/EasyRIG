@@ -220,3 +220,7 @@ dialog .entry.first { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .freqtag { min-width: 76px; padding: 2px 8px; border: 0; border-radius: 6px; background: #ffc107; color: #15181b; font-weight: 700; font-size: 12px; font-variant-numeric: tabular-nums; cursor: pointer; }
 .freqtag:hover { background: #ffd65c; }
 .apart > input[type=search] { width: 300px; max-width: 100%; }
+.badge.sends { background: var(--bad); }
+.scale.two { gap: 12px; }
+.scale.two > .scale { flex: 1; min-width: 0; }
+.scale.two strong { color: var(--text); }

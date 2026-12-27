@@ -439,4 +439,7 @@ export default {
   e_dx_host: "Please check the address and port of the cluster.",
   e_dx_call: "The callsign for the login is missing.",
   e_dx_offline: "No connection, trying again.",
+  splitN: "In split VFO A receives and VFO B transmits.",
+  stereo: "Stereo: VFO A left, VFO B right.",
+  e_tx_split: "The transceiver does not report the transmit frequency of VFO B. Please switch split off.",
 };

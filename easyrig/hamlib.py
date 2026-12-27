@@ -103,7 +103,9 @@ def parse_caps(text):
         "get": sorted(get),
         "set": put,
         "funcs": sorted(set(words("Set functions"))),
-        "vfos": [v for v in words("VFO list") if v in ("VFOA", "VFOB")],
+        # Radios with two receivers call them Main and Sub.
+        "vfos": next((pair for pair in (["VFOA", "VFOB"], ["Main", "Sub"]) if set(pair) <= set(words("VFO list"))), []),
+        "split": any(w[0] in "YE" for w in words("Can set Split VFO")),
         "copy": "CPY" in words("VFO Ops"),
         "both": "FREQ" in target and "MODE" in target,
         "widths": {m: sorted(w) for m, w in widths.items()},

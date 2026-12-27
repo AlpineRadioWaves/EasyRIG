@@ -439,4 +439,7 @@ export default {
   e_dx_host: "クラスターのアドレスとポートを確認してください。",
   e_dx_call: "ログイン用のコールサインがありません。",
   e_dx_offline: "接続できません。再試行します。",
+  splitN: "スプリットでは VFO A で受信し、VFO B で送信します。",
+  stereo: "ステレオ：左が VFO A、右が VFO B。",
+  e_tx_split: "無線機が VFO B の送信周波数を出力しません。スプリットをオフにしてください。",
 };

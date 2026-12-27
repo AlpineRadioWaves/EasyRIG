@@ -44,9 +44,10 @@ export class Receiver {
     this.volume = 0.6;
     this.canvas = null;
     this.fft = makeFFT(SIZE);
-    this.last = new Float32Array(SIZE);
+    this.last = [new Float32Array(SIZE), new Float32Array(SIZE)];
+    this.channels = 1; // 2: VFO A left, VFO B right
     this.bins = new Float32Array(Math.ceil(TOP / RATE * SIZE));
-    this.floor = -70;
+    this.floor = [-70, -70];
     this.peak = -100; // dB below full scale, falls slowly
   }
 
@@ -58,7 +59,7 @@ export class Receiver {
     this.context = new AudioContext({ sampleRate: RATE, latencyHint: "interactive" });
     await this.context.audioWorklet.addModule("/static/audio-worklet.js");
     if (!this.on) return;
-    this.node = new AudioWorkletNode(this.context, "easyrig-player", { numberOfInputs: 0, outputChannelCount: [1] });
+    this.node = new AudioWorkletNode(this.context, "easyrig-player", { numberOfInputs: 0, outputChannelCount: [2] });
     this.gain = this.context.createGain();
     this.setVolume(this.volume);
     this.node.connect(this.gain).connect(this.context.destination);
@@ -70,12 +71,19 @@ export class Receiver {
     if (!this.on) return;
     const ws = this.ws = new WebSocket(`wss://${location.host}/ws/audio`);
     ws.binaryType = "arraybuffer";
+    this.channels = 1;
     ws.onmessage = (e) => {
-      if (typeof e.data === "string") { this.error = JSON.parse(e.data).error; this.onChange(); return; }
-      const raw = new DataView(e.data), block = new Float32Array(e.data.byteLength / 2);
-      for (let i = 0; i < block.length; i++) block[i] = raw.getInt16(i * 2, true) / 32768;
-      this.draw(block);
-      this.node.port.postMessage(block, [block.buffer]);
+      if (typeof e.data === "string") {
+        const { error = this.error, channels = this.channels } = JSON.parse(e.data);
+        if (channels !== this.channels) this.canvas?.getContext("2d").clearRect(0, 0, this.canvas.width, this.canvas.height);
+        Object.assign(this, { error, channels });
+        this.onChange();
+        return;
+      }
+      const raw = new DataView(e.data), n = this.channels, size = e.data.byteLength / 2 / n;
+      const sides = Array.from({ length: n }, (_, side) => Float32Array.from({ length: size }, (_, i) => raw.getInt16((i * n + side) * 2, true) / 32768));
+      this.draw(sides);
+      this.node.port.postMessage([sides[0], sides[n - 1]]);
     };
     ws.onclose = () => { if (this.on && this.ws === ws) setTimeout(() => this.connect(), 2000); };
   }
@@ -100,27 +108,35 @@ export class Receiver {
     this.setVolume(this.volume);
   }
 
-  draw(block) {
+  /** In stereo the left half shows the left ear and the right half the right one. */
+  draw(sides) {
     let top = 0;
-    for (const v of block) top = Math.max(top, Math.abs(v));
+    sides.forEach((block, side) => {
+      for (const v of block) top = Math.max(top, Math.abs(v));
+      this.last[side].copyWithin(0, block.length);
+      this.last[side].set(block, SIZE - block.length);
+    });
     this.peak = Math.max(this.peak - 0.6, 20 * Math.log10(top + 1e-5));
-    this.last.copyWithin(0, block.length);
-    this.last.set(block, SIZE - block.length);
     if (!this.canvas || document.hidden) return;
-    this.fft(this.last, this.bins);
+    const g = this.canvas.getContext("2d"), h = this.canvas.height;
+    g.drawImage(this.canvas, 0, 0, this.canvas.width, h - 1, 0, 1, this.canvas.width, h - 1);
+    sides.forEach((_, side) => this.line(g, side, sides.length));
+  }
+
+  line(g, side, count) {
+    this.fft(this.last[side], this.bins);
     // The noise floor sets the dark end of the scale, slowly, so that signals do not pump.
     const sorted = Float32Array.from(this.bins).sort();
-    this.floor += (sorted[sorted.length >> 2] - this.floor) * 0.03;
-    const g = this.canvas.getContext("2d"), w = this.canvas.width, h = this.canvas.height;
-    g.drawImage(this.canvas, 0, 0, w, h - 1, 0, 1, w, h - 1);
+    this.floor[side] += (sorted[sorted.length >> 2] - this.floor[side]) * 0.03;
+    const w = this.canvas.width / count - (count > 1 ? 2 : 0);
     const line = g.createImageData(w, 1);
     for (let x = 0; x < w; x++) {
       const pos = x / w * (this.bins.length - 1), i = pos | 0, f = pos - i;
       const db = this.bins[i] * (1 - f) + this.bins[i + 1] * f;
-      const c = Math.max(0, Math.min(255, (db - this.floor + 4) * 5 | 0)) * 3;
+      const c = Math.max(0, Math.min(255, (db - this.floor[side] + 4) * 5 | 0)) * 3;
       line.data[x * 4] = COLORS[c]; line.data[x * 4 + 1] = COLORS[c + 1]; line.data[x * 4 + 2] = COLORS[c + 2]; line.data[x * 4 + 3] = 255;
     }
-    g.putImageData(line, 0, 0);
+    g.putImageData(line, side * (w + 4), 0);
   }
 }
 export { TOP };

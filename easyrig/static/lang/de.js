@@ -439,4 +439,7 @@ export default {
   e_dx_host: "Bitte Adresse und Port des Clusters prüfen.",
   e_dx_call: "Es fehlt das Rufzeichen für die Anmeldung.",
   e_dx_offline: "Keine Verbindung, neuer Versuch folgt.",
+  splitN: "In Split empfängt VFO A und VFO B sendet.",
+  stereo: "Stereo: VFO A links, VFO B rechts.",
+  e_tx_split: "Der Transceiver meldet die Sendefrequenz von VFO B nicht. Bitte Split ausschalten.",
 };

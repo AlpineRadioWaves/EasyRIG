@@ -439,4 +439,7 @@ export default {
   e_dx_host: "Vérifiez l’adresse et le port du cluster.",
   e_dx_call: "L’indicatif de connexion manque.",
   e_dx_offline: "Pas de connexion, nouvel essai en cours.",
+  splitN: "En split, le VFO A reçoit et le VFO B émet.",
+  stereo: "Stéréo : VFO A à gauche, VFO B à droite.",
+  e_tx_split: "L’appareil n’indique pas la fréquence d’émission du VFO B. Désactivez le split.",
 };

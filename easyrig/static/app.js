@@ -340,7 +340,8 @@ function rigPanel() {
 
 /** One VFO. Both have their fixed place; the one in use is highlighted and can be tuned, a click on the other switches to it, the mouse wheel tunes both. */
 function frequency(letter) {
-  const active = () => !rig.caps.vfos || rig.vfo === letter;
+  const used = () => !rig.caps.vfos || rig.vfo === letter;
+  const active = () => used() || rig.split; // in split A receives and B transmits, both are tuned directly
   const head = h("div.quiet"), box = h("div.freq", { tabindex: 0, role: "spinbutton", "aria-label": t("enterF"), title: t("tuneH") });
   const edit = h("input.i", { type: "text", inputmode: "decimal", "aria-label": t("enterF"), placeholder: "kHz", hidden: true });
   let shown = 0, step = 100;
@@ -399,14 +400,15 @@ function frequency(letter) {
   const typing = h("button.b.small", { type: "button", onclick: () => open("") }, "kHz");
   const el = h("div.vfo", null, h("div.row.apart", null, head, typing), box, edit);
   live.push(() => {
-    const on = active(), now = on ? rig : rig.other;
+    const on = active(), now = used() ? rig : rig.other;
     el.hidden = !now; // some radios only report the VFO in use
     if (!now) return;
     if (!wait.active() && shown !== now.freq) { shown = now.freq; paint(); }
     el.classList.toggle("idle", !on);
     typing.classList.toggle("away", !on);
     box.title = t(on ? "tuneH" : "pickV");
-    head.textContent = [rig.caps.vfos && "VFO " + letter, modeName(now.mode), on && rig.band].filter(Boolean).join(", ");
+    head.replaceChildren([rig.caps.vfos && "VFO " + letter, modeName(now.mode), on && (used() ? rig.band : bandOf(now.freq / 1000))].filter(Boolean).join(", "),
+      ...(rig.split ? [" ", h("span.badge" + (rig.tx === letter ? ".sends" : ""), null, rig.tx === letter ? "TX" : "RX")] : []));
   });
   return el;
 }
@@ -473,13 +475,20 @@ function modes() {
   return h("div.row", { role: "group", "aria-label": "Mode" }, row, more);
 }
 
+/** The VFO that transmits: in split the other one. */
+const sending = () => (rig.split && rig.tx !== rig.vfo && rig.other) || rig;
+
 function vfos() {
   if (!rig.caps.vfos) return null;
   return h("div.equal", { role: "group", "aria-label": "VFO" }, ["A", "B"].map((v) => {
     const b = h("button.b", { type: "button", onclick: () => command({ cmd: "vfo", value: v }) }, "VFO " + v);
-    live.push(() => press(b, rig.vfo === v));
+    live.push(() => { press(b, rig.vfo === v); b.disabled = !!rig.split; });
     return b;
-  }), rig.caps.copy && h("button.b", { type: "button", title: t("copyVfo"), onclick: () => command({ cmd: "copy" }) }, "A=B"));
+  }), rig.caps.split && (() => {
+    const b = h("button.b", { type: "button", title: t("splitN"), onclick: () => command({ cmd: "split", value: !rig.split }) }, "SPLIT");
+    live.push(() => press(b, !!rig.split));
+    return b;
+  })(), rig.caps.copy && h("button.b", { type: "button", title: t("copyVfo"), onclick: () => command({ cmd: "copy" }) }, "A=B"));
 }
 
 /** Microphone, transmit button, remaining time; after a stop the reason, which has to be confirmed. */
@@ -628,7 +637,19 @@ function audioView() {
     hint.hidden = receiver.on && !receiver.error;
     hint.textContent = receiver.error ? t("a_" + receiver.error) : t("rxHint");
   });
-  return [h("div.fall", null, canvas, hint), h("div.scale", { "aria-hidden": true }, [0, 1, 2, 3, 4].map((i) => h("span", null, i * TOP / 4 + " Hz")))];
+  const scale = h("div.scale", { "aria-hidden": true }), ears = h("p.ears", { role: "status" });
+  let drawn = 0;
+  live.push(() => {
+    const n = receiver.on ? receiver.channels : 1;
+    if (n === drawn) return;
+    drawn = n;
+    ears.hidden = n < 2;
+    ears.textContent = n < 2 ? "" : t("stereo");
+    const part = (steps) => steps.map((i) => h("span", null, i * TOP / 4 + " Hz"));
+    scale.replaceChildren(...(n < 2 ? part([0, 1, 2, 3, 4]) : ["A", "B"].map((v) => h("div.scale", null, h("strong", null, "VFO " + v), part([1, 2, 3, 4])))));
+    scale.classList.toggle("two", n > 1);
+  });
+  return [h("div.fall", null, canvas, hint), scale, ears];
 }
 
 /** What the receiver hears around its frequency, for the marker in the spectrum. */
@@ -791,7 +812,7 @@ function antennaPanel() {
   const retract = h("button.b", { type: "button", onclick: () => confirm(t("antAsk")) && send("retract") }, t("retract"));
   const body = h("div.stack.close", null, h("div.equal", { role: "group", "aria-label": "Ultrabeam" }, sides), track, info, h("div.row.apart", null, h("label.row", null, follow, t("follow")), h("div.row", null, tune, retract)));
   live.push(() => {
-    const online = antenna.status === "online", khz = Math.round((rig.freq || 0) / 1000);
+    const online = antenna.status === "online", khz = Math.round((sending().freq || 0) / 1000);
     body.hidden = !online;
     off.hidden = online;
     if (!online) { off.textContent = reasonOf(antenna); at.textContent = ""; return; }
@@ -896,9 +917,9 @@ function logPanels() {
     const now = new Date().toISOString(), online = rig.status === "online";
     day.value = now.slice(0, 10).split("-").reverse().join(".");
     clock.value = now.slice(11, 19);
-    if (!draft.khz && document.activeElement !== freq) freq.value = online ? (rig.freq / 1000).toFixed(2) : "";
+    if (!draft.khz && document.activeElement !== freq) freq.value = online ? (sending().freq / 1000).toFixed(2) : "";
     if (!draft.mode) mode.value = online ? logMode() : "";
-    band.value = !draft.khz && online ? rig.band || "" : bandOf(Number(freq.value.replace(",", ".")));
+    band.value = !draft.khz && online && !rig.split ? rig.band || "" : bandOf(Number(freq.value.replace(",", ".")));
     const usual = ["CW", "RTTY", "PSK31"].includes(mode.value) ? "599" : ["FT8", "FT4", "FT2", "JS8"].includes(mode.value) ? "" : "59";
     for (const key of Object.keys(rst)) if (draft[key] === undefined) rst[key].value = usual;
   });
@@ -985,6 +1006,7 @@ function logPanels() {
     e.preventDefault();
     const entry = { call: typed(), mode: mode.value, freq: Math.round(Number(freq.value.replace(",", ".")) * 1000) || 0 };
     for (const [key, input] of [...Object.entries(f), ...Object.entries(rst), ...refs]) entry[key] = input.value;
+    if (rig.split && !draft.khz && sending() !== rig) entry.freq_rx = (rig.freq / 1e6).toFixed(6);
     try {
       await api("POST", inLog("log"), entry);
       clear();
@@ -1468,7 +1490,7 @@ function txCard(s) {
   }, h("label.row", null, on, t("txAllow")), h("p", null, t("txN")), warn,
   h("div.fields", null, field(t("txSwr"), swr), field(t("txTime"), seconds), field(t("txPower"), power)), h("p", null, t("txSwrN")),
   h("h2", null, t("txBands")), h("div.row.ticks", null, bands.map(([name, b]) => h("label.row", null, b, name))), h("p", null, t("txBandsN")),
-  h("label.row", null, limits, t("txLimits")), region, h("p", null, t("txLimitsN")), h("h2", null, "Yaesu FTDX10"), h("p", null, t("txFtdx10")));
+  h("label.row", null, limits, t("txLimits")), region, h("p", null, t("txLimitsN")), h("h2", null, "Yaesu FTDX10, FTDX101"), h("p", null, t("txFtdx10")));
 }
 
 function clusterCard(s) {

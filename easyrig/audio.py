@@ -1,4 +1,7 @@
-"""Receive audio: one source, any number of listeners. 16 kHz, mono, 16 bit."""
+"""Receive audio: one source, any number of listeners. 16 kHz, 16 bit.
+
+Mono, except in split at a radio with two receivers: then the left ear hears VFO A and the right one VFO B.
+"""
 
 import array
 import asyncio
@@ -96,6 +99,7 @@ class AudioHub:
     def __init__(self, sim=False):
         self.sim, self.device, self.error = sim, "", ""
         self._listeners, self._task, self._loop_data = set(), None, None
+        self.ears = lambda: None  # see Rig.ears()
 
     async def configure(self, device):
         if device != self.device:
@@ -127,6 +131,14 @@ class AudioHub:
         task, self._task = self._task, None
         await end(task)
 
+    def _mix(self, data):
+        """Two channels in, out comes what the listeners shall hear: number of channels, samples."""
+        ears = self.ears()
+        if ears == "stereo":
+            return 2, data
+        both = array.array("h", data)
+        return 1, both[1 if ears == 1 else 0::2].tobytes()
+
     def _send(self, data):
         for queue in self._listeners:
             if queue.full():
@@ -139,7 +151,15 @@ class AudioHub:
             self._loop_data = await loop.run_in_executor(None, sim_loop)
         size, pos, due = CHUNK * 2, 0, loop.time()
         while True:
-            self._send(self._loop_data[pos:pos + size])
+            data = self._loop_data[pos:pos + size]
+            if self.ears() is None:
+                self._send((1, data))
+            else:  # the second receiver hears somebody else
+                far = (pos + len(self._loop_data) // size // 2 * size) % (len(self._loop_data) // size * size)
+                left, right = array.array("h", data), array.array("h", self._loop_data[far:far + size])
+                both = array.array("h", bytes(size * 2))
+                both[0::2], both[1::2] = left, right
+                self._send(self._mix(both.tobytes()))
             pos = (pos + size) % (len(self._loop_data) // size * size)
             due += CHUNK / RATE
             await asyncio.sleep(max(0, due - loop.time()))
@@ -150,16 +170,17 @@ class AudioHub:
                 self.error = "no_device"
                 await asyncio.sleep(1)
                 continue
-            proc = None
+            proc, channels = None, 1 if self.ears() is None else 2
             try:
                 proc = await asyncio.create_subprocess_exec(
-                    "arecord", "-q", "-D", self.device, "-t", "raw", "-f", "S16_LE", "-c", "1", "-r", str(RATE),
+                    "arecord", "-q", "-D", self.device, "-t", "raw", "-f", "S16_LE", "-c", str(channels), "-r", str(RATE),
                     "--period-size=%d" % (CHUNK // 2), "--buffer-size=%d" % (CHUNK * 4),
                     stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
-                while True:
-                    data = await proc.stdout.readexactly(CHUNK * 2)
+                while channels == (1 if self.ears() is None else 2):
+                    data = await proc.stdout.readexactly(CHUNK * 2 * channels)
                     self.error = ""
-                    self._send(data)
+                    self._send((1, data) if channels == 1 else self._mix(data))
+                continue  # another radio has been chosen
             except asyncio.IncompleteReadError:
                 note = (await proc.stderr.read()).decode(errors="replace").strip()
                 self.error = "device"

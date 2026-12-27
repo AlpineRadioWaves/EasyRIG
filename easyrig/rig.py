@@ -21,10 +21,16 @@ log = logging.getLogger("easyrig.rig")
 LEVELS = ("MICGAIN", "COMP", "RF", "RFPOWER", "IF", "NOTCHF")
 WHOLE = ("IF", "NOTCHF")
 FUNCS = ("COMP", "MN")
-FTDX10 = 1042
-# Menu items of the FTDX10 for SSB: transmit audio from the rear, and there from USB. With that the front
+FTDX10, FTDX101 = 1042, (1040, 1044)
+# Menu items of some Yaesus for SSB: transmit audio from the rear, and there from USB. With that the front
 # microphone is off, so both only change while EasyRIG transmits.
-FTDX10_AUDIO = ("EX010113", "EX010114")
+SSB_AUDIO = {FTDX10: ("EX010113", "EX010114"), **dict.fromkeys(FTDX101, ("EX010111", "EX010112"))}
+# Radios with a second receiver that hears the VFO B while the first one hears the VFO A. Those that only
+# have it for another band (IC-9700, TS-2000, FTX-1) are not among them.
+TWO_RECEIVERS = {1040, 1044, 1032, 1029, 1030, 1050, 1002, 1003, 1024, 1004, 1025,  # Yaesu FTDX101, FTDX5000, FT-2000, FTDX9000, FT-1000
+                 3078, 3092, 3056, 3075,  # Icom IC-7610, IC-7760, IC-7800, IC-785x
+                 2039, 2029, 2043, 2047, 16008}  # Kenwood TS-990S, Elecraft K3, K3S, K4, Ten-Tec Orion
+LETTER = {"VFOA": "A", "Main": "A", "MainA": "A", "VFOB": "B", "Sub": "B", "MainB": "B"}
 METERS = ("RFPOWER_METER_WATTS", "RFPOWER_METER", "ALC", "COMP_METER", "SWR")
 VOICE_STEPS = [300, 400, 600, 850, 1100, 1200, 1500, 1650, 1800, 1950, 2100, 2200, 2300, 2400, 2500, 2600,
                2700, 2800, 2900, 3000, 3200, 3500, 4000]
@@ -32,7 +38,7 @@ NARROW_STEPS = [50, 100, 150, 200, 250, 300, 350, 400, 450, 500, 600, 800, 1200,
                 3000, 3200, 3500, 4000]
 
 
-def web_caps(caps):
+def web_caps(caps, model=0):
     """Only what the page shows: a control the radio does not have must not appear."""
     widths = {}
     for mode in caps["modes"]:
@@ -41,13 +47,19 @@ def web_caps(caps):
             steps |= set(VOICE_STEPS if mode in ("USB", "LSB") else NARROW_STEPS)
         if len(steps) > 1:
             widths[mode] = sorted(steps)
+    levels = {k: v for k, v in caps["set"].items() if k in LEVELS}
+    for name, v in levels.items():
+        if v["max"] <= v["min"] and name not in WHOLE:
+            levels[name] = {"min": 0.0, "max": 1.0, "step": 0.01}  # Hamlib does not know the steps, but these always go from 0 to 1
+    pair = caps["vfos"] if len(caps["vfos"]) == 2 else []
     return {
         "modes": caps["modes"], "bands": caps["bands"], "widths": widths,
-        "levels": {k: v for k, v in caps["set"].items() if k in LEVELS and v["max"] > v["min"]},
+        "levels": {k: v for k, v in levels.items() if v["max"] > v["min"]},
         "funcs": [f for f in FUNCS if f in caps["funcs"]],
         "smeter": "STRENGTH" in caps["get"],
         "meters": [m for m in METERS if m in caps["get"]],
-        "vfos": len(caps["vfos"]) == 2, "copy": caps["copy"] and len(caps["vfos"]) == 2, "both": caps["both"],
+        "vfos": bool(pair), "pair": pair, "copy": caps["copy"] and bool(pair), "both": caps["both"],
+        "split": bool(pair and caps.get("split")), "dual": bool(pair and model in TWO_RECEIVERS), "watch": "DUAL_WATCH" in caps["funcs"],
     }
 
 
@@ -60,8 +72,9 @@ class SimLink:
         freq, mode = (BY_NAME[band][3], BY_NAME[band][4]) if band else (14205000, "USB")
         freq = 14205000 if band == "20 m" else freq
         mode = mode if mode in caps["modes"] else (caps["modes"] or ["USB"])[0]
-        self.vfo = "VFOA"
-        self.data = {"VFOA": [freq, mode, self._width(mode)], "VFOB": [freq + 20000, mode, self._width(mode)]}
+        self.a, self.b = caps["pair"] or ("VFOA", "VFOB")
+        self.vfo, self.split = self.a, False
+        self.data = {self.a: [freq, mode, self._width(mode)], self.b: [freq + 20000, mode, self._width(mode)]}
         start = {"MICGAIN": 0.45, "COMP": 0.35, "RF": 1.0, "RFPOWER": 0.8, "IF": 0, "NOTCHF": 1000}
         self.level = {k: max(v["min"], min(v["max"], start[k])) for k, v in caps["levels"].items()}
         self.func = {f: int(f == "COMP") for f in caps["funcs"]}
@@ -100,13 +113,17 @@ class SimLink:
             f, m, w = self.data[arg[0]]
             return {"Freq": str(f), "Mode": m, "Width": str(w)}
         elif name == "vfo_op" and arg[0] == "CPY":
-            self.data["VFOB" if self.vfo == "VFOA" else "VFOA"] = list(now)
+            self.data[self.b if self.vfo == self.a else self.a] = list(now)
+        elif name == "set_split_vfo":
+            self.split = arg[0] == "1"
+        elif name == "get_split_vfo":
+            return {"Split": str(int(self.split)), "TX VFO": self.b if self.split else self.vfo}
         elif name == "get_ptt":
             return {"PTT": "1" if self.ptt else "0"}
         elif name == "set_ptt":
             self.ptt = arg[0] == "1"
         elif name == "get_level" and arg[0] in self.caps["meters"]:
-            loud, band = self.voice() if self.ptt else 0.0, band_of(now[0])
+            loud, band = self.voice() if self.ptt else 0.0, band_of(self.data[self.b if self.split else self.vfo][0])
             # On 160 m the simulated antenna does not fit, so that the stop can be tried.
             return {"": str({"RFPOWER_METER_WATTS": 100 * self.level.get("RFPOWER", 1) * loud, "RFPOWER_METER": self.level.get("RFPOWER", 1) * loud, "ALC": loud * 0.6,
                              "COMP_METER": loud * 12 if self.func.get("COMP") else 0, "SWR": 1.0 if loud < 0.02 else 4.6 if band == "160 m" else 1.3 + random.uniform(0, 0.1)}[arg[0]])}
@@ -119,7 +136,7 @@ class SimLink:
             self.level[arg[0]] = float(arg[1])
         elif name == "get_func" and arg[0] in self.func:
             return {"": str(self.func[arg[0]])}
-        elif name == "set_func":
+        elif name == "set_func" and arg[0] in self.func:
             self.func[arg[0]] = int(arg[1])
         else:
             raise RigError(-11)
@@ -136,6 +153,7 @@ class Rig(Device):
         self.readings = 0  # how often the meters were read
         self.max_power = lambda: 1.0
         self._mark = config.dir / "transmitting"  # still there after a crash: the radio may be stuck
+        self._watched = None  # how to switch the second receiver off again
         super().__init__(config, sim)
 
     # -- life cycle -------------------------------------------------------
@@ -144,7 +162,7 @@ class Rig(Device):
         conf = self.config["rig"]
         name = (conf["maker"] + " " + conf["name"]).strip() if conf["model"] or not self.sim else "Yaesu FTDX10"
         self.state = {"status": status, "error": error, "sim": self.sim, "name": name, "caps": None,
-                      "freq": 0, "band": "", "mode": "", "width": 0, "vfo": "A", "other": None, "ptt": False,
+                      "freq": 0, "band": "", "mode": "", "width": 0, "vfo": "A", "other": None, "split": False, "tx": "A", "ptt": False,
                       "s": None, "meters": {}, "levels": {}, "funcs": {}}
         self._note()
 
@@ -163,13 +181,13 @@ class Rig(Device):
         conf = self.config["rig"]
         if self.sim:
             raw = hamlib.sim_radio(conf["model"] or FTDX10)["caps"]
-            self._link = SimLink(web_caps(raw))
+            self._link = SimLink(web_caps(raw, conf["model"]))
         else:
             raw = await hamlib.model_caps(conf["model"])
             if not raw["modes"]:
                 raise NoDevice("hamlib")
             await self._launch("rigctld", conf, *(["-c", conf["civ"]] if conf["civ"] else []))
-        self.caps, self._missing = web_caps(raw), set()
+        self.caps, self._missing, self._watched = web_caps(raw, conf["model"]), set(), None
 
     # -- reading ----------------------------------------------------------
 
@@ -183,6 +201,92 @@ class Rig(Device):
             if err.code in (-1, -4, -11):  # invalid, not implemented, not available
                 self._missing.add(command)
             return None
+
+    # -- split ------------------------------------------------------------
+
+    def name(self, letter):
+        return self.caps["pair"]["AB".index(letter)]
+
+    def sending(self):
+        """Frequency, mode and width of the VFO that transmits; None instead if the radio does not tell them.
+
+        Both VFOs if it is not clear which one it would be.
+        """
+        s = self.state
+        own = {"freq": s["freq"], "mode": s["mode"], "width": s["width"]}
+        if not s["split"]:
+            return [own]
+        return [s["other"]] if s["tx"] != s["vfo"] else [own, s["other"]]
+
+    def tx_freq(self):
+        """The antenna has to fit where the radio transmits."""
+        return (self.sending()[0] or self.state)["freq"]
+
+    def ears(self):
+        """What the listener gets: "stereo" with both receivers, otherwise the channel of the one in use, None without a second receiver."""
+        if not self.caps or not self.caps["dual"]:
+            return None
+        return "stereo" if self.state["split"] else "AB".index(self.state["vfo"])
+
+    async def refresh(self):
+        """Read again what decides about where we transmit: somebody may have turned a knob a moment ago."""
+        ask = self._link.ask
+        if not self.sim:
+            await ask("set_cache 50")  # usually Hamlib repeats answers for up to a second
+        try:
+            if self.caps["vfos"]:
+                await self._read_vfo(quick=True)
+            self._put("freq", int(float((await ask("get_freq"))["Frequency"])))
+            self._put("band", band_of(self.state["freq"]))
+            await self._read_mode()
+        finally:
+            if not self.sim:
+                await ask("set_cache 500")
+
+    async def _set_split(self, on):
+        ask, s = self._link.ask, self.state
+        if on:
+            if s["vfo"] != "A":
+                await ask("set_vfo " + self.name("A"))
+                await self._read_vfo("A")
+                self._put("freq", int(float((await ask("get_freq"))["Frequency"])))
+                self._put("band", band_of(s["freq"]))
+                await self._read_mode()
+            # A VFO B on another band is a leftover, the antenna may not even fit there.
+            if s["other"] and band_of(s["other"]["freq"]) != band_of(s["freq"]):
+                if self.caps["copy"]:
+                    await ask("vfo_op CPY")
+                else:
+                    await self._link.ask_vfo("set_freq %s %d" % (self.name("B"), s["freq"]))
+        await ask("set_split_vfo %d %s" % (on, self.name("B" if on else "A")))
+        if self.caps["dual"]:
+            try:
+                await self._second_receiver(on)
+            except RigError as err:  # split works without it, the right ear stays silent
+                log.info("second receiver: %s", err)
+        self._put("split", on)
+        self._put("tx", "B" if on else s["vfo"])
+        await self._read_vfo()
+
+    async def _second_receiver(self, on):
+        """Both have to receive in split. Afterwards the second one is as it was before."""
+        if self.config["rig"]["model"] in FTDX101 and not self.sim:
+            if on:  # FR, main and sub: 0 = receive, 1 = mute
+                now = await self._get("send_cmd FR;", "Reply")
+                if now and re.fullmatch(r"FR\d\d;", now) and now != "FR00;":
+                    await self._menu("FR", "00")
+                    self._watched = now[2:4]
+            elif self._watched:
+                await self._menu("FR", self._watched)
+                self._watched = None
+        elif self.caps["watch"]:
+            if on:
+                if await self._get("get_func DUAL_WATCH") == "0":
+                    self._watched = "0"
+                await self._link.ask("set_func DUAL_WATCH 1")
+            elif self._watched:
+                await self._link.ask("set_func DUAL_WATCH 0")
+                self._watched = None
 
     # -- transmitting: only for tx.py --------------------------------------
 
@@ -204,8 +308,8 @@ class Rig(Device):
         if on:
             self.restore, self.keyed, self.unkeyed = [], True, 0
             self._mark.write_text("[]")
-            if not self.sim and self.config["rig"]["model"] == FTDX10 and self.state["mode"] in ("USB", "LSB"):
-                for item in FTDX10_AUDIO:
+            if not self.sim and all(v and v["mode"] in ("USB", "LSB") for v in self.sending()):
+                for item in SSB_AUDIO.get(self.config["rig"]["model"], ()):
                     now = await self._get("send_cmd %s;" % item, "Reply")
                     if now == item + "0;":
                         self.restore.append(now)
@@ -241,7 +345,7 @@ class Rig(Device):
         if self._mark.exists():
             log.warning("the last transmission was not ended properly, switching to receive")
             try:
-                self.restore = [c for c in json.loads(self._mark.read_text()) if c[:-2] in FTDX10_AUDIO]
+                self.restore = [c for c in json.loads(self._mark.read_text()) if c[:-2] in sum(SSB_AUDIO.values(), ())]
             except ValueError:
                 self.restore = []
             await self.key(False)
@@ -276,7 +380,8 @@ class Rig(Device):
             failures = 0 if value else failures + 1
             if failures >= 5:
                 raise RuntimeError("no answer from the radio")
-            if value:
+            # While transmitting in split some radios answer with the other frequency. The one that counts has been checked before.
+            if value and not (self.keyed and self.state["split"]):
                 self._put("freq", int(float(value)))
                 self._put("band", band_of(self.state["freq"]))
             if not self.keyed:
@@ -287,6 +392,9 @@ class Rig(Device):
                 # Only what the protections need, as often as possible.
                 self.unkeyed = self.unkeyed + 1 if ptt == "0" else 0
                 await self._read_meters()
+                turn += 1
+                if self.state["split"] and turn % 10 == 0 and (self.sim or self.config["rig"]["maker"] == "Yaesu"):
+                    await self._read_vfo()  # these tell both frequencies reliably while transmitting
                 await asyncio.sleep(0.02)
                 continue
             if self.keyed != was:
@@ -333,16 +441,27 @@ class Rig(Device):
         if box.get(name) != value:
             self._put(kind + "s", {**box, name: value})
 
-    async def _read_vfo(self):
-        vfo = await self._get("get_vfo", "VFO")
-        if vfo in ("VFOA", "VFOB"):
-            self._put("vfo", vfo[-1])
-        if self.caps["both"]:
-            other = "VFOB" if self.state["vfo"] == "A" else "VFOA"
+    async def _read_vfo(self, chosen="", quick=False):
+        """chosen: the one just selected, for radios that do not tell. quick: the other one only if it transmits."""
+        vfo = LETTER.get(await self._get("get_vfo", "VFO"), chosen if "get_vfo" in self._missing else "")
+        if vfo:
+            self._put("vfo", vfo)
+        if self.caps["split"] and "get_split_vfo" not in self._missing:
+            try:
+                got = await self._link.ask("get_split_vfo")
+                self._put("split", got.get("Split") == "1")
+                self._put("tx", LETTER.get(got.get("TX VFO"), "B") if self.state["split"] else self.state["vfo"])
+            except RigError as err:
+                if err.code in (-1, -4, -11):
+                    self._missing.add("get_split_vfo")
+        if not self.state["split"]:
+            self._put("tx", self.state["vfo"])
+        if self.caps["both"] and (self.state["split"] or not quick):
+            other = self.name("B" if self.state["vfo"] == "A" else "A")
             if "vfo_info" not in self._missing:
                 try:
                     got = await self._link.ask("get_vfo_info " + other)
-                    self._put("other", {"freq": int(float(got["Freq"])), "mode": got.get("Mode", "")})
+                    self._put("other", {"freq": int(float(got["Freq"])), "mode": got.get("Mode", ""), "width": int(float(got.get("Width") or 0))})
                 except (RigError, KeyError, ValueError):
                     self._missing.add("vfo_info")
                     self._put("other", None)
@@ -401,15 +520,19 @@ class Rig(Device):
             if caps["vfos"] and vfo != self.state["vfo"]:  # the one not in use: set it without switching
                 if vfo not in ("A", "B") or not self.state["other"]:
                     return "invalid"
-                await self._link.ask_vfo("set_freq VFO%s %d" % (vfo, freq))
+                await self._link.ask_vfo("set_freq %s %d" % (self.name(vfo), freq))
                 self._put("other", {**self.state["other"], "freq": freq})
             else:
+                if self.state["split"] and band_of(freq) != band_of(self.state["freq"]):
+                    await self._set_split(False)  # otherwise it would still transmit on the old band
                 await ask("set_freq %d" % freq)
                 self._put("freq", freq)
         elif kind == "band":
             if msg["value"] not in caps["bands"]:
                 return "invalid"
             _, _, _, freq, voice = BY_NAME[msg["value"]]
+            if self.state["split"] and msg["value"] != self.state["band"]:
+                await self._set_split(False)
             memory = self.config["band_memory"].get(msg["value"]) or {}
             mode = memory.get("mode") or (voice if self.state["mode"] in ("USB", "LSB") else "")
             await ask("set_freq %d" % (memory.get("freq") or freq))
@@ -447,10 +570,16 @@ class Rig(Device):
                 await ask("set_func %s %d" % (msg["name"], bool(msg["value"])))
                 self._put("funcs", {**self.state["funcs"], msg["name"]: bool(msg["value"])})
         elif kind == "vfo":
-            if not caps["vfos"] or msg["value"] not in ("A", "B"):
+            if not caps["vfos"] or msg["value"] not in ("A", "B") or self.state["split"]:
+                return "invalid"  # in split A receives and B transmits
+            await ask("set_vfo " + self.name(msg["value"]))
+            await self._read_vfo(msg["value"])
+        elif kind == "split":
+            if not caps["split"]:
                 return "invalid"
-            await ask("set_vfo VFO" + msg["value"])
-            await self._read_vfo()
+            await self._set_split(bool(msg["value"]))
+            if self.state["split"] != bool(msg["value"]):
+                return "refused"
         elif kind == "copy":
             if not caps["copy"]:
                 return "invalid"

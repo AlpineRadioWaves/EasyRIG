@@ -1,5 +1,76 @@
 [
   {
+    "version": "0.13.0",
+    "date": "2026-12-27",
+    "notes": {
+      "de": [
+        "Der zweite VFO erscheint jetzt auch bei Geräten mit zwei Empfängern (FTDX101, IC-7610, IC-7800, TS-990S und weitere)",
+        "SPLIT: hören auf VFO A, senden auf VFO B. Alle Sendesperren, die Ultrabeam und das Log richten sich nach der Sendefrequenz",
+        "Der Ton kommt in Mono; bei Geräten mit zweitem Empfänger im Split-Betrieb in Stereo, VFO A links und VFO B rechts"
+      ],
+      "en": [
+        "The second VFO now also appears for radios with two receivers (FTDX101, IC-7610, IC-7800, TS-990S and others)",
+        "SPLIT: listen on VFO A, transmit on VFO B. All transmit protections, the UltraBeam and the log go by the transmit frequency",
+        "Audio comes in mono; in split at radios with a second receiver in stereo, VFO A left and VFO B right"
+      ],
+      "fr": [
+        "Le second VFO apparaît aussi pour les appareils à deux récepteurs (FTDX101, IC-7610, IC-7800, TS-990S et autres)",
+        "SPLIT : écoute sur VFO A, émission sur VFO B. Toutes les protections d’émission, l’UltraBeam et le journal suivent la fréquence d’émission",
+        "Le son arrive en mono ; en split avec un second récepteur en stéréo, VFO A à gauche et VFO B à droite"
+      ],
+      "es": [
+        "El segundo VFO aparece también en equipos con dos receptores (FTDX101, IC-7610, IC-7800, TS-990S y otros)",
+        "SPLIT: escuchar en VFO A, transmitir en VFO B. Todas las protecciones, la UltraBeam y el log siguen la frecuencia de transmisión",
+        "El audio llega en mono; en split con segundo receptor en estéreo, VFO A a la izquierda y VFO B a la derecha"
+      ],
+      "pt": [
+        "O segundo VFO aparece também em rádios com dois recetores (FTDX101, IC-7610, IC-7800, TS-990S e outros)",
+        "SPLIT: ouvir no VFO A, emitir no VFO B. Todas as proteções, a UltraBeam e o log seguem a frequência de emissão",
+        "O áudio chega em mono; em split com segundo recetor em estéreo, VFO A à esquerda e VFO B à direita"
+      ],
+      "nl": [
+        "De tweede VFO verschijnt nu ook bij radio’s met twee ontvangers (FTDX101, IC-7610, IC-7800, TS-990S en andere)",
+        "SPLIT: luisteren op VFO A, zenden op VFO B. Alle zendbeveiligingen, de UltraBeam en het log volgen de zendfrequentie",
+        "Het geluid komt in mono; in split bij radio’s met een tweede ontvanger in stereo, VFO A links en VFO B rechts"
+      ],
+      "da": [
+        "Den anden VFO vises nu også ved radioer med to modtagere (FTDX101, IC-7610, IC-7800, TS-990S og flere)",
+        "SPLIT: lyt på VFO A, send på VFO B. Alle sendespærrer, UltraBeam og loggen følger sendefrekvensen",
+        "Lyden kommer i mono; i split ved radioer med to modtagere i stereo, VFO A til venstre og VFO B til højre"
+      ],
+      "sv": [
+        "Den andra VFO:n visas nu även för radior med två mottagare (FTDX101, IC-7610, IC-7800, TS-990S med flera)",
+        "SPLIT: lyssna på VFO A, sänd på VFO B. Alla sändningsspärrar, UltraBeam och loggen följer sändfrekvensen",
+        "Ljudet kommer i mono; i split med två mottagare i stereo, VFO A till vänster och VFO B till höger"
+      ],
+      "nb": [
+        "Den andre VFO-en vises nå også for radioer med to mottakere (FTDX101, IC-7610, IC-7800, TS-990S og flere)",
+        "SPLIT: lytt på VFO A, send på VFO B. Alle sendesperrer, UltraBeam og loggen følger sendefrekvensen",
+        "Lyden kommer i mono; i split med to mottakere i stereo, VFO A til venstre og VFO B til høyre"
+      ],
+      "ru": [
+        "Второй VFO теперь виден и у трансиверов с двумя приёмниками (FTDX101, IC-7610, IC-7800, TS-990S и других)",
+        "SPLIT: приём на VFO A, передача на VFO B. Все защиты, UltraBeam и журнал ориентируются на частоту передачи",
+        "Звук моно; в SPLIT у трансиверов со вторым приёмником стерео: VFO A слева, VFO B справа"
+      ],
+      "zh": [
+        "具有两个接收机的电台现在也显示第二个 VFO（FTDX101、IC-7610、IC-7800、TS-990S 等）",
+        "SPLIT：在 VFO A 接收，在 VFO B 发射。所有发射保护、UltraBeam 和日志均以发射频率为准",
+        "声音为单声道；带第二接收机的电台在异频时为立体声，左侧 VFO A，右侧 VFO B"
+      ],
+      "ja": [
+        "受信機を 2 台備えた無線機（FTDX101、IC-7610、IC-7800、TS-990S など）でも 2 つ目の VFO を表示します",
+        "SPLIT：VFO A で受信し、VFO B で送信。送信の保護機能、UltraBeam、ログは送信周波数に従います",
+        "音声はモノラル。第 2 受信機のある無線機ではスプリット時にステレオになり、左が VFO A、右が VFO B です"
+      ],
+      "ko": [
+        "수신기가 두 개인 무전기(FTDX101, IC-7610, IC-7800, TS-990S 등)에서도 두 번째 VFO가 표시됨",
+        "SPLIT: VFO A로 수신, VFO B로 송신. 모든 송신 보호, UltraBeam, 로그가 송신 주파수를 따름",
+        "소리는 모노이며, 두 번째 수신기가 있는 무전기는 스플릿에서 스테레오: 왼쪽 VFO A, 오른쪽 VFO B"
+      ]
+    }
+  },
+  {
     "version": "0.12.0",
     "date": "2026-12-27",
     "notes": {

@@ -15,7 +15,7 @@ from .countries import country
 FIELDS = {"call": "CALL", "name": "NAME", "band": "BAND", "mode": "MODE", "submode": "SUBMODE",
           "rst_sent": "RST_SENT", "rst_rcvd": "RST_RCVD", "locator": "GRIDSQUARE",
           "comment": "COMMENT", "qth": "QTH", "country": "COUNTRY", "operator": "OPERATOR",
-          "iota": "IOTA", "sota": "SOTA_REF", "wwff": "WWFF_REF", "pota": "POTA_REF"}
+          "iota": "IOTA", "sota": "SOTA_REF", "wwff": "WWFF_REF", "pota": "POTA_REF", "freq_rx": "FREQ_RX"}  # freq_rx in MHz, only in split
 # ADIF has no fields of their own for these; they share SIG and SIG_INFO.
 SIGS = {"bota": "WWBOTA", "tota": "TOTA"}
 REFS = ("iota", "sota", "wwff", "pota", "bota", "tota", "ref")
@@ -38,6 +38,8 @@ def clean(entry, now=None):
         qso["freq"] = int(entry.get("freq") or 0)
     except (TypeError, ValueError):
         raise LogError("freq")
+    if not re.fullmatch(r"\d{1,6}(\.\d{1,6})?", qso["freq_rx"]):
+        qso["freq_rx"] = ""
     stamp = entry.get("time")
     if stamp:
         try:

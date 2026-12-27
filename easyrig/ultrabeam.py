@@ -309,7 +309,7 @@ class Ultrabeam:
         if self._gone and now - self._gone > 30:
             self._hold, self._base = True, None  # the radio was away for longer
         self._gone = 0
-        khz = round(r["freq"] / 1000)
+        khz = round(self.rig.tx_freq() / 1000)
         if khz != self._seen[0]:
             self._seen = (khz, now)
         if r["ptt"]:
@@ -396,7 +396,7 @@ class Ultrabeam:
             if msg["cmd"] == "tune":  # to the frequency of the radio, now
                 if self.rig.state["status"] != "online":
                     return "offline"
-                khz = round(self.rig.state["freq"] / 1000)
+                khz = round(self.rig.tx_freq() / 1000)
                 error = await self._set(khz)
                 if not error:
                     self._hold, self._done = False, khz

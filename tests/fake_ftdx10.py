@@ -13,9 +13,13 @@ START = {"ID": "0761", "FA": "014205000", "FB": "007074000", "MD0": "2", "MD1": 
          "RM5": "000000", "RM6": "000000", "EX030102": "0", "EX010113": "0", "EX010114": "0", "LK": "0"}
 
 
+# What is different at the big one; the second receiver is muted.
+FTDX101 = {"ID": "0681", "FR": "01", "EX010111": "0", "EX010112": "0"}
+
+
 class FakeRadio:
-    def __init__(self):
-        self.values, self.heard, self.buffer = dict(START), [], b""
+    def __init__(self, **changes):
+        self.values, self.heard, self.buffer = {**START, **changes}, [], b""
         self.master, slave = pty.openpty()
         tty.setraw(self.master)
         tty.setraw(slave)
