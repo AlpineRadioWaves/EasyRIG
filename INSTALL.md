@@ -83,9 +83,9 @@ Transmitting is locked at first. The very first time, connect a **dummy load** a
 
 Switch it on under **DX-Cluster**. The Austrian node is filled in already, any other one works too. If your callsign is already signed in there with another program, enter a variant such as `OE1ABC-2`.
 
-### 8. Restart, power off, terminal
+### 8. SYSTEM: load, updates, restart, terminal
 
-Administrators find all three in the settings under **SYSTEM**. After powering off, the computer can only be switched on again on site.
+Administrators find all of this in the settings under **SYSTEM**. The updates of the operating system also work without the browser: `sudo bash /opt/easyrig/install.sh --system-refresh` looks for them, `--system-upgrade` installs them. After powering off, the computer can only be switched on again on site.
 
 The terminal asks for the user name and password of the Linux system, not for those of EasyRIG. For root rights put `sudo` in front of a command. If the station can be reached from the internet, do that through a VPN only and use good passwords for both.
 
@@ -93,7 +93,7 @@ The terminal asks for the user name and password of the Linux system, not for th
 
 | | |
 |---|---|
-| Update | in the browser under ABOUT, or run `sudo bash /opt/easyrig/install.sh`; settings and logbook stay |
+| Update | in the browser under SYSTEM (EasyRIG and the operating system), or run `sudo bash /opt/easyrig/install.sh`; settings and logbook stay |
 | Update while the repository is private | store a GitHub token once that may only read the contents of this repository: `sudo bash /opt/easyrig/install.sh --token` |
 | Install the files of a folder as they are | in that folder: `sudo bash install.sh --local` |
 | Forgotten administrator password | `sudo bash /opt/easyrig/install.sh --reset-password` |
@@ -198,9 +198,9 @@ Senden ist zunächst gesperrt. Beim allerersten Mal eine **Dummyload** anschlie�
 
 Unter **DX-Cluster** einschalten. Der Knoten des ÖVSV ist schon eingetragen, jeder andere geht auch. Ist dein Rufzeichen dort schon mit einem anderen Programm angemeldet, trage eine Variante wie `OE1ABC-2` ein.
 
-### 8. Neustart, Herunterfahren, Terminal
+### 8. SYSTEM: Auslastung, Updates, Neustart, Terminal
 
-Admins finden alles drei in den Einstellungen unter **SYSTEM**. Nach dem Herunterfahren lässt sich der Computer nur vor Ort wieder einschalten.
+Admins finden das alles in den Einstellungen unter **SYSTEM**. Die Updates des Betriebssystems gehen auch ohne Browser: `sudo bash /opt/easyrig/install.sh --system-refresh` sucht danach, `--system-upgrade` installiert sie. Nach dem Herunterfahren lässt sich der Computer nur vor Ort wieder einschalten.
 
 Das Terminal fragt nach Benutzername und Passwort des Linux-Systems, nicht nach denen von EasyRIG. Für Root-Rechte `sudo` vor den Befehl setzen. Soll die Station aus dem Internet erreichbar sein, dann nur über ein VPN und mit guten Passwörtern für beides.
 
@@ -208,7 +208,7 @@ Das Terminal fragt nach Benutzername und Passwort des Linux-Systems, nicht nach 
 
 | | |
 |---|---|
-| Aktualisieren | im Browser unter ABOUT oder mit `sudo bash /opt/easyrig/install.sh`; Einstellungen und Logbuch bleiben |
+| Aktualisieren | im Browser unter SYSTEM (EasyRIG und Betriebssystem) oder mit `sudo bash /opt/easyrig/install.sh`; Einstellungen und Logbuch bleiben |
 | Aktualisieren, solange das Repo privat ist | einmal ein GitHub-Token hinterlegen, das nur den Inhalt dieses Repos lesen darf: `sudo bash /opt/easyrig/install.sh --token` |
 | Dateien aus einem Ordner unverändert installieren | in diesem Ordner: `sudo bash install.sh --local` |
 | Administrator-Passwort vergessen | `sudo bash /opt/easyrig/install.sh --reset-password` |

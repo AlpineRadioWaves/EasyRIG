@@ -6,6 +6,8 @@
 #   sudo bash install.sh --token            store a GitHub token, only while the repository is private
 #   sudo bash install.sh --reset-password   new code for the first login
 #   sudo bash install.sh --sdrplay          driver for SDRplay receivers, asks to accept the licence of the maker
+#   sudo bash install.sh --system-refresh   look for updates of the operating system
+#   sudo bash install.sh --system-upgrade   install them
 #   sudo bash install.sh --uninstall        remove the program, keep settings and logbook
 #   sudo bash install.sh --uninstall --purge   remove everything, the logbook too
 set -euo pipefail
@@ -21,6 +23,7 @@ CONF=/etc/easyrig.conf
 UNIT=/etc/systemd/system/easyrig.service
 UPDATER=/etc/systemd/system/easyrig-update
 POWER=/etc/systemd/system/easyrig-power@
+TASK=/etc/systemd/system/easyrig-system@
 TERMINAL=/etc/systemd/system/easyrig-terminal
 TOKEN=/etc/easyrig.token
 STATE=/run/easyrig-update
@@ -272,6 +275,28 @@ ExecStartPre=/bin/rm -f /run/easyrig/%i
 ExecStart=/bin/systemctl %i
 EOF
 
+  # Updates of the operating system, asked for in the same way.
+  cat >"${TASK}.path" <<EOF
+[Unit]
+Description=Waits for the request to %i the system from the EasyRIG web page
+
+[Path]
+PathExists=/run/easyrig/%i
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  cat >"${TASK}.service" <<EOF
+[Unit]
+Description=EasyRIG: %i the packages of the system
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash $BASE/install.sh --system-%i
+EOF
+
   # The terminal: only EasyRIG may connect, and then the login of this system asks for name and password.
   cat >$TERMINAL.socket <<EOF
 [Unit]
@@ -338,7 +363,7 @@ start_app() {
   mv $BASE/app.new $BASE/app
   systemctl daemon-reload
   systemctl enable -q easyrig
-  systemctl enable -q --now easyrig-update.path easyrig-power@reboot.path easyrig-power@poweroff.path easyrig-terminal.socket
+  systemctl enable -q --now easyrig-update.path easyrig-power@reboot.path easyrig-power@poweroff.path easyrig-system@refresh.path easyrig-system@upgrade.path easyrig-terminal.socket
   systemctl restart easyrig
   if ! wait_ready; then
     journalctl -u easyrig -n 20 --no-pager || true
@@ -393,6 +418,26 @@ show_result() {
   fi
 }
 
+# The web page reads what this writes to $STATE. Configuration files somebody has changed stay as they are.
+update_system() {
+  local options=(-o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold) log=$STATE/system.log good=yes
+  mkdir -p $STATE
+  rm -f "/run/easyrig/$1"
+  echo "$1" >$STATE/system
+  export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l LC_ALL=C
+  apt-get "${options[@]}" update 2>&1 </dev/null | tee $log || good=no
+  if [ $good = yes ] && [ "$1" = upgrade ]; then
+    apt-get "${options[@]}" -y --with-new-pkgs upgrade 2>&1 </dev/null | tee $log || good=no
+  fi
+  if [ $good = yes ]; then
+    { apt-get -s --with-new-pkgs upgrade 2>/dev/null || true; } | grep -c '^Inst ' >$STATE/packages || true
+    echo "done" >$STATE/system
+  else
+    echo failed >$STATE/system
+    exit 1
+  fi
+}
+
 reset_password() {
   [ -d $BASE/app ] || die "EasyRIG ist nicht installiert." "EasyRIG is not installed."
   systemctl stop easyrig
@@ -403,8 +448,8 @@ reset_password() {
 }
 
 uninstall() {
-  systemctl disable --now easyrig-update.path easyrig-power@reboot.path easyrig-power@poweroff.path easyrig-terminal.socket easyrig 2>/dev/null || true
-  rm -rf $BASE $UNIT $UPDATER.path $UPDATER.service "${POWER}.path" "${POWER}.service" $TERMINAL.socket "$TERMINAL@.service" $RULES $STATE
+  systemctl disable --now easyrig-update.path easyrig-power@reboot.path easyrig-power@poweroff.path easyrig-system@refresh.path easyrig-system@upgrade.path easyrig-terminal.socket easyrig 2>/dev/null || true
+  rm -rf $BASE $UNIT $UPDATER.path $UPDATER.service "${POWER}.path" "${POWER}.service" "${TASK}.path" "${TASK}.service" $TERMINAL.socket "$TERMINAL@.service" $RULES $STATE
   systemctl daemon-reload
   if [ "$1" = yes ]; then
     rm -rf $DATA $CONF $TOKEN
@@ -425,6 +470,8 @@ main() {
       --reset-password) action=reset ;;
       --token) action=token ;;
       --sdrplay) action=sdrplay ;;
+      --system-refresh) action=refresh ;;
+      --system-upgrade) action=upgrade ;;
       --local) source=local ;;
       *) die "Unbekannte Option: $arg" "Unknown option: $arg" ;;
     esac
@@ -436,6 +483,7 @@ main() {
     uninstall) uninstall $purge; return ;;
     reset) reset_password; return ;;
     token) set_token; return ;;
+    refresh | upgrade) update_system $action; return ;;
   esac
   rm -f /run/easyrig/update # the request from the web page, if there was one
   TMP=$(mktemp -d)

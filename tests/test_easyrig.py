@@ -1058,7 +1058,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.person("Admin", PASSWORD))[1], 200)
 
         # Nothing of the station's settings, not even to read.
-        for method, path in (("PUT", "/api/rig"), ("PUT", "/api/rotor"), ("PUT", "/api/antenna"), ("PUT", "/api/audio"), ("GET", "/api/sdr"), ("PUT", "/api/sdr"), ("PUT", "/api/tx"), ("PUT", "/api/cluster"), ("POST", "/api/system/reboot"), ("GET", "/ws/terminal"), ("PUT", "/api/station"), ("PUT", "/api/club"), ("POST", "/api/users"),
+        for method, path in (("PUT", "/api/rig"), ("PUT", "/api/rotor"), ("PUT", "/api/antenna"), ("PUT", "/api/audio"), ("GET", "/api/sdr"), ("PUT", "/api/sdr"), ("PUT", "/api/tx"), ("PUT", "/api/cluster"), ("POST", "/api/system/reboot"), ("POST", "/api/system/upgrade"), ("GET", "/api/system"), ("GET", "/ws/terminal"), ("PUT", "/api/station"), ("PUT", "/api/club"), ("POST", "/api/users"),
                              ("DELETE", "/api/users?name=Eva"), ("POST", "/api/club/end"), ("PUT", "/api/mail"), ("GET", "/api/models"), ("POST", "/api/update/install"), ("POST", "/api/update/check")):
             self.assertEqual(await self.call(one, method, path, {}), (403, {"error": "admin"}), path)
         self.assertEqual(set((await self.call(one, "GET", "/api/settings"))[1]), {"operator", "services"})
@@ -1372,6 +1372,25 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await ask("reboot"))[0], 200)
         self.assertEqual([p.name for p in folder.iterdir()], ["reboot"])
         self.assertEqual((await ask("halt"))[0], 400)
+        async with self.http.get(self.base + "/api/system") as r:
+            first = await r.json()
+        await asyncio.sleep(1.1)
+        async with self.http.get(self.base + "/api/system") as r:
+            load = (await r.json())["load"]
+        self.assertTrue(0 <= load["cpu"] <= 100 and 0 < load["memory"][0] < load["memory"][1] and 0 < load["disk"][0] <= load["disk"][1], load)
+        self.assertGreater(load["own_memory"], 10_000_000)
+        self.assertEqual((first["packages"]["state"], first["packages"]["count"]), ("", None))
+        self.server.system.state_dir = folder / "state"
+        (folder / "state").mkdir()
+        for name, text in (("system", "upgrade\n"), ("packages", "3\n"), ("system.log", "a\n\nb\n")):
+            (folder / "state" / name).write_text(text)
+        packages = self.server.system.packages()
+        self.assertEqual((packages["state"], packages["count"], packages["log"]), ("upgrade", 3, ["a", "b"]))
+        self.assertEqual(await ask("poweroff"), (400, {"error": "sys_update"}))  # not in the middle of an update
+        shutil.rmtree(folder / "state")
+        self.assertEqual((await ask("refresh"))[0], 200)
+        self.assertTrue(self.server.system.busy())
+        (folder / "refresh").unlink()
         self.server.rig.state["ptt"] = True
         self.assertEqual(await ask("poweroff"), (400, {"error": "transmitting"}))
         self.server.rig.state["ptt"] = False

@@ -1,5 +1,63 @@
 [
   {
+    "version": "0.15.0",
+    "date": "2026-12-27",
+    "notes": {
+      "de": [
+        "SYSTEM zeigt die Auslastung: Prozessor, Speicher, Temperatur, Netzwerk und Warnungen bei Unterspannung",
+        "Updates für EasyRIG und das Betriebssystem jetzt unter SYSTEM statt unter ABOUT"
+      ],
+      "en": [
+        "SYSTEM shows the load: processor, memory, temperature, network and warnings about low voltage",
+        "Updates of EasyRIG and the operating system are now under SYSTEM instead of ABOUT"
+      ],
+      "fr": [
+        "SYSTEM affiche la charge : processeur, mémoire, température, réseau et alertes de sous-tension",
+        "Les mises à jour d’EasyRIG et du système se trouvent sous SYSTEM au lieu d’ABOUT"
+      ],
+      "es": [
+        "SYSTEM muestra la carga: procesador, memoria, temperatura, red y avisos de baja tensión",
+        "Las actualizaciones de EasyRIG y del sistema están ahora en SYSTEM en lugar de ABOUT"
+      ],
+      "pt": [
+        "SYSTEM mostra a carga: processador, memória, temperatura, rede e avisos de baixa tensão",
+        "As atualizações do EasyRIG e do sistema estão agora em SYSTEM em vez de ABOUT"
+      ],
+      "nl": [
+        "SYSTEM toont de belasting: processor, geheugen, temperatuur, netwerk en waarschuwingen bij te lage spanning",
+        "Updates van EasyRIG en het besturingssysteem staan nu onder SYSTEM in plaats van ABOUT"
+      ],
+      "da": [
+        "SYSTEM viser belastningen: processor, hukommelse, temperatur, netværk og advarsler om lav spænding",
+        "Opdateringer af EasyRIG og styresystemet findes nu under SYSTEM i stedet for ABOUT"
+      ],
+      "sv": [
+        "SYSTEM visar belastningen: processor, minne, temperatur, nätverk och varningar för låg spänning",
+        "Uppdateringar av EasyRIG och operativsystemet finns nu under SYSTEM i stället för ABOUT"
+      ],
+      "nb": [
+        "SYSTEM viser belastningen: prosessor, minne, temperatur, nettverk og varsler om lav spenning",
+        "Oppdateringer av EasyRIG og operativsystemet ligger nå under SYSTEM i stedet for ABOUT"
+      ],
+      "ru": [
+        "SYSTEM показывает нагрузку: процессор, память, температура, сеть и предупреждения о низком напряжении",
+        "Обновления EasyRIG и системы теперь в SYSTEM, а не в ABOUT"
+      ],
+      "zh": [
+        "SYSTEM 显示负载：处理器、内存、温度、网络以及低电压警告",
+        "EasyRIG 和操作系统的更新现在位于 SYSTEM，而不是 ABOUT"
+      ],
+      "ja": [
+        "SYSTEM に負荷を表示：プロセッサ、メモリー、温度、ネットワーク、電圧不足の警告",
+        "EasyRIG とオペレーティングシステムの更新は ABOUT から SYSTEM に移動"
+      ],
+      "ko": [
+        "SYSTEM에 부하 표시: 프로세서, 메모리, 온도, 네트워크, 저전압 경고",
+        "EasyRIG와 운영 체제 업데이트가 ABOUT에서 SYSTEM으로 이동"
+      ]
+    }
+  },
+  {
     "version": "0.14.0",
     "date": "2026-12-27",
     "notes": {

@@ -1641,40 +1641,11 @@ function accessCard(s) {
     h("div", null, h("div.quiet", null, t("finger")), h("div.finger", null, s.tls.fingerprint)));
 }
 
-/** The computer: restart, power off, terminal. */
-function systemCards(system) {
-  const note = h("p.note", { role: "status" });
-  const ask = (action, key) => h("button.b", { type: "button", onclick: async () => {
-    if (!confirm(t(key + "Q"))) return;
-    try { await api("POST", "system/" + action); note.className = "note good"; note.textContent = t(key + "Ok"); }
-    catch (err) { note.className = "note error"; note.textContent = fail(err.message); }
-  } }, t(key));
-  return h("div.stack", null,
-    h("section.panel", null, h("h1", null, "SYSTEM"), h("p", null, system.name), h("div.row", null, ask("reboot", "sysBoot"), ask("poweroff", "sysOff")), h("p", null, t("sysOffN")), note),
-    h("section.panel", null, h("h2", null, "Terminal"), h("p", null, t("sysTermN")), system.terminal ? null : h("p.warn", null, t("e_sys_no")),
-      h("div", null, h("a.b" + (system.terminal ? ".main" : ""), { href: "/terminal#" + lang, target: "_blank", rel: "noopener" }, t("sysTerm")))));
-}
-
-function passwordCard() {
-  const make = (kind) => h("input.i", { type: "password", autocomplete: kind, required: true }), old = make("current-password"), one = make("new-password"), two = make("new-password");
-  const box = card(h("h2", null, t("pw")), t("pwChange"), async () => {
-    if (one.value !== two.value) throw new Error("same");
-    await api("POST", "password", { old: old.value, new: one.value });
-    old.value = one.value = two.value = "";
-    return t("pwDone");
-  }, field(t("pwOld"), visible(old)), field(t("pwNew"), visible(one)), field(t("pwAgain"), visible(two)));
-  return box;
-}
-
-// -- about -----------------------------------------------------------------
-
-function aboutPage() {
+/** Updates of EasyRIG itself. */
+function updateCard() {
   const status = h("p", { role: "status" }), note = h("p.error.note", { role: "alert" }), last = h("p"), news = h("div.changes"), keep = h("p", null, t("up_note"));
   const search = h("button.b", { type: "button", onclick: () => check() }, t("up_check"));
   const go = h("button.b.main", { type: "button", onclick: () => run("install") }, t("up_go"));
-  const history = h("section.panel", null, h("h2", null, t("up_news")));
-  const list = (entries) => entries.map((e) => h("div", null, h("h3", null, `${e.version} (${new Date(e.date + "T12:00:00").toLocaleDateString(lang)})`),
-    h("ul", null, (e.notes[lang] || e.notes.en || []).map((line) => h("li", null, line)))));
   let timer = 0;
   const show = (info) => {
     const busy = info.state && info.state !== "failed", newer = info.news.length > 0;
@@ -1682,10 +1653,9 @@ function aboutPage() {
     status.textContent = busy ? `${t("up_run")} ${t("up_" + info.state)}` : newer ? `${t("up_new")} ${info.latest}` : info.latest ? t("up_ok") : "";
     note.textContent = info.state === "failed" ? t("up_failed") : newer && !info.possible ? t("e_manual") : "";
     last.textContent = info.checked ? `${t("up_last")} ${new Date(info.checked * 1000).toLocaleString(lang)}` : "";
-    news.replaceChildren(...list(info.news));
-    keep.hidden = go.hidden = !me.admin || !newer || !info.possible || busy;
-    search.hidden = !me.admin || busy;
-    history.replaceChildren(history.firstChild, h("div.changes", null, list(info.installed)));
+    news.replaceChildren(...changeList(info.news));
+    keep.hidden = go.hidden = !newer || !info.possible || busy;
+    search.hidden = busy;
     clearTimeout(timer);
     if (busy) timer = setTimeout(watch, 2000);
   };
@@ -1703,13 +1673,106 @@ function aboutPage() {
   api("GET", "update").then((info) => {
     show(info);
     // Opening the tab looks for updates, but not more than once an hour.
-    if (me.admin && !info.state && Date.now() / 1000 - info.checked > 3600) check();
+    if (!info.state && Date.now() / 1000 - info.checked > 3600) check();
   }).catch(() => {});
-  return [h("main", null, h("h1", null, "ABOUT"), h("div.cols", null,
-    h("section.panel", null, h("div.brand", null, "Easy", h("span", null, "RIG")), h("p.big", null, `Version ${me.version}`), h("p", null, t("ab_what")),
-      h("p", null, t("ab_lic")), h("p", null, t("ab_uses")),
-      h("div", null, h("a.b", { href: "https://github.com/AlpineRadioWaves/EasyRIG", target: "_blank", rel: "noopener" }, t("ab_src")))),
-    h("section.panel", null, h("h2", null, "Updates"), status, news, keep, h("div.row", null, go, search), last, note), history))];
+  return h("section.panel", null, h("h2", null, t("sysUpOwn")), h("p", null, `Version ${me.version}`), status, news, keep, h("div.row", null, go, search), last, note);
+}
+
+const megabytes = (n) => (n >= 1e9 ? (n / 1e9).toLocaleString(lang, { maximumFractionDigits: 1 }) + " GB" : Math.round(n / 1e6) + " MB");
+
+/** Load of the computer; asked only while the tab is open. */
+function loadCard(onPackages) {
+  const rows = h("div.load"), past = [], chart = h("canvas", { width: 600, height: 60, "aria-hidden": "true" }), warn = h("p.error", { role: "alert", hidden: true }), rest = h("p");
+  const bar = (label, percent, text, high = 90) => {
+    const fill = h("div");
+    fill.style.width = Math.min(100, Math.max(0, percent)) + "%";
+    fill.style.background = percent >= high ? "var(--bad)" : percent >= high * 0.8 ? "var(--accent)" : "var(--good)";
+    return [h("span", null, label), h("div.track", null, fill), h("strong", null, text)];
+  };
+  const show = ({ load, packages }) => {
+    onPackages(packages);
+    past.push(load.cpu);
+    if (past.length > 100) past.shift(); // five minutes
+    const [ram, all] = load.memory, [used, size] = load.disk;
+    rows.replaceChildren(...bar(t("ldCpu"), load.cpu, Math.round(load.cpu) + " %"), ...bar(t("ldRam"), 100 * ram / all, `${megabytes(ram)} / ${megabytes(all)}`), ...bar(t("ldDisk"), 100 * used / size, `${megabytes(used)} / ${megabytes(size)}`),
+      ...(load.heat === null ? [] : bar(t("ldHeat"), load.heat, load.heat + " °C", 80)), ...bar("EasyRIG", load.own, `${load.own.toLocaleString(lang)} %, ${megabytes(load.own_memory)}`));
+    const hours = Math.floor(load.uptime / 3600), rate = (n) => (n * 8 / 1000).toLocaleString(lang, { maximumFractionDigits: 0 }) + " kbit/s";
+    rest.textContent = `${t("ldNet")}: ↓ ${rate(load.down)}, ↑ ${rate(load.up)}. ${t("ldUp")}: ${hours > 47 ? `${Math.floor(hours / 24)} d ${hours % 24} h` : `${hours} h ${Math.floor(load.uptime / 60) % 60} min`}`;
+    warn.replaceChildren(...load.warn.map((w) => h("span", null, t("ld_" + w) + " ")));
+    warn.hidden = !load.warn.length;
+    const c = chart.getContext("2d");
+    c.clearRect(0, 0, 600, 60);
+    c.fillStyle = "#ffb454";
+    past.forEach((v, i) => { const y = Math.max(1, v * 0.6); c.fillRect(600 - (past.length - i) * 6, 60 - y, 5, y); });
+  };
+  const box = h("section.panel", null, h("h2", null, t("ldT")), warn, rows, chart, rest);
+  const ask = async () => {
+    if (box.isConnected && !box.closest("[hidden]") && !document.hidden) await api("GET", "system").then(show).catch(() => {}); // restarting
+    if (box.isConnected) setTimeout(ask, 3000);
+  };
+  setTimeout(ask);
+  return box;
+}
+
+/** Updates of the operating system. */
+function packageCard() {
+  const status = h("p", { role: "status" }), note = h("p.error.note", { role: "alert" }), log = h("pre.log-lines", { hidden: true });
+  const run = (action) => async () => {
+    if (action === "upgrade" && !confirm(t("sysUpQ"))) return;
+    try { await api("POST", "system/" + action); note.textContent = ""; status.textContent = t("sys_refresh"); look.disabled = go.disabled = true; } catch (err) { note.textContent = fail(err.message); }
+  };
+  const look = h("button.b", { type: "button", onclick: run("refresh") }, t("up_check")), go = h("button.b.main", { type: "button", hidden: true, onclick: run("upgrade") }, t("up_go"));
+  const show = (p) => {
+    const busy = ["refresh", "upgrade"].includes(p.state);
+    look.disabled = go.disabled = busy;
+    go.hidden = !p.count && p.state !== "upgrade";
+    status.className = p.count === 0 && !busy ? "good" : "";
+    status.textContent = busy ? t("sys_" + p.state) : p.count === null ? t("sysUpNone") : p.count ? `${t("sysUpNew")} ${p.count}` : t("sysUpOk");
+    note.textContent = p.state === "failed" ? t("sysUpBad") : p.restart && !busy ? t("sysUpBoot") : "";
+    log.hidden = !(busy || p.state === "failed") || !p.log.length;
+    log.textContent = p.log.join("\n");
+  };
+  return { box: h("section.panel", null, h("h2", null, t("sysUpSys")), status, h("div.row", null, go, look), log, note), show };
+}
+
+/** The computer: load, updates, restart, power off, terminal. */
+function systemCards(system) {
+  const note = h("p.note", { role: "status" });
+  const ask = (action, key) => h("button.b", { type: "button", onclick: async () => {
+    if (!confirm(t(key + "Q"))) return;
+    try { await api("POST", "system/" + action); note.className = "note good"; note.textContent = t(key + "Ok"); }
+    catch (err) { note.className = "note error"; note.textContent = fail(err.message); }
+  } }, t(key));
+  const packages = packageCard();
+  return h("div.stack", null, h("section.panel", null, h("h1", null, "SYSTEM"), h("p", null, system.name)), loadCard(packages.show), h("div.cols", null, updateCard(), packages.box),
+    h("section.panel", null, h("h2", null, t("sysPower")), h("div.row", null, ask("reboot", "sysBoot"), ask("poweroff", "sysOff")), h("p", null, t("sysOffN")), note),
+    h("section.panel", null, h("h2", null, "Terminal"), h("p", null, t("sysTermN")), system.terminal ? null : h("p.warn", null, t("e_sys_no")),
+      h("div", null, h("a.b" + (system.terminal ? ".main" : ""), { href: "/terminal#" + lang, target: "_blank", rel: "noopener" }, t("sysTerm")))));
+}
+
+function passwordCard() {
+  const make = (kind) => h("input.i", { type: "password", autocomplete: kind, required: true }), old = make("current-password"), one = make("new-password"), two = make("new-password");
+  const box = card(h("h2", null, t("pw")), t("pwChange"), async () => {
+    if (one.value !== two.value) throw new Error("same");
+    await api("POST", "password", { old: old.value, new: one.value });
+    old.value = one.value = two.value = "";
+    return t("pwDone");
+  }, field(t("pwOld"), visible(old)), field(t("pwNew"), visible(one)), field(t("pwAgain"), visible(two)));
+  return box;
+}
+
+// -- about -----------------------------------------------------------------
+
+/** What is new, for the ABOUT tab and the updates. */
+const changeList = (entries) => entries.map((e) => h("div", null, h("h3", null, `${e.version} (${new Date(e.date + "T12:00:00").toLocaleDateString(lang)})`),
+  h("ul", null, (e.notes[lang] || e.notes.en || []).map((line) => h("li", null, line)))));
+
+function aboutPage() {
+  const history = h("section.panel", null, h("h2", null, t("up_news")));
+  api("GET", "update").then((info) => history.append(h("div.changes", null, changeList(info.installed)))).catch(() => {});
+  return [h("main", null, h("h1", null, "ABOUT"), h("section.panel", null, h("div.brand", null, "Easy", h("span", null, "RIG")), h("p.big", null, `Version ${me.version}`), h("p", null, t("ab_what")),
+    h("p", null, t("ab_lic")), h("p", null, t("ab_uses")),
+    h("div", null, h("a.b", { href: "https://github.com/AlpineRadioWaves/EasyRIG", target: "_blank", rel: "noopener" }, t("ab_src")))), history)];
 }
 
 // -- start -----------------------------------------------------------------

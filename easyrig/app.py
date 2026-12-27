@@ -109,6 +109,7 @@ class Server:
         r.add_get("/", self.page)
         r.add_get("/terminal", self.terminal_page)
         r.add_get("/api/me", self.me)
+        r.add_get("/api/system", self.get_system)
         r.add_post("/api/system/{action}", self.power)
         r.add_get("/ws/terminal", self.ws_terminal)
         r.add_post("/api/setup", self.setup)
@@ -803,6 +804,8 @@ class Server:
     async def install_update(self, request):
         if self.rig.state["ptt"]:
             return problem("transmitting")
+        if self.system.busy():
+            return problem("sys_update")
         try:
             self.updater.install()
         except UpdateError as err:
@@ -811,11 +814,17 @@ class Server:
 
     # -- the computer: only administrators get here, see guard() ------------
 
+    async def get_system(self, request):
+        if not self.system.requests:
+            return problem("sys_no")
+        load = await asyncio.get_running_loop().run_in_executor(None, self.system.load)
+        return web.json_response({"load": load, "packages": self.system.packages()})
+
     async def power(self, request):
         action = request.match_info["action"]
         if self.rig.state["ptt"]:
             return problem("transmitting")
-        if self.updater.state() in RUNNING:
+        if self.updater.state() in RUNNING or self.system.busy():
             return problem("sys_update")
         try:
             self.system.ask(action)
