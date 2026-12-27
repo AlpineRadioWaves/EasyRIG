@@ -24,6 +24,7 @@ import time
 import types
 import sys
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -33,7 +34,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, bands, club, cluster, device, ft, ftx, hamlib, lookup, mail, mailbox, origin, packet, pactor, pat, rig, rotor, sdr, sdr_worker, tx, ultrabeam, update, upload, vara, weather, winlink, xota
+from easyrig import audio, auth, bands, club, cluster, device, forms, ft, ftx, hamlib, lookup, mail, mailbox, origin, packet, pactor, pat, rig, rotor, sdr, sdr_worker, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import app as server
 from easyrig.app import Server
 from easyrig.bands import band_of
@@ -41,6 +42,7 @@ from easyrig.certs import Certificates
 from easyrig.config import Config
 from easyrig.countries import country
 from easyrig.device import NoDevice
+from easyrig.mailbox import MailError
 from easyrig.logbook import LogError, Logbook, clean
 from easyrig.tasks import end
 from fake_air import Air, Station
@@ -676,6 +678,95 @@ def secrets_like(size):
         state = state * 1103515245 + 12345 & 0x7FFFFFFF
         out.append(state >> 16 & 255)
     return bytes(out)
+
+
+def forms_zip(folder="", **more):
+    """A small pack like the one of Winlink."""
+    files = {
+        "Standard_Forms_Version.dat": "1.2.3.0",
+        "GENERAL Forms/Report.txt": "Form: report_initial.html,Report Viewer\r\nReplyTemplate: Report Reply.0\r\nTo: <var MsgTo>\r\nSubject: R <SeqNum> <var Title>\r\nSeqInc:\r\nReadonly: Yes\r\n"
+                                    "Def: Extra=<Callsign>\r\nMsg:\r\nFrom <MsgSender> <UDTG>\r\n<var Text> <var gone>|<var extra>",
+        "GENERAL Forms/Report_Initial.html": '<html><head><meta charset="windows-1252"></head><body><script>if (1) {var a = 1} else {}</script><form action="http://{FormServer}:{FormPort}"><input name="Title" value="{Callsign} {GridSquare}"></form></body></html>',
+        "GENERAL Forms/Report Viewer.html": "<head></head><p>{var Title}</p><textarea>{var text}</textarea><i>{var none}</i>",
+        "GENERAL Forms/Report Reply.0": "Form: Report_Initial.html,Report Viewer.html\nMsg:\nYes\n<var MsgOriginalBody>",
+        "GENERAL Forms/Ask.txt": "Subj: <ask What?>\nMsg:\n<select How,Good=1,Bad> <ask More,MU>",
+        "GENERAL Forms/READ ME.txt": "nothing",
+        "WEATHER Forms/GENERAL Forms/Ask.txt": "Subj: <ask What?>\nMsg:\n<select How,Good=1,Bad> <ask More,MU>",
+        **more}
+    made = io.BytesIO()
+    with zipfile.ZipFile(made, "w") as z:
+        for name, text in files.items():
+            if text is not None:
+                z.writestr(folder + name, text)
+    return made.getvalue()
+
+
+class FormsTest(Folder):
+    WHO = {"call": "OE1ABC", "locator": "JN88ee", "lat": 48.1875, "lon": 16.375, "seq": 7, "now": 1_800_000_000, "zone": 60}
+
+    def setUp(self):
+        super().setUp()
+        self.forms = forms.Library(Path(self.dir) / "forms")
+        self.forms.add(forms_zip())
+
+    def test_list(self):
+        self.assertEqual((self.forms.version(), self.forms.packs()), ("1.2.3.0", []))
+        self.assertEqual([(f["name"], [e["name"] for e in f["forms"]]) for f in self.forms.catalog()], [("GENERAL", ["Ask", "Report"])])
+        self.forms.add(forms_zip("Club/", **{"Standard_Forms_Version.dat": None}))
+        self.assertEqual(self.forms.packs(), ["Club"])
+        self.assertEqual([f["name"] for f in self.forms.catalog()], ["Club / GENERAL", "GENERAL"])
+        self.assertEqual(self.forms.version(), "1.2.3.0")
+        for bad in ("../Club", "", "..", "standard"):
+            self.assertRaises(MailError, self.forms.drop, bad)
+        self.forms.drop("Club")
+        self.assertEqual(self.forms.packs(), [])
+
+    def test_bad_packs_change_nothing(self):
+        for bad in (b"no zip", forms_zip("../"), forms_zip("/"), forms_zip(**{"C:/x.txt": "Msg:"}), forms_zip(**{"big.txt": "x" * 8_000_001})):
+            with self.assertRaises(MailError):
+                self.forms.add(bad)
+        self.assertEqual(len(self.forms.catalog()[0]["forms"]), 2)
+        self.assertEqual([p.name for p in self.forms.folder.iterdir()], ["standard"])
+        for name in ("../../config.json", "standard/../../config.json", "standard/GENERAL Forms/READ ME.txt"):
+            self.assertRaises(MailError, self.forms.template, name)
+        self.assertIsNone(self.forms.page("../../../etc/passwd"))
+
+    def test_page(self):
+        made = forms.page(self.forms.template("standard/GENERAL Forms/Report.txt").fill, self.WHO)
+        self.assertIn('value="OE1ABC JN88ee"', made)
+        self.assertIn("{var a = 1}", made)  # a script, not a variable
+        self.assertIn('charset="utf-8"', made)
+        self.assertLess(made.index("postMessage"), made.index("var a = 1"))
+        self.assertNotIn("allow-same-origin", forms.POLICY)
+
+    def test_message_and_back(self):
+        template = self.forms.template("standard/GENERAL Forms/Report.txt")
+        made, number = forms.build(self.forms, template, {"Title": "Tür <b>&", "TEXT": "a\nb", "MsgTo": "OE3XYZ", "attached_text": "{}", "attached_file": "d.txt"}, self.WHO)
+        self.assertEqual((made["to"], made["subject"], made["readonly"], number), ("OE3XYZ", "R 007 Tür <b>&", True, 8))
+        self.assertEqual(made["text"], "From OE1ABC 150800Z JAN 2027\na\nb |OE1ABC\n")
+        self.assertEqual([n for n, _ in made["files"]], ["d.txt", "RMS_Express_Form_Report Viewer.xml"])
+        message = mailbox.compose("OE1ABC", made["to"], "", made["subject"], made["text"], files=made["files"])
+        found = forms.attached(mailbox.Message.parse(message.bytes()).files)
+        self.assertEqual((found["show"], found["reply"], found["values"]["title"], found["values"]["text"]), ("Report Viewer.html", "Report Reply.0", "Tür <b>&", "a\nb"))
+        shown = forms.page(self.forms.page(found["show"]), self.WHO, found["values"])
+        self.assertIn("<p>Tür &lt;b&gt;&amp;</p><textarea>a\nb</textarea><i></i>", shown)
+        original = {"subject": "S", "from": "OE3XYZ", "text": "old", "mid": "X", "time": 1_800_000_000, "files": 1}
+        answer, _ = forms.build(self.forms, template.__class__(self.forms, self.forms.page(found["reply"])), {}, self.WHO, None, original)
+        self.assertEqual(answer["text"], "Yes\nold\n")
+
+    def test_questions(self):
+        template = self.forms.template("standard/GENERAL Forms/Ask.txt")
+        asked = forms.questions(template, self.WHO)
+        self.assertEqual([(q["label"], q["kind"], q.get("choices")) for q in asked], [("What?", "line", None), ("How", "choice", [["1", "Good"], ["Bad", "Bad"]]), ("More", "text", None)])
+        made, _ = forms.build(self.forms, template, {}, self.WHO, dict(zip([q["key"] for q in asked], ("A", "1", "x"))))
+        self.assertEqual((made["subject"], made["text"], made["files"]), ("A", "1 x\n", []))
+
+    def test_what_others_send(self):
+        bomb = b'<!DOCTYPE x [<!ENTITY a "aaaa">]><RMS_Express_Form><variables><a>&a;</a></variables></RMS_Express_Form>'
+        for bad in (bomb, b"<x/>", b"<RMS", b"\xff\xfe\x00"):
+            self.assertIsNone(forms.attached([("RMS_Express_Form_x.xml", bad)]))
+        self.assertIsNone(forms.attached([("x.xml", b"<RMS_Express_Form/>")]))
+        self.assertEqual(forms.attached([("RMS_Express_Form_x.xml", b"<RMS_Express_Form/>")])["values"], {})
 
 
 class PatTest(unittest.IsolatedAsyncioTestCase):
@@ -2085,6 +2176,34 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await self.call(user, "POST", "/api/winlink/move", bad))[0], 400)
         self.assertEqual((await self.call(user, "POST", "/api/winlink/contacts", {"contacts": [{"name": "Max", "address": "max@example.org"}]}))[0], 200)
         self.assertEqual((await self.call(user, "GET", "/api/winlink"))[1]["contacts"], [{"name": "Max", "address": "max@example.org"}])
+
+        # Forms: an administrator adds them, everybody uses them, and they may do nothing on our page.
+        pack = {"data": base64.b64encode(forms_zip()).decode()}
+        for action in ("add", "load", "drop"):
+            self.assertEqual((await self.call(user, "POST", "/api/forms/" + action, pack))[0], 403)
+        self.assertEqual((await self.call(admin, "POST", "/api/forms/add", {"data": "eA=="}))[1], {"error": "fo_zip"})
+        self.assertEqual((await self.call(admin, "POST", "/api/forms/add", pack))[1]["version"], "1.2.3.0")
+        self.assertEqual(len((await self.call(user, "GET", "/api/forms"))[1]["folders"][0]["forms"]), 2)
+        which = "standard/GENERAL Forms/Report.txt"
+        self.assertEqual((await self.call(user, "GET", "/api/forms/ask?id=standard/GENERAL%20Forms/Ask.txt"))[1]["page"], False)
+        async with user.get(self.base + "/api/forms/page", params={"id": which, "zone": "60"}) as r:
+            self.assertEqual((r.status, r.content_type, r.headers["X-Frame-Options"], r.headers["Content-Security-Policy"]), (200, "text/html", "SAMEORIGIN", forms.POLICY))
+            self.assertIn("OE1XYZ", await r.text())
+        made = (await self.call(user, "POST", "/api/winlink/form", {"id": which, "zone": 60, "fields": [["Title", "T"], ["Text", "x"], ["MsgTo", "OE3XYZ"]]}))[1]
+        self.assertEqual((made["subject"], self.server.members["OE1XYZ"].config["winlink"]["number"]), ("R 001 T", 2))
+        for bad in ({"id": "x"}, {"id": which, "fields": 3}, {"id": which, "fields": [["a"]]}, {"box": "in", "mid": "../x"}):
+            self.assertEqual((await self.call(user, "POST", "/api/winlink/form", bad))[0], 400)
+        mid = (await self.call(user, "POST", "/api/winlink/message", made))[1]["mid"]
+        self.assertEqual((await self.call(user, "GET", "/api/winlink/out/" + mid))[1]["form"], {"name": "Report Viewer.html", "page": True, "reply": False, "values": []})
+        await self.call(user, "POST", "/api/winlink/move", {"items": [{"box": "out", "mid": mid}], "to": "archive"})
+        self.assertTrue((await self.call(user, "GET", "/api/winlink/archive/" + mid))[1]["form"]["reply"])
+        self.assertIn("<p>T</p>", (await self.call(user, "GET", "/api/forms/page?box=archive&mid=" + mid))[1])
+        self.assertEqual((await self.call(admin, "GET", "/api/forms/page?box=archive&mid=" + mid))[0], 404)  # only his own mail
+        answer = (await self.call(user, "POST", "/api/winlink/form", {"box": "archive", "mid": mid, "fields": []}))[1]
+        self.assertTrue(answer["text"].startswith("Yes\nFrom OE1XYZ"))
+        shutil.rmtree(self.server.forms.folder / "standard")
+        self.server.forms._known = None
+        self.assertIn(["title", "T"], (await self.call(user, "GET", "/api/winlink/archive/" + mid))[1]["form"]["values"])
 
     async def test_club(self):
         await self.login()

@@ -512,6 +512,15 @@ textarea.i { height: auto; min-height: 160px; padding: 10px 12px; resize: vertic
 .wllog time { color: var(--quiet); font-variant-numeric: tabular-nums; }
 .wlwrite { width: min(820px, calc(100vw - 24px)) !important; }
 .wlbook { width: min(560px, calc(100vw - 24px)) !important; }
+.wlform { width: min(1240px, calc(100vw - 24px)) !important; }
+.wlform.small { width: min(560px, calc(100vw - 24px)) !important; }
+.wlform iframe { display: block; width: 100%; height: calc(100vh - 230px); min-height: 300px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color-scheme: light; }
+.wlforms { display: flex; flex-direction: column; gap: 6px; height: min(480px, 60vh); overflow-y: auto; }
+.wlforms summary { min-height: 34px; padding: 6px 4px; cursor: pointer; }
+.wlforms h3 { margin: 4px 4px 2px; font-size: 13px; color: var(--quiet); font-weight: 400; }
+.wlforms .link { display: block; width: 100%; min-height: 34px; padding: 5px 4px 5px 20px; font: inherit; text-align: left; overflow-wrap: anywhere; }
+.wlread table.short { min-width: 0; }
+.wlread table.short td { white-space: pre-wrap; overflow-wrap: anywhere; }
 .wlbook .scroll { max-height: 300px; overflow: auto; }
 .wlbook table.short { min-width: 0; width: 100%; }
 .wladdr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 220px); gap: 10px; align-items: end; }

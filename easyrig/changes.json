@@ -1,5 +1,101 @@
 [
   {
+    "version": "0.27.0",
+    "date": "2026-12-27",
+    "notes": {
+      "de": [
+        "Winlink-Formulare: Knopf „Formulare“ mit Suche, ausgefüllt wird direkt auf der Seite",
+        "Empfangene Formulare werden wie das Original angezeigt und lassen sich mit einem Formular beantworten",
+        "Eigene Formulare als ZIP-Datei unter „Modems“ hinzufügen"
+      ],
+      "en": [
+        "Winlink forms: button “Forms” with search, filled in directly on the page",
+        "Received forms are shown like the original and can be answered with a form",
+        "Add your own forms as a ZIP file under “Modems”"
+      ],
+      "fr": [
+        "Formulaires Winlink : bouton « Formulaires » avec recherche, à remplir directement sur la page",
+        "Les formulaires reçus s’affichent comme l’original et on peut y répondre par formulaire",
+        "Ajout de vos propres formulaires en fichier ZIP sous « Modems »"
+      ],
+      "es": [
+        "Formularios de Winlink: botón «Formularios» con búsqueda, se rellenan en la misma página",
+        "Los formularios recibidos se ven como el original y se pueden contestar con un formulario",
+        "Añadir formularios propios como archivo ZIP en «Modems»"
+      ],
+      "pt": [
+        "Formulários Winlink: botão “Formulários” com pesquisa, preenchidos na própria página",
+        "Os formulários recebidos aparecem como o original e podem ser respondidos com um formulário",
+        "Adicionar formulários próprios como ficheiro ZIP em “Modems”"
+      ],
+      "it": [
+        "Moduli Winlink: pulsante “Moduli” con ricerca, si compilano direttamente nella pagina",
+        "I moduli ricevuti appaiono come l’originale e si può rispondere con un modulo",
+        "Aggiunta di moduli propri come file ZIP sotto “Modems”"
+      ],
+      "nl": [
+        "Winlink-formulieren: knop “Formulieren” met zoeken, direct op de pagina in te vullen",
+        "Ontvangen formulieren zien eruit als het origineel en zijn met een formulier te beantwoorden",
+        "Eigen formulieren als ZIP-bestand toevoegen onder “Modems”"
+      ],
+      "da": [
+        "Winlink-formularer: knappen “Formularer” med søgning, udfyldes direkte på siden",
+        "Modtagne formularer vises som originalen og kan besvares med en formular",
+        "Tilføj egne formularer som ZIP-fil under “Modems”"
+      ],
+      "sv": [
+        "Winlink-formulär: knappen ”Formulär” med sökning, fylls i direkt på sidan",
+        "Mottagna formulär visas som originalet och kan besvaras med ett formulär",
+        "Lägg till egna formulär som ZIP-fil under ”Modems”"
+      ],
+      "nb": [
+        "Winlink-skjemaer: knappen «Skjemaer» med søk, fylles ut direkte på siden",
+        "Mottatte skjemaer vises som originalen og kan besvares med et skjema",
+        "Legg til egne skjemaer som ZIP-fil under «Modems»"
+      ],
+      "cs": [
+        "Formuláře Winlink: tlačítko „Formuláře“ s hledáním, vyplňují se přímo na stránce",
+        "Přijaté formuláře vypadají jako originál a lze na ně odpovědět formulářem",
+        "Vlastní formuláře lze přidat jako soubor ZIP v části „Modems“"
+      ],
+      "pl": [
+        "Formularze Winlink: przycisk „Formularze” z wyszukiwaniem, wypełniane wprost na stronie",
+        "Odebrane formularze wyglądają jak oryginał i można na nie odpowiedzieć formularzem",
+        "Własne formularze można dodać jako plik ZIP w części „Modems”"
+      ],
+      "hr": [
+        "Winlink obrasci: gumb „Obrasci” s traženjem, ispunjavaju se izravno na stranici",
+        "Primljeni obrasci izgledaju kao izvornik i na njih se može odgovoriti obrascem",
+        "Vlastiti obrasci dodaju se kao ZIP datoteka pod „Modems”"
+      ],
+      "hu": [
+        "Winlink-űrlapok: „Űrlapok” gomb kereséssel, kitöltés közvetlenül az oldalon",
+        "A kapott űrlapok az eredetihez hasonlóan jelennek meg, és űrlappal lehet válaszolni rájuk",
+        "Saját űrlapok ZIP-fájlként a „Modems” alatt adhatók hozzá"
+      ],
+      "ru": [
+        "Формы Winlink: кнопка «Формы» с поиском, заполнение прямо на странице",
+        "Полученные формы выглядят как оригинал, на них можно ответить формой",
+        "Собственные формы добавляются ZIP-файлом в разделе «Modems»"
+      ],
+      "zh": [
+        "Winlink 表单：带搜索的“表单”按钮，直接在页面上填写",
+        "收到的表单按原样显示，并可用表单回复",
+        "可在“Modems”下以 ZIP 文件添加自己的表单"
+      ],
+      "ja": [
+        "Winlink フォーム：検索付きの「フォーム」ボタン、ページ上で直接記入",
+        "受信したフォームは元の見た目で表示され、フォームで返信可能",
+        "「Modems」で自作フォームを ZIP ファイルとして追加可能"
+      ],
+      "ko": [
+        "Winlink 양식: 검색이 있는 “양식” 버튼, 페이지에서 바로 작성",
+        "받은 양식은 원본처럼 표시되며 양식으로 답장 가능",
+        "“Modems”에서 직접 만든 양식을 ZIP 파일로 추가"
+      ]
+    }
+  },
+  {
     "version": "0.26.0",
     "date": "2026-12-27",
     "notes": {

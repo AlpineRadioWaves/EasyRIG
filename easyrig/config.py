@@ -25,7 +25,7 @@ DEFAULTS = {
     "remote": {"enabled": False},  # access from outside the local network
     "ft": {"gain": 0.2, "hold": False, "auto": True, "first": False},
     "cluster": {"enabled": False, "host": "dxcluster.oevsv.at", "port": 7300, "call": "", "password": "", "age": 15},
-    "winlink": {"call": "", "password": "", "folders": [], "contacts": [], "stations": {}},
+    "winlink": {"call": "", "password": "", "folders": [], "contacts": [], "stations": {}, "number": 1},
     "modems": {"telnet": {"enabled": True}, "pactor": {"enabled": False, "model": "", "port": "", "baud": 57600, "level": 3, "psk": 140, "fsk": 60}, "packet": {"enabled": False, "speed": 1200, "level": 25, "delay": 300}, "varahf": {"enabled": False, "drive": -10, "licence": False}, "varafm": {"enabled": False, "drive": -10, "licence": False}},
     "targets": [],
     "auth": {},

@@ -22,11 +22,11 @@ from .lookup import SERVICES, Lookup
 from .origin import Origins
 from .logbook import Logbook, LogError
 from .mailbox import MailError
-from . import club, cluster, mail, packet, pactor, pat, rotor, sdr, tx, ultrabeam, winlink
+from . import club, cluster, forms, mail, packet, pactor, pat, rotor, sdr, tx, ultrabeam, winlink
 from .rig import Rig, check_settings
 from .tasks import end
 from .system import System, characters, size
-from .weather import Weather
+from .weather import Weather, place
 from .xota import Xota
 from .update import RUNNING, Updater, UpdateError
 from .upload import Uploader, UploadError
@@ -35,7 +35,7 @@ log = logging.getLogger("easyrig")
 STATIC = Path(__file__).parent / "static"
 OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset", "/api/busy"}
 # All that the users of a club station may do, everything else is for the administrator.
-FOR_USERS = re.compile(r"GET (/ws|/ws/audio|/ws/spectrum|/ws/mic|/api/(spots|lines|worked|weather|xota|settings|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|gateways/\w+|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
+FOR_USERS = re.compile(r"GET (/ws|/ws/audio|/ws/spectrum|/ws/mic|/api/(spots|lines|worked|weather|xota|settings|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|gateways/\w+|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
                        r"|POST /api/(log|log/import|log/\d+/send|password|winlink/\w+)|PUT /api/(operator|targets|services|log/\d+)|DELETE /api/log/\d+")
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; connect-src 'self' wss:; img-src 'self' data:; "
@@ -115,6 +115,7 @@ class Server:
         self.done, self.restart = asyncio.Event(), False
         self.lookup, self.weather = Lookup(self.config), Weather(self.config)
         self.xota = Xota()
+        self.forms = forms.Library(self.config.dir / "winlink" / "forms")
         self.uploader = self.winlink = None  # need the running loop
         self.ssl = None
 
@@ -179,6 +180,10 @@ class Server:
         r.add_post("/api/modems/probe", self.probe_modem)
         r.add_get(r"/api/gateways/{modem:\w+}", self.get_gateways)
         r.add_get("/api/winlink", self.get_winlink)
+        r.add_get("/api/forms", self.get_forms)
+        r.add_get("/api/forms/page", self.get_form_page)
+        r.add_get("/api/forms/ask", self.get_form_ask)
+        r.add_post(r"/api/forms/{action:load|add|drop}", self.do_forms)
         r.add_get(r"/api/winlink/{box:\w+}", self.get_mails)
         r.add_get(r"/api/winlink/{box:\w+}/{mid:[\w-]+}", self.get_mail)
         r.add_get(r"/api/winlink/{box:\w+}/{mid:[\w-]+}/{index:\d+}", self.get_attachment)
@@ -1091,7 +1096,12 @@ class Server:
             message = self._mine(request).winlink.box().read(box, mid)
         except MailError as err:
             return problem(str(err))
-        return web.json_response({"box": box, "mid": mid, "size": len(message.bytes()), **message.content()})
+        found, form = await self._hash(forms.attached, message.files), None
+        if found:
+            known = await self._hash(self.forms.page, found["show"])
+            answer = await self._hash(self.forms.page, found["reply"]) if found["reply"] and box not in ("out", "drafts") else None
+            form = {"name": found["show"], "page": bool(known), "reply": bool(answer), "values": [] if known else [[k, v] for k, v in found["values"].items() if v.strip()][:300]}
+        return web.json_response({"box": box, "mid": mid, "size": len(message.bytes()), **message.content(), "form": form})
 
     async def get_attachment(self, request):
         """Never shown as a page: whatever is in there comes from outside."""
@@ -1102,6 +1112,96 @@ class Server:
             return problem("wl_gone", 404)
         return web.Response(body=data, content_type="application/octet-stream", headers={"Content-Disposition": "attachment; filename*=UTF-8''" + quote(name, safe=""), "Content-Security-Policy": "sandbox"})
 
+    # Forms: everybody may fill them in, only an administrator loads or adds some.
+
+    def _who(self, request, zone):
+        """What the forms want to know about the station."""
+        mine, where = self._mine(request), self.config["station"]["locator"]
+        lat, lon = place(where) or (None, None)
+        zone = int(zone) if re.fullmatch(r"-?\d{1,3}", str(zone)) else 0
+        return {"call": mine.winlink.call or "NOCALL", "locator": where, "lat": lat, "lon": lon, "seq": mine.config["winlink"].get("number", 1), "now": time.time(), "zone": zone}
+
+    def _received(self, request, box, mid):
+        """A message with a form: the form, and the message for the answer."""
+        message = self._mine(request).winlink.box().read(box, mid)
+        found, content = forms.attached(message.files), message.content()
+        if not found:
+            raise MailError("fo_gone")
+        return found, {**{k: content[k] for k in ("subject", "from", "text", "time")}, "mid": mid, "files": len(message.files), "xml": found["xml"]}
+
+    def _answer(self, found):
+        """The template that belongs to an answer."""
+        path = self.forms.page(found["reply"])
+        if not path:
+            raise MailError("fo_gone")
+        return forms.Template(self.forms, path)
+
+    async def get_forms(self, request):
+        return web.json_response(await self._hash(lambda: {"version": self.forms.version(), "packs": self.forms.packs(), "folders": self.forms.catalog()}))
+
+    async def get_form_page(self, request):
+        """The page of a form, to be filled in or to look at. It comes from outside and has scripts: see forms.py."""
+        ask, who = request.query, self._who(request, request.query.get("zone", ""))
+
+        def make():
+            if "mid" not in ask:
+                path, values, original = self.forms.template(ask.get("id", "")).fill, None, None
+            else:
+                found, original = self._received(request, ask.get("box", ""), ask["mid"])
+                path, values = self._answer(found).fill if "reply" in ask else self.forms.page(found["show"]), found["values"]
+            if not path:
+                raise MailError("fo_gone")
+            return forms.page(path, who, values, original)
+        try:
+            text = await self._hash(make)
+        except MailError as err:
+            return problem(str(err), 404)
+        return web.Response(text=text, content_type="text/html", charset="utf-8", headers={"Content-Security-Policy": forms.POLICY, "X-Frame-Options": "SAMEORIGIN"})
+
+    async def get_form_ask(self, request):
+        """A few templates have no page; then EasyRIG asks for the blanks itself."""
+        who = self._who(request, "")
+
+        def make():
+            template = self.forms.template(request.query.get("id", ""))
+            return {"page": bool(template.fill), "questions": [] if template.fill else forms.questions(template, who)}
+        try:
+            return web.json_response(await self._hash(make))
+        except MailError as err:
+            return problem(str(err), 404)
+
+    def _filled(self, request, data):
+        """Text and attachments of a form that was filled in; the page puts them into the window for writing."""
+        found = original = None
+        if data.get("mid"):
+            found, original = self._received(request, str(data.get("box")), str(data["mid"]))
+        template = self._answer(found) if found else self.forms.template(str(data.get("id")))
+        fields, answers = data.get("fields") or [], data.get("answers") or {}
+        if len(fields) > 5000 or sum(len(str(v)) for _, v in fields) > 5_000_000:
+            raise MailError("wl_big")
+        who = self._who(request, data.get("zone", ""))
+        made, number = forms.build(self.forms, template, {k: v for k, v in fields}, who, answers, original)
+        if number != who["seq"]:
+            mine = self._mine(request)
+            mine.config["winlink"]["number"] = number % 1_000_000
+            mine.config.save()
+        return {**made, "files": [{"name": n, "data": base64.b64encode(d).decode()} for n, d in made["files"]]}
+
+    async def do_forms(self, request):
+        action, data = request.match_info["action"], await request.json()
+        try:
+            if action == "load":
+                await self.forms.load()
+            elif action == "add":
+                await self._hash(self.forms.add, base64.b64decode(data["data"], validate=True))
+            else:
+                await self._hash(self.forms.drop, str(data.get("pack")))
+        except MailError as err:
+            return problem(str(err))
+        except (ValueError, TypeError, KeyError, AttributeError):
+            return problem("invalid")
+        return await self.get_forms(request)
+
     async def do_winlink(self, request):
         mine, action, data = self._mine(request).winlink, request.match_info["action"], await request.json()
         result = {}
@@ -1110,6 +1210,8 @@ class Server:
                 files = [(str(f["name"]), base64.b64decode(f["data"], validate=True)) for f in (data.get("files") or [])[:20]]
                 result = {"mid": await self._hash(mine.write, data, files)}
                 mine.touch()
+            elif action == "form":
+                result = await self._hash(self._filled, request, data)
             elif action == "report":
                 mine.report(data.get("lat"), data.get("lon"), data.get("comment"))
             elif action == "move":

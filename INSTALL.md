@@ -107,6 +107,14 @@ The connection goes over the internet (Telnet) or over radio with VARA, a PACTOR
 
 In the simulation there are two choices: *Simulation* only has invented messages, *Telnet* connects to the real Winlink. For Macs with Apple silicon EasyRIG brings its own build of Pat, Rosetta is not needed.
 
+#### Forms
+
+1. An administrator opens **Forms** on the page **WINLINK** and presses **Load forms**, or does the same in the settings under **Modems**. This needs the internet once. The forms come from Winlink, the button also gets newer ones later. If winlink.org does not answer, EasyRIG takes a copy from GitHub, which may be older.
+2. Search a form, fill it in and press **Submit** in it. EasyRIG shows the finished message with its attachment; check address and subject, then put it into the outbox. Date, callsign and position come from EasyRIG, the position is the middle of the locator.
+3. For a received message with a form there are the buttons **Show form** and, if the form allows it, **Reply with form**.
+
+Your own forms or those of a club are added as a ZIP file under **Modems**. Forms contain program code of others, so EasyRIG shows them in a closed frame without access to the network and to EasyRIG. Maps and other content from the internet inside of forms do not work because of that.
+
 #### VARA HF and VARA FM
 
 The modem is the free program xara, which the installer downloads and checks. It is an independent program that is compatible with VARA, not VARA itself; Wine is not needed. Winlink has neither approved nor forbidden it, and a new version of VARA could lock it out again. *So far tested between two of these modems without a radio, so begin with a dummy load and low power.*
@@ -288,6 +296,14 @@ Das Senden endet von selbst, wenn niemand mehr die Seite offen hat, nach sechs M
 Die Verbindung geht über das Internet (Telnet) oder über Funk mit VARA, einem PACTOR-Modem oder Packet Radio, siehe unten. Admins schalten die Modems unter **Modems** ein und aus. Das dafür nötige Programm Pat lädt die Installation mit und prüft es anhand der Prüfsumme.
 
 In der Simulation gibt es zwei Möglichkeiten: *Simulation* kennt nur erfundene Nachrichten, *Telnet* verbindet mit dem echten Winlink. Für Macs mit Apple Silicon bringt EasyRIG eine eigene Übersetzung von Pat mit, Rosetta ist nicht nötig.
+
+#### Formulare
+
+1. Ein Admin öffnet auf der Seite **WINLINK** die **Formulare** und klickt auf **Formulare laden**, oder macht das in den Einstellungen unter **Modems**. Dafür ist einmal Internet nötig. Die Formulare kommen von Winlink, der Knopf holt später auch neuere. Antwortet winlink.org nicht, nimmt EasyRIG eine Kopie von GitHub, die älter sein kann.
+2. Formular suchen, ausfüllen und darin auf **Submit** klicken. EasyRIG zeigt die fertige Nachricht samt Anhang; Adresse und Betreff prüfen, dann in den Postausgang legen. Datum, Rufzeichen und Position kommen von EasyRIG, die Position ist die Mitte des Locators.
+3. Bei einer empfangenen Nachricht mit Formular gibt es die Knöpfe **Formular anzeigen** und, wenn das Formular es vorsieht, **Mit Formular antworten**.
+
+Eigene Formulare oder die eines Vereins werden unter **Modems** als ZIP-Datei hinzugefügt. Formulare enthalten fremden Programmcode, daher zeigt EasyRIG sie in einem abgeschlossenen Rahmen ohne Zugriff auf das Netz und auf EasyRIG. Karten und andere Inhalte aus dem Internet funktionieren in Formularen deshalb nicht.
 
 #### VARA HF und VARA FM
 

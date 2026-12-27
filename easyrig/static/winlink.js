@@ -7,11 +7,13 @@ const DRAW = {
   drafts: "M6 3h9l4 4v14H6zM9 12h7M9 16h7", archive: "M3 5h18v4H3zM5 9v11h14V9M10 13h4", trash: "M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14", folder: "M3 6h6l2 2h10v11H3z",
   files: "M20 11l-8 8a5 5 0 0 1-7-7l8-8a3.500 3.500 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l7-7", urgent: "M12 3l10 18H2zM12 10v5M12 18v.5", today: "M4 6h16v15H4zM4 10h16M8 3v4M16 3v4",
   write: "M4 20h16M14 4l4 4L9 17l-5 1 1-5z", re: "M10 6L4 12l6 6M4 12h10a6 6 0 0 1 6 6", all: "M11 6l-6 6 6 6M7 6l-6 6 6 6M5 12h10a6 6 0 0 1 6 6", fw: "M14 6l6 6-6 6M20 12H10a6 6 0 0 0-6 6",
-  pos: "M12 21s7-6 7-11a7 7 0 1 0-14 0c0 5 7 11 7 11zM12 8v4", book: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-5 4-7 8-7s8 2 8 7", mail: "M3 6h18v13H3zM3 7l9 7 9-7", plus: "M12 5v14M5 12h14", del: "M5 5l14 14M19 5L5 19",
+  form: "M5 3h14v18H5zM8 7h8M8 11h3v3H8zM14 12h2M8 17h8", pos: "M12 21s7-6 7-11a7 7 0 1 0-14 0c0 5 7 11 7 11zM12 8v4", book: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-5 4-7 8-7s8 2 8 7", mail: "M3 6h18v13H3zM3 7l9 7 9-7", plus: "M12 5v14M5 12h14", del: "M5 5l14 14M19 5L5 19",
 };
 const BIG = 60000, WIDE = 800; // pictures above that many bytes are made smaller, to at most so many pixels
 const LIMIT = 120000;
 
+/** A file as base64. */
+const coded = (file) => new Promise((done, bad) => { const r = new FileReader(); r.onload = () => done(r.result.slice(r.result.indexOf(",") + 1)); r.onerror = () => bad(new Error("other")); r.readAsDataURL(file); });
 const RADIO = ["varahf", "varafm", "pactor", "packet"]; // these transmit
 
 export function winlinkPage(ctx) {
@@ -123,7 +125,9 @@ export function winlinkPage(ctx) {
       h("div.quiet", null, `${new Date(m.time * 1000).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" })}, ${bytes(m.size)}`,
         !known && !["out", "sent", "drafts"].includes(m.box) && h("button.link", { type: "button", onclick: () => book({ name: "", address: m.from }) }, t("wlKeep")))),
       ["drafts", "out"].includes(m.box) && h("div", null, h("button.b.small", { type: "button", onclick: () => act(() => edit(m)) }, draw("write", 15), t("edit"))) || "",
+      m.form ? h("div.row", null, m.form.page && h("button.b.small", { type: "button", onclick: () => showForm(m) }, draw("form", 15), t("foShow")), m.form.reply && h("button.b.small", { type: "button", onclick: () => fillForm({ box: m.box, mid: m.mid, reply: "" }, { to: m.from, subject: again("Re", m.subject) }) }, draw("re", 15), t("foReply"))) : "",
       h("div.text", null, linked(m.text)),
+      m.form?.values.length ? h("div.stack.close", null, h("p", null, t("foMiss")), h("div.scroll", null, h("table.short", null, h("tbody", null, m.form.values.map(([k, v]) => h("tr", null, h("th", { scope: "row" }, k), h("td", null, v))))))) : "",
       m.files.length ? h("div.files", null, h("strong", null, t("wlFiles")), m.files.map((f, i) => h("a.b.small", { href: `/api/winlink/${m.box}/${m.mid}/${i}`, download: f.name }, draw("files", 15), `${f.name} (${bytes(f.size)})`))) : "");
     read.scrollTop = 0;
   };
@@ -149,7 +153,6 @@ export function winlinkPage(ctx) {
       return blob && blob.size < file.size ? new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg") : file;
     } catch { return file; }
   };
-  const coded = (file) => new Promise((done, bad) => { const r = new FileReader(); r.onload = () => done(r.result.slice(r.result.indexOf(",") + 1)); r.onerror = () => bad(new Error("other")); r.readAsDataURL(file); });
   const contacts = (input) => {
     const pickOne = h("select.i", { "aria-label": t("wlBook"), onchange: () => {
       if (pickOne.value) input.value = [...input.value.split(/[\s,;]+/).filter(Boolean), pickOne.value].join(", ");
@@ -160,7 +163,7 @@ export function winlinkPage(ctx) {
   function compose(start = {}) {
     const line = (value, attrs) => h("input.i", { value: value || "", autocomplete: "off", ...attrs });
     const to = line(start.to, { maxlength: 1000, autocapitalize: "none", spellcheck: "false" }), cc = line(start.cc, { maxlength: 1000, autocapitalize: "none", spellcheck: "false" }), subject = line(start.subject, { maxlength: 100 });
-    const level = h("select.i", null, options(["R", "P", "O", "Z"].map((l) => [l, t("lv_" + l)]), start.level || "R")), text = h("textarea.i", { rows: 12, value: start.text || "" });
+    const level = h("select.i", null, options(["R", "P", "O", "Z"].map((l) => [l, t("lv_" + l)]), start.level || "R")), text = h("textarea.i", { rows: 12, value: start.text || "", readonly: !!start.readonly });
     const shrink = h("input", { type: "checkbox", checked: true }), error = h("p.error.note", { role: "alert" }), size = h("span.quiet"), shown = h("div.files");
     let files = [...(start.files || [])], dirty = false;
     const show = () => {
@@ -182,13 +185,14 @@ export function winlinkPage(ctx) {
           files: await Promise.all(fresh.map(async (f) => ({ name: f.name, data: await coded(f) }))) });
         if (draft && mid) open.mid = "";
         box.close();
+        start.done?.();
       } catch (err) { error.textContent = fail(err.message); }
     };
     // ESC must not throw away what somebody has written.
     const leave = () => (dirty ? store_(true) : box.close());
     const box = h("dialog.panel.wlwrite", { "aria-label": t("wlNew"), oncancel: (e) => { e.preventDefault(); leave(); }, onclose: () => box.remove() }, h("form.stack.close", { oninput: () => { dirty = true; show(); }, onsubmit: (e) => { e.preventDefault(); store_(false); } },
       h("h2", null, t("wlNew")), h("div.wladdr", null, field(t("wlTo"), to), contacts(to)), h("p.quiet", null, t("wlToN")), h("div.wladdr", null, field("Cc", cc), contacts(cc)),
-      h("div.wladdr", null, field(t("wlSubj"), subject), field(t("wlLevel"), level)), field(t("wlText"), text),
+      h("div.wladdr", null, field(t("wlSubj"), subject), field(t("wlLevel"), level)), field(t("wlText"), text), start.readonly && h("p.quiet", null, t("foFixed")),
       h("div.row.apart", null, h("div.row", null, h("button.b.small", { type: "button", onclick: () => file.click() }, draw("files", 15), t("wlAttach")), file, h("label.row", null, shrink, t("wlShrink"))), size), shown, error,
       h("div.row", null, h("button.b.main", { type: "submit" }, t("wlQueue")), h("button.b", { type: "button", onclick: () => store_(true) }, t("wlDraft")), h("button.b", { type: "button", onclick: () => { if (!dirty || confirm(t("wlTossQ"))) box.close(); } }, t("cancel"))),
       h("p.quiet", null, t("wlQueueN"))));
@@ -197,6 +201,71 @@ export function winlinkPage(ctx) {
     box.showModal();
     (start.to ? text : to).focus();
     text.setSelectionRange(0, 0);
+  }
+
+  // -- forms: the pages come from Winlink and have scripts, so they get a frame without any rights
+  const RIGHTS = "allow-scripts allow-forms allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox";
+  const last = () => store.get("wlforms", "").split("\n").filter(Boolean);
+  const zone = () => -new Date().getTimezoneOffset();
+  const formDialog = (title, ...content) => {
+    const box = h("dialog.panel.wlform", { "aria-label": title, onclose: () => box.remove() }, h("div.row.apart", null, h("h2", null, title), h("button.b.small", { type: "button", onclick: () => box.close() }, t("wlClose"))), content);
+    document.body.append(box);
+    box.showModal();
+    return box;
+  };
+  const formPage = (which) => `/api/forms/page?${new URLSearchParams({ ...which, zone: zone() })}`;
+  function showForm(m) {
+    const url = formPage({ box: m.box, mid: m.mid });
+    formDialog(m.subject || t("foT"), h("iframe", { sandbox: RIGHTS, src: url, title: t("foShow") }), h("p", null, h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, t("foTab"))));
+  }
+  /** Puts the finished form into the window for writing. What was entered stays until the message is stored. */
+  const finish = async (which, data, start, done) => {
+    const made = await send("form", { ...which, ...data, zone: zone() });
+    const files = made.files.map((f) => new File([Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0))], f.name));
+    compose({ to: made.to || start.to, cc: made.cc, subject: made.subject || start.subject, text: made.text, files, readonly: made.readonly, done });
+  };
+  async function fillForm(which, start = {}, name = "") {
+    const error = h("p.error.note", { role: "alert" });
+    let work = false;
+    const ready = async (data) => {
+      if (work) return;
+      work = true;
+      try { error.textContent = ""; await finish(which, data, start, () => box.close()); } catch (err) { error.textContent = fail(err.message); }
+      work = false;
+    };
+    let box;
+    if (which.id) {
+      const { page, questions } = await api("GET", `forms/ask?${new URLSearchParams(which)}`);
+      store.set("wlforms", [which.id, ...last().filter((id) => id !== which.id)].slice(0, 6).join("\n"));
+      if (!page) {
+        const inputs = questions.map((q) => (q.kind === "choice" ? h("select.i", null, options(q.choices)) : q.kind === "text" ? h("textarea.i", { rows: 5 }) : h("input.i", { maxlength: 500 })));
+        const answers = () => ready({ answers: Object.fromEntries(questions.map((q, i) => [q.key, inputs[i].value])) });
+        box = formDialog(name, h("form.stack.close", { onsubmit: (e) => { e.preventDefault(); answers(); } }, questions.map((q, i) => field(q.label, inputs[i])), error, h("div.row", null, h("button.b.main", { type: "submit" }, t("foNext")))));
+        if (!questions.length) answers();
+        return;
+      }
+    }
+    const frame = h("iframe", { sandbox: RIGHTS, src: formPage(which), title: name || t("foT") });
+    const got = (e) => { if (e.source === frame.contentWindow && e.data?.easyrig === "form" && Array.isArray(e.data.fields)) ready({ fields: e.data.fields }); };
+    addEventListener("message", got);
+    box = formDialog(name || t("foReply"), h("p", null, t("foUse")), frame, error);
+    box.addEventListener("close", () => removeEventListener("message", got));
+  }
+  async function pickForm() {
+    const find = h("input.i", { type: "search", placeholder: t("foSeek"), "aria-label": t("foSeek"), oninput: () => show() }), body = h("div.wlforms"), error = h("p.error.note", { role: "alert" });
+    let all = await api("GET", "forms");
+    const show = () => {
+      const word = find.value.trim().toLowerCase(), every = all.folders.flatMap((f) => f.forms), recent = last().map((id) => every.find((f) => f.id === id)).filter(Boolean);
+      const line = (f) => h("button.link", { type: "button", onclick: async () => { try { await fillForm({ id: f.id }, {}, f.name); box.close(); } catch (err) { error.textContent = fail(err.message); } } }, f.name);
+      if (!every.length) { body.replaceChildren(h("p", null, t("foNone")), ctx.admin ? loader(ctx, (fresh) => { all = fresh; show(); }) : h("p", null, t("foAdm"))); return; }
+      const groups = all.folders.map((f) => ({ ...f, forms: f.forms.filter((x) => !word || `${f.name} ${x.name}`.toLowerCase().includes(word)) })).filter((f) => f.forms.length);
+      body.replaceChildren(!word && recent.length ? h("section", null, h("h3", null, t("foLast")), recent.map(line)) : "", ...groups.map((f) => h("details", { open: !!word }, h("summary", null, f.name, h("span.quiet", null, ` ${f.forms.length}`)), f.forms.map(line))));
+      if (!groups.length) body.append(h("p", null, t("wlNone")));
+    };
+    const box = formDialog(t("foT"), find, body, error);
+    box.classList.add("small");
+    show();
+    find.focus();
   }
 
   // -- address book, position, folder
@@ -338,7 +407,7 @@ export function winlinkPage(ctx) {
   return [h("main", null, slim,
     h("section.panel.tight.wl", { "aria-label": "Winlink" },
       h("div.wltools", null, h("button.b.small.main", { type: "button", onclick: () => compose() }, draw("write", 15), t("wlNew")), h("div", null, reply, replyAll, forward), h("div", null, archive, trash, unread), target,
-        h("div", null, tool("pos", t("wlPos"), position), tool("book", t("wlBook"), () => book())), h("div.wlgo", null, modem, station, go)), note,
+        h("div", null, h("button.b.small", { type: "button", onclick: () => act(pickForm) }, draw("form"), t("foT")), tool("pos", t("wlPos"), position), tool("book", t("wlBook"), () => book())), h("div.wlgo", null, modem, station, go)), note,
       h("div.wlgrid", null, boxes, h("div.wlmid", null, h("div.wlfind", null, search), list), read)),
     h("section.panel.tight", { "aria-label": "Modem" }, h("div.row.apart", null, h("div.row.slimrow", null, h("h2", null, "Modem"), state), h("div.row.slimrow", null, since, halt)), locked, ask,
       h("div.wlses", null, h("div.stack.close", null, direction, track, sums, setup), log))), side()];
@@ -357,6 +426,32 @@ export function winlinkCard({ h, t, api, card, field, visible, live }, s) {
     show();
   }, h("p", null, t("wlAccN")), h("div.fields", null, field(t("callsign"), call), field(t("wlPw"), visible(secret))), drop, h("p", null, t("wlPwN2")), h("p", null, t("wlPwN3")),
   h("p", null, h("a", { href: "https://www.winlink.org/user", target: "_blank", rel: "noopener noreferrer" }, "winlink.org")));
+}
+
+/** Button that gets the forms from Winlink. */
+function loader({ h, t, api, fail }, after) {
+  const note = h("p", { role: "status" }, t("foN")), button = h("button.b", { type: "button", onclick: async () => {
+    button.disabled = true;
+    note.className = "";
+    note.textContent = t("foLoading");
+    try { const all = await api("POST", "forms/load", {}); note.textContent = t("foN"); after(all); } catch (err) { note.className = "error"; note.textContent = fail(err.message); }
+    button.disabled = false;
+  } }, t("foLoad"));
+  return h("div.stack.close", null, note, h("div", null, button));
+}
+
+/** The forms of the station, only for administrators. */
+export function formsCard(kit) {
+  const { h, t, api, fail } = kit, state = h("p"), packs = h("div.stack.close"), error = h("p.error.note", { role: "alert" });
+  const act = async (work) => { try { error.textContent = ""; show(await work()); } catch (err) { error.textContent = fail(err.message); } };
+  const show = (all) => {
+    const count = all.folders.reduce((sum, f) => sum + f.forms.length, 0);
+    state.textContent = count ? `${t("foT")}: ${count}${all.version ? `, Version ${all.version}` : ""}` : t("foNone");
+    packs.replaceChildren(...all.packs.map((name) => h("div.row.apart", null, h("strong", null, name), h("button.b.small", { type: "button", "aria-label": `${t("del")}: ${name}`, onclick: () => confirm(`${t("del")}: ${name}?`) && act(() => api("POST", "forms/drop", { pack: name })) }, t("del")))));
+  };
+  const file = h("input", { type: "file", accept: ".zip", hidden: true, onchange: () => { const f = file.files[0]; file.value = ""; if (f) act(async () => api("POST", "forms/add", { data: await coded(f) })); } });
+  act(() => api("GET", "forms"));
+  return h("section.panel", null, h("h1", null, t("foT")), state, loader(kit, show), packs, h("p", null, t("foOwnN")), h("div.row", null, h("button.b", { type: "button", onclick: () => file.click() }, t("foOwn")), file), error);
 }
 
 /** The modems, only for administrators. */
