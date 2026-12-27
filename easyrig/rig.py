@@ -1,23 +1,19 @@
 """Keeps the transceiver connected, reads its state and carries out commands.
 
-Version 0.1 is receive only: there is deliberately no command here that keys the
+This version is receive only: there is deliberately no command here that keys the
 transmitter (no PTT, no tune, no Morse, no voice memory).
 """
 
 import asyncio
-import json
 import logging
-import os
 import random
 import re
-import socket
 import time
-from pathlib import Path
 
 from . import hamlib
 from .bands import BY_NAME, band_of
+from .device import Device, NoDevice, valid_port
 from .hamlib import RigError
-from .tasks import end
 
 log = logging.getLogger("easyrig.rig")
 
@@ -51,25 +47,26 @@ def web_caps(caps):
     }
 
 
-class NoRadio(Exception):
-    """The reason is a word that the page translates: hamlib, cable, rights or silent."""
-
-
-def free_port():
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
 class SimLink:
-    """Stands in for rigctld and behaves like an FTDX10 on receive."""
+    """Stands in for rigctld and offers what the chosen model can do."""
 
-    def __init__(self):
+    def __init__(self, caps):
+        self.caps = caps
+        band = next((b for b in ("20 m", *caps["bands"]) if b in caps["bands"]), None)
+        freq, mode = (BY_NAME[band][3], BY_NAME[band][4]) if band else (14205000, "USB")
+        freq = 14205000 if band == "20 m" else freq
+        mode = mode if mode in caps["modes"] else (caps["modes"] or ["USB"])[0]
         self.vfo = "VFOA"
-        self.data = {"VFOA": [14205000, "USB", 2400], "VFOB": [14225000, "USB", 2400]}
-        self.level = {"MICGAIN": 0.45, "COMP": 0.35, "RF": 1.0, "RFPOWER": 0.8, "IF": 0, "NOTCHF": 1000}
-        self.func = {"COMP": 1, "MN": 0}
+        self.data = {"VFOA": [freq, mode, self._width(mode)], "VFOB": [freq + 20000, mode, self._width(mode)]}
+        start = {"MICGAIN": 0.45, "COMP": 0.35, "RF": 1.0, "RFPOWER": 0.8, "IF": 0, "NOTCHF": 1000}
+        self.level = {k: max(v["min"], min(v["max"], start[k])) for k, v in caps["levels"].items()}
+        self.func = {f: int(f == "COMP") for f in caps["funcs"]}
         self.s = -15.0
+
+    def _width(self, mode):
+        want = {"CW": 500, "CWR": 500, "RTTY": 500, "PKTUSB": 3000, "PKTLSB": 3000, "AM": 9000, "FM": 16000}.get(mode, 2400)
+        steps = self.caps["widths"].get(mode)
+        return min(steps, key=lambda w: abs(w - want)) if steps else want
 
     def close(self):
         pass
@@ -86,8 +83,7 @@ class SimLink:
             return {"Mode": now[1], "Passband": str(now[2])}
         elif name == "set_mode":
             now[1] = arg[0]
-            narrow = {"CW": 500, "CWR": 500, "RTTY": 500, "PKTUSB": 3000, "PKTLSB": 3000, "AM": 9000, "FM": 16000}
-            now[2] = int(arg[1]) if int(arg[1]) > 0 else narrow.get(arg[0], 2400)
+            now[2] = int(arg[1]) if int(arg[1]) > 0 else self._width(arg[0])
         elif name == "get_vfo":
             return {"VFO": self.vfo}
         elif name == "set_vfo":
@@ -115,122 +111,45 @@ class SimLink:
         return {}
 
 
-class Rig:
+class Rig(Device):
+    title = "radio"
+
     def __init__(self, config, sim=False):
-        self.config, self.sim = config, sim
-        self.caps, self.state, self.changed = None, {}, asyncio.Event()
-        self._link = self._proc = self._task = None
-        self._missing, self._dirty = set(), False
-        self._reset("offline")
+        self.caps, self._missing, self._dirty = None, set(), False
+        super().__init__(config, sim)
 
     # -- life cycle -------------------------------------------------------
 
     def _reset(self, status, error=""):
         conf = self.config["rig"]
-        name = "Yaesu FTDX10" if self.sim else (conf["maker"] + " " + conf["name"]).strip()
+        name = (conf["maker"] + " " + conf["name"]).strip() if conf["model"] or not self.sim else "Yaesu FTDX10"
         self.state = {"status": status, "error": error, "sim": self.sim, "name": name, "caps": None,
                       "freq": 0, "band": "", "mode": "", "width": 0, "vfo": "A", "other": None, "ptt": False,
                       "s": None, "meters": {}, "levels": {}, "funcs": {}}
         self._note()
 
-    def _note(self):
-        self.changed.set()
-
-    def _put(self, key, value):
-        if self.state.get(key) != value:
-            self.state[key] = value
-            self._note()
-
-    def start(self):
-        self._task = asyncio.ensure_future(self._run())
-
     async def stop(self):
-        task, self._task = self._task, None
-        await end(task)
-        await self._hang_up()
-        if self._dirty:
-            self.config.save()
-            self._dirty = False
+        await super().stop()
+        self.save_memory()
 
-    async def restart(self):
-        await self.stop()
-        self._reset("connecting")
-        self.start()
+    def knows_ptt(self):
+        """Some radios do not tell whether they transmit."""
+        return "get_ptt" not in self._missing
 
-    async def _hang_up(self):
-        if self._link:
-            self._link.close()
-            self._link = None
-        proc, self._proc = self._proc, None
-        if proc and proc.returncode is None:
-            proc.terminate()
-            try:
-                await asyncio.wait_for(proc.wait(), 3)
-            except asyncio.TimeoutError:
-                proc.kill()
-                await proc.wait()
-
-    async def _run(self):
-        while True:
-            try:
-                if not self.sim and not self.config["rig"]["model"]:
-                    self._reset("unset")
-                    return
-                await self._connect()
-                await self._poll()
-            except asyncio.CancelledError:
-                raise
-            except Exception as err:  # whatever happens to the radio, the server keeps running
-                log.warning("radio: %s", err)
-                await self._hang_up()
-                self._reset("offline", str(err) if isinstance(err, NoRadio) else "silent")
-            await asyncio.sleep(5)
+    def _wanted(self):
+        return self.sim or bool(self.config["rig"]["model"])
 
     async def _connect(self):
+        conf = self.config["rig"]
         if self.sim:
-            raw = json.loads((Path(__file__).parent / "sim_ftdx10.json").read_text())
-            self._link = SimLink()
+            raw = hamlib.sim_radio(conf["model"] or FTDX10)["caps"]
+            self._link = SimLink(web_caps(raw))
         else:
-            conf = self.config["rig"]
             raw = await hamlib.model_caps(conf["model"])
             if not raw["modes"]:
-                raise NoRadio("hamlib")
-            if conf["port"].startswith("/dev/"):
-                if not os.path.exists(conf["port"]):
-                    raise NoRadio("cable")
-                if not os.access(conf["port"], os.R_OK | os.W_OK):
-                    raise NoRadio("rights")
-            port = free_port()
-            args = [hamlib.tool("rigctld"), "-m", str(conf["model"]), "-T", "127.0.0.1", "-t", str(port)]
-            if conf["port"]:
-                args += ["-r", conf["port"]]
-            if conf["baud"]:
-                args += ["-s", str(conf["baud"])]
-            if conf["civ"]:
-                args += ["-c", conf["civ"]]
-            self._proc = await asyncio.create_subprocess_exec(
-                *args, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
-            self._link = await self._wait_for(port)
-            asyncio.ensure_future(self._drain(self._proc))
+                raise NoDevice("hamlib")
+            await self._launch("rigctld", conf, *(["-c", conf["civ"]] if conf["civ"] else []))
         self.caps, self._missing = web_caps(raw), set()
-
-    async def _wait_for(self, port):
-        until = time.monotonic() + 20
-        while time.monotonic() < until:
-            if self._proc.returncode is not None:
-                text = (await self._proc.stderr.read()).decode(errors="replace").strip()
-                lines = [ln for ln in text.splitlines() if "error" in ln.lower()] or text.splitlines()
-                raise RuntimeError(lines[-1].strip() if lines else "rigctld stopped")
-            try:
-                return await hamlib.Rigctld.connect("127.0.0.1", port)
-            except (OSError, asyncio.TimeoutError):
-                await asyncio.sleep(0.2)
-        raise RuntimeError("rigctld does not start")
-
-    @staticmethod
-    async def _drain(proc):
-        while await proc.stderr.read(4096):
-            pass
 
     # -- reading ----------------------------------------------------------
 
@@ -431,9 +350,7 @@ def check_settings(raw, models):
     known = next((m for m in models if m["id"] == model), None)
     if not known:
         raise ValueError("model")
-    port = str(raw.get("port") or "")
-    if port and not re.fullmatch(r"/dev/[A-Za-z0-9_./:+-]{1,200}|[A-Za-z0-9.-]{1,100}:\d{1,5}", port) or ".." in port:
-        raise ValueError("port")
+    port = valid_port(raw.get("port"))
     baud = int(raw.get("baud") or 0)
     if not 0 <= baud <= 4_000_000:
         raise ValueError("baud")

@@ -25,6 +25,13 @@ function h(tag, attrs, ...children) {
   el.append(...children.flat(Infinity).filter((c) => c !== null && c !== undefined && c !== false));
   return el;
 }
+/** The same for SVG. */
+function g(tag, attrs, ...children) {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
+  el.append(...children);
+  return el;
+}
 const field = (label, input) => h("label", null, label, input);
 const options = (list, value) => list.map(([v, text]) => h("option", { value: v, selected: String(v) === String(value) }, text));
 const press = (el, on) => el.setAttribute("aria-pressed", on ? "true" : "false");
@@ -44,9 +51,9 @@ async function api(method, path, body) {
 // -- state -----------------------------------------------------------------
 
 const app = document.getElementById("app");
-const rig = {};
+const rig = {}, rotor = {}, antenna = {};
 let me = {}, tab = "station", live = [], socket = null, connected = false, capsKey = "", ticker = null;
-let message = "", messageTimer = 0, draft = {};
+let message = "", messageOf = "rig", messageTimer = 0, draft = {};
 const receiver = new Receiver(() => update());
 receiver.volume = Number(store.get("volume", 0.6));
 
@@ -58,8 +65,9 @@ const showFreq = (hz) => {
   return p.slice(0, -5) + "." + p.slice(-5, -2) + "." + p.slice(-2);
 };
 
-function say(text) {
+function say(text, dev = "rig") {
   message = text;
+  messageOf = dev;
   clearTimeout(messageTimer);
   messageTimer = setTimeout(() => { message = ""; update(); }, 6000);
   update();
@@ -91,9 +99,11 @@ function connect() {
   ws.onopen = () => { connected = true; update(); };
   ws.onmessage = (e) => {
     const data = JSON.parse(e.data);
-    if (data.error) { say(fail(data.error)); return; }
+    if (data.error) { say(fail(data.error), data.dev); return; }
     Object.assign(rig, data.rig);
-    const key = rig.status + JSON.stringify(rig.caps);
+    Object.assign(rotor, data.rotor);
+    Object.assign(antenna, data.antenna);
+    const key = [rig.status, JSON.stringify(rig.caps), rotor.enabled, antenna.enabled].join();
     if (key !== capsKey) { capsKey = key; if (tab !== "settings" && tab !== "about") draw(); }
     update();
   };
@@ -188,7 +198,7 @@ function rigPanel() {
       h("div", null, h("button.b.main", { type: "button", onclick: () => { tab = "settings"; draw(); } }, t("goSet"))));
   }
   const caps = rig.caps, note = h("p.error.note", { role: "status" });
-  live.push(() => { note.textContent = message; note.hidden = !message; });
+  live.push(() => { note.textContent = messageOf === "rig" ? message : ""; note.hidden = !note.textContent; });
   return h("section.panel.tight", { "aria-label": "Transceiver" },
     h("div.top", null, frequency("A"), caps.vfos && frequency("B"), meters()),
     h("div.row", { role: "group", "aria-label": t("band") }, caps.bands.map((name) => {
@@ -433,7 +443,99 @@ function side() {
   clearInterval(ticker);
   ticker = setInterval(() => { tick(); update(); }, 1000);
   return h("aside", null, h("section.panel.clock", { "aria-label": t("clock") },
-    h("div", null, h("div.quiet", null, "UTC"), utc, utcDay), h("div", null, h("div.quiet", null, t("localT")), local, localDay)));
+    h("div", null, h("div.quiet", null, "UTC"), utc, utcDay), h("div", null, h("div.quiet", null, t("localT")), local, localDay)),
+    rotor.enabled && rotorPanel(), antenna.enabled && antennaPanel());
+}
+
+// -- rotator and antenna ----------------------------------------------------
+
+/** A line under a panel: what went wrong with the last command. */
+function panelNote(dev) {
+  const note = h("p.error", { role: "status" });
+  live.push(() => { note.textContent = messageOf === dev ? message : ""; note.hidden = !note.textContent; });
+  return note;
+}
+const reasonOf = (device) => t(device.error === "silent" ? "o_silent" : device.error ? "r_" + device.error : "st_" + (device.status || "connecting"));
+const PLACES = [[39, -95], [36, 138], [-30, 150], [-15, -55], [-5, 25], [18, -70]]; // USA, Japan, VK/ZL, South America, Africa, Caribbean
+
+function rotorPanel() {
+  const at = h("span.big"), info = h("div.quiet"), body = h("div.stack.close"), off = h("p"), home = coordinates(me.station.locator || "");
+  const where = (deg, radius) => [100 + radius * Math.sin(deg * Math.PI / 180), 100 - radius * Math.cos(deg * Math.PI / 180)].map((x) => x.toFixed(1));
+  const line = (deg, from, to, attrs) => { const [x1, y1] = where(deg, from), [x2, y2] = where(deg, to); return g("line", { x1, y1, x2, y2, ...attrs }); };
+  const lobes = g("g", {}), needle = g("g", {}), aim = g("g", {}), stop = g("g", {});
+  const letters = [["cN", 0], ["cE", 90], ["cS", 180], ["cW", 270]].map(([key, deg]) => { const [x, y] = where(deg, 90); return g("text", { x, y, "text-anchor": "middle", "dominant-baseline": "central", class: "letter" }, t(key)); });
+  const dial = g("svg", { viewBox: "0 0 200 200", class: "dial", role: "img", "aria-label": "Rotor" }, g("title", {}, t("rotN")), g("circle", { cx: 100, cy: 100, r: 76, class: "ring" }),
+    ...Array.from({ length: 12 }, (_, i) => line(i * 30, i % 3 ? 71 : 67, 76, { class: "mark" })), stop, lobes, aim, needle, g("circle", { cx: 100, cy: 100, r: 4, class: "hub" }), ...letters);
+  const lobe = (deg, faint) => { const half = rotor.beam / 2, [x1, y1] = where(deg - half, 74), [x2, y2] = where(deg + half, 74); return g("path", { d: `M100 100L${x1} ${y1}A74 74 0 ${rotor.beam > 180 ? 1 : 0} 1 ${x2} ${y2}Z`, class: faint ? "lobe faint" : "lobe" }); };
+  const input = h("input.i", { type: "text", autocomplete: "off", autocapitalize: "characters", maxlength: 8 });
+  const turn = (deg) => command({ dev: "rotor", cmd: "turn", value: deg });
+  dial.addEventListener("click", (e) => {
+    const box = dial.getBoundingClientRect(), x = e.clientX - box.left - box.width / 2, y = e.clientY - box.top - box.height / 2;
+    input.value = (Math.round(Math.atan2(x, -y) * 180 / Math.PI) + 360) % 360;
+    input.focus();
+  });
+  const go = () => {
+    const text = input.value.trim().replace("°", "").replace(",", "."), there = coordinates(text), deg = Number(text);
+    if (there && home) turn(path(home, there).heading);
+    else if (text && deg >= 0 && deg <= 360) turn(Math.round(deg));
+    else say(t(there ? "noLoc" : "rotBad"), "rotor");
+  };
+  body.append(dial, info,
+    ...(home ? [h("div.places", null, PLACES.map(([lat, lon], i) => { const { heading } = path(home, { lat, lon }); return h("button.b", { type: "button", title: heading + "°", onclick: () => turn(heading) }, t("d" + i)); }))] : []),
+    h("form.go", { onsubmit: (e) => { e.preventDefault(); go(); } }, field(t("degLoc"), input), h("button.b", { type: "submit" }, t("turn")),
+      h("button.b.halt", { type: "button", onclick: () => command({ dev: "rotor", cmd: "stop" }) }, t("stop"))));
+  let drawn = "";
+  live.push(() => {
+    const online = rotor.status === "online";
+    body.hidden = !online;
+    off.hidden = online;
+    if (!online) { off.textContent = reasonOf(rotor); at.textContent = ""; return; }
+    at.textContent = rotor.az + "°";
+    info.textContent = rotor.target !== null ? `${t("rotNow")} ${rotor.target}°` : rotor.moving ? t("rotMan") : "\u00a0";
+    // The UltraBeam can turn its direction round or radiate both ways, so the lobe is not always where the boom points.
+    const beam = antenna.status === "online" ? antenna.dir : 0, key = [rotor.az, rotor.target, rotor.stop, rotor.beam, beam].join();
+    if (key === drawn) return;
+    drawn = key;
+    lobes.replaceChildren(...(beam === 2 ? [lobe(rotor.az), lobe(rotor.az + 180)] : [lobe(rotor.az + (beam === 1 ? 180 : 0))]));
+    needle.replaceChildren(line(rotor.az, 0, 66, { class: "needle" }), line(rotor.az + 180, 0, 26, { class: "tail" }));
+    aim.replaceChildren(...(rotor.target === null ? [] : [line(rotor.target, 0, 74, { class: "aim" })]));
+    stop.replaceChildren(line(rotor.stop, 70, 82, { class: "end" }));
+  });
+  return h("section.panel.tight", { "aria-label": "Rotor" }, h("div.row.apart", null, h("h2", null, "Rotor"), at), off, body, panelNote("rotor"));
+}
+
+function antennaPanel() {
+  const at = h("span"), info = h("p"), off = h("p"), bar = h("div"), track = h("div.track", null, bar);
+  bar.className = "fill";
+  const send = (cmd, value) => command({ dev: "antenna", cmd, value });
+  const sides = [["Normal", 0], ["180°", 1], ["Bi", 2]].map(([name, value]) => {
+    const b = h("button.b", { type: "button", onclick: () => send("dir", value) }, name);
+    live.push(() => { press(b, antenna.khz > 0 && antenna.dir === value); b.disabled = !antenna.khz || rig.ptt; });
+    return b;
+  });
+  const follow = h("input", { type: "checkbox", onchange: (e) => send("follow", e.target.checked) });
+  const tune = h("button.b", { type: "button", onclick: () => send("tune") });
+  const retract = h("button.b", { type: "button", onclick: () => confirm(t("antAsk")) && send("retract") }, t("retract"));
+  const body = h("div.stack.close", null, h("div.equal", { role: "group", "aria-label": "Ultrabeam" }, sides), track, info, h("div.row.apart", null, h("label.row", null, follow, t("follow")), h("div.row", null, tune, retract)));
+  live.push(() => {
+    const online = antenna.status === "online", khz = Math.round((rig.freq || 0) / 1000);
+    body.hidden = !online;
+    off.hidden = online;
+    if (!online) { off.textContent = reasonOf(antenna); at.textContent = ""; return; }
+    at.textContent = antenna.khz ? (antenna.khz / 1000).toFixed(3) + " MHz" : t("a_retracted");
+    const word = antenna.moving ? "moving" : antenna.note;
+    info.textContent = word ? t("a_" + word) + (antenna.moving && antenna.progress !== null ? ` (${antenna.progress} %)` : "") : "\u00a0";
+    info.classList.toggle("warn", antenna.moving);
+    track.hidden = !antenna.moving || antenna.progress === null;
+    bar.style.width = (antenna.progress || 0) + "%";
+    follow.checked = antenna.follow;
+    const fits = rig.status === "online" && khz >= antenna.range[0] && khz <= antenna.range[1];
+    tune.hidden = !fits || antenna.moving || khz === antenna.khz;
+    tune.disabled = !!rig.ptt;
+    tune.textContent = `${t("antTune")} ${(khz / 1000).toFixed(3)}`;
+    retract.disabled = !antenna.khz || !!rig.ptt;
+  });
+  return h("section.panel.tight", { "aria-label": "Ultrabeam" }, h("div.row.apart", null, h("h2", null, "Ultrabeam"), at), off, body, panelNote("antenna"));
 }
 
 const LOG_MODES = ["LSB", "USB", "CW", "AM", "FM", "RTTY", "FT8", "FT4", "FT2", "PSK31", "SSTV", "JS8", "DMR", "C4FM", "DSTAR"];
@@ -482,7 +584,11 @@ function logPanels() {
     for (const key of Object.keys(rst)) if (draft[key] === undefined) rst[key].value = usual;
   });
 
+  let heading = null;
+  const toDx = h("button.b.small", { type: "button", hidden: true, onclick: () => command({ dev: "rotor", cmd: "turn", value: heading }) });
+  live.push(() => { toDx.hidden = heading === null || rotor.status !== "online"; toDx.textContent = `${t("rotTo")} ${heading}°`; });
   const describe = () => {
+    heading = null;
     const name = typed(), home = coordinates(me.station.locator || ""), there = coordinates(f.locator.value.trim());
     for (const a of links) { a.hidden = name.length < 3; a.href = a.dataset.url + encodeURIComponent(name); }
     const parts = [];
@@ -490,12 +596,15 @@ function logPanels() {
     else if (name.length > 2) parts.push(h("span", null, t("noC")));
     if (name.length > 2 && (country || there)) {
       if (home) {
-        const way = path(home, there || country), miles = me.station.units === "mi";
+        const way = path(home, there || country);
+        heading = way.heading;
+        const miles = me.station.units === "mi";
         parts.push(h("span", { title: there ? null : t("short") }, `${there ? "" : "≈ "}${way.heading}°, ${Math.round(miles ? way.km / 1.609344 : way.km).toLocaleString(lang)} ${miles ? "mi" : "km"}`));
       } else parts.push(h("span", null, t("noLoc")));
     }
     if (source) parts.push(h("span", null, source));
     about.replaceChildren(...parts);
+    update();
   };
   // The latest QSOs; while one of them is still being sent, look again.
   let again = 0;
@@ -566,7 +675,7 @@ function logPanels() {
       note.className = "note error";
       note.textContent = fail(err.message);
     }
-  } }, h("div.row.apart", null, h("h2", null, t("log")), h("div.row.about-row", null, about, links)),
+  } }, h("div.row.apart", null, h("h2", null, t("log")), h("div.row.about-row", null, about, toDx, links)),
   h("div.entry.first", null, field(t("callsign"), call), field(t("dateU"), day), field(t("timeU"), clock), field("Mode", mode), field(t("band"), band), field("kHz", freq),
     field("RST " + t("sentL"), rst.rst_sent), field("RST " + t("rcvdL"), rst.rst_rcvd)),
   h("div.entry.second", null, field(t("name"), f.name), field(t("place"), f.qth), field("Locator", f.locator), field(t("comment"), f.comment)),
@@ -649,8 +758,8 @@ function settingsPage() {
     const pages = [
       ["me", t("myStation"), () => s.station.call, stationCard(s)],
       ["rig", "Transceiver", () => rig.name || t("st_unset"), rigCard(s, models)],
-      ["rotor", "Rotor", () => t("soon"), soon("Rotor", "l_rotor")],
-      ["ant", t("antenna"), () => t("soon"), soon(t("antenna"), "l_ant")],
+      ["rotor", "Rotor", () => (rotor.enabled ? rotor.name || t("st_unset") : t("none")), rotorCard(s)],
+      ["ant", t("antenna"), () => (antenna.enabled ? "Ultrabeam" : t("none")), antennaCard(s)],
       ["snd", t("tSnd"), () => (me.sim ? t("sim") : (s.sounds.find((d) => d.id === s.audio.device) || {}).name || t("st_unset")), soundCard(s)],
       ["tx", t("tTx"), () => t("soon"), soon(t("tTx"), "l_tx")],
       ["third", "Third Party Integration", () => Object.keys(SERVICES).filter((k) => (k in { qrz: 1, hamqth: 1 } ? s.services[k].stored : s.services[k].ready)).map((k) => SERVICES[k]).join(", ") || t("st_unset"), thirdPartyCard(s)],
@@ -735,12 +844,52 @@ function stationCard(s) {
   h("h2", null, t("sTime")), h("div.fields", null, field(t("tz"), f.timezone), field(t("unit"), f.units)), h("p", null, t("tzN")));
 }
 
+/** Choice of the serial ports found, or any other address. */
+function portPicker(ports, current) {
+  const free = current && !ports.some((p) => p.id === current);
+  const address = h("input.i", { value: free ? current : "", placeholder: "/dev/ttyUSB0, 192.168.1.20:4532", autocomplete: "off" }), other = field(t("addr"), address);
+  const pick = h("select.i", { onchange: () => { other.hidden = pick.value !== "?"; } }, options([["", t("choose")], ...ports.map((p) => [p.id, p.name]), ["?", t("other")]], free ? "?" : current));
+  other.hidden = !free;
+  return { box: [field(t("port"), pick), other], value: () => (pick.value === "?" ? address.value.trim() : pick.value) };
+}
+const stateLine = (device, name) => {
+  const status = h("p");
+  live.push(() => { status.hidden = !device.enabled; status.textContent = `${name()} ${t("st_" + (device.status || "connecting"))}${device.error ? ". " + reasonOf(device) : ""}`; status.className = device.status === "online" ? "good" : ""; });
+  return status;
+};
+
+function rotorCard(s) {
+  const c = s.rotor, on = h("input", { type: "checkbox", checked: c.enabled, onchange: () => { rest.hidden = !on.checked; } });
+  const number = (value, min, max) => h("input.i", { type: "number", value, min, max, step: 1 });
+  const makers = [...new Set(s.rotors.map((r) => r.maker))], now = s.rotors.find((r) => r.id === c.model) || s.rotors.find((r) => r.name === "GS-232A");
+  const model = h("select.i"), fill = (id) => model.replaceChildren(...options(s.rotors.filter((r) => r.maker === maker.value).map((r) => [r.id, r.name]), id));
+  const maker = h("select.i", { onchange: () => fill() }, options(makers.map((m) => [m, m]), now.maker));
+  fill(now.id);
+  const port = portPicker(s.ports, c.port), baud = h("select.i", null, options([[0, t("auto")], ...[600, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 460800].map((b) => [b, b])], c.baud));
+  const stop = number(c.stop, 0, 359), offset = number(c.offset, -180, 180), beam = number(c.beam, 10, 180);
+  const rest = h("div.stack.close", { hidden: !c.enabled }, h("p", null, `${s.rotors.length} ${t("models")}`), h("div.fields", null, field(t("maker"), maker), field(t("proto"), model)),
+    me.sim ? h("p", null, t("rotSim")) : [h("div.fields", null, port.box, field(t("baud"), baud)), h("p", null, t("rotNet"))],
+    h("div.fields", null, field(t("stopAt") + " (°)", stop), field(t("offs") + " (°)", offset), field(t("beam") + " (°)", beam)), h("p", null, t("rotStopN")));
+  return card("Rotor", t("saveCon"), async () => {
+    s.rotor = await api("PUT", "rotor", { enabled: on.checked, model: Number(model.value), port: port.value(), baud: Number(baud.value), stop: stop.value, offset: offset.value, beam: beam.value });
+  }, h("p", null, t("showN")), h("label.row", null, on, t("hasRotor")), rest, stateLine(rotor, () => rotor.name));
+}
+
+function antennaCard(s) {
+  const c = s.antenna, on = h("input", { type: "checkbox", checked: c.enabled, onchange: () => { rest.hidden = !on.checked; } });
+  const range = h("select.i", null, options([["20", "Ultrabeam 6-20 m"], ["40", "Ultrabeam 6-40 m"]], c.range)), port = portPicker(s.ports, c.port);
+  const step = h("select.i", null, options([[0, t("now")], [25, "25 kHz"], [50, "50 kHz"], [100, "100 kHz"]], c.step));
+  const rest = h("div.stack.close", { hidden: !c.enabled }, h("div.fields", null, field(t("antT"), range), field(t("step"), step)), me.sim ? h("p", null, t("antSim")) : h("div.fields", null, port.box), h("p", null, t("antN")));
+  return card(t("antenna"), t("saveCon"), async () => {
+    s.antenna = await api("PUT", "antenna", { enabled: on.checked, range: range.value, step: Number(step.value), port: port.value() });
+  }, h("p", null, t("showN")), h("label.row", null, on, t("hasUb")), rest, stateLine(antenna, () => "Ultrabeam"));
+}
+
 function rigCard(s, models) {
   const status = h("p");
   live.push(() => { status.textContent = `${rig.name || "Transceiver"} ${t("st_" + (rig.status || "connecting"))}${rig.error ? ". " + t("r_" + rig.error) : ""}`; status.className = rig.status === "online" ? "good" : ""; });
-  if (me.sim) return h("section.panel", null, h("h1", null, "Transceiver"), h("p", null, t("simN")), status);
   const makers = [...new Set(models.map((m) => m.maker))];
-  const now = models.find((m) => m.id === s.rig.model) || models.find((m) => m.maker === "Yaesu" && /FTDX-?10$/.test(m.name)) || models[0] || {};
+  const now = models.find((m) => m.id === s.rig.model) || models.find((m) => m.maker === "Yaesu" && /FT-?DX-?10$/.test(m.name)) || models[0] || {};
   const grade = (m) => (m.status === "Stable" ? "" : ` (${t(m.status === "Beta" ? "beta" : "alpha")})`);
   const maker = h("select.i", { onchange: () => fill() }, options(makers.map((m) => [m, m]), now.maker));
   const model = h("select.i", { onchange: () => speed() });
@@ -756,15 +905,12 @@ function rigCard(s, models) {
     civBox.hidden = !icom();
     speed(id && s.rig.model === id ? s.rig.baud : 0);
   };
-  const listed = s.ports.some((p) => p.id === s.rig.port), free = s.rig.port && !listed;
-  const address = h("input.i", { value: free ? s.rig.port : "", placeholder: "/dev/ttyUSB0, 192.168.1.20:4532" }), addressBox = field(t("addr"), address);
-  const port = h("select.i", { onchange: () => { addressBox.hidden = port.value !== "?"; } }, options([["", t("choose")], ...s.ports.map((p) => [p.id, p.name]), ["?", t("other")]], free ? "?" : s.rig.port));
-  addressBox.hidden = !free;
+  const port = portPicker(s.ports, s.rig.port);
   if (now.id) fill(now.id);
   return card("Transceiver", t("saveCon"), async () => {
-    await api("PUT", "rig", { model: Number(model.value), port: port.value === "?" ? address.value.trim() : port.value, baud: Number(baud.value), civ: icom() ? civ.value : "" });
-  }, h("p", null, `${models.length} ${t("models")}`), h("div.two", null, field(t("maker"), maker), field(t("model"), model)), field(t("port"), port), addressBox,
-  h("p", null, t("portN")), h("div.two", null, field(t("baud"), baud), civBox), status, h("div", null, h("button.b", { type: "button", onclick: () => draw() }, t("refresh"))));
+    await api("PUT", "rig", { model: Number(model.value), port: port.value(), baud: Number(baud.value) || 0, civ: icom() ? civ.value : "" });
+  }, h("p", null, `${models.length} ${t("models")}`), h("div.two", null, field(t("maker"), maker), field(t("model"), model)), me.sim ? h("p", null, t("simN")) : [port.box, h("p", null, t("portN")), h("div.two", null, field(t("baud"), baud), civBox)], status,
+  !me.sim && h("div", null, h("button.b", { type: "button", onclick: () => draw() }, t("refresh"))));
 }
 
 function soundCard(s) {

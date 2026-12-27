@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import os
 import re
 import ssl
 from pathlib import Path
@@ -16,6 +17,7 @@ from .config import Config
 from .countries import country
 from .lookup import SERVICES, Lookup
 from .logbook import Logbook, LogError
+from . import rotor, ultrabeam
 from .rig import Rig, check_settings
 from .tasks import end
 from .update import Updater, UpdateError
@@ -79,6 +81,9 @@ class Server:
         self.https_port, self.http_port = https_port, http_port
         self.log, self.certs = Logbook(data_dir), Certificates(data_dir)
         self.rig, self.audio = Rig(self.config, sim), audio.AudioHub(sim)
+        self.rotor = rotor.Rotor(self.config, sim, self.rig.changed)
+        self.antenna = None  # needs the running loop
+        self.rotors = []
         self.audio.device = self.config["audio"]["device"]
         self.sessions, self.throttle = auth.Sessions(), auth.Throttle()
         self.sockets, self.models, self._tasks = {}, [], []
@@ -101,6 +106,8 @@ class Server:
         r.add_get("/api/settings", self.settings)
         r.add_put("/api/station", self.put_station)
         r.add_put("/api/rig", self.put_rig)
+        r.add_put("/api/rotor", self.put_rotor)
+        r.add_put("/api/antenna", self.put_antenna)
         r.add_put("/api/audio", self.put_audio)
         r.add_get("/api/models", self.get_models)
         r.add_get("/api/models/{id:\\d+}", self.get_model)
@@ -138,8 +145,14 @@ class Server:
             redirect = web.AppRunner(plain, access_log=None)
             await redirect.setup()
             await web.TCPSite(redirect, port=self.http_port).start()
-        self.models = await hamlib.list_models()
-        self.rig.start()
+        if self.sim:
+            self.models = [{k: v for k, v in r.items() if k != "caps"} for r in hamlib.devices()["radios"]]
+        else:
+            self.models = await hamlib.list_models()
+        self.rotors = hamlib.devices()["rotors"]
+        self.antenna = ultrabeam.Ultrabeam(self.config, self.sim, self.rig, self.rig.changed)
+        for device in (self.rig, self.rotor, self.antenna):
+            device.start()
         self.uploader = Uploader(self.config, self.log, self.sim)
         self._tasks = [asyncio.ensure_future(t) for t in (self._broadcast(), self._housekeeping(), self._announce(), self.uploader.run())]
         try:
@@ -149,7 +162,8 @@ class Server:
             for ws in list(self.sockets):
                 await ws.close(code=1001)
             await self.audio.close()
-            await self.rig.stop()
+            for device in (self.antenna, self.rotor, self.rig):
+                await device.stop()
             await runner.cleanup()
             if redirect:
                 await redirect.cleanup()
@@ -164,11 +178,16 @@ class Server:
             await asyncio.sleep(0.1)
 
     async def _push(self, ws, last):
-        diff = {k: v for k, v in self.rig.state.items() if k not in last or last[k] != v}
+        diff = {}
+        for name, device in (("rig", self.rig), ("rotor", self.rotor), ("antenna", self.antenna)):
+            seen = last.setdefault(name, {})
+            changed = {k: v for k, v in device.state.items() if k not in seen or seen[k] != v}
+            if changed:
+                seen.update(changed)
+                diff[name] = changed
         if diff:
-            last.update(diff)
             try:
-                await asyncio.wait_for(ws.send_json({"rig": diff}), 5)
+                await asyncio.wait_for(ws.send_json(diff), 5)
             except (ConnectionError, RuntimeError, asyncio.TimeoutError):
                 self.sockets.pop(ws, None)
 
@@ -305,7 +324,7 @@ class Server:
     async def settings(self, request):
         info = await self._hash(self.certs.info)
         return web.json_response({
-            "station": self.config["station"], "rig": self.config["rig"], "audio": self.config["audio"], "services": {**self.lookup.info(), **self.uploader.info()},
+            "station": self.config["station"], "rig": self.config["rig"], "rotor": self.config["rotor"], "antenna": self.config["antenna"], "rotors": self.rotors, "audio": self.config["audio"], "services": {**self.lookup.info(), **self.uploader.info()},
             "ports": serial_ports(), "sounds": await audio.list_devices(), "tls": info})
 
     async def put_station(self, request):
@@ -324,15 +343,46 @@ class Server:
         return web.json_response(self.config["station"])
 
     async def put_rig(self, request):
-        if self.sim:
-            return problem("sim")
         try:
-            self.config["rig"] = check_settings(await request.json(), self.models)
+            conf = check_settings(await request.json(), self.models)
+            self._own_port("rig", conf["port"])
+            self.config["rig"] = conf
         except (ValueError, TypeError) as err:
-            return problem(str(err) if str(err) in ("model", "port", "baud", "civ") else "invalid")
+            return problem(str(err) if str(err) in ("model", "port", "port_used", "baud", "civ") else "invalid")
         self.config.save()
         await self.rig.restart()
         return web.json_response(self.config["rig"])
+
+    def _own_port(self, name, port):
+        """Two devices on one serial port would disturb each other."""
+        for other in ("rig", "rotor", "antenna"):
+            conf = self.config[other]
+            if other != name and port.startswith("/dev/") and conf.get("enabled", True) and conf["port"] and os.path.realpath(conf["port"]) == os.path.realpath(port):
+                raise ValueError("port_used")
+
+    async def put_rotor(self, request):
+        try:
+            conf = rotor.check_settings(await request.json(), self.rotors, self.sim)
+            if conf["enabled"]:
+                self._own_port("rotor", conf["port"])
+        except (ValueError, TypeError) as err:
+            return problem(str(err) if str(err) in ("model", "port", "port_used") else "invalid")
+        self.config["rotor"] = conf
+        self.config.save()
+        await self.rotor.restart()
+        return web.json_response(conf)
+
+    async def put_antenna(self, request):
+        try:
+            conf = ultrabeam.check_settings(await request.json(), self.sim)
+            if conf["enabled"]:
+                self._own_port("antenna", conf["port"])
+        except (ValueError, TypeError) as err:
+            return problem(str(err) if str(err) in ("port", "port_used") else "invalid")
+        self.config["antenna"].update(conf)
+        self.config.save()
+        await self.antenna.restart()
+        return web.json_response(self.config["antenna"])
 
     async def put_audio(self, request):
         device = str((await request.json()).get("device", ""))
@@ -347,6 +397,8 @@ class Server:
         return web.json_response(self.models)
 
     async def get_model(self, request):
+        if self.sim:
+            return web.json_response({"baud": 0})
         caps = await hamlib.model_caps(request.match_info["id"])
         return web.json_response({"baud": caps["baud"]})
 
@@ -477,10 +529,10 @@ class Server:
                 except ValueError:
                     continue
                 if isinstance(data, dict) and isinstance(data.get("cmd"), str):
-                    error = await self.rig.command(data)
+                    error = await {"rotor": self.rotor, "antenna": self.antenna}.get(str(data.get("dev")), self.rig).command(data)
                     if error:
                         last.clear()  # show the real state again
-                        await ws.send_json({"error": error})
+                        await ws.send_json({"error": error, "dev": str(data.get("dev") or "rig")[:10]})
                         await self._push(ws, last)
         finally:
             self.sockets.pop(ws, None)

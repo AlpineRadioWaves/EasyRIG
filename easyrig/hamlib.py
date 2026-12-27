@@ -1,9 +1,13 @@
 """Everything that talks to Hamlib: model list, abilities of a model, rigctld."""
 
 import asyncio
+import functools
+import gzip
+import json
 import os
 import re
 import shutil
+from pathlib import Path
 
 from .bands import BANDS
 
@@ -111,6 +115,19 @@ def parse_caps(text):
 
 async def model_caps(model):
     return parse_caps(await _output("rigctl", "-m", str(int(model)), "-u"))
+
+
+@functools.lru_cache(maxsize=1)
+def devices():
+    """Radios and rotators of Hamlib with their abilities, see tools/make_devices.py.
+
+    The simulation has to work without Hamlib, and asking Hamlib about every rotator would take too long.
+    """
+    return json.loads(gzip.decompress((Path(__file__).parent / "devices.json.gz").read_bytes()))
+
+
+def sim_radio(model):
+    return next(r for r in devices()["radios"] if r["id"] == model)
 
 
 class Rigctld:

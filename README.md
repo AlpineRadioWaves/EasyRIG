@@ -9,7 +9,7 @@ Remote control of an amateur radio station in the browser: a Raspberry Pi (or an
 | Works now | Planned |
 |---|---|
 | CAT control for all transceivers supported by Hamlib 4.7.2; the page only shows what the connected radio can do | Transmitting with SWR stop |
-| Frequency, band, mode, VFO A/B, A=B, filter, shift, notch, RF gain, mic gain, compressor, power, S-meter | Rotor and UltraBeam |
+| Frequency, band, mode, VFO A/B, A=B, filter, shift, notch, RF gain, mic gain, compressor, power, S-meter | |
 | ALC, compressor, power and SWR display while someone transmits at the radio | FT8 / FT4 / FT2 |
 | Receive audio and audio waterfall | Winlink with VARA |
 | Logbook with ADIF and CSV export and ADIF import | DX cluster, POTA / SOTA / BOTA / TOTA / WWFF, propagation |
@@ -61,7 +61,7 @@ One USB cable carries control and audio. Choose the "Enhanced COM Port" (usually
 ./simulation.sh
 ```
 
-Works on Mac and Linux with Python 3.9 or newer, with a simulated FTDX10 at <https://localhost:8443>. The code is shown in the terminal.
+Works on Mac and Linux with Python 3.9 or newer, with a simulated transceiver, rotator and UltraBeam at <https://localhost:8443>. The code is shown in the terminal.
 
 ## Tests
 
@@ -111,4 +111,4 @@ Am Ende zeigt das Script die Adresse und einen sechsstelligen Code. Adresse öff
 
 ## Licence
 
-GPL-3.0, see [LICENSE](LICENSE). Font: B612, SIL Open Font License. Country data: AD1C Country Files, see [countries.LICENSE.txt](easyrig/countries.LICENSE.txt).
+GPL-3.0, see [LICENSE](LICENSE). Font: B612, SIL Open Font License. The UltraBeam protocol comes from [UltraBeam-RCU-01-Controller](https://github.com/AlpineRadioWaves/UltraBeam-RCU-01-Controller). Country data: AD1C Country Files, see [countries.LICENSE.txt](easyrig/countries.LICENSE.txt).

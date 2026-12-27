@@ -1,0 +1,156 @@
+"""The rotator, through Hamlib's rotctld."""
+
+import asyncio
+import time
+
+from . import hamlib
+from .device import Device, NoDevice, valid_port
+from .hamlib import RigError
+
+
+def turn(angle):
+    return angle % 360
+
+
+def apart(a, b):
+    """Smallest angle between two headings."""
+    return abs((a - b + 180) % 360 - 180)
+
+
+class SimRotor:
+    """Turns with 6 degrees a second and never through its end stop, like a real one."""
+
+    def __init__(self, stop):
+        self.stop, self.at, self.to, self.then = stop, turn(315 - stop), None, time.monotonic()
+
+    def close(self):
+        pass
+
+    def _move(self):
+        now, step = time.monotonic(), 6 * (time.monotonic() - self.then)
+        self.then = now
+        if self.to is not None:
+            way = self.to - self.at
+            self.at += max(-step, min(step, way))
+            if self.at == self.to:
+                self.to = None
+
+    async def ask(self, command, timeout=0):
+        self._move()
+        name, *arg = command.split()
+        if name == "get_pos":
+            return {"Azimuth": str(turn(self.at + self.stop)), "Elevation": "0"}
+        if name == "set_pos":
+            self.to = turn(float(arg[0]) - self.stop)
+        elif name == "stop":
+            self.to = None
+        else:
+            raise RigError(-11)
+        return {}
+
+
+class Rotor(Device):
+    title = "rotator"
+
+    def _reset(self, status, error=""):
+        conf = self.config["rotor"]
+        self._elevation, self._low, self._high = 0.0, 0.0, 360.0
+        self.state = {"enabled": conf["enabled"], "status": status, "error": error, "name": (conf["maker"] + " " + conf["name"]).strip(),
+                      "az": None, "target": None, "moving": False, "stop": conf["stop"], "beam": conf["beam"]}
+        self._note()
+
+    def _wanted(self):
+        conf = self.config["rotor"]
+        return conf["enabled"] and bool(conf["model"])
+
+    async def _connect(self):
+        conf = self.config["rotor"]
+        if self.sim:
+            self._link = SimRotor(conf["stop"])
+            return
+        known = next((r for r in hamlib.devices()["rotors"] if r["id"] == conf["model"]), None)
+        if not known:
+            raise NoDevice("hamlib")
+        self._low, self._high = known["min"], known["max"]
+        await self._launch("rotctld", conf)
+
+    async def _poll(self):
+        still, last, failures = 0.0, None, 0
+        while True:
+            try:
+                got = await self._link.ask("get_pos")
+                az = turn(float(got["Azimuth"]) + self.config["rotor"]["offset"])
+                self._elevation = float(got.get("Elevation") or 0)
+                failures = 0
+            except (RigError, KeyError, ValueError):
+                failures += 1
+                if failures >= 5 or last is None:
+                    raise RuntimeError("no answer from the rotator")
+                await asyncio.sleep(1)
+                continue
+            now = time.monotonic()
+            if last is None or apart(az, last) >= 0.5:
+                still, moved = now, last is not None
+                last = az
+            else:
+                moved = now - still < 2
+            self._put("az", round(az) % 360)
+            self._put("status", "online")
+            target = self.state["target"]
+            # Reached, or it has not moved for a while: turned off, blocked or stopped at the box.
+            if target is not None and now - self._asked > 1.5 and (apart(az, target) <= 2 and not moved or now - max(still, self._asked) > 12):
+                self._put("target", None)
+            self._put("moving", moved)
+            await asyncio.sleep(0.4 if moved or self.state["target"] is not None else 1)
+
+    async def command(self, msg):
+        if self.state["status"] != "online" or not self._link:
+            return "rotor_offline"
+        try:
+            if msg["cmd"] == "stop":
+                await self._link.ask("stop")
+                self._put("target", None)
+            elif msg["cmd"] == "turn":
+                want = float(msg["value"])
+                if not 0 <= want <= 360:
+                    return "invalid"
+                az = turn(want - self.config["rotor"]["offset"])
+                # Some controllers count from -180 to 180.
+                if az > self._high and az - 360 >= self._low:
+                    az -= 360
+                if not self._low <= az <= self._high:
+                    return "rotor_range"
+                await self._link.ask("set_pos %.1f %.1f" % (az, self._elevation))
+                self._asked = time.monotonic()
+                self._put("target", round(want) % 360)
+            else:
+                return "invalid"
+        except RigError:
+            return "rotor_refused"
+        except (ValueError, TypeError, KeyError):
+            return "invalid"
+        except (OSError, ConnectionError):
+            return "rotor_offline"
+        return ""
+
+    _asked = 0.0
+
+
+def check_settings(raw, rotors, sim):
+    def whole(key, low, high):
+        value = int(raw.get(key) or 0)
+        if not low <= value <= high:
+            raise ValueError(key)
+        return value
+
+    enabled = bool(raw.get("enabled"))
+    model = int(raw.get("model") or 0)
+    known = next((r for r in rotors if r["id"] == model), None)
+    if enabled and not known:
+        raise ValueError("model")
+    port = "" if sim else valid_port(raw.get("port"))
+    if enabled and not sim and not port:
+        raise ValueError("port")
+    return {"enabled": enabled, "model": model if known else 0, "maker": known["maker"] if known else "", "name": known["name"] if known else "",
+            "port": port, "baud": whole("baud", 0, 4_000_000), "stop": whole("stop", 0, 359), "offset": whole("offset", -180, 180),
+            "beam": whole("beam", 10, 180)}

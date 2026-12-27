@@ -18,7 +18,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import auth, hamlib, lookup, rig, update, upload
+from easyrig import auth, device, hamlib, lookup, rig, rotor, ultrabeam, update, upload
 from easyrig.app import Server
 from easyrig.bands import band_of
 from easyrig.certs import Certificates
@@ -26,6 +26,7 @@ from easyrig.config import Config
 from easyrig.countries import country
 from easyrig.logbook import LogError, Logbook, clean
 from easyrig.tasks import end
+from fake_devices import FakeRotator, FakeUltrabeam
 from fake_ftdx10 import FakeRadio
 
 PASSWORD = "correct horse"
@@ -193,7 +194,7 @@ class CheckTest(unittest.IsolatedAsyncioTestCase):
         app.router.add_get("/", reply)
         runner = web.AppRunner(app)
         await runner.setup()
-        port = rig.free_port()
+        port = device.free_port()
         await web.TCPSite(runner, "127.0.0.1", port).start()
         updater = update.Updater()
         try:
@@ -261,7 +262,7 @@ class LookupTest(unittest.IsolatedAsyncioTestCase):
         app.router.add_get("/hamqth", self.fake.hamqth)
         self.runner = web.AppRunner(app)
         await self.runner.setup()
-        port = rig.free_port()
+        port = device.free_port()
         await web.TCPSite(self.runner, "127.0.0.1", port).start()
         patch = mock.patch.dict(lookup.URLS, {s: "http://127.0.0.1:%d/%s" % (port, s) for s in lookup.SERVICES})
         patch.start()
@@ -353,7 +354,7 @@ class UploadTest(unittest.IsolatedAsyncioTestCase):
         app.router.add_post("/club", self.fake.club)
         self.runner = web.AppRunner(app)
         await self.runner.setup()
-        port = rig.free_port()
+        port = device.free_port()
         await web.TCPSite(self.runner, "127.0.0.1", port).start()
         self.url = "http://127.0.0.1:%d" % port
         for name, value in (("CLUBLOG", self.url + "/club"), ("PACE", {"wavelog": 0, "clublog": 0}), ("RETRY", (0.2,))):
@@ -436,7 +437,7 @@ class UploadTest(unittest.IsolatedAsyncioTestCase):
             return (await self.up.save({"wavelog": {"url": self.url, "key": "wl-good", **conf}}))["wavelog"]
         self.assertEqual(await word(key="wl-bad"), "key")
         self.assertEqual(await word(url="ftp://x y"), "url")
-        self.assertEqual(await word(url="http://127.0.0.1:%d" % rig.free_port()), "network")
+        self.assertEqual(await word(url="http://127.0.0.1:%d" % device.free_port()), "network")
         self.fake.rights = "r"
         self.assertEqual(await word(), "readonly")
         self.assertFalse(self.up.ready("wavelog"))
@@ -462,6 +463,144 @@ class UploadTest(unittest.IsolatedAsyncioTestCase):
         await self.until(lambda: self.states()["DL1ABC"] == {"wavelog": "ok"})
 
 
+class StubRig:
+    def __init__(self):
+        self.state = {"status": "online", "freq": 14205000, "ptt": False}
+        self.ptt_known = True
+
+    def knows_ptt(self):
+        return self.ptt_known
+
+
+class DeviceTest(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.config, self.changed = Config(self.dir), asyncio.Event()
+        self.close = []
+
+    async def asyncTearDown(self):
+        for item in self.close:
+            await item.stop()
+        shutil.rmtree(self.dir, True)
+
+    async def until(self, check, seconds=12):
+        for _ in range(seconds * 20):
+            if check():
+                return
+            await asyncio.sleep(0.05)
+        self.fail("took too long")
+
+    async def beam(self, **conf):
+        fake, radio = FakeUltrabeam(), StubRig()
+        self.addCleanup(fake.close)
+        self.config["antenna"].update({"enabled": True, "port": fake.port, **conf})
+        antenna = ultrabeam.Ultrabeam(self.config, False, radio, self.changed)
+        antenna.start()
+        self.close.append(antenna)
+        await self.until(lambda: antenna.state["status"] == "online")
+        return antenna, fake, radio
+
+    async def test_beam_waits_then_follows(self):
+        antenna, fake, radio = await self.beam()
+        radio.state["freq"] = 21200000  # already there when EasyRIG connects
+        antenna._hold, antenna._base = True, None
+        await self.until(lambda: antenna.state["note"] == "wait")
+        await asyncio.sleep(2)
+        self.assertEqual(fake.heard, [])  # nothing moves by itself
+        radio.state["freq"] = 21250000
+        await self.until(lambda: fake.khz == 21250)
+        radio.state["freq"] = 21280000  # less than the step
+        await asyncio.sleep(2)
+        self.assertEqual(fake.khz, 21250)
+        radio.state["freq"] = 7100000
+        await self.until(lambda: antenna.state["note"] == "range")
+        self.assertEqual(fake.khz, 21250)
+
+    async def test_beam_never_moves_while_transmitting(self):
+        antenna, fake, radio = await self.beam()
+        antenna._hold = False
+        radio.state["ptt"] = True
+        radio.state["freq"] = 28500000
+        await asyncio.sleep(2)
+        for msg in ({"cmd": "tune"}, {"cmd": "dir", "value": 1}, {"cmd": "retract"}):
+            self.assertEqual(await antenna.command(msg), "ant_tx")
+        self.assertEqual(fake.heard, [])
+        radio.state["ptt"] = False
+        await self.until(lambda: fake.khz == 28500)
+        radio.ptt_known = False
+        radio.state["freq"] = 14200000
+        await self.until(lambda: antenna.state["note"] == "noptt")
+        await asyncio.sleep(1.5)
+        self.assertEqual(fake.khz, 28500)
+
+    async def test_beam_commands(self):
+        antenna, fake, radio = await self.beam(follow=False)
+        self.assertEqual(await antenna.command({"cmd": "dir", "value": 2}), "")
+        self.assertEqual((fake.khz, fake.dir), (14200, 2))
+        radio.state["freq"] = 18130000
+        await asyncio.sleep(2)
+        self.assertEqual(fake.khz, 14200)
+        self.assertEqual(await antenna.command({"cmd": "tune"}), "")
+        self.assertEqual((fake.khz, fake.dir), (18130, 2))
+        self.assertEqual(await antenna.command({"cmd": "retract"}), "")
+        await self.until(lambda: antenna.state["khz"] == 0)
+        self.assertEqual(await antenna.command({"cmd": "dir", "value": 0}), "ant_retracted")
+        for bad in ({"cmd": "dir", "value": 7}, {"cmd": "x"}, {"cmd": "dir"}):
+            self.assertEqual(await antenna.command(bad), "invalid")
+
+    def test_beam_packets(self):
+        for data in (b"", bytes(range(240, 256)), b"\xf5\xfa\xf6"):
+            self.assertEqual(ultrabeam.Decoder().feed(b"xx" + ultrabeam.pack(5, 3, data)), [(5, 3, data)])
+
+    @unittest.skipUnless(hamlib.tool("rotctld"), "Hamlib is missing")
+    async def test_rotator(self):
+        fake = FakeRotator()
+        self.addCleanup(fake.close)
+        self.config["rotor"].update({"enabled": True, "model": 601, "maker": "Yaesu", "name": "GS-232A", "port": fake.port, "offset": 10})
+        turner = rotor.Rotor(self.config, False, self.changed)
+        turner.start()
+        self.close.append(turner)
+        await self.until(lambda: turner.state["status"] == "online")
+        self.assertEqual(turner.state["az"], 100)
+        self.assertEqual(await turner.command({"cmd": "turn", "value": 200}), "")
+        self.assertEqual(turner.state["target"], 200)
+        await self.until(lambda: turner.state["az"] == 200 and turner.state["target"] is None)
+        self.assertEqual(fake.to, 190)
+        self.assertEqual(await turner.command({"cmd": "turn", "value": 350}), "")
+        self.assertEqual(await turner.command({"cmd": "stop"}), "")
+        self.assertIsNone(turner.state["target"])
+        self.assertIn("S", fake.heard)
+        self.assertEqual(await turner.command({"cmd": "turn", "value": 361}), "invalid")
+
+    async def test_simulated_rotator_avoids_its_stop(self):
+        sim = rotor.SimRotor(180)
+        self.assertEqual(float((await sim.ask("get_pos"))["Azimuth"]), 315)
+        await sim.ask("set_pos 170 0")
+        sim.then -= 5
+        self.assertGreater(float((await sim.ask("get_pos"))["Azimuth"]), 340)  # through north, not through south
+
+    async def test_every_model_in_the_simulation(self):
+        for entry in hamlib.devices()["radios"]:
+            self.config["rig"] = {**self.config["rig"], "model": entry["id"], "maker": entry["maker"], "name": entry["name"]}
+            radio = rig.Rig(self.config, True)
+            await radio._connect()
+            task = asyncio.ensure_future(radio._poll())
+            await asyncio.sleep(0.03 + 0.004 * len(radio.caps["levels"]))
+            self.assertFalse(task.done() and task.exception(), entry)
+            await end(task)
+            self.assertEqual(set(radio.state["levels"]) - set(radio.caps["levels"]), set())
+
+    def test_settings(self):
+        rotors = hamlib.devices()["rotors"]
+        good = rotor.check_settings({"enabled": True, "model": 601, "port": "/dev/ttyUSB1", "stop": "180", "beam": 60}, rotors, False)
+        self.assertEqual((good["name"], good["stop"]), ("GS-232A", 180))
+        for bad in ({"model": 1}, {"model": 601, "port": ""}, {"model": 601, "port": "/etc/x", "beam": 60}, {"model": 601, "port": "/dev/x", "beam": 0}):
+            with self.assertRaises(ValueError):
+                rotor.check_settings({"enabled": True, **bad}, rotors, False)
+        with self.assertRaises(ValueError):
+            ultrabeam.check_settings({"enabled": True, "port": "/dev/ttyUSB0", "range": "80", "step": 50}, False)
+
+
 class EndTest(unittest.IsolatedAsyncioTestCase):
     async def test_swallowed_cancel(self):
         async def stubborn():
@@ -479,7 +618,7 @@ class EndTest(unittest.IsolatedAsyncioTestCase):
 class ServerTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.dir = Path(tempfile.mkdtemp())
-        self.port = rig.free_port()
+        self.port = device.free_port()
         self.server = Server(str(self.dir), True, self.port, 0)
         self.code = self.server.config["setup_code"]
         self.task = asyncio.ensure_future(self.server.run())
@@ -575,7 +714,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
                     data = await ws.receive_json(timeout=max(0.1, end - time.monotonic()))
                     if "error" in data:
                         return data["error"]
-                    state.update(data["rig"])
+                    state.update(data.get("rig") or {})
             await until(lambda: state.get("status") == "online" and state.get("freq"))
             await ws.send_json({"cmd": "freq", "value": 7074000})
             await until(lambda: state["freq"] == 7074000 and state["band"] == "40 m")

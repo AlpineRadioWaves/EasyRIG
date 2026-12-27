@@ -11,6 +11,8 @@ DEFAULTS = {
     "station": {"call": "", "name": "", "qth": "", "country": "", "locator": "", "altitude": "",
                 "iaru": "", "itu": "", "cq": "", "timezone": "", "units": "km"},
     "rig": {"model": 0, "maker": "", "name": "", "port": "", "baud": 0, "civ": ""},
+    "rotor": {"enabled": False, "model": 0, "maker": "", "name": "", "port": "", "baud": 0, "stop": 180, "offset": 0, "beam": 60},
+    "antenna": {"enabled": False, "port": "", "range": "20", "step": 50, "follow": True, "variant": 0},
     "audio": {"device": ""},
     "services": {"qrz": {"user": "", "password": ""}, "hamqth": {"user": "", "password": ""},
                  "wavelog": {"url": "", "key": "", "station": "", "stations": [], "auto": True, "stopped": ""},

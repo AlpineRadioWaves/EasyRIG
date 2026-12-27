@@ -1,5 +1,41 @@
 [
   {
+    "version": "0.7.0",
+    "date": "2026-12-27",
+    "notes": {
+      "de": [
+        "Rotor: 46 Steuerungen und Protokolle zur Auswahl, Kompass mit Zielen, Grad oder Locator",
+        "Ultrabeam: folgt dem Transceiver, Richtung Normal, 180° und Bi, Einfahren",
+        "In der Simulation lässt sich jeder Transceiver auswählen",
+        "Im Log-Fenster dreht ein Klick den Rotor zur Gegenstation"
+      ],
+      "en": [
+        "Rotator: 46 controllers and protocols to choose from, compass with targets, degrees or locator",
+        "UltraBeam: follows the transceiver, direction normal, 180° and bi, retract",
+        "Any transceiver can be chosen in the simulation",
+        "One click in the log form turns the rotator to the other station"
+      ],
+      "fr": [
+        "Rotor : 46 commandes et protocoles au choix, boussole avec cibles, degrés ou locator",
+        "Ultrabeam : suit l’émetteur, direction normale, 180° et bi, rentrer",
+        "Tout émetteur peut être choisi dans la simulation",
+        "Un clic dans le formulaire du journal tourne le rotor vers la station"
+      ],
+      "es": [
+        "Rotor: 46 controladores y protocolos a elegir, brújula con destinos, grados o locator",
+        "Ultrabeam: sigue al transceptor, dirección normal, 180° y bi, recoger",
+        "En la simulación se puede elegir cualquier transceptor",
+        "Un clic en el formulario del log gira el rotor hacia la otra estación"
+      ],
+      "pt": [
+        "Rotor: 46 controladores e protocolos à escolha, bússola com destinos, graus ou locator",
+        "Ultrabeam: segue o transcetor, direção normal, 180° e bi, recolher",
+        "Na simulação pode escolher-se qualquer transcetor",
+        "Um clique no formulário do log roda o rotor para a outra estação"
+      ]
+    }
+  },
+  {
     "version": "0.6.0",
     "date": "2026-12-27",
     "notes": {

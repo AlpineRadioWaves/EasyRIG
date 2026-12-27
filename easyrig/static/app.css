@@ -143,3 +143,21 @@ table.short th, table.short td { padding: 6px 8px; }
   .entry.first, .entry.second, .entry.third { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
 }
 td:first-child { white-space: nowrap; }
+
+.stack.close { gap: 10px; }
+.dial { display: block; width: min(100%, 190px); margin: 0 auto; cursor: crosshair; }
+.ring { fill: var(--ground); stroke: var(--field-line); stroke-width: 1.5; }
+.mark { stroke: var(--field-line); stroke-width: 1.5; }
+.letter { fill: var(--quiet); font-size: 13px; }
+.lobe { fill: var(--accent); opacity: .22; }
+.needle { stroke: var(--accent); stroke-width: 5; stroke-linecap: round; }
+.tail { stroke: var(--field-line); stroke-width: 4; stroke-linecap: round; }
+.aim { stroke: var(--blue); stroke-width: 2.5; stroke-dasharray: 5 5; }
+.end { stroke: var(--bad); stroke-width: 4; }
+.hub { fill: var(--text); }
+.places { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.places .b { padding: 0 6px; }
+.go { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; align-items: end; }
+.halt { border-color: var(--bad); color: var(--bad-text); }
+.fill { background: var(--accent); }
+.warn { color: var(--accent); }
