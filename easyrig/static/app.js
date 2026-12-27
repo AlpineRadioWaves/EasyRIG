@@ -376,7 +376,7 @@ function trendPanel(w) {
 }
 
 function mailPage() {
-  return winlinkPage({ rotor, tx, command, km: (n) => `${Math.round(me.station.units === "mi" ? n / 1.609344 : n).toLocaleString(lang)} ${me.station.units === "mi" ? "mi" : "km"}`, h, g, t, api, fail, field, options, press, store, winlink, coordinates, update, side, lang: () => lang, live: (f) => live.push(f), slim: rigPanel(null, "wlfold"),
+  return winlinkPage({ rig, rotor, tx, command, km: (n) => `${Math.round(me.station.units === "mi" ? n / 1.609344 : n).toLocaleString(lang)} ${me.station.units === "mi" ? "mi" : "km"}`, h, g, t, api, fail, field, options, press, store, winlink, coordinates, update, side, lang: () => lang, live: (f) => live.push(f), slim: rigPanel(null, "wlfold"),
     openSettings: () => { tab = "settings"; setting = ["wl_loc"].includes(winlink.error) ? "me" : "wl"; draw(); } });
 }
 
@@ -1858,7 +1858,7 @@ function settingsPage() {
       ["tx", t("tTx"), () => (tx.enabled ? `SWR ${tx.swr.toLocaleString(lang, { minimumFractionDigits: 1 })}, ${tx.seconds} s` : t("txIsOff")), txCard(s)],
       ["third", "Third Party Integration", accounts, h("div.stack", null, thirdPartyCard(s, "own"), s.club_services && s.club.call && thirdPartyCard(s, "club"))],
       ["wl", "Winlink", () => s.winlink.call || t("st_unset"), winlinkCard(kit, s)],
-      ["modems", "Modems", () => [s.modems.telnet.enabled && "Telnet", s.modems.pactor.enabled && "PACTOR"].filter(Boolean).join(", ") || t("none"), modemCards(kit, s)],
+      ["modems", "Modems", () => [s.modems.telnet.enabled && "Telnet", s.modems.pactor.enabled && "PACTOR", s.modems.packet.enabled && "Packet"].filter(Boolean).join(", ") || t("none"), modemCards(kit, s)],
       ["dx", "DX-Cluster", () => (s.cluster.enabled ? s.cluster.host : cluster.enabled ? t("sim") : t("none")), clusterCard(s)],
       ["club", t("users"), () => (s.club.on ? String(s.club.users.length) : t("none")), clubCards(s)],
       ["remote", t("remT"), () => t(s.remote.enabled ? "remYes" : "remNo"), remoteCard(s)],

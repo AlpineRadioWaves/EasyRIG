@@ -53,6 +53,34 @@ def script(conf):
     return "MYLevel %(level)d\nPSKAmpl %(psk)d\nFSKAmpl %(fsk)d\n" % conf
 
 
+class Modem:
+    """The modem for one connection; see packet.Modem for the one without a box."""
+
+    modes = ("PKTUSB", "USB")
+    tone = CENTRE
+
+    def __init__(self, conf, folder):
+        self.conf, self.folder, self.half = conf, folder, WIDTH[conf["level"]] // 2
+        self.width = 2 * self.half
+
+    async def check(self):
+        if not await silence(self.conf["port"], self.conf["baud"]):
+            raise NoDevice("silent")
+
+    def pat(self, work):
+        (work / "modem.txt").write_text(script(self.conf))
+        return {"pactor": {"path": self.conf["port"], "baudrate": self.conf["baud"], "custom_init_script": str(work / "modem.txt")}}
+
+    async def begin(self):
+        remember(self.folder, self.conf)
+
+    async def finish(self, calm):
+        """Also after a normal end: Pat may have gone in the middle of something."""
+        quiet = await silence(self.conf["port"], self.conf["baud"]) or await silence(self.conf["port"], self.conf["baud"])
+        forget(self.folder)
+        return quiet
+
+
 # -- frames of the CRC hostmode, which Pat uses -------------------------------
 
 

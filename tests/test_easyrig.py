@@ -33,7 +33,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, bands, club, cluster, device, ft, ftx, hamlib, lookup, mail, mailbox, origin, pactor, pat, rig, rotor, sdr, sdr_worker, tx, ultrabeam, update, upload, weather, winlink, xota
+from easyrig import audio, auth, bands, club, cluster, device, ft, ftx, hamlib, lookup, mail, mailbox, origin, packet, pactor, pat, rig, rotor, sdr, sdr_worker, tx, ultrabeam, update, upload, weather, winlink, xota
 from easyrig import app as server
 from easyrig.app import Server
 from easyrig.bands import band_of
@@ -738,15 +738,19 @@ class FakeRig:
     """As much of a transceiver as a modem needs."""
 
     def __init__(self):
-        self.changed, self.readings, self.log, self.locked = asyncio.Event(), 0, [], lambda: False
+        self.changed, self.readings, self.log, self.locked, self.keyed, self.unkeyed = asyncio.Event(), 0, [], lambda: False, False, 0
         self.state = {"status": "online", "freq": 14205000, "mode": "USB", "width": 2400, "split": False, "ptt": False, "meters": {}, "levels": {"RFPOWER": 1.0}, "vfo": "A", "tx": "A", "other": None}
-        self.caps = {"modes": ["USB", "LSB", "PKTUSB"], "widths": {"PKTUSB": [500, 2400, 3000]}, "levels": {"RFPOWER": {"min": 0, "max": 1}}, "meters": ["SWR"]}
+        self.caps = {"modes": ["USB", "LSB", "PKTUSB", "FM", "PKTFM"], "widths": {"PKTUSB": [500, 2400, 3000]}, "levels": {"RFPOWER": {"min": 0, "max": 1}}, "meters": ["SWR"]}
 
     def sending(self):
         return [{k: self.state[k] for k in ("freq", "mode", "width")}]
 
     async def refresh(self):
         pass
+
+    async def key(self, on):
+        self.keyed = self.state["ptt"] = on
+        self.log.append(on)
 
     async def command(self, msg):
         self.log.append(msg)
@@ -810,7 +814,7 @@ class WinlinkTest(unittest.IsolatedAsyncioTestCase):
         program.chmod(0o755)
         self.rig = FakeRig()
         self.tx = tx.Transmitter(self.config, False, self.rig, QUIET, types.SimpleNamespace(device=""), self.rig.changed)
-        self.desk = types.SimpleNamespace(rig=self.rig, tx=self.tx, antenna=QUIET, people={1: ("token", "admin")})
+        self.desk = types.SimpleNamespace(rig=self.rig, tx=self.tx, antenna=QUIET, people={1: ("token", "admin")}, audio=audio.AudioHub(True))
         self.wl = winlink.Winlink(self.config, self.config, False, self.desk, "admin")
 
     async def asyncTearDown(self):
@@ -949,7 +953,95 @@ class WinlinkTest(unittest.IsolatedAsyncioTestCase):
             self.desk.people.clear()
         self.assertEqual(await self.by_radio("silent", then=leave), ("failed", "wl_alone"))
 
+    async def over_sound(self, station=None, then=None, **more):
+        """A connection with packet radio; the sound card only takes notes."""
+        played, folder = [], self.dir / "bin"
+        folder.mkdir(exist_ok=True)
+        wolf = folder / "direwolf"
+        wolf.write_text("#!%s\n%s" % (sys.executable, (Path(__file__).parent / "fake_direwolf.py").read_text()))
+        wolf.chmod(0o755)
+
+        class Card(audio.Output):
+            def __init__(self, sim, device, ahead=False):
+                super().__init__(True, device, ahead)
+
+            def put(self, data):
+                played.append(data)
+
+        self.desk.audio.device = "plughw:CARD=CODEC,DEV=0"
+        self.config["modems"]["packet"].update(enabled=True)
+        self.config["station"]["iaru"] = 1
+        before = dict(self.rig.state)
+        with mock.patch.dict("os.environ", {"FAKE_SLOW": "1.2", **more}), mock.patch.object(packet, "Output", Card), mock.patch.object(packet, "program", lambda: str(wolf)), mock.patch.object(winlink, "ALONE", 1):
+            self.wl.connect("packet", "de", station or {"call": "oe1xik-10", "khz": "144825", "via": "oe1xar-10, OE3XZR"})
+            if then:
+                while not self.rig.keyed and self.wl.busy():
+                    await asyncio.sleep(0.01)
+                await then()
+            await asyncio.wait_for(asyncio.shield(self.wl._task), 40)
+        self.assertFalse(self.rig.keyed or self.tx.lent() or (self.dir / "winlink" / "direwolf").exists() or self.desk.audio._listeners)
+        self.assertEqual([self.rig.state[k] for k in ("freq", "mode", "width")], [before[k] for k in ("freq", "mode", "width")])
+        return self.wl.state["phase"], self.wl.state["error"], b"".join(played)
+
+    async def test_packet(self):
+        self.assertEqual((await self.over_sound())[:2], ("failed", "tx_off"))
+        self.config["tx"].update(enabled=True, power=50)
+        self.assertEqual((await self.over_sound({"call": "OE1XIK", "khz": 145999}))[:2], ("failed", "tx_band"))
+        self.wl.write({"to": "DL1XYZ", "subject": "Hi", "text": "x"}, [])
+        phase, error, played = await self.over_sound()
+        self.assertEqual((phase, error), ("done", ""))
+        self.assertEqual(played, b"\x00\x10" * 3200)  # a quarter of the level
+        self.assertEqual([entry for entry in self.rig.log if isinstance(entry, bool)][-2:], [True, False])
+        self.assertIn({"cmd": "freq", "value": 144825000}, self.rig.log)
+        self.assertIn({"cmd": "mode", "value": "PKTFM"}, self.rig.log)
+        self.assertIn(("l_heard", "OE1XAR-10, 48"), [(line["key"], line["text"]) for line in self.wl.state["log"]])
+        seen = json.loads((self.dir / "winlink" / "mail" / "seen.json").read_text())
+        self.assertEqual((seen["url"], seen["config"]["ax25"], seen["config"]["agwpe"]["radio_port"]), ("ax25+agwpe:///OE1XAR-10/OE3XZR/OE1XIK-10", {"engine": "agwpe"}, 0))
+        self.config["modems"]["packet"]["speed"] = 300  # on short wave with two tones around 1700 Hz
+        self.assertEqual((await self.over_sound({"call": "OE1XIK", "khz": 14105}))[:2], ("done", ""))
+        self.assertIn({"cmd": "freq", "value": 14103300}, self.rig.log)
+        for more, word in (({"via": "a;b"}, "wl_via"), ({"shift": "x"}, "wl_channel"), ({"via": "OE1XAR " * 8}, "wl_via"), ({"khz": 5e6}, "wl_channel")):
+            with self.assertRaises(mailbox.MailError) as caught:
+                self.wl.connect("packet", "de", {"call": "OE1XIK", "khz": 144825, **more})
+            self.assertEqual(str(caught.exception), word)
+
+    async def test_packet_protections(self):
+        self.config["tx"].update(enabled=True)
+
+        async def bad_antenna():
+            for _ in range(3):
+                self.rig.state["meters"] = {"SWR": 5.0}
+                self.rig.readings += 1
+                await asyncio.sleep(0.08)
+            self.assertFalse(self.rig.keyed)
+            self.assertFalse(await self.tx.key(True))  # not until somebody has looked at it
+            self.rig.state["meters"] = {}
+        self.assertEqual((await self.over_sound(then=bad_antenna, FAKE_WOLF="stuck", FAKE_PAT="silent"))[:2], ("failed", "stop_swr"))
+        self.assertEqual(self.tx.state["stop"], {"why": "swr", "swr": 5.0})
+        self.tx._put(stop=None)
+        with mock.patch.object(tx, "LONGEST", 0.4):
+            self.assertEqual((await self.over_sound(FAKE_WOLF="stuck", FAKE_PAT="silent"))[:2], ("failed", "stop_stuck"))
+        self.tx._put(stop=None)
+
+        async def leave():
+            self.desk.people.clear()
+        self.assertEqual((await self.over_sound(then=leave, FAKE_WOLF="stuck", FAKE_PAT="silent"))[:2], ("failed", "wl_alone"))
+        self.assertFalse(await self.tx.key(True))  # nobody has borrowed the radio
+
+    async def test_packet_shift(self):
+        """VFO A listens to the output of a repeater, VFO B transmits on its input."""
+        radio = rig.Rig(self.config, True)
+        radio.start()
+        try:
+            while radio.state["status"] != "online":
+                await asyncio.sleep(0.05)
+            await self.wl._tune(radio, 29660000, -100000, ("PKTFM", "FM"), 0)
+        finally:
+            await radio.stop()
+        self.assertEqual((radio.state["freq"], radio.state["split"], radio.sending()[0]["freq"], radio.sending()[0]["mode"] in ("FM", "PKTFM")), (29660000, True, 29560000, True))
+
     async def test_stations(self):
+        self.assertEqual([(r["call"], r["khz"]) for r in await self.wl.gateways("packet")], [("OE1XIK-10", 144825)])
         rows = await self.wl.gateways("pactor")
         self.assertEqual([(r["call"], r["khz"], r["km"], r["deg"]) for r in rows], [("OE6XPR", 3598.5, 38, 0), ("OE3XEC", 3608.5, 145, 326)])
         self.assertEqual(self.wl.state["phase"], "idle")
@@ -1860,6 +1952,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.call(user, "GET", "/api/settings"))[1]["winlink"]["modems"], ["sim", "pactor"])
         self.assertEqual((await self.call(user, "POST", "/api/winlink/station", {"modem": "pactor", "station": {"call": "oe3xec", "khz": 3608.5}}))[0], 200)
         self.assertEqual((await self.call(user, "GET", "/api/winlink"))[1]["stations"], {"pactor": {"call": "OE3XEC", "khz": 3608.5}})
+        self.assertEqual((await self.call(admin, "PUT", "/api/modems", {"packet": {"enabled": True, "speed": 9600}}))[1], {"error": "invalid"})
         self.assertEqual((await self.call(user, "GET", "/api/gateways/telnet"))[0], 404)
         for bad in ({"items": [{"box": "out", "mid": "../../config"}], "to": "trash"}, {"items": [{"box": "in", "mid": mid}], "to": "out"}, {"items": 3}):
             self.assertEqual((await self.call(user, "POST", "/api/winlink/move", bad))[0], 400)

@@ -225,8 +225,8 @@ class Transmitter:
             return "tx_lent"
         return self._channel(low, high)
 
-    async def lend(self, dial, low, high, cut):
-        """The radio is tuned to dial, and from now on a modem transmits between low and high.
+    async def lend(self, sent, low, high, cut, modes=DATA):
+        """The radio transmits on sent, and from now on a modem uses it between low and high.
 
         cut(why) is called when that has to end at once. Returns an error word or ''.
         """
@@ -241,19 +241,34 @@ class Transmitter:
                         await self.rig.command({"cmd": "level", "name": "RFPOWER", "value": levels["max"] * limit})
                 except (RigError, OSError, RuntimeError, AttributeError):
                     word = "offline"
-            word = word or self._moved(dial, low) or self._antenna()
+            word = word or self._moved(sent, modes) or self._antenna()
             if not word:
-                self._lent = {"dial": dial, "low": low, "high": high, "cut": cut}
+                self._lent = {"sent": sent, "modes": modes, "low": low, "high": high, "cut": cut}
                 self._guard = asyncio.ensure_future(self._watch_modem())
             return word
 
     def lent(self):
         return bool(self._lent)
 
-    def _moved(self, dial, low):
+    async def key(self, on):
+        """A modem without a transmitter of its own keys the radio through here. False if it did not work."""
+        async with self._lock:
+            if not on:
+                return await self._receive()
+            if not self._lent or self.state["stop"]:
+                return False
+            try:
+                await self.rig.key(True)
+                return True
+            except (RigError, OSError, RuntimeError, AttributeError) as err:
+                log.warning("cannot transmit: %s", err)
+                await self._receive()
+                return False
+
+    def _moved(self, sent, modes):
         """The modem only stays within its channel as long as the radio does."""
         for r in self.rig.sending():
-            if not r or abs(r["freq"] - dial) > 20 or r["mode"] not in DATA:
+            if not r or abs(r["freq"] - sent) > 20 or r["mode"] not in modes:
                 return "tx_moved"
         return ""
 
@@ -262,6 +277,7 @@ class Transmitter:
         guard, self._guard = self._guard, None
         if guard is not asyncio.current_task():
             await end(guard)
+        await self.key(False)
 
     async def _watch_modem(self):
         """The same protections as for our own transmissions, but the only means is to silence the modem."""
@@ -281,16 +297,20 @@ class Transmitter:
                 pass
             elif now - fresh > BLIND:
                 why = "radio"
+            elif rig.keyed and rig.unkeyed >= 3:
+                why = "radio"
             elif since and now - since > LONGEST:
                 why = "stuck"  # PACTOR changes between sending and listening every few seconds
-            elif rig.state["status"] == "online" and self._moved(self._lent["dial"], self._lent["low"]):
+            elif rig.state["status"] == "online" and self._moved(self._lent["sent"], self._lent["modes"]):
                 why = "moved"
             elif self._channel(self._lent["low"], self._lent["high"]) or not self.config["tx"]["enabled"]:
                 why = "band"
             elif self.antenna.state["enabled"] and self.antenna.state["moving"]:
                 why = "antenna"
             if why:
-                self._put(stop={"why": why, "swr": swr})
+                self._put(stop={"why": why, "swr": swr})  # from now on key() refuses
+                if rig.keyed and not await self.key(False):
+                    self._put(stop={"why": "stuck", "swr": swr})
                 log.warning("the modem is stopped: %s", why)
                 self._lent["cut"](why)
                 return

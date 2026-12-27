@@ -117,6 +117,18 @@ install_wsjtx() {
     "WSJT-X could not be installed, so FT8, FT4 and FT2 are missing. Everything else works anyway."
 }
 
+# The modem for packet radio. Its own service stays off, EasyRIG only starts it for a connection.
+install_direwolf() {
+  step packages "Programm für Packet Radio installieren" "Installing the program for packet radio"
+  if apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends direwolf >"$TMP/output" 2>&1 </dev/null && command -v direwolf >/dev/null; then
+    [ -f /etc/direwolf.conf ] || systemctl disable --now direwolf.service >/dev/null 2>&1 || true
+    return 0
+  fi
+  tail -n 5 "$TMP/output"
+  say "Direwolf ließ sich nicht installieren, Packet Radio fehlt daher. Alles andere funktioniert trotzdem." \
+    "Direwolf could not be installed, so packet radio is missing. Everything else works anyway."
+}
+
 # build_soapy repository commit name
 build_soapy() {
   apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends g++ make cmake libsoapysdr-dev >"$TMP/output" 2>&1 </dev/null &&
@@ -541,6 +553,7 @@ main() {
   mkdir -p $BASE
   install_sdr
   install_wsjtx
+  install_direwolf
   install_pat
   install_hamlib
   install_app

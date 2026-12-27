@@ -1,5 +1,83 @@
 [
   {
+    "version": "0.25.0",
+    "date": "2026-12-27",
+    "notes": {
+      "de": [
+        "Winlink über Packet Radio mit der Soundkarte, ohne TNC: 1200 Bd in FM, 300 Bd in SSB",
+        "Gegenstationen mit Digipeatern und Ablage; Stationen auf Bändern, die der Transceiver nicht hat, sind ausgeblendet"
+      ],
+      "en": [
+        "Winlink over packet radio with the sound card, without a TNC: 1200 Bd in FM, 300 Bd in SSB",
+        "Stations with digipeaters and shift; those on bands that the transceiver does not have are hidden"
+      ],
+      "fr": [
+        "Winlink par packet radio avec la carte son, sans TNC : 1200 Bd en FM, 300 Bd en BLU",
+        "Stations avec digipeaters et décalage ; celles sur des bandes absentes de l’émetteur-récepteur sont masquées"
+      ],
+      "es": [
+        "Winlink por packet radio con la tarjeta de sonido, sin TNC: 1200 Bd en FM, 300 Bd en SSB",
+        "Estaciones con digipeaters y desplazamiento; se ocultan las de bandas que el transceptor no tiene"
+      ],
+      "pt": [
+        "Winlink por packet radio com a placa de som, sem TNC: 1200 Bd em FM, 300 Bd em SSB",
+        "Estações com digipeaters e desvio; as de bandas que o transcetor não tem ficam ocultas"
+      ],
+      "it": [
+        "Winlink via packet radio con la scheda audio, senza TNC: 1200 Bd in FM, 300 Bd in SSB",
+        "Stazioni con digipeater e shift; quelle su bande che il ricetrasmettitore non ha sono nascoste"
+      ],
+      "nl": [
+        "Winlink via packet radio met de geluidskaart, zonder TNC: 1200 Bd in FM, 300 Bd in SSB",
+        "Stations met digipeaters en shift; stations op banden die de transceiver niet heeft zijn verborgen"
+      ],
+      "da": [
+        "Winlink over packet radio med lydkortet, uden TNC: 1200 Bd i FM, 300 Bd i SSB",
+        "Stationer med digipeatere og skift; stationer på bånd, som transceiveren ikke har, er skjult"
+      ],
+      "sv": [
+        "Winlink över packet radio med ljudkortet, utan TNC: 1200 Bd i FM, 300 Bd i SSB",
+        "Stationer med digipeatrar och skift; stationer på band som transceivern saknar är dolda"
+      ],
+      "nb": [
+        "Winlink over packet radio med lydkortet, uten TNC: 1200 Bd i FM, 300 Bd i SSB",
+        "Stasjoner med digipeatere og skift; stasjoner på bånd transceiveren ikke har, er skjult"
+      ],
+      "cs": [
+        "Winlink přes packet radio se zvukovou kartou, bez TNC: 1200 Bd ve FM, 300 Bd v SSB",
+        "Stanice s digipeatery a odskokem; stanice na pásmech, která transceiver nemá, jsou skryté"
+      ],
+      "pl": [
+        "Winlink przez packet radio z kartą dźwiękową, bez TNC: 1200 Bd w FM, 300 Bd w SSB",
+        "Stacje z digipeaterami i przesunięciem; stacje na pasmach, których transceiver nie ma, są ukryte"
+      ],
+      "hr": [
+        "Winlink preko packet radija sa zvučnom karticom, bez TNC-a: 1200 Bd u FM-u, 300 Bd u SSB-u",
+        "Stanice s digipeaterima i pomakom; stanice na opsezima koje primopredajnik nema su skrivene"
+      ],
+      "hu": [
+        "Winlink packet rádión hangkártyával, TNC nélkül: 1200 Bd FM-ben, 300 Bd SSB-ben",
+        "Állomások digipeaterekkel és eltolással; az adóvevőből hiányzó sávok állomásai rejtve vannak"
+      ],
+      "ru": [
+        "Winlink по пакетному радио со звуковой картой, без TNC: 1200 Бод в FM, 300 Бод в SSB",
+        "Станции с дигипитерами и разносом; станции на диапазонах, которых нет у трансивера, скрыты"
+      ],
+      "zh": [
+        "通过声卡用分组无线电连接 Winlink，无需 TNC：FM 1200 Bd，SSB 300 Bd",
+        "电台支持数字中继和频差；收发信机没有的波段上的电台会被隐藏"
+      ],
+      "ja": [
+        "サウンドカードによるパケット無線で Winlink、TNC 不要：FM 1200 Bd、SSB 300 Bd",
+        "デジピーターとシフトに対応。トランシーバーにないバンドの局は非表示"
+      ],
+      "ko": [
+        "사운드 카드로 패킷 무선 Winlink, TNC 불필요: FM 1200 Bd, SSB 300 Bd",
+        "디지피터와 시프트 지원, 트랜시버에 없는 밴드의 무선국은 숨김"
+      ]
+    }
+  },
+  {
     "version": "0.24.1",
     "date": "2026-12-27",
     "notes": {

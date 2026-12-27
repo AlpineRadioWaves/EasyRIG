@@ -20,7 +20,7 @@ from urllib.parse import quote
 
 import aiohttp
 
-from . import mailbox, pactor, pat
+from . import mailbox, packet, pactor, pat
 from .device import NoDevice
 from .mailbox import MailError, Mailbox, Message, compose
 from .tasks import end
@@ -31,14 +31,14 @@ SLOW = 600  # the same by radio, where a large message at the lowest speed takes
 SILENCE = 180  # seconds without a sign of life, then the connection is ended
 MOST_FILES = 5_000_000  # bytes, far more than Winlink takes
 IDLE = {"phase": "idle", "modem": "", "since": 0, "now": None, "sent": 0, "received": 0, "ask": None, "log": [], "error": "", "detail": "", "station": "", "seq": 0}
-MODEMS = ("telnet", "pactor")
-RADIO = ("pactor",)  # these transmit
+MODEMS = ("telnet", "pactor", "packet")
+RADIO = {"pactor": (1800, 30_000), "packet": (1800, 1_300_000)}  # these transmit; kHz
 ALONE = 60  # seconds without an open page of this user, then a connection by radio ends
-GOODBYE = {"telnet": 8, "pactor": 90}  # seconds that a polite end may take
+GOODBYE = {"telnet": 8, "pactor": 90, "packet": 60}  # seconds that a polite end may take
 
 
 def check_modems(raw):
-    return {"telnet": {"enabled": bool((raw.get("telnet") or {}).get("enabled"))}, "pactor": pactor.check_settings(raw.get("pactor") or {})}
+    return {"telnet": {"enabled": bool((raw.get("telnet") or {}).get("enabled"))}, "pactor": pactor.check_settings(raw.get("pactor") or {}), "packet": packet.check_settings(raw.get("packet") or {})}
 
 
 def base_call(call):
@@ -84,9 +84,21 @@ class Winlink:
             khz = 0
         if not re.fullmatch(mailbox.CALL, call) or not re.search(r"\d", call):
             raise MailError("wl_station")
-        if not 1800 <= khz <= 30000:
+        low, high = RADIO[modem]
+        if not low <= khz <= high:
             raise MailError("wl_channel")
         station = {"call": call, "khz": round(khz, 3)}
+        if modem == "packet":
+            via = str(raw.get("via") or "").upper().replace(",", " ").split()
+            if len(via) > 7 or any(not re.fullmatch(packet.VIA, v) for v in via):
+                raise MailError("wl_via")
+            try:
+                shift = float(raw.get("shift") or 0)
+            except (ValueError, TypeError):
+                shift = 99_999
+            if abs(shift) > 60_000:
+                raise MailError("wl_channel")
+            station.update(via=" ".join(via), shift=round(shift, 3))
         if self.config["winlink"]["stations"].get(modem) != station:
             self.config["winlink"]["stations"] = {**self.config["winlink"]["stations"], modem: station}
             self.config.save()
@@ -208,7 +220,7 @@ class Winlink:
             raise MailError("invalid")
         if modem in RADIO:
             station = self.keep_station(modem, station)
-            if not self.sim and (not self.main["modems"][modem]["port"] or not self.main["modems"][modem]["model"]):
+            if modem == "pactor" and not self.sim and (not self.main["modems"][modem]["port"] or not self.main["modems"][modem]["model"]):
                 raise MailError("wl_modem")
         if modem != "sim":
             if not self.call:
@@ -287,58 +299,73 @@ class Winlink:
             found = await pat.fetch(folder)
         return found
 
+    def _modem(self, modem):
+        conf, desk = self.main["modems"][modem], self.desk
+        if modem == "pactor":
+            return pactor.Modem(conf, Path(self.main.dir))
+        return packet.Modem(conf, self.call, self.home / "direwolf", desk.audio, desk.tx, desk.rig, lambda call, level: self._note("l_heard", "%s, %d" % (call, level)), self.cut)
+
+    async def _tune(self, rig, dial, shift, modes, width):
+        """Returns the mode. With a shift VFO A listens and VFO B transmits."""
+        mode = next((m for m in modes if m in rig.caps["modes"]), None)
+        steps = [{"cmd": "split", "value": False}] if rig.state["split"] else []
+        steps += [{"cmd": "freq", "value": dial}, {"cmd": "mode", "value": mode}]
+        if shift:
+            steps += [{"cmd": "copy"}, {"cmd": "split", "value": True}, {"cmd": "freq", "vfo": "B", "value": dial + shift}]
+        for msg in steps:
+            word = await rig.command(msg)
+            if word:
+                raise MailError("wl_shift" if shift and word == "invalid" and msg["cmd"] != "mode" else word)
+        widths = [w for w in rig.caps["widths"].get(mode, []) if w >= width]
+        if width and widths and rig.state["width"] != min(widths):
+            await rig.command({"cmd": "width", "value": min(widths)})  # a narrow filter from CW would cut the signal
+
     async def _by_radio(self, modem, station):
         """Tune the radio, guard it during the connection and leave everything as it was."""
-        desk, conf = self.desk, self.main["modems"][modem]
-        centre, half = round(station["khz"] * 1000), pactor.WIDTH[conf["level"]] // 2
-        dial, low, high = centre - pactor.CENTRE, centre - half, centre + half
+        desk, link, rig = self.desk, self._modem(modem), self.desk.rig
+        centre, shift = round(station["khz"] * 1000), round(station.get("shift", 0) * 1000)
+        dial, low, high = centre - link.tone, centre + shift - link.half, centre + shift + link.half
         word = desk.tx.may_lend(low, high)
         if word:
             raise MailError(word)
-        self._note("l_check", pactor.MODELS[conf["model"]][0])
-        if not await pactor.silence(conf["port"], conf["baud"]):
-            raise MailError("md_silent")
-        rig, folder = desk.rig, Path(self.main.dir)
+        self._note("l_check", pactor.MODELS[link.conf["model"]][0] if modem == "pactor" else "Direwolf, %d Bd" % link.conf["speed"])
+        await link.check()
         before = {k: rig.state[k] for k in ("freq", "mode", "width")}
-        alone = None
+        alone, calm = None, False
         try:
             self._note("l_tune", "%.3f kHz" % station["khz"])
-            data = next((m for m in ("PKTUSB", "USB") if m in rig.caps["modes"]), None)
-            for msg in ({"cmd": "split", "value": False} if rig.state["split"] else None, {"cmd": "freq", "value": dial}, {"cmd": "mode", "value": data}):
-                word = await rig.command(msg) if msg else ""
-                if word:
-                    raise MailError(word)
-            widths = [w for w in rig.caps["widths"].get(data, []) if w >= 2 * half]
-            if widths and rig.state["width"] != min(widths):
-                await rig.command({"cmd": "width", "value": min(widths)})  # a narrow filter from CW would cut the signal
+            await self._tune(rig, dial, shift, link.modes, link.width)
             await self._antenna()
-            word = await desk.tx.lend(dial, low, high, self._stop_modem)
+            word = await desk.tx.lend(dial + shift, low, high, self._stop_modem, link.modes)
             if word:
                 raise MailError(word)
-            pactor.remember(folder, conf)
+            await link.begin()
             alone = asyncio.ensure_future(self._alone())
-            return await self._session(modem, station)
+            result = await self._session(modem, station, link)
+            calm = True
+            return result
         finally:
-            back = asyncio.ensure_future(self._hand_back(conf, before, alone, folder))
+            back = asyncio.ensure_future(self._hand_back(link, before, alone, calm))
             while not back.done():  # whoever is in a hurry has to wait for this
                 try:
                     await asyncio.shield(back)
                 except asyncio.CancelledError:
                     pass
 
-    async def _hand_back(self, conf, before, alone, folder):
+    async def _hand_back(self, link, before, alone, calm):
+        rig = self.desk.rig
         await end(alone)
-        # Also after a normal end: Pat may have gone in the middle of something.
-        if not await pactor.silence(conf["port"], conf["baud"]) and not await pactor.silence(conf["port"], conf["baud"]):
+        if not await link.finish(calm):
             self._note("l_loud")
         await self.desk.tx.take_back()
-        pactor.forget(folder)
         for _ in range(30):  # the last burst may still be on the air
-            if not self.desk.rig.state["ptt"]:
+            if not rig.state["ptt"]:
                 break
             await asyncio.sleep(0.1)
-        for key, cmd in (("freq", "freq"), ("mode", "mode"), ("width", "width")):
-            await self.desk.rig.command({"cmd": cmd, "value": before[key]})
+        if rig.state["split"]:
+            await rig.command({"cmd": "split", "value": False})
+        for key, value in before.items():
+            await rig.command({"cmd": key, "value": value})
 
     def _stop_modem(self, why):
         self.cut("stop_" + why if why else "stopped")
@@ -368,7 +395,7 @@ class Winlink:
         if len(self.main["station"]["locator"]) < 6:
             raise MailError("wl_loc")
         try:
-            async with self._pat(None) as (http, _, _):
+            async with self._pat() as (http, _, _):
                 async with http.get(self._base + "rmslist", params={"mode": modem}, timeout=aiohttp.ClientTimeout(total=90)) as answer:
                     if answer.status != 200:
                         raise MailError("wl_list")
@@ -376,13 +403,16 @@ class Winlink:
         except (aiohttp.ClientError, asyncio.TimeoutError):
             raise MailError("wl_list")
         found = []
+        speed = "Packet %d" % self.main["modems"]["packet"]["speed"]
         for r in rows or []:
+            if modem == "packet" and r["modes"] != speed:
+                continue
             found.append({"call": str(r["callsign"])[:15], "khz": round(float(r["freq"]["khz"]), 3), "grid": str(r["gridsquare"])[:8], "modes": str(r["modes"])[:40],
                           "km": round(r["distance"]) if r.get("distance") is not None else None, "deg": round(r["azimuth"]) % 360 if r.get("azimuth") is not None else None})
         return sorted(found, key=lambda r: (r["km"] is None, r["km"], r["call"], r["khz"]))
 
     @contextlib.asynccontextmanager
-    async def _pat(self, modem):
+    async def _pat(self, link=None):
         """Pat, running as long as somebody is in here. Gives the session for its web address, its last lines and its last sign of life."""
         program = await self._program()
         self.home.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -394,10 +424,8 @@ class Winlink:
                 port = s.getsockname()[1]
             settings = {"mycall": self.call, "secure_login_password": self.config["winlink"]["password"], "locator": self.main["station"]["locator"][:6],
                         "http_addr": "127.0.0.1:%d" % port, "auto_download_size_limit": -1, "version_reporting_disabled": True, "listen": []}
-            if modem == "pactor":
-                conf = self.main["modems"]["pactor"]
-                (work / "modem.txt").write_text(pactor.script(conf))
-                settings["pactor"] = {"path": conf["port"], "baudrate": conf["baud"], "custom_init_script": str(work / "modem.txt")}
+            if link:
+                settings.update(link.pat(work))
             fd = os.open(work / "config.json", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(fd, "w") as f:
                 json.dump(settings, f)
@@ -459,10 +487,13 @@ class Winlink:
     def _target(self, modem, station):
         if modem == "telnet":
             return CMS.split(":")[0], "telnet://%s:CMSTelnet@%s/wl2k" % (quote(self.call, safe=""), CMS)
+        if modem == "packet":
+            path = [*station["via"].split(), station["call"]]
+            return "%s, %s kHz" % (" via ".join([station["call"], ", ".join(path[:-1])] if path[1:] else path), station["khz"]), "ax25+agwpe:///" + "/".join(path)
         return "%s, %.1f kHz" % (station["call"], station["khz"]), "%s:///%s" % (modem, station["call"])
 
-    async def _session(self, modem, station=None):
-        async with self._pat(modem) as (http, lines, alive):
+    async def _session(self, modem, station=None, link=None):
+        async with self._pat(link) as (http, lines, alive):
             watcher = call = None
             try:
                 ws = await http.ws_connect(self._base[:-4] + "ws")
@@ -501,8 +532,9 @@ class Winlink:
         if re.search(r"secure login failed", whole, re.I):
             return "wl_login", ""
         for line in reversed(lines):
-            if line.startswith("pactor initialization failed: "):
-                return "md_silent", line[30:]
+            failed = re.match(r"(?:pactor|AGWPE TNC) initialization failed: (.*)", line)
+            if failed:
+                return "md_silent" if self.state["modem"] == "pactor" else "wl_lost", failed.group(1)
             for start, error in (("Unable to establish connection to remote: ", "wl_noanswer" if self.state["modem"] in RADIO else "wl_net"), ("Exchange failed: ", "wl_lost")):
                 if line.startswith(start):
                     return error, line[len(start):]
@@ -553,21 +585,23 @@ class Winlink:
     async def _pretend(self, lang, modem="sim", station=None):
         """An invented station that has mail. What is in the outbox stays there, nothing leaves this computer."""
         if not station:
-            return await self._invented(lang, None)
+            return await self._invented(lang)
         rig = self.desk.rig  # the invented radio is really tuned, a modem that may be there is left alone
         before = {k: rig.state[k] for k in ("freq", "mode", "width")}
         try:
             self._note("l_tune", "%.3f kHz" % station["khz"])
-            await rig.command({"cmd": "freq", "value": round(station["khz"] * 1000) - pactor.CENTRE})
-            await rig.command({"cmd": "mode", "value": "PKTUSB"})
-            return await self._invented(lang, station)
+            modes, _, tone = packet.SPEEDS[self.main["modems"]["packet"]["speed"]][:3] if modem == "packet" else (pactor.Modem.modes, 0, pactor.CENTRE)
+            await self._tune(rig, round(station["khz"] * 1000) - tone, round(station.get("shift", 0) * 1000), modes, 0)
+            return await self._invented(lang, modem, station)
         finally:
+            if rig.state["split"]:
+                await rig.command({"cmd": "split", "value": False})
             for key, value in before.items():
                 await rig.command({"cmd": key, "value": value})
 
-    async def _invented(self, lang, station):
+    async def _invented(self, lang, modem="", station=None):
         box, language = self.box(), "de" if lang == "de" else "en"
-        self._note("l_dial", "%s, %.1f kHz (Simulation)" % (station["call"], station["khz"]) if station else "EasyRIG")
+        self._note("l_dial", self._target(modem, station)[0] + " (Simulation)" if station else "EasyRIG")
         self.touch(phase="dial")
         await asyncio.sleep(1.5)
         self._note("l_online")

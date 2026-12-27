@@ -542,5 +542,6 @@ textarea.i { height: auto; min-height: 160px; padding: 10px 12px; resize: vertic
 .wlgate thead th { position: sticky; top: 0; background: var(--panel); }
 .wlseek .i { width: auto; height: 36px; }
 .wlto > label { flex: 1 1 130px; width: auto; }
+.wlto { align-items: end; }
 .wlto .i { width: 100%; }
 .modem .form { align-items: end; }

@@ -59,6 +59,7 @@ async def connect(request):
         print("2026/12/27 10:00:00 Connect cancelled", flush=True)
         return web.Response(status=500)
     await tell(Status={"dialing": False, "connected": True})
+    await asyncio.sleep(float(os.environ.get("FAKE_SLOW", 0)))
     if KIND == "login":
         print("2026/12/27 10:00:00 Exchange failed: [1] Secure login failed - account password does not match.", flush=True)
         return web.Response(status=500)
@@ -78,6 +79,8 @@ async def status(_):
 
 async def rmslist(request):
     """Two stations as Pat lists them, the closer one last."""
+    if request.query["mode"] == "packet":
+        return web.json_response([{"callsign": "OE1XIK-10", "gridsquare": "JN88EH", "distance": 5, "azimuth": 10, "modes": modes, "freq": {"hz": 144825000, "khz": 144825}} for modes in ("Packet 1200", "Packet 9600")])
     if request.query["mode"] != "pactor":
         return web.Response(status=500)
     freq = lambda khz: {"hz": int(khz * 1000), "khz": khz, "desc": ""}

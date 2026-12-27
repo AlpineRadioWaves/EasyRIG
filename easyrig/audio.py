@@ -90,14 +90,15 @@ class Output:
         self.sim, self.device, self.level, self._proc = sim, device, 0.0, None
         self.limit = RATE * 2 if ahead else CHUNK * 8
 
-    async def start(self):
+    async def start(self, lead=bytes(CHUNK * 4)):
+        """lead: 80 ms of silence against gaps."""
         if self.sim:
             return
         self._proc = await asyncio.create_subprocess_exec(
             "aplay", "-q", "-D", self.device, "-t", "raw", "-f", "S16_LE", "-c", "1", "-r", str(RATE),
             "--period-size=%d" % (CHUNK // 2), "--buffer-size=%d" % (CHUNK * 4), "-",
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
-        self._proc.stdin.write(bytes(CHUNK * 4))  # 80 ms of silence against gaps
+        self._proc.stdin.write(lead)
 
     def alive(self):
         return self.sim or (self._proc is not None and self._proc.returncode is None)
@@ -108,6 +109,18 @@ class Output:
         # What does not get through at once is dropped, or the voice would come later and later.
         if self._proc and self._proc.returncode is None and self._proc.stdin.transport.get_write_buffer_size() < self.limit:
             self._proc.stdin.write(data)
+
+    async def finish(self, longest=3):
+        """Play what is still waiting, then end. False if the sound card did not take it."""
+        proc, good = self._proc, self.sim
+        if proc and proc.returncode is None:
+            proc.stdin.close()
+            try:
+                good = await asyncio.wait_for(proc.wait(), longest) == 0
+            except asyncio.TimeoutError:
+                pass
+        await self.stop()
+        return good
 
     async def stop(self):
         proc, self._proc = self._proc, None

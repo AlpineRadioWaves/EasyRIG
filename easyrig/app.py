@@ -22,7 +22,7 @@ from .lookup import SERVICES, Lookup
 from .origin import Origins
 from .logbook import Logbook, LogError
 from .mailbox import MailError
-from . import club, cluster, mail, pactor, pat, rotor, sdr, tx, ultrabeam, winlink
+from . import club, cluster, mail, packet, pactor, pat, rotor, sdr, tx, ultrabeam, winlink
 from .rig import Rig, check_settings
 from .tasks import end
 from .system import System, characters, size
@@ -764,7 +764,7 @@ class Server:
         info = await self._hash(self.certs.info)
         return web.json_response({
             "operator": None if mine is self else mine.config["station"], "station": self.config["station"], "rig": self.config["rig"], "rotor": self.config["rotor"], "antenna": self.config["antenna"], "rotors": self.rotors, "audio": self.config["audio"], "sdr": self.config["sdr"], "tx": self.config["tx"], "cluster": self._cluster_info(), "system": self.system.info(), "remote": self._remote(request), "services": services,
-            "ports": serial_ports(self.sim), "sounds": await audio.list_devices(self.sim), "tls": info, "club": self._club(), "mail": self._mail(), "modems": self.config["modems"], "pactor_models": [{"id": k, "name": n, "level": l, "baud": b} for k, (n, l, b) in pactor.MODELS.items()], "winlink": self._account(mine),
+            "ports": serial_ports(self.sim), "sounds": await audio.list_devices(self.sim), "tls": info, "club": self._club(), "mail": self._mail(), "modems": self.config["modems"], "pactor_models": [{"id": k, "name": n, "level": l, "baud": b} for k, (n, l, b) in pactor.MODELS.items()], "winlink": self._account(mine), "direwolf": bool(packet.program()),
             "club_services": {**self.club_book.lookup.info(), **self.club_book.uploader.info()} if self.club_book else None})
 
     async def put_operator(self, request):
@@ -1056,15 +1056,15 @@ class Server:
         modem = request.match_info["modem"]
         if modem not in winlink.RADIO:
             return problem("invalid", 404)
-        kept = self._gateways.get(modem)
-        if not kept or "fresh" in request.query or time.time() - kept[0] > 21600 or kept[2] != self.config["station"]["locator"]:
+        kept, basis = self._gateways.get(modem), (self.config["station"]["locator"], self.config["modems"]["packet"]["speed"])
+        if not kept or "fresh" in request.query or time.time() - kept[0] > 21600 or kept[2] != basis:
             try:
                 rows = await self._mine(request).winlink.gateways(modem)
             except (MailError, pat.PatError) as err:
                 return problem(str(err))
             except (ValueError, KeyError, TypeError):
                 return problem("wl_list")
-            kept = self._gateways[modem] = (time.time(), rows, self.config["station"]["locator"])
+            kept = self._gateways[modem] = (time.time(), rows, basis)
         return web.json_response({"time": int(kept[0]), "rows": kept[1]})
 
     @staticmethod

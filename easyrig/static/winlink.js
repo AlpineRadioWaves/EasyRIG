@@ -13,7 +13,7 @@ const BIG = 60000, WIDE = 800; // pictures above that many bytes are made smalle
 const LIMIT = 120000;
 
 export function winlinkPage(ctx) {
-  const { h, g, t, api, fail, field, options, press, store, winlink, live, slim, side, openSettings, tx, rotor, command } = ctx, lang = ctx.lang();
+  const { h, g, t, api, fail, field, options, press, store, winlink, live, slim, side, openSettings, tx, rig, rotor, command } = ctx, lang = ctx.lang();
   const open = winlinkPage.open ||= { box: "in", mid: "", search: "" };
   const draw = (kind, size = 18) => g("svg", { viewBox: "0 0 24 24", width: size, height: size, fill: "none", stroke: "currentColor", "stroke-width": 1.8, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, g("path", { d: DRAW[kind] }));
   const tool = (kind, label, onclick) => h("button.b.small.tool", { type: "button", title: label, "aria-label": label, onclick }, draw(kind));
@@ -234,7 +234,7 @@ export function winlinkPage(ctx) {
   const modem = h("select.i", { "aria-label": "Modem", onchange: () => { store.set("modem", modem.value); ctx.update(); } });
   const showModems = () => { if (document.activeElement !== modem) modem.replaceChildren(...options(info.modems.map((m) => [m, t("mo_" + m)]), info.modems.includes(store.get("modem")) ? store.get("modem") : info.modems[0])); };
   const running = () => ["start", "load", "dial", "online", "ending"].includes(winlink.phase);
-  const byRadio = () => ["pactor"].includes(modem.value), chosen = () => info.stations?.[modem.value];
+  const byRadio = () => ["pactor", "packet"].includes(modem.value), chosen = () => info.stations?.[modem.value];
   const station = h("button.b.small", { type: "button", title: t("wlStation"), onclick: () => stations() });
   const go = h("button.b.small.main", { type: "button", onclick: () => (byRadio() && !chosen() ? stations() : act(() => send("connect", { modem: modem.value, lang, station: chosen() }))) }, t("wlGo"));
   const halt = h("button.b.small.halt", { type: "button", onclick: () => act(() => send("disconnect")) }, t("wlHalt"));
@@ -248,35 +248,39 @@ export function winlinkPage(ctx) {
 
   /** Whom to call: from the list of Winlink or typed in. */
   function stations() {
-    const kind = modem.value, now = chosen() || { call: "", khz: "" }, call = h("input.i", { value: now.call, maxlength: 12, autocapitalize: "characters", spellcheck: "false", required: true }), khz = h("input.i", { type: "text", inputmode: "decimal", value: String(now.khz).replace(".", lang === "en" ? "." : ","), required: true });
+    const kind = modem.value, packet = kind === "packet", now = chosen() || { call: "", khz: "" }, call = h("input.i", { value: now.call, maxlength: 12, autocapitalize: "characters", spellcheck: "false", required: true }), khz = h("input.i", { type: "text", inputmode: "decimal", value: String(now.khz).replace(".", lang === "en" ? "." : ","), required: true });
     const note = h("p", { role: "status" }, t("wlLoading")), body = h("tbody"), error = h("p.error.note", { role: "alert" }), find = h("input.i", { type: "search", placeholder: t("wlStation"), "aria-label": t("wlStation"), oninput: () => show() });
     const band = h("select.i", { "aria-label": t("band"), onchange: () => { store.set("wlband", band.value); show(); } });
-    let rows = [];
-    const bandOf = (k) => [[160, 1800, 2000], [80, 3500, 4000], [60, 5250, 5450], [40, 7000, 7300], [30, 10100, 10150], [20, 14000, 14350], [17, 18068, 18168], [15, 21000, 21450], [12, 24890, 24990], [10, 28000, 29700]].find(([, a, b]) => k >= a && k <= b)?.[0];
+    const via = h("input.i", { value: now.via || "", maxlength: 80, autocapitalize: "characters", spellcheck: "false" }), shift = h("input.i", { type: "text", inputmode: "decimal", value: now.shift ? String(now.shift) : "", placeholder: "0" }), number = (text) => Number(text.replace(",", ".").replace("\u2212", "-"));
+    let rows = [], hidden = 0;
+    const bandOf = (k) => [["160 m", 1800, 2000], ["80 m", 3500, 4000], ["60 m", 5250, 5450], ["40 m", 7000, 7300], ["30 m", 10100, 10150], ["20 m", 14000, 14350], ["17 m", 18068, 18168], ["15 m", 21000, 21450], ["12 m", 24890, 24990], ["10 m", 28000, 29700],
+      ["6 m", 50000, 54000], ["4 m", 70000, 70500], ["2 m", 144000, 148000], ["1.25 m", 220000, 225000], ["70 cm", 420000, 450000], ["23 cm", 1240000, 1300000]].find(([, a, b]) => k >= a && k <= b)?.[0];
     const take = async (to, close = true) => {
       info.stations = { ...info.stations, [kind]: to };
       try { await send("station", { modem: kind, station: to }); if (close) box.close(); ctx.update(); } catch (err) { error.textContent = fail(err.message); }
     };
     const show = () => {
-      const word = find.value.trim().toUpperCase(), wanted = rows.filter((r) => (!band.value || String(bandOf(r.khz)) === band.value) && (!word || r.call.includes(word) || r.grid.toUpperCase().startsWith(word)));
-      body.replaceChildren(...wanted.slice(0, 200).map((r) => h("tr", null, h("td", null, h("button.link", { type: "button", onclick: () => take({ call: r.call, khz: r.khz }) }, r.call)), h("td", null, r.khz.toLocaleString(lang, { minimumFractionDigits: 1 })), h("td", null, r.grid),
-        h("td", null, r.km === null ? "" : ctx.km(r.km)), h("td", null, r.deg === null ? "" : rotor.enabled ? h("button.link", { type: "button", title: t("turn"), onclick: () => command({ dev: "rotor", cmd: "turn", value: r.deg }) }, r.deg + "°") : r.deg + "°"), h("td", null, r.modes.replace(/pactor /i, "")))));
+      const word = find.value.trim().toUpperCase(), wanted = rows.filter((r) => (!band.value || bandOf(r.khz) === band.value) && (!word || r.call.includes(word) || r.grid.toUpperCase().startsWith(word)));
+      body.replaceChildren(...wanted.slice(0, 200).map((r) => h("tr", null, h("td", null, h("button.link", { type: "button", onclick: () => take({ call: r.call, khz: r.khz, ...(packet && now.call === r.call && { via: now.via, shift: now.shift }) }) }, r.call)), h("td", null, r.khz.toLocaleString(lang, { minimumFractionDigits: 1 })), h("td", null, r.grid),
+        h("td", null, r.km === null ? "" : ctx.km(r.km)), h("td", null, r.deg === null ? "" : rotor.enabled ? h("button.link", { type: "button", title: t("turn"), onclick: () => command({ dev: "rotor", cmd: "turn", value: r.deg }) }, r.deg + "°") : r.deg + "°"), h("td", null, r.modes.replace(/pactor |packet /i, "")))));
     };
     const get = async (fresh) => {
       note.textContent = t("wlLoading");
       try {
         const answer = await api("GET", `gateways/${kind}${fresh ? "?fresh" : ""}`);
-        rows = answer.rows;
-        const bands = [...new Set(rows.map((r) => bandOf(r.khz)).filter(Boolean))].sort((a, b) => b - a);
-        band.replaceChildren(...options([["", `${t("band")}: ${t("all")}`], ...bands.map((b) => [String(b), b + " m"])], store.get("wlband", "")));
-        note.textContent = `${rows.length}, ${t("wxAt")} ${new Date(answer.time * 1000).toLocaleString(lang, { dateStyle: "short", timeStyle: "short" })}`;
+        const has = rig.caps?.bands; // a station on a band that this radio does not have is of no use
+        rows = has?.length ? answer.rows.filter((r) => has.includes(bandOf(r.khz))) : answer.rows;
+        hidden = answer.rows.length - rows.length;
+        const bands = [...new Set([...rows].sort((a, b) => a.khz - b.khz).map((r) => bandOf(r.khz)).filter(Boolean))];
+        band.replaceChildren(...options([["", `${t("band")}: ${t("all")}`], ...bands.map((b) => [b, b])], store.get("wlband", "")));
+        note.textContent = `${rows.length}, ${t("wxAt")} ${new Date(answer.time * 1000).toLocaleString(lang, { dateStyle: "short", timeStyle: "short" })}${hidden ? `. ${t("wlHidden")} ${hidden}` : ""}`;
         show();
       } catch (err) { note.textContent = fail(err.message); }
     };
-    const box = h("dialog.panel.wlwrite", { "aria-label": t("wlStation"), onclose: () => box.remove() }, h("form.stack.close", { onsubmit: (e) => { e.preventDefault(); take({ call: call.value.trim().toUpperCase(), khz: Number(khz.value.replace(",", ".")) || 0 }); } },
-      h("h2", null, t("wlStation")), h("p", null, t("wlStationN")), h("div.row.wlto", null, field(t("callsign"), call), field(t("wlFreq"), khz), h("button.b.main.low", { type: "submit" }, t("wlTake")), h("button.b.low", { type: "button", onclick: () => box.close() }, t("cancel"))), error,
+    const box = h("dialog.panel.wlwrite", { "aria-label": t("wlStation"), onclose: () => box.remove() }, h("form.stack.close", { onsubmit: (e) => { e.preventDefault(); take({ call: call.value.trim().toUpperCase(), khz: number(khz.value) || 0, ...(packet && { via: via.value, shift: number(shift.value || "0") }) }); } },
+      h("h2", null, t("wlStation")), h("p", null, t("wlStationN")), h("div.row.wlto", null, field(t("callsign"), call), field(t(packet ? "wlKhz" : "wlFreq"), khz), packet && [field(t("wlShift"), shift), field(t("wlVia"), via)], h("button.b.main.low", { type: "submit" }, t("wlTake")), h("button.b.low", { type: "button", onclick: () => box.close() }, t("cancel"))), packet && h("p", null, t("wlShiftN")), error,
       h("div.row.apart", null, h("div.row.wlseek", null, find, band), h("button.b.small", { type: "button", onclick: () => get(true) }, t("wlFresh"))), note,
-      h("div.scroll.wlgate", null, h("table.short", null, h("thead", null, h("tr", null, [t("callsign"), "kHz", "Locator", t("wlFar"), t("wlDeg"), "PACTOR"].map((x) => h("th", { scope: "col" }, x)))), body))));
+      h("div.scroll.wlgate", null, h("table.short", null, h("thead", null, h("tr", null, [t("callsign"), "kHz", "Locator", t("wlFar"), t("wlDeg"), packet ? "Bd" : "PACTOR"].map((x) => h("th", { scope: "col" }, x)))), body))));
     document.body.append(box);
     box.showModal();
     find.focus();
@@ -376,10 +380,13 @@ export function modemCards({ h, t, api, card, me, field, options, fail, portPick
     } catch (err) { found.replaceChildren(h("p.error", null, fail(err.message))); }
     check.disabled = false;
   } }, t("ptCheck"));
+  const k = s.modems.packet, packet = tick(k.enabled), speed = h("select.i", null, options([[1200, t("pk1200")], [300, t("pk300")]], k.speed)), loud = h("input.i", { type: "number", min: 1, max: 100, value: k.level, required: true }), delay = h("input.i", { type: "number", min: 100, max: 1000, step: 10, value: k.delay, required: true });
   const part = (name, on, ...rest) => h("fieldset.modem", null, h("div.row.apart", null, h("label.row", null, on || h("input", { type: "checkbox", disabled: true }), h("strong", null, name)), h("span.quiet", null, on ? "" : t("soon"))), rest);
-  return card("Modems", t("save"), async () => { s.modems = await api("PUT", "modems", { telnet: { enabled: telnet.checked }, pactor: values() }); },
+  return card("Modems", t("save"), async () => { s.modems = await api("PUT", "modems", { telnet: { enabled: telnet.checked }, pactor: values(), packet: { enabled: packet.checked, speed: Number(speed.value), level: Number(loud.value), delay: Number(delay.value) } }); },
     h("p", null, t("moN")), part(t("mo_telnet"), telnet, h("p", null, t("moTel")), me.sim && h("p", null, t("moSim"))),
     part("PACTOR", pactor, h("div.fields", null, field(t("model"), model), port.box, field(t("baud"), baud), field(t("ptLevel"), level), field(t("ptPsk"), psk), field(t("ptFsk"), fsk)), h("div.row", null, check), found,
       h("p", null, t("ptN")), h("p", null, t("ptLvlN")), h("p", null, t("ptRear")), me.sim && h("p", null, t("ptSim"))),
-    part("Packet Radio"), part("VARA HF"), part("VARA FM"));
+    part(t("mo_packet"), packet, h("div.fields", null, field(t("pkSpeed"), speed), field(t("pkLevel"), loud), field(t("pkDelay"), delay)), !me.sim && !s.direwolf && h("p.warn", null, t("pkMissing")),
+      h("p", null, t("pkN")), h("p", null, t("pkLvlN")), h("p", null, t("pkRear")), me.sim && h("p", null, t("pkSim"))),
+    part("VARA HF"), part("VARA FM"));
 }

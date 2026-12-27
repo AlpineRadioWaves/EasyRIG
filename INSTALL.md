@@ -103,7 +103,7 @@ Transmitting ends by itself when nobody has the page open, after six minutes wit
 2. In the settings under **Winlink** enter callsign and Winlink password. Each user has his own mailbox. The locator of the station needs 6 characters.
 3. On the page **WINLINK** write messages; they wait in the outbox. **Connect** sends them and fetches new ones.
 
-The connection goes over the internet (Telnet) or over radio with a PACTOR modem, see below. Packet radio and VARA follow. Administrators switch the modems on and off under **Modems**. The installer also downloads the program Pat for this, checked with its checksum.
+The connection goes over the internet (Telnet) or over radio with a PACTOR modem or packet radio, see below. VARA follows. Administrators switch the modems on and off under **Modems**. The installer also downloads the program Pat for this, checked with its checksum.
 
 In the simulation there are two choices: *Simulation* only has invented messages, *Telnet* connects to the real Winlink. For Macs with Apple silicon EasyRIG brings its own build of Pat, Rosetta is not needed.
 
@@ -119,6 +119,18 @@ For the modems of SCS: PTC-II, IIe, IIex, IIpro, IIusb, IIIusb, DR-7400, DR-7800
 6. Set the levels for PSK and FSK under **Modems** so that the ALC only just begins to move.
 
 During the connection the radio cannot be changed from the web page. EasyRIG silences the modem at once if the SWR is too high, somebody turns the dial, the transmitter stays on for more than 12 seconds or nobody has the page open for 60 seconds. If the page says that the modem does not answer, switch it off by hand.
+
+#### Packet radio
+
+The modem is the program Direwolf, which the installer sets up. It uses the sound card of the radio, a TNC is not needed. *So far tested between two Direwolfs without a radio, so begin with a dummy load and low power.*
+
+1. Under **Audio and spectrum** the sound card of the transceiver has to be chosen, and CAT has to work.
+2. In the settings under **Modems** switch packet radio on. 1200 Bd is for FM on VHF and UHF, 300 Bd for SSB on short wave. Nearly all stations of Winlink work on 2 m and 70 cm, which FTDX10 and FTDX101 do not have.
+3. Under **Transmit and safety** allow transmitting. The protections there apply to packet radio, too.
+4. On the page **WINLINK** choose packet radio and the station to call, and enter digipeaters if you need them. If the station listens on another frequency, enter the shift, for example `-7600` kHz on 70 cm. The transceiver needs split for this.
+5. The log shows how loud a station is received; about 50 is ideal. Set it with the output level of the radio for the sound card. Set the transmit level so that the signal does not sound distorted.
+
+While a connection is running, Direwolf can also be reached from your network, over a port that changes each time. EasyRIG still decides whether anything is transmitted. Do not open such ports to the internet.
 
 ### 10. SYSTEM: load, updates, restart, terminal
 
@@ -261,7 +273,7 @@ Das Senden endet von selbst, wenn niemand mehr die Seite offen hat, nach sechs M
 2. In den Einstellungen unter **Winlink** Rufzeichen und Winlink-Passwort eintragen. Jeder Benutzer hat sein eigenes Postfach. Der Locator der Station braucht 6 Stellen.
 3. Auf der Seite **WINLINK** Nachrichten schreiben, sie warten im Postausgang. **Verbinden** sendet sie und holt neue.
 
-Die Verbindung geht über das Internet (Telnet) oder über Funk mit einem PACTOR-Modem, siehe unten. Packet Radio und VARA folgen. Admins schalten die Modems unter **Modems** ein und aus. Das dafür nötige Programm Pat lädt die Installation mit und prüft es anhand der Prüfsumme.
+Die Verbindung geht über das Internet (Telnet) oder über Funk mit einem PACTOR-Modem oder Packet Radio, siehe unten. VARA folgt. Admins schalten die Modems unter **Modems** ein und aus. Das dafür nötige Programm Pat lädt die Installation mit und prüft es anhand der Prüfsumme.
 
 In der Simulation gibt es zwei Möglichkeiten: *Simulation* kennt nur erfundene Nachrichten, *Telnet* verbindet mit dem echten Winlink. Für Macs mit Apple Silicon bringt EasyRIG eine eigene Übersetzung von Pat mit, Rosetta ist nicht nötig.
 
@@ -277,6 +289,18 @@ Für die Modems von SCS: PTC-II, IIe, IIex, IIpro, IIusb, IIIusb, DR-7400, DR-78
 6. Die Pegel für PSK und FSK unter **Modems** so einstellen, dass die ALC gerade erst anfängt auszuschlagen.
 
 Während der Verbindung lässt sich der Transceiver auf der Webseite nicht verstellen. EasyRIG bringt das Modem sofort zum Schweigen, wenn das SWR zu hoch ist, jemand am Gerät dreht, der Sender länger als 12 Sekunden ansteht oder 60 Sekunden lang niemand die Seite offen hat. Meldet die Seite, dass das Modem nicht antwortet, das Modem bitte von Hand ausschalten.
+
+#### Packet Radio
+
+Das Modem ist das Programm Direwolf, die Installation richtet es ein. Es verwendet die Soundkarte des Transceivers, ein TNC ist nicht nötig. *Bisher nur zwischen zwei Direwolf ohne Funkgerät getestet, also bitte mit Dummyload und kleiner Leistung beginnen.*
+
+1. Unter **Audio und Spektrum** muss die Soundkarte des Transceivers gewählt sein, und CAT muss funktionieren.
+2. In den Einstellungen unter **Modems** Packet Radio einschalten. 1200 Bd ist für FM auf VHF und UHF, 300 Bd für SSB auf Kurzwelle. Fast alle Stationen von Winlink arbeiten auf 2 m und 70 cm, die FTDX10 und FTDX101 nicht haben.
+3. Unter **Senden und Schutz** das Senden erlauben. Der Schutz dort gilt auch für Packet Radio.
+4. Auf der Seite **WINLINK** Packet Radio und die Gegenstation wählen, bei Bedarf Digipeater eintragen. Hört die Station auf einer anderen Frequenz, die Ablage eintragen, zum Beispiel `-7600` kHz auf 70 cm. Der Transceiver braucht dafür Split.
+5. Das Protokoll zeigt, wie laut eine Station ankommt, ideal ist etwa 50. Einstellen lässt sich das am Transceiver mit dem Ausgangspegel für die Soundkarte. Den Sendepegel so wählen, dass das Signal nicht verzerrt klingt.
+
+Solange eine Verbindung läuft, ist Direwolf auch aus deinem Netzwerk erreichbar, über einen Port, der jedes Mal wechselt. Ob gesendet wird, entscheidet weiterhin EasyRIG. Solche Ports bitte nicht ins Internet öffnen.
 
 ### 10. SYSTEM: Auslastung, Updates, Neustart, Terminal
 
