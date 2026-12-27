@@ -364,6 +364,18 @@ class UpdateTest(unittest.TestCase):
         languages = {p.stem for p in (Path(easyrig.__file__).parent / "static" / "lang").glob("*.js")}
         self.assertEqual(set(updater.installed[0]["notes"]), languages)
 
+    def test_installation_guide_is_up_to_date(self):
+        """Every option of the installer and the names on the page have to be right in both languages."""
+        base = Path(easyrig.__file__).parent
+        english, german = (base.parent / "INSTALL.md").read_text("utf-8").split("\n## Deutsch\n")
+        options = set(re.findall(r"^      (--[a-z-]+)\)", (base.parent / "install.sh").read_text("utf-8"), re.M))
+        self.assertGreater(len(options), 5)
+        for lang, text in (("en", english), ("de", german)):
+            self.assertEqual(set(re.findall(r"(?<=[ `])--[a-z-]+", text)), options)
+            names = (base / "static" / "lang" / (lang + ".js")).read_text("utf-8")
+            for key in ("myStation", "saveCon", "antenna", "tSnd", "access", "tlsGet", "users"):
+                self.assertIn("**" + json.loads(re.search(r"^  %s: (.*),$" % key, names, re.M).group(1)), text)
+
     def test_every_text_in_every_language(self):
         folder, found = Path(easyrig.__file__).parent / "static", {}
         for path in (folder / "lang").glob("*.js"):
