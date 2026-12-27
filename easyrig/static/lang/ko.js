@@ -355,7 +355,7 @@ export default {
   addr1: "주소:포트",
   sdrNone: "SDR을 찾지 못했습니다. SDRplay는 먼저 제조사 드라이버가 필요합니다: sudo bash /opt/easyrig/install.sh --sdrplay",
   sdrTap: "연결 위치",
-  sdrAnt: "안테나 (주파수를 따라감)",
+  sdrAnt: "안테나 또는 무전기의 RF 출력 (주파수를 따라감)",
   sdrIf: "무전기의 IF 출력",
   sdrTapN: "IF 출력에서는 SDR이 중간 주파수에 머물지만 화면은 무전기를 따라갑니다.",
   sdrOff: "오프셋 (kHz, 컨버터)",
@@ -542,4 +542,7 @@ export default {
   e_loc_user: "이 사용자는 원격으로만 접속할 수 있으며 로컬 네트워크에서는 접속할 수 없습니다.",
   e_rem_self: "스스로 접속이 차단됩니다. 반대쪽에서만 할 수 있습니다.",
   e_git: "git 실행에 실패했습니다. EasyRIG 폴더에서 git pull을 직접 실행하면 메시지에 이유가 표시됩니다.",
+  fold: "접기",
+  unfold: "펼치기",
+  antOffN: "오프셋은 모든 주파수에 적용됩니다. 예: 안테나에 얼음이 붙은 경우.",
 };

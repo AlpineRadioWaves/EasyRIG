@@ -14,7 +14,7 @@ DEFAULTS = {
                 "iaru": "", "itu": "", "cq": "", "timezone": "", "units": "km"},
     "rig": {"model": 0, "maker": "", "name": "", "port": "", "baud": 0, "civ": ""},
     "rotor": {"enabled": False, "model": 0, "maker": "", "name": "", "port": "", "baud": 0, "stop": 180, "offset": 0, "beam": 60},
-    "antenna": {"enabled": False, "port": "", "range": "20", "step": 50, "follow": True, "variant": 0},
+    "antenna": {"enabled": False, "port": "", "range": "20", "step": 50, "follow": True, "variant": 0, "offset": 0, "offset_on": False},
     "audio": {"device": ""},
     "sdr": {"enabled": False, "device": "", "name": "", "tap": "antenna", "offset": 0, "if_freq": 9000, "flip": False, "gain": -1, "antenna": "",
             "direct": True, "span": 50000, "fixed": False},

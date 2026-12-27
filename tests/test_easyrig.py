@@ -1116,6 +1116,38 @@ class DeviceTest(unittest.IsolatedAsyncioTestCase):
         for bad in ({"cmd": "dir", "value": 7}, {"cmd": "x"}, {"cmd": "dir"}):
             self.assertEqual(await antenna.command(bad), "invalid")
 
+    async def test_beam_offset(self):
+        antenna, fake, radio = await self.beam()
+        radio.state["freq"] = 14100000
+        await self.until(lambda: antenna.state["note"] == "wait" or fake.khz == 14100)
+        radio.state["freq"] = 14200000
+        await self.until(lambda: antenna.state["khz"] == 14200)
+        # By hand, once: stays until the radio moves on.
+        self.assertEqual(await antenna.command({"cmd": "nudge", "value": 50}), "")
+        self.assertEqual(await antenna.command({"cmd": "nudge", "value": 25}), "")
+        await asyncio.sleep(2)
+        self.assertEqual((fake.khz, antenna.state["offset"]), (14275, 0))
+        # The offset takes that over and stays for the other frequencies.
+        self.assertEqual(await antenna.command({"cmd": "offset", "value": True}), "")
+        self.assertEqual(antenna.state["offset"], 75)
+        radio.state["freq"] = 21200000
+        await self.until(lambda: fake.khz == 21275)
+        self.assertEqual(await antenna.command({"cmd": "nudge", "value": -100}), "")
+        self.assertEqual((fake.khz, antenna.state["offset"], self.config["antenna"]["offset"]), (21175, -25, -25))
+        await antenna.command({"cmd": "nudge", "value": -100})
+        radio.state["freq"] = 14000000
+        await self.until(lambda: fake.khz == 13900)  # not below what the antenna can do
+        # Not while transmitting, and then nothing is remembered.
+        radio.state["ptt"] = True
+        self.assertEqual(await antenna.command({"cmd": "nudge", "value": 25}), "ant_tx")
+        self.assertEqual(await antenna.command({"cmd": "offset", "value": False}), "")
+        await asyncio.sleep(1)
+        self.assertEqual((fake.khz, antenna.state["offset"], antenna.state["offset_on"]), (13900, 0, False))
+        radio.state["ptt"] = False
+        await self.until(lambda: fake.khz == 14000)  # back to the radio
+        for bad in (33, "25", None, [25]):
+            self.assertEqual(await antenna.command({"cmd": "nudge", "value": bad}), "invalid")
+
     def test_beam_packets(self):
         for data in (b"", bytes(range(240, 256)), b"\xf5\xfa\xf6"):
             self.assertEqual(ultrabeam.Decoder().feed(b"xx" + ultrabeam.pack(5, 3, data)), [(5, 3, data)])

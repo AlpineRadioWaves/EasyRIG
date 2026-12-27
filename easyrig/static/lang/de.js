@@ -355,7 +355,7 @@ export default {
   addr1: "Adresse:Port",
   sdrNone: "Kein SDR gefunden. SDRplay braucht zuerst den Treiber des Herstellers: sudo bash /opt/easyrig/install.sh --sdrplay",
   sdrTap: "Angeschlossen an",
-  sdrAnt: "Antenne (zieht mit der Frequenz mit)",
+  sdrAnt: "Antenne oder RF-Ausgang des Transceivers (zieht mit der Frequenz mit)",
   sdrIf: "ZF-Ausgang des Transceivers",
   sdrTapN: "Am ZF-Ausgang bleibt das SDR auf der Zwischenfrequenz stehen, das Bild folgt trotzdem dem Transceiver.",
   sdrOff: "Versatz in kHz (Konverter)",
@@ -542,4 +542,7 @@ export default {
   e_loc_user: "Dieser Benutzer darf nur remote zugreifen, nicht aus dem lokalen Netzwerk.",
   e_rem_self: "Damit würdest du dich selbst aussperren. Das geht nur von der anderen Seite aus.",
   e_git: "git hat nicht geklappt. Bitte im Ordner von EasyRIG „git pull“ von Hand ausführen, die Meldung zeigt den Grund.",
+  fold: "Einklappen",
+  unfold: "Ausklappen",
+  antOffN: "Der Offset gilt für alle Frequenzen, zum Beispiel wenn die Antenne vereist ist.",
 };

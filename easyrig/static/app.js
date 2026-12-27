@@ -324,13 +324,34 @@ function gate() {
 // -- transceiver -----------------------------------------------------------
 
 /** onBand: what a band button does instead of the usual. */
-function rigPanel(onBand) {
+/** In FT8 it folds to one line and the page then uses the height of the window. */
+function slimRig(onBand, open) {
+  const at = h("strong.slimf"), what = h("span.quiet"), level = h("strong"), note = h("p.error.note", { role: "status" });
+  const pick = h("select.i.slim", { "aria-label": t("band"), onchange: () => onBand(pick.value) }, options(rig.caps.bands.map((b) => [b, b]), rig.band));
+  live.push(() => {
+    const m = rig.meters || {}, watts = m.RFPOWER_METER_WATTS, out = m.RFPOWER_METER;
+    at.textContent = showFreq(sending().freq || rig.freq);
+    what.textContent = [rig.caps.vfos && "VFO " + (rig.split ? rig.tx : rig.vfo), modeName(rig.mode), rig.split && "SPLIT"].filter(Boolean).join(", ");
+    if (document.activeElement !== pick) pick.value = rig.band;
+    level.textContent = !rig.ptt ? (rig.caps.smeter && rig.s !== null && rig.s !== undefined ? smeterText(rig.s) : "")
+      : ["TX", watts !== undefined ? Math.round(watts) + " W" : out !== undefined && Math.round(out * 100) + " %", m.SWR !== undefined && "SWR " + m.SWR.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })].filter(Boolean).join("  ");
+    level.classList.toggle("error", !!rig.ptt);
+    note.textContent = messageOf === "rig" ? message : "";
+    note.hidden = !note.textContent;
+  });
+  return h("section.panel.tight", { "aria-label": "Transceiver" }, h("div.row.apart", null, h("div.row.slimrow", null, at, what, pick), h("div.row.slimrow", null, level, open)), note);
+}
+
+function rigPanel(onBand, fold) {
   if (rig.status !== "online") {
     const reason = h("p");
     live.push(() => { reason.textContent = rig.status === "unset" ? t("noRigN") : t(rig.error ? "r_" + rig.error : "st_" + (rig.status || "connecting")); });
     return h("section.panel", null, h("h1", null, t("noRig")), reason,
       me.admin && h("div", null, h("button.b.main", { type: "button", onclick: () => { tab = "settings"; setting = "rig"; draw(); } }, t("goSet"))));
   }
+  const folded = fold && store.get("ftfold") === "1";
+  const flip = fold && h("button.b.small.flip", { type: "button", "aria-expanded": String(!folded), onclick: () => { store.set("ftfold", folded ? "" : "1"); draw(); app.querySelector(".flip")?.focus(); } }, `${t(folded ? "unfold" : "fold")} ${folded ? "▾" : "▴"}`);
+  if (folded) return slimRig(onBand, flip);
   const caps = rig.caps, note = h("p.error.note", { role: "status" });
   live.push(() => { note.textContent = messageOf === "rig" ? message : ""; note.hidden = !note.textContent; });
   return h("section.panel.tight", { "aria-label": "Transceiver" },
@@ -339,7 +360,7 @@ function rigPanel(onBand) {
       const b = h("button.b", { type: "button", onclick: () => (onBand ? onBand(name) : command({ cmd: "band", value: name })) }, name);
       live.push(() => press(b, rig.band === name));
       return b;
-    })),
+    }), flip),
     h("div.row.apart", null, modes(), vfos()),
     knobs(), tx.enabled && !onBand && transmitBar(), note);
 }
@@ -759,7 +780,7 @@ function targets(home) {
 }
 
 function rotorPanel() {
-  const at = h("span.big"), info = h("div.quiet"), body = h("div.stack.close"), off = h("p"), home = coordinates(me.station.locator || "");
+  const at = h("span.big"), info = h("div.quiet"), body = h("div.stack.close.turner"), off = h("p"), home = coordinates(me.station.locator || "");
   const where = (deg, radius) => [100 + radius * Math.sin(deg * Math.PI / 180), 100 - radius * Math.cos(deg * Math.PI / 180)].map((x) => x.toFixed(1));
   const line = (deg, from, to, attrs) => { const [x1, y1] = where(deg, from), [x2, y2] = where(deg, to); return g("line", { x1, y1, x2, y2, ...attrs }); };
   const lobes = g("g", {}), needle = g("g", {}), aim = g("g", {}), stop = g("g", {});
@@ -815,8 +836,15 @@ function antennaPanel() {
   });
   const follow = h("input", { type: "checkbox", onchange: (e) => send("follow", e.target.checked) });
   const tune = h("button.b", { type: "button", onclick: () => send("tune") });
+  // By hand, for example with ice on the elements; with "Offset" it stays for every frequency.
+  const nudges = [-100, -50, -25, 25, 50, 100].map((by) => {
+    const b = h("button.b.small", { type: "button", "aria-label": `${by} kHz`, onclick: () => send("nudge", by) }, (by > 0 ? "+" : "\u2212") + Math.abs(by));
+    live.push(() => { b.disabled = !antenna.khz || !!rig.ptt; });
+    return b;
+  });
+  const fixed = h("input", { type: "checkbox", onchange: (e) => send("offset", e.target.checked) }), much = h("strong");
   const retract = h("button.b", { type: "button", onclick: () => confirm(t("antAsk")) && send("retract") }, t("retract"));
-  const body = h("div.stack.close", null, h("div.equal", { role: "group", "aria-label": "Ultrabeam" }, sides), track, info, h("div.row.apart", null, h("label.row", null, follow, t("follow")), h("div.row", null, tune, retract)));
+  const body = h("div.stack.close", null, h("div.equal", { role: "group", "aria-label": "Ultrabeam" }, sides), h("div.equal.nudges", { role: "group", "aria-label": "kHz" }, nudges), h("div.row.apart", { title: t("antOffN") }, h("label.row", null, fixed, "Offset"), much), track, info, h("div.row.apart", null, h("label.row", null, follow, t("follow")), h("div.row", null, tune, retract)));
   live.push(() => {
     const online = antenna.status === "online", khz = Math.round((sending().freq || 0) / 1000);
     body.hidden = !online;
@@ -829,10 +857,13 @@ function antennaPanel() {
     track.hidden = !antenna.moving || antenna.progress === null;
     bar.style.width = (antenna.progress || 0) + "%";
     follow.checked = antenna.follow;
+    fixed.checked = antenna.offset_on;
+    much.textContent = antenna.offset_on ? `${antenna.offset > 0 ? "+" : antenna.offset < 0 ? "\u2212" : ""}${Math.abs(antenna.offset)} kHz` : "";
+    const goal = Math.max(antenna.range[0], Math.min(antenna.range[1], khz + (antenna.offset_on ? antenna.offset : 0)));
     const fits = rig.status === "online" && khz >= antenna.range[0] && khz <= antenna.range[1];
-    tune.hidden = !fits || antenna.moving || khz === antenna.khz;
+    tune.hidden = !fits || antenna.moving || goal === antenna.khz;
     tune.disabled = !!rig.ptt;
-    tune.textContent = `${t("antTune")} ${(khz / 1000).toFixed(3)}`;
+    tune.textContent = `${t("antTune")} ${(goal / 1000).toFixed(3)}`;
     retract.disabled = !antenna.khz || !!rig.ptt;
   });
   return h("section.panel.tight", { "aria-label": "Ultrabeam" }, h("div.row.apart", null, h("h2", null, "Ultrabeam"), at), off, body, panelNote("antenna"));
@@ -1253,11 +1284,11 @@ function digitalPage() {
     alcText.textContent = ft.sending || ft.tune ? `ALC ${Math.round(a)} %` : "";
   });
   const levels = h("section.panel.tight", null, h("h2", null, t("ftLevels")), h("div.knob", null, h("div", null, h("span", null, t("ftSlotRx")), rxText), capture, h("div.track", null, heard)),
-    h("div.knob", null, h("div", null, h("span", null, t("ftTxL")), alcText), slide("gain", 1), h("div.track", null, alc)), h("p", null, t("ftLvlN")));
+    h("div.knob", null, h("div", null, h("span", null, t("ftTxL")), alcText), slide("gain", 1), h("div.track", null, alc)), h("p.hint", null, t("ftLvlN")));
 
   const aside = side();
   aside.append(levels);
-  return [h("main", null, rigPanel((name) => ftDo("band", name)),
+  const page = h("main" + (rig.status === "online" && store.get("ftfold") === "1" ? ".compact" : ""), null, rigPanel((name) => ftDo("band", name), true),
     h("section.panel.tight", null, h("div.row.apart", null, h("div.row", null, modes, monitor), h("div.row.period", null, what, h("div.track", null, past), seconds)), box, h("div.scale", { "aria-hidden": true }, [200, 760, 1320, 1880, 2440, 3000].map((f) => h("span", null, f === HIGH ? f + " Hz" : f)))),
     h("div.pair", null, h("section.panel.tight", null, h("div.row.apart", null, h("h2", null, t("ftBand")), h("label.row", null, onlyCq, t("ftCq"))), all.view), h("section.panel.tight", null, title, mine.view, wait)),
     h("section.panel.tight", null, h("div.keys", null, go, halt, button(t("ftCall"), () => ftDo("cq")), tune, button(t("ftClear"), () => { ftFrom = ftLines.at(-1)?.id || 0; fill(); }), button(t("log"), () => ftDo("log", true))),
@@ -1265,7 +1296,18 @@ function digitalPage() {
     h("div.pair", null, h("section.panel.tight", null, h("div.row.apart", null, h("h2", null, t("ftWith")), about),
       h("div.two", null, field(t("callsign"), input("his", { maxlength: 12, class: "i strong", autocapitalize: "characters" })), field("Locator", input("his_grid", { maxlength: 6 })), field(t("ftReport"), input("report", { maxlength: 3 })), field(t("ftSlot"), slotPick),
         field("Tx Hz", number("tx_hz", 200, 2900)), field("Rx Hz", number("rx_hz", 200, 2900))), h("div.row", null, tick("auto"), tick("hold"), tick("first"))),
-    h("section.panel.tight", null, h("div.std", null, h("h2", null, t("ftStd")), h("span.quiet", null, t("ftNext")), h("span.quiet", null, t("ftNow")), std)))), aside];
+    h("section.panel.tight", null, h("div.std", null, h("h2", null, t("ftStd")), h("span.quiet", null, t("ftNext")), h("span.quiet", null, t("ftNow")), std))));
+  if (page.classList.contains("compact")) live.push(() => { // both windows take what is left of the height
+    if (!page.isConnected || innerWidth < 1000) { for (const win of [all, mine]) win.view.style.height = ""; return; }
+    const left = innerHeight - 12 - page.lastChild.getBoundingClientRect().bottom - scrollY, now = all.view.clientHeight, height = Math.max(120, Math.round(now + left));
+    if (Math.abs(height - now) < 2) return;
+    for (const win of [all, mine]) {
+      const down = win.view.scrollHeight - win.view.scrollTop - now < 40;
+      win.view.style.height = height + "px";
+      if (down) win.view.scrollTop = win.view.scrollHeight;
+    }
+  });
+  return [page, aside];
 }
 
 /** After a complete QSO, as in WSJT-X: log it? */

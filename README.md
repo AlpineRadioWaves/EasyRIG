@@ -10,6 +10,7 @@ Remote control of an amateur radio station in the browser: a Raspberry Pi (or an
 |---|---|
 | CAT control for all transceivers supported by Hamlib 4.7.2; the page only shows what the connected radio can do | |
 | FT8, FT4 and FT2 with automatic sequence as in WSJT-X, two windows, marks for new countries, asks before logging | |
+| UltraBeam: follows the transceiver, moves by hand in steps of 25, 50 and 100 kHz, offset for ice on the antenna | |
 | Access from outside the local network can be switched off, for each user local, remote or both | |
 | Load, updates, restart, power off and a terminal for the computer, in the settings under SYSTEM | |
 | Both VFOs and split; at radios with a second receiver (FTDX101, IC-7610, TS-990S and others) split sounds in stereo, VFO A left and VFO B right | |

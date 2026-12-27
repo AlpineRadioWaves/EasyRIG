@@ -355,7 +355,7 @@ export default {
   addr1: "Endereço:porta",
   sdrNone: "Nenhum SDR encontrado. O SDRplay precisa primeiro do controlador do fabricante: sudo bash /opt/easyrig/install.sh --sdrplay",
   sdrTap: "Ligado a",
-  sdrAnt: "Antena (acompanha a frequência)",
+  sdrAnt: "Antena ou saída RF do transcetor (acompanha a frequência)",
   sdrIf: "Saída FI do transcetor",
   sdrTapN: "Na saída FI o SDR fica na frequência intermédia, a imagem acompanha o transcetor na mesma.",
   sdrOff: "Desvio em kHz (conversor)",
@@ -542,4 +542,7 @@ export default {
   e_loc_user: "Este utilizador só pode aceder remotamente, não a partir da rede local.",
   e_rem_self: "Assim ficaria bloqueado. Só é possível a partir do outro lado.",
   e_git: "O git falhou. Execute «git pull» à mão na pasta do EasyRIG, a mensagem mostra o motivo.",
+  fold: "Recolher",
+  unfold: "Expandir",
+  antOffN: "O offset vale para todas as frequências, por exemplo com gelo na antena.",
 };

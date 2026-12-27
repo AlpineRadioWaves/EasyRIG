@@ -1,5 +1,76 @@
 [
   {
+    "version": "0.18.0",
+    "date": "2026-12-27",
+    "notes": {
+      "de": [
+        "Ultrabeam: Antenne mit Tasten um 25, 50 oder 100 kHz verstellen, „Offset“ behält die Abweichung für alle Frequenzen",
+        "FT8/FT4/FT2: Transceiver-Panel einklappbar, die Seite passt sich dann an die Fensterhöhe an",
+        "Externes SDR: Anschluss „Antenne oder RF-Ausgang des Transceivers“"
+      ],
+      "en": [
+        "Ultrabeam: buttons move the antenna by 25, 50 or 100 kHz, “Offset” keeps the difference for all frequencies",
+        "FT8/FT4/FT2: the transceiver panel can be folded, the page then adapts to the height of the window",
+        "External SDR: connection “Antenna or RF output of the transceiver”"
+      ],
+      "fr": [
+        "Ultrabeam : boutons pour décaler l’antenne de 25, 50 ou 100 kHz, « Offset » garde l’écart sur toutes les fréquences",
+        "FT8/FT4/FT2 : panneau de l’appareil repliable, la page s’adapte alors à la hauteur de la fenêtre",
+        "SDR externe : raccordement « Antenne ou sortie RF de l’appareil »"
+      ],
+      "es": [
+        "Ultrabeam: botones para mover la antena 25, 50 o 100 kHz, «Offset» conserva la diferencia en todas las frecuencias",
+        "FT8/FT4/FT2: panel del transceptor plegable, la página se adapta entonces a la altura de la ventana",
+        "SDR externo: conexión «Antena o salida RF del transceptor»"
+      ],
+      "pt": [
+        "Ultrabeam: botões para mover a antena 25, 50 ou 100 kHz, «Offset» mantém a diferença em todas as frequências",
+        "FT8/FT4/FT2: painel do transcetor recolhível, a página adapta-se então à altura da janela",
+        "SDR externo: ligação «Antena ou saída RF do transcetor»"
+      ],
+      "nl": [
+        "Ultrabeam: knoppen verstellen de antenne 25, 50 of 100 kHz, “Offset” behoudt het verschil voor alle frequenties",
+        "FT8/FT4/FT2: transceiverpaneel inklapbaar, de pagina past zich dan aan de vensterhoogte aan",
+        "Externe SDR: aansluiting “Antenne of RF-uitgang van de transceiver”"
+      ],
+      "da": [
+        "Ultrabeam: knapper flytter antennen 25, 50 eller 100 kHz, “Offset” bevarer forskellen på alle frekvenser",
+        "FT8/FT4/FT2: transceiverpanelet kan foldes sammen, siden tilpasser sig så vinduets højde",
+        "Ekstern SDR: tilslutning “Antenne eller transceiverens RF-udgang”"
+      ],
+      "sv": [
+        "Ultrabeam: knappar flyttar antennen 25, 50 eller 100 kHz, ”Offset” behåller skillnaden på alla frekvenser",
+        "FT8/FT4/FT2: transceiverpanelen kan fällas ihop, sidan anpassas då till fönstrets höjd",
+        "Extern SDR: anslutning ”Antenn eller transceiverns RF-utgång”"
+      ],
+      "nb": [
+        "Ultrabeam: knapper flytter antennen 25, 50 eller 100 kHz, «Offset» beholder forskjellen på alle frekvenser",
+        "FT8/FT4/FT2: transceiverpanelet kan foldes sammen, siden tilpasser seg da vindushøyden",
+        "Ekstern SDR: tilkobling «Antenne eller transceiverens RF-utgang»"
+      ],
+      "ru": [
+        "Ultrabeam: кнопки сдвигают антенну на 25, 50 или 100 кГц, «Offset» сохраняет разницу на всех частотах",
+        "FT8/FT4/FT2: панель трансивера сворачивается, страница подстраивается под высоту окна",
+        "Внешний SDR: подключение «Антенна или ВЧ-выход трансивера»"
+      ],
+      "zh": [
+        "Ultrabeam：可用按钮将天线调整 25、50 或 100 kHz，“Offset”在所有频率上保持该偏差",
+        "FT8/FT4/FT2：电台面板可收起，页面随之适应窗口高度",
+        "外置 SDR：连接方式“天线或电台的射频输出”"
+      ],
+      "ja": [
+        "Ultrabeam：ボタンでアンテナを 25・50・100 kHz ずらせます。「Offset」で差をすべての周波数で保持",
+        "FT8/FT4/FT2：無線機パネルを折りたたみ可能、ページがウィンドウの高さに合います",
+        "外付け SDR：接続「アンテナまたは無線機の RF 出力」"
+      ],
+      "ko": [
+        "Ultrabeam: 버튼으로 안테나를 25, 50, 100 kHz씩 이동, \"Offset\"은 모든 주파수에서 차이를 유지",
+        "FT8/FT4/FT2: 무전기 패널을 접을 수 있으며 페이지가 창 높이에 맞춰집니다",
+        "외부 SDR: 연결 \"안테나 또는 무전기의 RF 출력\""
+      ]
+    }
+  },
+  {
     "version": "0.17.0",
     "date": "2026-12-27",
     "notes": {

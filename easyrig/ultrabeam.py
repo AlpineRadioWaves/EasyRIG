@@ -22,6 +22,8 @@ log = logging.getLogger("easyrig.ultrabeam")
 STX, ETX, DLE = 0xF5, 0xFA, 0xF6
 RANGES = {"20": (13900, 54000), "40": (6900, 54000)}  # kHz: 6-20 m and 6-40 m
 STEPS = (0, 25, 50, 100)  # kHz, 0 = at once
+NUDGES = (-100, -50, -25, 25, 50, 100)  # kHz, by hand
+MOST = 1000  # kHz, largest offset
 # Two stop bits, RTS, pause per byte. DTR is always on, it switches the controller to this protocol.
 VARIANTS = ((True, True, 0), (False, True, 0), (True, True, 0.005), (True, False, 0))
 
@@ -168,8 +170,10 @@ class Ultrabeam:
     def _reset(self, status, error=""):
         conf = self.config["antenna"]
         self.state = {"enabled": conf["enabled"], "status": status, "error": error, "khz": 0, "dir": 0, "moving": False, "progress": None,
-                      "follow": conf["follow"], "note": "", "range": list(RANGES[conf["range"]])}
+                      "follow": conf["follow"], "offset": conf["offset"], "offset_on": conf["offset_on"], "note": "", "range": list(RANGES[conf["range"]])}
         self._hold, self._base, self._done = True, None, None  # move only after the radio changed its frequency
+        self._shift = 0  # by hand since the antenna last followed the radio
+        self._goal = 0
         self._seen = (0, 0.0)
         self._free = self._pause = self._gone = 0.0
         self.changed.set()
@@ -298,6 +302,11 @@ class Ultrabeam:
     def _transmitting(self):
         return self.rig.state["status"] == "online" and self.rig.state["ptt"]
 
+    def _target(self, khz):
+        """Where the antenna belongs for this frequency; with ice on it that is somewhere else."""
+        low, high = self.state["range"]
+        return max(low, min(high, khz + (self.state["offset"] if self.state["offset_on"] else 0)))
+
     async def _follow(self):
         """Move the antenna when the radio changed its frequency by more than the chosen step."""
         now, r, conf = time.monotonic(), self.rig.state, self.config["antenna"]
@@ -331,7 +340,7 @@ class Ultrabeam:
             self._put("note", note)
             return
         step = max(conf["step"], 1)
-        near = abs(khz - self.state["khz"]) < step
+        near = abs(self._target(khz) - self.state["khz"]) < step
         if self._hold:
             if self._base is None:
                 self._base = khz
@@ -350,13 +359,13 @@ class Ultrabeam:
         if self._done is not None and abs(khz - self._done) < step:
             return
         if self._done is None and near:
-            self._done = self.state["khz"]
+            self._done = khz + self.state["khz"] - self._target(khz)
             return
-        error = await self._set(khz)
+        error = await self._set(self._target(khz))
         if error:
             self._pause = now + 10
         else:
-            self._done = khz
+            self._done, self._shift = khz, 0
 
     # -- commands ---------------------------------------------------------
 
@@ -375,7 +384,57 @@ class Ultrabeam:
         low, high = self.state["range"]
         if not low <= khz <= high:
             return "ant_range"
-        return await self._move(3, struct.pack("<HB", khz, self.state["dir"] if direction is None else direction))
+        error = await self._move(3, struct.pack("<HB", khz, self.state["dir"] if direction is None else direction))
+        if not error:
+            self._goal = khz
+        return error
+
+    def _in_range(self):
+        """The frequency of the radio in kHz, None if the antenna does not cover it."""
+        khz = round(self.rig.tx_freq() / 1000) if self.rig.state["status"] == "online" else 0
+        return khz if self.state["range"][0] <= khz <= self.state["range"][1] else None
+
+    async def _nudge(self, by):
+        """A little up or down. With the offset switched on it stays for all other frequencies, too."""
+        if not self.state["khz"]:
+            return "ant_retracted"
+        khz, offset = self._in_range(), self.state["offset"] + by
+        fixed = self.state["offset_on"]
+        if fixed and abs(offset) > MOST:
+            return "ant_range"
+        # Several clicks in a row count from where the antenna is going, not from where it is at the moment.
+        now = self._goal if self.state["moving"] and self._goal else self.state["khz"]
+        error = await self._set(khz + offset if fixed and khz else now + by)
+        if error:
+            return error
+        if fixed:
+            self._keep(offset, True)
+        else:
+            self._shift += by
+        if khz:
+            self._hold, self._done = False, khz  # stays until the radio moves on
+        return ""
+
+    def _keep(self, offset, on):
+        self.config["antenna"].update(offset=offset, offset_on=on)
+        self.config.save()
+        self._put("offset", offset)
+        self._put("offset_on", on)
+
+    def _offset(self, on):
+        """Switched on, it takes over what was just set by hand. Switched off, the antenna goes back to the radio."""
+        if on == self.state["offset_on"]:
+            return
+        if on:
+            self._keep(max(-MOST, min(MOST, self._shift)), True)
+            self._shift = 0
+            return
+        moved = self.state["offset"]
+        self._keep(0, False)
+        if moved and self.state["follow"]:
+            self._hold, self._done = False, 0  # far away from any frequency, so it moves as soon as it may
+        else:
+            self._shift = moved
 
     async def command(self, msg):
         try:
@@ -387,6 +446,11 @@ class Ultrabeam:
                 return ""
             if self.state["status"] != "online":
                 return "ant_offline"
+            if msg["cmd"] == "offset":
+                self._offset(bool(msg["value"]))
+                return ""
+            if msg["cmd"] == "nudge":
+                return await self._nudge(msg["value"]) if msg["value"] in NUDGES else "invalid"
             if msg["cmd"] == "dir":
                 if msg["value"] not in (0, 1, 2):
                     return "invalid"
@@ -396,12 +460,15 @@ class Ultrabeam:
             if msg["cmd"] == "tune":  # to the frequency of the radio, now
                 if self.rig.state["status"] != "online":
                     return "offline"
-                khz = round(self.rig.tx_freq() / 1000)
-                error = await self._set(khz)
+                khz = self._in_range()
+                if khz is None:
+                    return "ant_range"
+                error = await self._set(self._target(khz))
                 if not error:
-                    self._hold, self._done = False, khz
+                    self._hold, self._done, self._shift = False, khz, 0
                 return error
             if msg["cmd"] == "retract":
+                self._shift = 0
                 return await self._move(2)
         except (KeyError, TypeError, ValueError):
             pass

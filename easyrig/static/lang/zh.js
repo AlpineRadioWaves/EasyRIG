@@ -355,7 +355,7 @@ export default {
   addr1: "地址:端口",
   sdrNone: "未找到 SDR。SDRplay 需要先安装制造商的驱动程序：sudo bash /opt/easyrig/install.sh --sdrplay",
   sdrTap: "连接到",
-  sdrAnt: "天线（跟随频率）",
+  sdrAnt: "天线或电台的射频输出（跟随频率）",
   sdrIf: "电台的中频输出",
   sdrTapN: "连接中频输出时，SDR 停留在中频上，画面仍会跟随电台。",
   sdrOff: "偏移（kHz，变频器）",
@@ -542,4 +542,7 @@ export default {
   e_loc_user: "该用户只能远程访问，不能从本地网络访问。",
   e_rem_self: "这样会把您自己锁在外面，只能从另一侧进行此操作。",
   e_git: "git 操作失败。请在 EasyRIG 文件夹中手动执行 git pull，消息会显示原因。",
+  fold: "收起",
+  unfold: "展开",
+  antOffN: "偏移对所有频率有效，例如天线结冰时。",
 };

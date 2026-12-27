@@ -355,7 +355,7 @@ export default {
   addr1: "アドレス:ポート",
   sdrNone: "SDR が見つかりません。SDRplay には先にメーカーのドライバーが必要です：sudo bash /opt/easyrig/install.sh --sdrplay",
   sdrTap: "接続先",
-  sdrAnt: "アンテナ（周波数に追従）",
+  sdrAnt: "アンテナまたは無線機の RF 出力（周波数に追従）",
   sdrIf: "無線機の IF 出力",
   sdrTapN: "IF 出力では SDR は中間周波数のままですが、画面は無線機に追従します。",
   sdrOff: "オフセット（kHz、コンバーター）",
@@ -542,4 +542,7 @@ export default {
   e_loc_user: "このユーザーはリモートからのみ接続でき、ローカルネットワークからは接続できません。",
   e_rem_self: "自分自身が締め出されます。反対側からのみ操作できます。",
   e_git: "git に失敗しました。EasyRIG のフォルダーで git pull を手動で実行してください。メッセージに理由が表示されます。",
+  fold: "折りたたむ",
+  unfold: "広げる",
+  antOffN: "オフセットはすべての周波数に適用されます（アンテナの着氷時など）。",
 };

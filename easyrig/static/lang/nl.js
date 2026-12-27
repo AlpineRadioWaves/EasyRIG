@@ -355,7 +355,7 @@ export default {
   addr1: "Adres:poort",
   sdrNone: "Geen SDR gevonden. SDRplay heeft eerst het stuurprogramma van de fabrikant nodig: sudo bash /opt/easyrig/install.sh --sdrplay",
   sdrTap: "Aangesloten op",
-  sdrAnt: "Antenne (volgt de frequentie)",
+  sdrAnt: "Antenne of RF-uitgang van de transceiver (volgt de frequentie)",
   sdrIf: "MF-uitgang van de transceiver",
   sdrTapN: "Op de MF-uitgang blijft de SDR op de middenfrequentie staan, het beeld volgt toch de transceiver.",
   sdrOff: "Verschuiving in kHz (converter)",
@@ -542,4 +542,7 @@ export default {
   e_loc_user: "Deze gebruiker heeft alleen toegang op afstand, niet vanuit het lokale netwerk.",
   e_rem_self: "Hiermee zou je jezelf buitensluiten. Dat kan alleen vanaf de andere kant.",
   e_git: "git is mislukt. Voer in de map van EasyRIG “git pull” met de hand uit, de melding toont de reden.",
+  fold: "Inklappen",
+  unfold: "Uitklappen",
+  antOffN: "De offset geldt voor alle frequenties, bijvoorbeeld bij ijs op de antenne.",
 };

@@ -263,3 +263,38 @@ table.ft { width: 100%; min-width: 0; font: 12.5px/1.35 "DejaVu Sans Mono", Menl
 .std .b.up { border-color: var(--accent); color: var(--accent); }
 .std input[type=radio] { justify-self: center; width: 18px; height: 18px; accent-color: var(--accent); }
 .advice { border: 2px solid var(--accent); border-radius: 6px; padding: 14px 16px; display: grid; gap: 8px; }
+.nudges { gap: 4px; }
+.nudges .b { padding: 0 2px; font-variant-numeric: tabular-nums; }
+.flip { margin-left: auto; }
+.slimrow { gap: 4px 16px; }
+.slimf { font-size: 24px; color: var(--accent); font-variant-numeric: tabular-nums; }
+main.compact { gap: 10px; }
+.compact .pair { gap: 10px; }
+.compact .panel.tight { padding: 10px 16px; gap: 8px; }
+.compact .b { min-height: 34px; }
+.compact .i { height: 32px; }
+.compact .i.strong { font-size: 16px; }
+.compact .ftfall { height: 90px; }
+.compact .note:empty, .compact .waiting:empty { display: none; }
+@media (min-width: 1000px) {
+  .compact .two { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 10px; }
+  .compact .std { gap: 4px 10px; }
+  .compact .std .i, .compact .std .b { height: 28px; min-height: 28px; }
+}
+@media (min-width: 1000px) {
+  #app:has(main.compact) { padding: 8px 20px 12px; gap: 10px; }
+  .page:has(main.compact) { gap: 10px 12px; }
+  .compact + aside { gap: 10px; }
+  .compact + aside .panel { padding: 8px 16px; gap: 6px; }
+  .compact + aside .stack.close { gap: 6px; }
+  .compact + aside .b { min-height: 32px; }
+  .compact + aside .i { height: 32px; }
+  .compact + aside .clock strong { font-size: 22px; }
+  .compact + aside .turner { display: grid; grid-template-columns: 150px 1fr; gap: 6px 14px; align-items: center; }
+  .compact + aside .turner > :not(.dial, .places) { grid-column: 1 / -1; }
+  .compact + aside .turner > .dial { width: 150px; }
+  .compact + aside .turner > .places { grid-template-columns: 1fr 1fr; grid-row: 1; grid-column: 2; }
+  .compact + aside .knob input { height: 20px; }
+  .compact + aside .knob .track { height: 8px; min-height: 0; }
+  .compact + aside .panel > p.hint { display: none; }
+}

@@ -355,7 +355,7 @@ export default {
   addr1: "Adresse:port",
   sdrNone: "Ingen SDR fundet. SDRplay kræver først producentens driver: sudo bash /opt/easyrig/install.sh --sdrplay",
   sdrTap: "Tilsluttet",
-  sdrAnt: "Antenne (følger frekvensen)",
+  sdrAnt: "Antenne eller transceiverens RF-udgang (følger frekvensen)",
   sdrIf: "Transceiverens MF-udgang",
   sdrTapN: "På MF-udgangen bliver SDR'en på mellemfrekvensen, billedet følger alligevel transceiveren.",
   sdrOff: "Forskydning i kHz (konverter)",
@@ -542,4 +542,7 @@ export default {
   e_loc_user: "Denne bruger har kun fjernadgang, ikke fra det lokale netværk.",
   e_rem_self: "Så ville du låse dig selv ude. Det er kun muligt fra den anden side.",
   e_git: "git mislykkedes. Kør “git pull” i EasyRIG-mappen i hånden, meddelelsen viser hvorfor.",
+  fold: "Fold sammen",
+  unfold: "Fold ud",
+  antOffN: "Offset gælder for alle frekvenser, for eksempel ved is på antennen.",
 };

@@ -355,7 +355,7 @@ export default {
   addr1: "Address:port",
   sdrNone: "No SDR found. SDRplay first needs the driver of its maker: sudo bash /opt/easyrig/install.sh --sdrplay",
   sdrTap: "Connected to",
-  sdrAnt: "Antenna (follows the frequency)",
+  sdrAnt: "Antenna or RF output of the transceiver (follows the frequency)",
   sdrIf: "IF output of the transceiver",
   sdrTapN: "At the IF output the SDR stays on the intermediate frequency, the picture still follows the transceiver.",
   sdrOff: "Offset in kHz (converter)",
@@ -542,4 +542,7 @@ export default {
   e_loc_user: "This user may only connect remotely, not from the local network.",
   e_rem_self: "This would lock yourself out. It is only possible from the other side.",
   e_git: "git failed. Please run “git pull” by hand in the folder of EasyRIG, its message shows why.",
+  fold: "Fold",
+  unfold: "Unfold",
+  antOffN: "The offset applies to all frequencies, for example when there is ice on the antenna.",
 };

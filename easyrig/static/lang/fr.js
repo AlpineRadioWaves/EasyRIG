@@ -355,7 +355,7 @@ export default {
   addr1: "Adresse:port",
   sdrNone: "Aucun SDR trouvé. SDRplay nécessite d’abord le pilote du fabricant : sudo bash /opt/easyrig/install.sh --sdrplay",
   sdrTap: "Raccordé à",
-  sdrAnt: "Antenne (suit la fréquence)",
+  sdrAnt: "Antenne ou sortie RF de l’appareil (suit la fréquence)",
   sdrIf: "Sortie FI de l’appareil",
   sdrTapN: "À la sortie FI, le SDR reste sur la fréquence intermédiaire, l’image suit quand même l’appareil.",
   sdrOff: "Décalage en kHz (convertisseur)",
@@ -542,4 +542,7 @@ export default {
   e_loc_user: "Cet utilisateur ne peut se connecter qu’à distance, pas depuis le réseau local.",
   e_rem_self: "Vous vous excluriez vous-même. Ce n’est possible que de l’autre côté.",
   e_git: "git a échoué. Exécutez « git pull » à la main dans le dossier d’EasyRIG, le message indique la raison.",
+  fold: "Replier",
+  unfold: "Déplier",
+  antOffN: "Le décalage vaut pour toutes les fréquences, par exemple si l’antenne est givrée.",
 };
