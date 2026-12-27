@@ -227,7 +227,7 @@ function draw() {
   spectrum.wanted = false;
   setTimeout(() => { if (watched && !spectrum.wanted) spectrum.close(); });
   if (!me.login) { receiver.on && receiver.stop(); app.replaceChildren(...gate()); return; }
-  const pages = { station: stationPage, digital: digitalPage, cluster: clusterPage, log: logPage, settings: settingsPage, about: aboutPage };
+  const pages = { station: stationPage, digital: digitalPage, cluster: clusterPage, log: logPage, weather: weatherPage, settings: settingsPage, about: aboutPage };
   const status = h("span");
   live.push(() => { status.textContent = `${rig.name || "Transceiver"} ${t("st_" + (rig.status || "connecting"))}`; });
   const picker = languagePicker();
@@ -235,8 +235,8 @@ function draw() {
   // Club station: a user sees the rest of his time, the administrator who is at the station.
   const time = h("span.time", { role: "timer" });
   live.push(() => {
-    const left = secondsLeft(), who = me.admin ? turn?.user : me.user;
-    time.hidden = !me.club || !who;
+    const left = secondsLeft(), who = me.admin && turn?.user ? `${t("atSt")} ${turn.user}` : "";
+    time.hidden = !me.club || !turn?.user;
     time.textContent = [who, left === null ? "" : `${t("left")} ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")}`].filter(Boolean).join(", ");
     time.classList.toggle("soon", left !== null && left < 300);
   });
@@ -246,10 +246,79 @@ function draw() {
   app.replaceChildren(
     h("header", null, h("div.brand", null, "Easy", h("span", null, "RIG")),
       h("nav", null, tabs().map(([id, name]) => h("button", { type: "button", "aria-current": tab === id ? "page" : null, onclick: () => { tab = id; draw(); } }, name))),
-      h("div.status", null, me.sim && h("span.tag", null, t("sim")), status, time, picker, out)),
+      h("div.status", null, me.sim && h("span.tag", null, t("sim")), status, h("span.who", null, `${t("inAs")} `, h("strong", null, me.user)), time, picker, out)),
     lost,
     h("div.page", null, ...(pages[tab] || laterPage)()));
   update();
+}
+
+// -- space weather ----------------------------------------------------------
+
+const WX_WORDS = ["quiet", "unsettled", "active"];
+function weatherPage() {
+  const box = h("div.stack.weather", null, h("section.panel", null, h("h1", null, t("wx")), h("p", null, t("wxLoad"))));
+  const load = async () => {
+    try {
+      const w = await api("GET", "weather");
+      if (box.isConnected) box.replaceChildren(...weatherPanels(w));
+    } catch (err) {
+      if (box.isConnected && !box.querySelector(".wxbands")) box.replaceChildren(h("section.panel", null, h("h1", null, t("wx")), h("p.error", null, fail(err.message)), h("div", null, h("button.b", { type: "button", onclick: load }, t("wxAgain")))));
+    }
+  };
+  setTimeout(load);
+  const timer = setInterval(() => { if (box.isConnected) load(); else clearInterval(timer); }, 600000);
+  return [h("main", null, rigPanel(), box), side()];
+}
+
+function weatherPanels(w) {
+  const n = (v, unit = "") => (v === null || v === undefined ? "\u2013" : v.toLocaleString(lang) + (unit && " " + unit));
+  const item = (name, value, note, look) => h("div.wx", null, h("dt", null, name), h("dd.value" + (look ? "." + look : ""), null, value), note && h("dd.quiet", null, note));
+  const mark = (word) => (word ? h("span.rate." + word, null, t("wx_" + word)) : "\u2013");
+  const bands = h("section.panel.wxbands", null, h("div.row.apart", null, h("h1", null, t("wxBands")), h("span.quiet", null, `${t("wxAt")} ${new Date(w.at * 1000).toISOString().slice(11, 16)} UTC`)),
+    h("table.short.rates", null, h("thead", null, h("tr", null, h("th", { scope: "col" }, t("band")), h("th", { scope: "col" }, "☀ " + t("wxDay")), h("th", { scope: "col" }, "☾ " + t("wxNight")))),
+      h("tbody", null, w.bands.map(([name, day, night]) => h("tr", null, h("th", { scope: "row" }, name.replaceAll("m", " m").replace("-", " \u2013 ")), h("td", null, mark(day)), h("td", null, mark(night)))))),
+    !w.place && h("p.error", null, t("wxNoLoc")), h("p", null, t("wxHow")));
+  const wild = w.storm?.startsWith("G"), radio = /^[MX]/.test(w.xray || "");
+  const sun = h("section.panel", null, h("h2", null, t("wxSun")), h("dl.wxs", null,
+    item(t("wxSsn"), n(w.ssn), t("wxUp")), item(t("wxFlux"), n(w.flux), "10,7 cm. ".replace(",", (1.1).toLocaleString(lang)[1]) + t("wxUp")),
+    item(t("wxStorm"), !w.storm ? "\u2013" : WX_WORDS.includes(w.storm) ? t("wx_" + w.storm) : w.storm, "NOAA G1 \u2013 G5", wild && "alert"),
+    item(t("wxWind"), n(w.wind, "km/s"), t("wxDown")), item(t("wxNoise"), w.noise || "\u2013", t("wxNoiseN"))));
+  const more = h("section.panel", null, h("h2", null, t("wxMore")), h("dl.wxs", null,
+    item("A-Index", n(w.a), t("wxDown")), item("Kp-Index", n(w.kp), "0 \u2013 9. " + t("wxDown"), w.kp >= 4.67 && "alert"), item(t("wxXray"), w.xray || "\u2013", t("wxXrayN"), radio && "alert"),
+    item("foF2", n(w.fof2, "MHz"), t("wxFoN")), item("MUF 3000 km", n(w.muf, "MHz"), t("wxMufN")), item(t("wxBz"), n(w.bz, "nT"), t("wxBzN")),
+    item(t("wxProt"), n(w.protons, "pfu"), t("wxProtN"), w.protons >= 10 && "alert"), item(t("wxElec"), n(w.electrons), "\u2265 2 MeV"), item("304 Å", n(w.euv, "µW/m²"), t("wxEuvN")),
+    item(t("wxAur"), n(w.power, "GW"), t("wxDown")), item(t("wxLat"), n(w.oval, "°").replace(" °", "°"), t("wxLatN"))));
+  return [h("div.cols", null, bands, sun), trendPanel(w), more, h("p.quiet", null, t("wxSrc"), " ", h("a", { href: "https://www.swpc.noaa.gov/", target: "_blank", rel: "noreferrer" }, "NOAA Space Weather Prediction Center"))];
+}
+
+/** Two charts on one time axis: solar flux as a line, the daily peak of Kp as bars. Hollow is the forecast. */
+function trendPanel(w) {
+  const days = w.trend, W = 1000, left = 44, right = 8, step = (W - left - right) / days.length, x = (i) => left + step * (i + 0.5);
+  if (!days.length) return false;
+  const flux = days.flatMap((d) => [d.flux, d.flux_f]).filter((v) => v !== null), low = Math.floor(Math.min(...flux, 100) / 20) * 20, high = Math.ceil(Math.max(...flux, 101) / 20) * 20;
+  const yf = (v) => 170 - (v - low) / (high - low) * 150, yk = (v) => 330 - v / 9 * 110;
+  const label = (text, at, y, anchor) => g("text", { x: at, y, "text-anchor": anchor, class: "axis" }, text), date = (d) => new Date(d + "T00:00Z").toLocaleDateString(lang, { day: "numeric", month: "numeric", timeZone: "UTC" });
+  const grid = (y, text) => [g("line", { x1: left, x2: W - right, y1: y, y2: y, class: "gridline" }), label(text, left - 6, y + 4, "end")];
+  const every = Math.max(20, Math.ceil((high - low) / 100) * 20), marks = [];
+  for (let v = low; v <= high; v += every) marks.push(...grid(yf(v), v));
+  for (const v of [0, 5, 9]) marks.push(...grid(yk(v), v));
+  const line = (key, look) => g("polyline", { class: look, points: days.map((d, i) => (d[key] === null ? "" : `${x(i)},${yf(d[key]).toFixed(1)}`)).filter(Boolean).join(" ") });
+  const dots = days.flatMap((d, i) => [d.flux !== null && g("circle", { cx: x(i), cy: yf(d.flux), r: 4, class: "fluxdot" }), d.flux_f !== null && g("circle", { cx: x(i), cy: yf(d.flux_f), r: 4, class: "fluxdot fore" })]).filter(Boolean);
+  const bars = days.map((d, i) => { const v = d.kp ?? d.kp_f; return v === null ? null : g("rect", { x: x(i) - step / 2 + 2, width: step - 4, y: yk(v), height: Math.max(1, 330 - yk(v)), rx: 2, class: "kpbar" + (v >= 4.67 ? " wild" : "") + (d.kp === null ? " fore" : "") }); }).filter(Boolean);
+  const now = days.findIndex((d) => d.day === w.today), names = days.map((d, i) => (i % 5 === now % 5 ? label(i === now ? t("wxToday") : date(d.day), x(i), 350, "middle") : null)).filter(Boolean);
+  const info = h("p.quiet", { role: "status" }), pointer = g("line", { y1: 20, y2: 330, class: "pointer" });
+  const show = (i) => {
+    const d = days[i], f = d.flux ?? d.flux_f, k = d.kp ?? d.kp_f, say = (v, old) => (v === null ? "\u2013" : `${v.toLocaleString(lang)}${old === null ? ` (${t("wxFore")})` : ""}`);
+    pointer.setAttribute("x1", x(i));
+    pointer.setAttribute("x2", x(i));
+    info.textContent = `${new Date(d.day + "T00:00Z").toLocaleDateString(lang, { timeZone: "UTC" })}: ${t("wxFlux")} ${say(f, d.flux)}, Kp ${say(k, d.kp)}`;
+  };
+  const chart = g("svg", { viewBox: `0 0 ${W} 358`, class: "trend", role: "img", tabindex: 0, "aria-label": t("wxTrend") }, ...marks, pointer, ...bars, line("flux_f", "fluxline fore"), line("flux", "fluxline"), ...dots, ...names);
+  let at = Math.max(0, now);
+  chart.addEventListener("pointermove", (e) => { const r = chart.getBoundingClientRect(); at = Math.max(0, Math.min(days.length - 1, Math.floor(((e.clientX - r.left) / r.width * W - left) / step))); show(at); });
+  chart.addEventListener("keydown", (e) => { const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (by) { e.preventDefault(); at = Math.max(0, Math.min(days.length - 1, at + by)); show(at); } });
+  show(at);
+  return h("section.panel", null, h("div.row.apart", null, h("h2", null, t("wxTrend")), h("div.legend", null, h("span", null, h("i.lf"), t("wxFlux")), h("span", null, h("i.lk"), t("wxKpDay")), h("span", null, h("i.lh"), t("wxFore")))), h("div.trendbox", null, chart), info);
 }
 
 function laterPage() {
@@ -295,6 +364,21 @@ function gate() {
   const button = h("button.b.main", { type: "submit" }, t(first ? "start" : "login"));
   const user = input({ type: "text", name: "username", autocomplete: "username", autocapitalize: "none", spellcheck: "false" }), stay = h("input", { type: "checkbox" });
   if (me.why?.error && me.why.error !== "login") note.textContent = refusal(me.why);
+  // The station is in use: say so before anybody types a password. Who it is stays secret here.
+  const busy = h("p.busy", { role: "status", hidden: true });
+  let taken = null, since = 0;
+  const ask = async () => { try { taken = (await api("GET", "busy")).busy; since = performance.now(); } catch { taken = null; } };
+  const count = () => {
+    busy.hidden = !taken;
+    if (!taken) return;
+    const left = taken.seconds === null || taken.seconds === undefined ? null : Math.max(0, taken.seconds - (performance.now() - since) / 1000);
+    busy.textContent = [t(taken.admin ? "busyAdm" : "busyN"), left !== null && `${t("busyLeft")} ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")} min.`].filter(Boolean).join(" ");
+  };
+  if (me.club && !first) {
+    ask().then(count);
+    let n = 0;
+    const timer = setInterval(async () => { if (!busy.isConnected) { clearInterval(timer); return; } if (++n % 10 === 0) await ask(); count(); }, 1000);
+  }
   if (me.why?.done) { note.textContent = t("pwDone"); note.className = "note good"; }
   const form = h("form.panel", {
     onsubmit: async (e) => {
@@ -314,7 +398,7 @@ function gate() {
     },
   },
     h("div.row.apart", null, h("div.brand", null, "Easy", h("span", null, "RIG")), (() => { const p = languagePicker(); p.style.width = "auto"; return p; })()),
-    first && h("h1", null, t("firstT")), first && h("p", null, t("firstN")),
+    busy, first && h("h1", null, t("firstT")), first && h("p", null, t("firstN")),
     me.club ? field(t("tpUser"), user) : h("input", { type: "text", name: "username", value: "easyrig", autocomplete: "username", hidden: true }),
     first && field(t("code"), code), field(t(first ? "pwNew" : "pw"), visible(one)), first && field(t("pwAgain"), visible(two)), h("label.row", null, stay, t("stay")), note, button,
     !first && me.reset && h("button.link", { type: "button", onclick: () => { forgotten = "ask"; draw(); } }, t("forgot")));
@@ -324,6 +408,18 @@ function gate() {
 // -- transceiver -----------------------------------------------------------
 
 /** onBand: what a band button does instead of the usual. */
+/** Close to the limit of the band, or beyond it. While transmitting it is a big one. */
+function edgeNote() {
+  const note = h("p.edge", { role: "alert" });
+  live.push(() => {
+    note.hidden = !tx.edge;
+    if (!tx.edge) return;
+    note.textContent = t("edge_" + tx.edge);
+    note.className = "edge" + (tx.edge === "near" ? "" : " over") + (rig.ptt ? " keyed" : "");
+  });
+  return note;
+}
+
 /** In FT8 it folds to one line and the page then uses the height of the window. */
 function slimRig(onBand, open) {
   const at = h("strong.slimf"), what = h("span.quiet"), level = h("strong"), note = h("p.error.note", { role: "status" });
@@ -339,7 +435,7 @@ function slimRig(onBand, open) {
     note.textContent = messageOf === "rig" ? message : "";
     note.hidden = !note.textContent;
   });
-  return h("section.panel.tight", { "aria-label": "Transceiver" }, h("div.row.apart", null, h("div.row.slimrow", null, at, what, pick), h("div.row.slimrow", null, level, open)), note);
+  return h("section.panel.tight", { "aria-label": "Transceiver" }, h("div.row.apart", null, h("div.row.slimrow", null, at, what, pick), h("div.row.slimrow", null, level, open)), edgeNote(), note);
 }
 
 function rigPanel(onBand, fold) {
@@ -355,7 +451,7 @@ function rigPanel(onBand, fold) {
   const caps = rig.caps, note = h("p.error.note", { role: "status" });
   live.push(() => { note.textContent = messageOf === "rig" ? message : ""; note.hidden = !note.textContent; });
   return h("section.panel.tight", { "aria-label": "Transceiver" },
-    h("div.top", null, frequency("A"), caps.vfos && frequency("B"), meters()),
+    h("div.top", null, frequency("A"), caps.vfos && frequency("B"), meters()), edgeNote(),
     h("div.row", { role: "group", "aria-label": t("band") }, caps.bands.map((name) => {
       const b = h("button.b", { type: "button", onclick: () => (onBand ? onBand(name) : command({ cmd: "band", value: name })) }, name);
       live.push(() => press(b, rig.band === name));

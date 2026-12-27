@@ -1,5 +1,89 @@
 [
   {
+    "version": "0.19.0",
+    "date": "2026-12-27",
+    "notes": {
+      "de": [
+        "Neuer Tab FUNKWETTER: Bewertung der KW-Bänder für deinen Standort, Sonne und Erdmagnetfeld, Verlauf und 27-Tage-Vorhersage von NOAA",
+        "Warnung, wenn das Signal knapp an der Bandgrenze liegt oder darüber hinausragt, je nach Betriebsart",
+        "Rechts oben steht, wer angemeldet ist",
+        "Das Anmeldefenster zeigt, wenn die Station gerade verwendet wird und wie lange noch"
+      ],
+      "en": [
+        "New tab for space weather: rating of the HF bands for your location, sun and geomagnetic field, history and 27-day forecast from NOAA",
+        "Warning when the signal is close to the band limit or reaches beyond it, depending on the mode",
+        "The top right shows who is logged in",
+        "The login page shows when the station is in use and for how long"
+      ],
+      "fr": [
+        "Nouvel onglet météo spatiale : évaluation des bandes HF pour votre position, soleil et champ géomagnétique, évolution et prévision à 27 jours de la NOAA",
+        "Avertissement quand le signal est proche de la limite de bande ou la dépasse, selon le mode",
+        "L’utilisateur connecté est affiché en haut à droite",
+        "La page de connexion indique si la station est utilisée et pour combien de temps"
+      ],
+      "es": [
+        "Nueva pestaña de meteorología espacial: valoración de las bandas de HF para su ubicación, sol y campo geomagnético, evolución y pronóstico de 27 días de la NOAA",
+        "Aviso cuando la señal está cerca del límite de banda o lo sobrepasa, según el modo",
+        "Arriba a la derecha se ve quién está conectado",
+        "La página de acceso indica si la estación está en uso y por cuánto tiempo"
+      ],
+      "pt": [
+        "Novo separador de meteorologia espacial: avaliação das bandas de HF para a sua localização, sol e campo geomagnético, evolução e previsão de 27 dias da NOAA",
+        "Aviso quando o sinal está perto do limite da banda ou o ultrapassa, conforme o modo",
+        "No canto superior direito vê-se quem tem sessão iniciada",
+        "A página de entrada indica se a estação está em uso e por quanto tempo"
+      ],
+      "nl": [
+        "Nieuw tabblad ruimteweer: beoordeling van de HF-banden voor jouw locatie, zon en aardmagnetisch veld, verloop en 27-daagse verwachting van NOAA",
+        "Waarschuwing als het signaal dicht bij de bandgrens ligt of eroverheen komt, afhankelijk van de mode",
+        "Rechtsboven staat wie is aangemeld",
+        "De aanmeldpagina toont of het station in gebruik is en hoe lang nog"
+      ],
+      "da": [
+        "Ny fane med rumvejr: vurdering af HF-båndene for din placering, sol og jordmagnetfelt, forløb og 27-dages prognose fra NOAA",
+        "Advarsel når signalet er tæt på båndgrænsen eller går ud over den, afhængigt af mode",
+        "Øverst til højre vises, hvem der er logget ind",
+        "Login-siden viser, om stationen er i brug og hvor længe endnu"
+      ],
+      "sv": [
+        "Ny flik med rymdväder: bedömning av HF-banden för din plats, sol och jordmagnetfält, förlopp och 27-dagarsprognos från NOAA",
+        "Varning när signalen är nära bandgränsen eller går över den, beroende på trafiksätt",
+        "Uppe till höger visas vem som är inloggad",
+        "Inloggningssidan visar om stationen används och hur länge till"
+      ],
+      "nb": [
+        "Ny fane med romvær: vurdering av HF-båndene for din posisjon, sol og jordmagnetfelt, forløp og 27-dagers prognose fra NOAA",
+        "Advarsel når signalet er nær båndgrensen eller går over den, avhengig av modus",
+        "Øverst til høyre vises hvem som er innlogget",
+        "Innloggingssiden viser om stasjonen er i bruk og hvor lenge til"
+      ],
+      "ru": [
+        "Новая вкладка космической погоды: оценка КВ-диапазонов для вашего места, Солнце и магнитное поле, история и прогноз NOAA на 27 дней",
+        "Предупреждение, если сигнал близко к границе диапазона или выходит за неё, в зависимости от вида модуляции",
+        "Справа вверху видно, кто вошёл",
+        "Страница входа показывает, что станция занята и на сколько ещё"
+      ],
+      "zh": [
+        "新标签页“空间天气”：针对您所在地的短波波段评估、太阳与地磁场、NOAA 走势与 27 天预报",
+        "信号接近或超出波段边界时发出警告（取决于模式）",
+        "右上角显示当前登录的用户",
+        "登录页面显示电台是否正在使用及剩余时间"
+      ],
+      "ja": [
+        "新しい宇宙天気タブ：あなたの場所での HF バンド評価、太陽と地磁気、NOAA の推移と 27 日予報",
+        "信号がバンドの端に近い、または超えるとモードに応じて警告",
+        "右上にログイン中のユーザーを表示",
+        "ログイン画面に局の使用状況と残り時間を表示"
+      ],
+      "ko": [
+        "새 우주 날씨 탭: 현재 위치의 HF 밴드 평가, 태양과 지자기장, NOAA 추이와 27일 예보",
+        "신호가 밴드 경계에 가깝거나 넘으면 모드에 따라 경고",
+        "오른쪽 위에 로그인한 사용자 표시",
+        "로그인 화면에 무선국 사용 여부와 남은 시간 표시"
+      ]
+    }
+  },
+  {
     "version": "0.18.0",
     "date": "2026-12-27",
     "notes": {

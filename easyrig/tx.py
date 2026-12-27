@@ -11,7 +11,7 @@ import logging
 import time
 
 from .audio import Output
-from .bands import BY_NAME, band_of, tx_band
+from .bands import BY_NAME, band_of, edge, tx_band, tx_width
 from .hamlib import RigError
 from .tasks import end
 
@@ -20,7 +20,6 @@ DATA = ("PKTUSB", "USB")  # for FT8 and the like
 VOICE = ("USB", "LSB", "AM", "AMN", "FM", "FMN")
 SILENCE = 1.0  # seconds without audio from the page
 BLIND = 3.0  # seconds without a reading of the SWR
-USUAL_WIDTH = {"AM": 6000, "AMN": 6000, "FM": 16000, "FMN": 9000}
 
 
 def check_settings(raw):
@@ -70,11 +69,19 @@ class Transmitter:
         for r in self.rig.sending():  # in split this is the other VFO
             if not r:
                 return "tx_split"
-            width = r["width"] or USUAL_WIDTH.get(r["mode"], 2700)
-            band = tx_band(r["freq"], r["mode"], width, region) if c["limits"] else band_of(r["freq"])
+            band = tx_band(r["freq"], r["mode"], tx_width(r["mode"], r["width"]), region) if c["limits"] else band_of(r["freq"])
             if not band or band not in c["bands"]:
                 return "tx_band"
         return ""
+
+    def look(self, tone=None):
+        """Warn before the signal reaches beyond the band, also when somebody transmits at the radio itself."""
+        r, region = self.rig.state, self.config["station"].get("iaru") or 0
+        found = set()
+        if r["status"] == "online" and region in (1, 2, 3):
+            found = {edge(v["freq"], v["mode"], v["width"], region, tone) for v in self.rig.sending() if v}
+        # Somebody who only listens to a broadcast station needs no warning.
+        self.state["edge"] = next((w for w in ("over", "out", "near") if w in found and (w != "out" or r["ptt"])), "")
 
     def _antenna(self):
         a = self.antenna.state

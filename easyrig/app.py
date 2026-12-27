@@ -23,14 +23,15 @@ from . import club, cluster, mail, rotor, sdr, tx, ultrabeam
 from .rig import Rig, check_settings
 from .tasks import end
 from .system import System, characters, size
+from .weather import Weather
 from .update import RUNNING, Updater, UpdateError
 from .upload import Uploader, UploadError
 
 log = logging.getLogger("easyrig")
 STATIC = Path(__file__).parent / "static"
-OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset"}
+OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset", "/api/busy"}
 # All that the users of a club station may do, everything else is for the administrator.
-FOR_USERS = re.compile(r"GET (/ws|/ws/audio|/ws/spectrum|/ws/mic|/api/(spots|lines|worked|settings|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt))"
+FOR_USERS = re.compile(r"GET (/ws|/ws/audio|/ws/spectrum|/ws/mic|/api/(spots|lines|worked|weather|settings|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt))"
                        r"|POST /api/(log|log/import|log/\d+/send|password)|PUT /api/(operator|targets|services|log/\d+)|DELETE /api/log/\d+")
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; connect-src 'self' wss:; img-src 'self' data:; "
@@ -100,7 +101,7 @@ class Server:
         self.sockets, self.models, self._tasks = {}, [], []
         self.updater, self.system, self.origins = Updater(self._restart), System(), Origins()
         self.done, self.restart = asyncio.Event(), False
-        self.lookup = Lookup(self.config)
+        self.lookup, self.weather = Lookup(self.config), Weather(self.config)
         self.uploader = None  # needs the running loop
         self.ssl = None
 
@@ -112,6 +113,8 @@ class Server:
         r.add_get("/", self.page)
         r.add_get("/terminal", self.terminal_page)
         r.add_get("/api/me", self.me)
+        r.add_get("/api/busy", self.busy)
+        r.add_get("/api/weather", self.get_weather)
         r.add_get("/api/system", self.get_system)
         r.add_put("/api/remote", self.put_remote)
         r.add_post("/api/system/{action}", self.power)
@@ -274,6 +277,7 @@ class Server:
             lines, self.ft.fresh = self.ft.fresh, []
             if lines:
                 await self._tell({"lines": lines})
+            self.tx.look((self.ft.state["tx_hz"], ft.WIDTH[self.ft.state["mode"]]) if self.ft.state.get("on") else None)
             for ws, last in list(self.sockets.items()):
                 await self._push(ws, last)
             await asyncio.sleep(0.1)
@@ -651,6 +655,20 @@ class Server:
         self.config["setup_code"] = ""
         self.config.save()
         return self._let_in(auth.ADMIN, data.get("remember") is True)
+
+    async def busy(self, request):
+        """For the login page: is somebody at the station, and how much longer? Never tells who."""
+        busy = None
+        if self.config["club"]["on"]:
+            if self.turns.holder:
+                busy = {"seconds": self.turns.left()}
+            elif any(club.is_admin(self.config, user) for _, user in self.people.values()):
+                busy = {"admin": True}  # he has no limit and does not keep others out
+        return web.json_response({"busy": busy})
+
+    async def get_weather(self, request):
+        report = await self.weather.report()
+        return web.json_response(report) if report else problem("wx", 502)
 
     async def login(self, request):
         data, who = await request.json(), request.remote

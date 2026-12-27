@@ -298,3 +298,38 @@ main.compact { gap: 10px; }
   .compact + aside .knob .track { height: 8px; min-height: 0; }
   .compact + aside .panel > p.hint { display: none; }
 }
+.who strong { color: var(--text); }
+.busy { background: #4a3a12; border: 1px solid var(--accent); border-radius: 6px; padding: 10px 12px; color: var(--text); }
+.edge { background: #4a3a12; border: 1px solid var(--accent); border-radius: 6px; padding: 6px 12px; color: var(--text); }
+.edge.over { background: #7a1c14; border-color: var(--bad); font-weight: 700; }
+.edge.keyed { font-size: 18px; padding: 12px; border-width: 2px; }
+table.short.rates { min-width: 0; }
+.rates th, .rates td { text-align: center; }
+.rates th:first-child { text-align: left; white-space: nowrap; }
+.rate { display: inline-block; min-width: 92px; padding: 6px 12px; border: 1px solid; border-radius: 6px; font-weight: 700; }
+.rate.good { background: #1f4a30; border-color: var(--good); color: #d5f5df; }
+.rate.fair { background: #4a3a12; border-color: var(--accent); color: #ffe3b8; }
+.rate.poor { background: #55201a; border-color: var(--bad); color: #ffd3cc; }
+.wxs { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 10px; }
+.wx { display: grid; grid-template-columns: 1fr auto; align-items: baseline; align-content: start; gap: 4px 10px; padding: 10px 12px; background: var(--ground); border-radius: 6px; }
+.wx dd { margin: 0; }
+.wx .value { font-size: 18px; font-weight: 700; white-space: nowrap; }
+.wx .value.alert { color: var(--bad-text); }
+.wx .quiet { grid-column: 1 / -1; font-size: 12px; }
+.weather a { color: var(--accent); }
+.trendbox { overflow-x: auto; }
+.trend { display: block; width: 100%; min-width: 620px; touch-action: pan-x pan-y; }
+.trend .axis { fill: var(--quiet); font-size: 13px; }
+.trend .gridline { stroke: var(--line); }
+.trend .pointer { stroke: var(--quiet); stroke-dasharray: 3 3; }
+.fluxline { fill: none; stroke: var(--accent); stroke-width: 2; }
+.fluxline.fore { stroke-dasharray: 5 4; opacity: .7; }
+.fluxdot { fill: var(--accent); stroke: var(--panel); stroke-width: 2; }
+.fluxdot.fore { fill: var(--panel); stroke: var(--accent); stroke-width: 1.5; }
+.kpbar { fill: var(--blue); }
+.kpbar.wild { fill: var(--bad); }
+.kpbar.fore { fill: none; stroke: var(--blue); stroke-width: 1.5; }
+.kpbar.wild.fore { stroke: var(--bad); }
+.legend .lf { background: var(--accent); }
+.legend .lk { background: var(--blue); }
+.legend .lh { border: 1.5px dashed var(--quiet); }

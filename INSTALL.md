@@ -50,7 +50,7 @@ The first installation takes several minutes, because Hamlib is built. At the en
 
 Plug everything in by USB, switch it on and open the settings:
 
-1. **My station:** callsign and locator.
+1. **My station:** callsign, locator and IARU region. The rating of the bands under Propagation needs the locator, the warning at the band limits the region.
 2. **Transceiver:** manufacturer, model, port and baud rate, then **Save and connect**.
 3. **Rotor** and **Antenna:** only if you have them.
 4. **Audio and spectrum:** choose the sound card, and an external SDR if you have one.
@@ -181,7 +181,7 @@ Die erste Installation dauert einige Minuten, weil Hamlib gebaut wird. Am Ende z
 
 Alles per USB anstecken, einschalten und die Einstellungen öffnen:
 
-1. **Meine Station:** Rufzeichen und Locator.
+1. **Meine Station:** Rufzeichen, Locator und IARU-Region. Die Bewertung der Bänder unter Funkwetter braucht den Locator, die Warnung an den Bandgrenzen die Region.
 2. **Transceiver:** Hersteller, Modell, Anschluss und Baudrate, dann **Speichern und verbinden**.
 3. **Rotor** und **Antenne:** nur, wenn vorhanden.
 4. **Audio und Spektrum:** die Soundkarte wählen, und ein externes SDR, falls du eines hast.

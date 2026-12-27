@@ -51,6 +51,38 @@ def occupied(freq, mode, width):
     return freq - width // 2, freq + width // 2
 
 
+def tx_width(mode, width):
+    """How wide the signal is on the air. The filter only narrows what is heard."""
+    if mode in ("CW", "CWR"):
+        return 150
+    if mode in ("RTTY", "RTTYR"):
+        return 300
+    usual = {"USB": 2700, "LSB": 2700, "AM": 6000, "AMN": 6000, "FM": 16000, "FMN": 9000}.get(mode)
+    return max(usual, width or 0) if usual else width or 2700
+
+
+NEAR, NEAR_NARROW, BESIDE = 500, 100, 5000  # Hz
+NARROW = ("CW", "CWR", "RTTY", "RTTYR", "PKTUSB", "PKTLSB")
+
+
+def edge(freq, mode, width, region, tone=None):
+    """'near' if the signal is close to a limit of the band, 'over' if it reaches beyond, 'out' if it is somewhere else, else ''.
+
+    tone: (Hz, width) of the signal inside the sideband, for FT8 and the like.
+    """
+    if tone and mode in ("USB", "PKTUSB"):
+        low, high = freq + tone[0], freq + tone[0] + tone[1]
+    elif tone and mode in ("LSB", "PKTLSB"):
+        low, high = freq - tone[0] - tone[1], freq - tone[0]
+    else:
+        low, high = occupied(freq, mode, tx_width(mode, width))
+    margin = NEAR_NARROW if tone or mode in NARROW else NEAR
+    for a, b in TX_LIMITS[region].values():
+        if a <= low and high <= b:
+            return "near" if min(low - a, b - high) < margin else ""
+    return "over" if any(low < b + BESIDE and high > a - BESIDE for a, b in TX_LIMITS[region].values()) else "out"
+
+
 def tx_band(freq, mode, width, region):
     """The band in which the whole signal lies, or an empty string."""
     low, high = occupied(freq, mode, width)

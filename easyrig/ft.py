@@ -58,6 +58,7 @@ def understand(text):
     if not extra or GRID.fullmatch(extra):
         return {**found, "kind": "grid", "grid": extra}
     return nothing
+WIDTH = {"FT8": 50, "FT4": 83, "FT2": 167}  # Hz on the air
 
 
 class Digital:

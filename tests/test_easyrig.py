@@ -3,6 +3,7 @@
 import array
 import asyncio
 import importlib.util
+import datetime
 import ipaddress
 import json
 import math
@@ -27,7 +28,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, bands, club, cluster, device, ft, ftx, hamlib, lookup, mail, origin, rig, rotor, sdr, sdr_worker, tx, ultrabeam, update, upload
+from easyrig import audio, auth, bands, club, cluster, device, ft, ftx, hamlib, lookup, mail, origin, rig, rotor, sdr, sdr_worker, tx, ultrabeam, update, upload, weather
 from easyrig.app import Server
 from easyrig.bands import band_of
 from easyrig.certs import Certificates
@@ -36,6 +37,7 @@ from easyrig.countries import country
 from easyrig.logbook import LogError, Logbook, clean
 from easyrig.tasks import end
 from fake_air import Air, Station
+from fake_noaa import FakeNoaa
 from fake_devices import FakeMail, FakeRotator, FakeRtlTcp, FakeUltrabeam
 from fake_ftdx10 import FTDX101, FakeRadio
 
@@ -169,6 +171,14 @@ class SmallTest(Folder):
             self.assertEqual("set_ptt" in text, path.name == "rig.py", path.name)
             if path.name not in ("tx.py", "rig.py"):
                 self.assertNotIn(".key(True", text, path.name)
+
+    def test_band_edge(self):
+        for freq, mode, width, tone, region, word in (
+                (14346700, "USB", 2700, None, 1, ""), (14346900, "USB", 2700, None, 1, "near"), (14347300, "USB", 2700, None, 1, "near"), (14347400, "USB", 2700, None, 1, "over"),
+                (14348500, "USB", 1800, None, 1, "over"), (14349900, "LSB", 2700, None, 1, "near"), (7002600, "LSB", 2700, None, 1, "over"), (7003000, "LSB", 2700, None, 1, "near"), (7004000, "LSB", 2700, None, 1, ""),
+                (7000050, "CW", 500, None, 1, "over"), (7000150, "CW", 500, None, 1, "near"), (7000300, "CW", 500, None, 1, ""), (14352000, "USB", 2700, None, 1, "over"), (9500000, "AM", 9000, None, 1, "out"),
+                (7250000, "LSB", 2700, None, 2, ""), (7250000, "LSB", 2700, None, 1, "out"), (10148000, "PKTUSB", 3000, (1500, 50), 1, ""), (10148000, "PKTUSB", 3000, (1920, 50), 1, "near"), (10148000, "PKTUSB", 3000, (1990, 50), 1, "over")):
+            self.assertEqual(bands.edge(freq, mode, width, region, tone), word, (freq, mode, region, tone))
 
     def test_transmit_limits(self):
         for freq, mode, width, region, band in ((14205000, "USB", 2700, 1, "20 m"), (14348000, "USB", 2700, 1, ""), (14348000, "LSB", 2700, 1, "20 m"), (7001000, "LSB", 2700, 1, ""),
@@ -561,6 +571,68 @@ class GitUpdateTest(unittest.IsolatedAsyncioTestCase):
         await updater._task
         self.assertEqual((updater.state(), len(restarted)), ("failed", 1))  # nothing of the user is overwritten
         self.assertEqual((folder / "b" / "easyrig" / "changes.json").read_text(), "changed by hand")
+
+
+class WeatherTest(unittest.IsolatedAsyncioTestCase):
+    NOW = datetime.datetime(2026, 12, 27, 14, 50, tzinfo=datetime.timezone.utc)
+
+    async def report(self, locator="JN87", noaa=None):
+        self.config = Config(tempfile.mkdtemp())
+        self.config["station"] = {**self.config["station"], "locator": locator}
+        self.noaa = noaa or FakeNoaa()
+        base = await self.noaa.start(device.free_port())
+        self.addAsyncCleanup(self.noaa.runner.cleanup)
+        patch = mock.patch.object(weather, "BASE", base)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.weather = weather.Weather(self.config)
+        return await self.weather.report(self.NOW)
+
+    async def test_values(self):
+        w = await self.report()
+        for key, value in {"ssn": 52, "flux": 92, "a": 5, "kp": 1.33, "storm": "quiet", "noise": "S0-S1", "wind": 390, "bz": -2, "xray": "B4.5", "euv": 564, "protons": 0.34, "electrons": 3946, "power": 22, "oval": 66,
+                           "place": True, "today": "2026-12-27"}.items():
+            self.assertEqual(w[key], value, key)
+        self.assertAlmostEqual(w["fof2"], 9.4, 1)  # 8.98 * sqrt(1.1e12)
+        self.assertAlmostEqual(w["muf"], 32.2, 1)
+        self.assertEqual(w["bands"], [["80m-40m", "good", "good"], ["30m-20m", "good", "good"], ["17m-15m", "good", "poor"], ["12m-10m", "good", "poor"]])
+        days = {d["day"]: d for d in w["trend"]}
+        self.assertEqual((w["trend"][0]["day"], w["trend"][-1]["day"]), ("2026-12-14", "2027-01-16"))
+        self.assertEqual(days["2026-12-24"], {"day": "2026-12-24", "flux": 92, "kp": 5.67, "flux_f": None, "kp_f": None})
+        self.assertEqual(days["2027-01-01"], {"day": "2027-01-01", "flux": None, "kp": None, "flux_f": 125, "kp_f": 3})
+        maps = sorted(p.split("_")[-1] for p in self.noaa.asked if "glotec" in p)
+        self.assertEqual(maps, ["20261226T225500Z.geojson", "20261227T105500Z.geojson", "20261227T141500Z.geojson"])
+        count = len(self.noaa.asked)
+        await self.weather.report(self.NOW)
+        self.assertEqual(len(self.noaa.asked), count)  # nothing is asked twice in a short time
+
+    async def test_without(self):
+        w = await self.report("")
+        self.assertEqual((w["place"], w["muf"], w["bands"][0], w["flux"]), (False, None, ["80m-40m", None, None], 92))
+        self.assertFalse(any("glotec" in p for p in self.noaa.asked))
+        self.noaa.down = True
+        fresh = weather.Weather(self.config)
+        with self.assertLogs("easyrig.weather", "WARNING"):
+            self.assertIsNone(await fresh.report(self.NOW))
+        json.dumps(w)
+
+    def test_rules(self):
+        self.assertEqual([weather.storm(k) for k in (0, 2.33, 2.67, 3.33, 3.67, 4.33, 4.67, 5.67, 7, 8.67, 9)], ["quiet", "quiet", "unsettled", "unsettled", "active", "active", "G1", "G2", "G3", "G5", "G5"])
+        self.assertGreater(weather.absorption(3.65, 25, 100), weather.absorption(14.2, 25, 100) * 5)
+        summer, winter = (weather.zenith_noon(48, datetime.datetime(2026, m, 21)) for m in (6, 12))
+        self.assertAlmostEqual(summer, 24.6, 0)
+        self.assertAlmostEqual(winter, 71.4, 0)
+        calm = weather.rate(30, 12, 1, 60, 50, "B1.0")
+        stormy = weather.rate(30, 12, 7, 60, 50, "X1.0")
+        self.assertEqual([r[1:] for r in stormy], [["poor", "poor"]] * 4)
+        self.assertEqual(calm[1][1], "good")
+        self.assertEqual([round(v, 1) for v in weather.place("JN87")], [47.5, 17.0])
+        for bad in ("", "XX", "ZZ99", None):
+            self.assertIsNone(weather.place(bad))
+        now = datetime.datetime(2026, 12, 27, 3, 0, tzinfo=datetime.timezone.utc)
+        for lon in (-170, -100, 0, 15, 100, 179):
+            for name, at in weather.Weather.moments(lon, now).items():
+                self.assertTrue(datetime.timedelta() < now - at <= datetime.timedelta(hours=25), (lon, name, at))
 
 
 class SpotTest(unittest.TestCase):
@@ -1330,7 +1402,12 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("Max-Age", cookie)
         me = (await self.call(one, "GET", "/api/me"))[1]
         self.assertEqual((me["user"], me["admin"], me["station"]["call"], me["station"]["locator"]), ("OE1ABC", False, "OE1ABC", "JN87"))
-        # Only one at a time, and the administrator always.
+        # Only one at a time, and the administrator always. The login page tells how long, but not who.
+        stranger = aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=self.tls))
+        self.addAsyncCleanup(stranger.close)
+        busy = (await self.call(stranger, "GET", "/api/busy"))[1]["busy"]
+        self.assertEqual(list(busy), ["seconds"])
+        self.assertTrue(1700 < busy["seconds"] <= 1800)
         two, status, answer, _ = await self.person("Eva", "second password")
         self.assertEqual((status, answer["error"], answer["user"]), (409, "occupied", "OE1ABC"))
         self.assertLessEqual(answer["seconds"], 1800)
@@ -1691,6 +1768,32 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
                 while not page.closed:
                     self.assertLess(time.monotonic(), until)
                     await page.receive(timeout=5)
+
+    async def test_edge_and_busy(self):
+        await self.login()
+        await self.server.rig.command({"cmd": "freq", "value": 14348000, "vfo": "A"})
+        self.server.config["station"] = {**self.server.config["station"], "iaru": 1}
+
+        async def edge(word):
+            for _ in range(60):
+                if self.server.tx.state.get("edge") == word:
+                    return
+                await asyncio.sleep(0.05)
+            self.fail("%s instead of %s" % (self.server.tx.state.get("edge"), word))
+
+        await edge("over")
+        for freq, word in ((14347000, "near"), (14200000, ""), (9500000, "")):  # listening to a broadcast station is no reason to warn
+            await self.server.rig.command({"cmd": "freq", "value": freq, "vfo": "A"})
+            await edge(word)
+        # An administrator at the station is only a hint.
+        async with self.http.get(self.base + "/api/busy") as r:
+            self.assertEqual(await r.json(), {"busy": None})
+        async with self.http.put(self.base + "/api/club", json={"on": True, "minutes": 30, "pause": 0, "call": ""}, headers=self.own) as r:
+            self.assertEqual(r.status, 200)
+        async with self.http.ws_connect(self.base + "/ws", headers=self.own) as page:
+            await page.receive(timeout=5)
+            async with self.http.get(self.base + "/api/busy") as r:
+                self.assertEqual(await r.json(), {"busy": {"admin": True}})
 
     async def test_digital(self):
         """In the simulation: a whole transmission of FT2 with all protections, and the entry in the log."""

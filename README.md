@@ -18,7 +18,9 @@ Remote control of an amateur radio station in the browser: a Raspberry Pi (or an
 | Frequency, band, mode, VFO A/B, A=B, filter, shift, notch, RF gain, mic gain, compressor, power, S-meter | |
 | ALC, compressor, power and SWR display while someone transmits at the radio | |
 | Receive audio and audio waterfall | Winlink with VARA |
-| Logbook with ADIF and CSV export and ADIF import | POTA / SOTA / BOTA / TOTA / WWFF, propagation |
+| Logbook with ADIF and CSV export and ADIF import | POTA / SOTA / BOTA / TOTA / WWFF |
+| Space weather: rating of the HF bands for the own location, solar and geomagnetic values, history and 27-day forecast, data from NOAA SWPC | |
+| Warning close to and beyond the band limits, depending on the mode | |
 | DX cluster with filters; a click tunes the radio and takes over the callsign | |
 | Spectrum and waterfall from an external SDR that follows the transceiver: everything with a SoapySDR driver (RTL-SDR, SDRplay, Airspy, HackRF, LimeSDR, Pluto ...) or rtl_tcp in the network | |
 | HTTPS with a self-signed certificate, password login | |
