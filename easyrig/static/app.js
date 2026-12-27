@@ -456,7 +456,7 @@ function path(from, to) {
 
 /** Under the waterfall: the form for the current QSO and beside or below it the latest QSOs. */
 function logPanels() {
-  const note = h("p.note", { role: "status" }), about = h("p.about"), title = h("h2"), rows = h("tbody"), none = h("p", null, t("noneYet"));
+  const note = h("p.note", { role: "status" }), about = h("p.about"), title = h("h2"), rows = h("tbody"), none = h("p", null, t("noneYet")), stop = h("p.error", { role: "alert", hidden: true });
   const text = (key, attrs) => h("input.i", { value: draft[key] || "", maxlength: 60, autocomplete: "off", ...attrs, oninput: (e) => { draft[key] = e.target.value; } });
   const call = text("call", { required: true, maxlength: 20, autocapitalize: "characters", spellcheck: "false" });
   const f = { name: text("name"), qth: text("qth"), locator: text("locator", { maxlength: 8 }), comment: text("comment", { maxlength: 200 }) };
@@ -497,6 +497,24 @@ function logPanels() {
     if (source) parts.push(h("span", null, source));
     about.replaceChildren(...parts);
   };
+  // The latest QSOs; while one of them is still being sent, look again.
+  let again = 0;
+  const fill = (log, base, search) => {
+    none.hidden = log.rows.length > 0;
+    rows.replaceChildren(...log.rows.map((q) => h("tr", null, h("td", null, q.time.slice(0, 16)), h("th", { scope: "row" }, q.call), h("td", null, q.name), h("td", null, q.band),
+      h("td", null, q.submode || q.mode), h("td", null, q.rst_sent), h("td", null, q.rst_rcvd), h("td", null, REFS.concat("ref").map((k) => q[k]).filter(Boolean).join(", ")), h("td", null, q.comment), h("td", null, uploadState(q)))));
+    stop.textContent = stoppedText(log.stopped);
+    stop.hidden = !stop.textContent;
+    clearTimeout(again);
+    if (log.rows.some((q) => Object.values(q.uploads).some(([state]) => state === "wait"))) {
+      const mine = turn;
+      again = setTimeout(async () => {
+        if (mine !== turn || !rows.isConnected) return;
+        const log = await api("GET", "log?limit=5" + (search ? "&call=" + encodeURIComponent(base) : "")).catch(() => null);
+        if (log && mine === turn) fill(log, base, search);
+      }, 3000);
+    }
+  };
   const history = async () => {
     const name = typed(), base = name.split("/").reduce((a, b) => (b.length > a.length ? b : a), ""), mine = ++turn, search = name.length > 2;
     try {
@@ -508,9 +526,7 @@ function logPanels() {
       // Fill in what an earlier QSO already told us, but never over something typed.
       for (const [key, value] of Object.entries(info.known || {})) if (!draft[key]) f[key].value = value;
       title.textContent = search ? `${t("withC")} ${base} (${log.total})` : t("lastQ");
-      none.hidden = log.rows.length > 0;
-      rows.replaceChildren(...log.rows.map((q) => h("tr", null, h("td", null, q.time.slice(0, 16)), h("th", { scope: "row" }, q.call), h("td", null, q.name), h("td", null, q.band),
-        h("td", null, q.submode || q.mode), h("td", null, q.rst_sent), h("td", null, q.rst_rcvd), h("td", null, REFS.concat("ref").map((k) => q[k]).filter(Boolean).join(", ")), h("td", null, q.comment))));
+      fill(log, base, search);
       describe();
       // A complete callsign: ask QRZ.com and HamQTH for what the own log does not know.
       if (!/\d[A-Z]{1,5}(\/|$)/.test(name) || Object.keys(f).slice(0, 3).every((key) => f[key].value)) return;
@@ -560,8 +576,8 @@ function logPanels() {
   title.textContent = t("lastQ");
   describe();
   history();
-  return [form, h("section.panel.tight.grow", null, title, none, h("div.scroll", null, h("table.short", null, h("thead", null, h("tr", null,
-    [t("time"), t("callsign"), t("name"), t("band"), "Mode", t("sent"), t("rcvd"), t("refs"), t("comment")].map((x) => h("th", { scope: "col" }, x)))), rows)))];
+  return [form, h("section.panel.tight.grow", null, title, stop, none, h("div.scroll", null, h("table.short", null, h("thead", null, h("tr", null,
+    [t("time"), t("callsign"), t("name"), t("band"), "Mode", t("sent"), t("rcvd"), t("refs"), t("comment"), t("upCol")].map((x) => h("th", { scope: "col" }, x)))), rows)))];
 }
 
 const BANDS = [["160 m", 1800, 2000], ["80 m", 3500, 4000], ["60 m", 5060, 5450], ["40 m", 7000, 7300], ["30 m", 10100, 10150], ["20 m", 14000, 14350], ["17 m", 18068, 18168],
@@ -576,15 +592,28 @@ function logPage() {
   const query = () => new URLSearchParams(Object.entries(filter).filter(([, v]) => v)).toString();
   const links = ["adi", "csv"].map((kind) => h("a.b" + (kind === "adi" ? ".main" : ""), { download: "" }, t(kind === "adi" ? "expA" : "expC")));
   let turn = 0;
+  let again = 0, services = {};
+  const stop = h("p.error", { role: "alert", hidden: true });
+  // By hand: an older QSO, one that was refused, or one from the simulation.
+  const sendTo = (q) => ["wavelog", "clublog"].filter((key) => services[key]?.ready && !["ok", "wait"].includes((q.uploads[key] || [])[0]) && !(me.sim && key === "clublog")).map((key) =>
+    h("button.b.small", { type: "button", onclick: async () => {
+      try { await api("POST", `log/${q.id}/send`, { service: key }); note.textContent = ""; } catch (err) { note.textContent = fail(err.message); }
+      load();
+    } }, `${t("upSend")} ${key === "wavelog" ? "Wavelog" : "Club Log"}`));
   const load = async () => {
     const mine = ++turn;
     links.forEach((a, i) => { a.href = `/api/log/export.${["adi", "csv"][i]}?${query()}`; });
     const data = await api("GET", "log?" + query());
     if (mine !== turn) return; // a newer search is on its way
+    stop.textContent = stoppedText(data.stopped);
+    stop.hidden = !stop.textContent;
+    clearTimeout(again);
+    if (data.rows.some((q) => Object.values(q.uploads).some(([state]) => state === "wait"))) again = setTimeout(() => { if (body.isConnected) load(); }, 3000);
     info.textContent = data.total ? `${data.total} ${t("count")}. ${data.total > data.rows.length ? t("first500") : ""}` : t("empty");
     body.replaceChildren(...data.rows.map((q) => h("tr", null, h("td", null, q.time.slice(0, 16)), h("th", { scope: "row" }, q.call), h("td", null, q.name),
       h("td", null, q.freq ? (q.freq / 1000).toFixed(1) : q.band), h("td", null, q.submode || q.mode), h("td", null, q.rst_sent), h("td", null, q.rst_rcvd), h("td", null, q.country), h("td", null, q.locator), h("td", null, REFS.concat("ref").map((k) => q[k]).filter(Boolean).join(", ")),
-      h("td", null, h("button.b.small", { type: "button", "aria-label": `${t("del")}: ${q.call}`, onclick: async () => { if (confirm(`${q.call}, ${q.time.slice(0, 16)} UTC\n${t("delQ")}`)) { await api("DELETE", "log/" + q.id); load(); } } }, t("del"))))));
+      h("td", null, uploadState(q)),
+      h("td", null, h("div.row", null, sendTo(q), h("button.b.small", { type: "button", "aria-label": `${t("del")}: ${q.call}`, onclick: async () => { if (confirm(`${q.call}, ${q.time.slice(0, 16)} UTC\n${t("delQ")}`)) { await api("DELETE", "log/" + q.id); load(); } } }, t("del")))))));
   };
   let timer = 0;
   const later = (key) => (e) => { filter[key] = e.target.value; clearTimeout(timer); timer = setTimeout(load, 250); };
@@ -599,14 +628,14 @@ function logPage() {
   } });
   const bands = BANDS.map(([name]) => name);
   const all = [["", t("all")]];
-  load();
+  api("GET", "settings").then((x) => { services = x.services; }).catch(() => {}).then(load);
   return [h("main", null, rigPanel(),
     h("div.row.apart", null, h("h1", null, t("logbook")), h("div.row", null, links, h("button.b", { type: "button", onclick: () => file.click() }, t("impA")), file)),
     h("section.panel", null, h("div.fields", null, field(t("search"), h("input.i", { type: "search", value: filter.call, oninput: later("call") })),
       field(t("band"), h("select.i", { onchange: later("band") }, options([...all, ...bands.map((b) => [b, b])], filter.band))),
       field("Mode", h("select.i", { onchange: later("mode") }, options([...all, ...["SSB", "CW", "FT8", "FT4", "FT2", "RTTY", "AM", "FM"].map((m) => [m, m])], filter.mode))),
-      field(t("from"), h("input.i", { type: "date", value: filter.start, onchange: later("start") })), field(t("to"), h("input.i", { type: "date", value: filter.end, onchange: later("end") }))), info, note),
-    h("section.panel.grow.scroll", null, h("table", null, h("thead", null, h("tr", null, [t("time"), t("callsign"), t("name"), "kHz", "Mode", t("sent"), t("rcvd"), t("ctry"), "Locator", t("refs"), ""].map((x) => h("th", { scope: "col" }, x)))), body))),
+      field(t("from"), h("input.i", { type: "date", value: filter.start, onchange: later("start") })), field(t("to"), h("input.i", { type: "date", value: filter.end, onchange: later("end") }))), info, stop, note),
+    h("section.panel.grow.scroll", null, h("table", null, h("thead", null, h("tr", null, [t("time"), t("callsign"), t("name"), "kHz", "Mode", t("sent"), t("rcvd"), t("ctry"), "Locator", t("refs"), t("upCol"), ""].map((x) => h("th", { scope: "col" }, x)))), body))),
   side()];
 }
 
@@ -624,7 +653,7 @@ function settingsPage() {
       ["ant", t("antenna"), () => t("soon"), soon(t("antenna"), "l_ant")],
       ["snd", t("tSnd"), () => (me.sim ? t("sim") : (s.sounds.find((d) => d.id === s.audio.device) || {}).name || t("st_unset")), soundCard(s)],
       ["tx", t("tTx"), () => t("soon"), soon(t("tTx"), "l_tx")],
-      ["third", "Third Party Integration", () => Object.keys(SERVICES).filter((k) => s.services[k].stored).map((k) => SERVICES[k]).join(", ") || t("st_unset"), thirdPartyCard(s)],
+      ["third", "Third Party Integration", () => Object.keys(SERVICES).filter((k) => (k in { qrz: 1, hamqth: 1 } ? s.services[k].stored : s.services[k].ready)).map((k) => SERVICES[k]).join(", ") || t("st_unset"), thirdPartyCard(s)],
       ["wl", "Winlink, VARA", () => t("soon"), soon("Winlink, VARA", "l_wl")],
       ["dx", "DX-Cluster", () => t("soon"), soon("DX-Cluster", "l_dx")],
       ["acc", t("access"), () => location.hostname, h("div.stack", null, accessCard(s), passwordCard())],
@@ -746,30 +775,56 @@ function soundCard(s) {
   return card(t("tSnd"), t("save"), async () => { await api("PUT", "audio", { device: pick.value }); s.audio.device = pick.value; update(); }, field(t("sound"), pick), h("p", null, t("soundN")), h("p", null, t("rigNote")));
 }
 
-const SERVICES = { qrz: "QRZ.com", hamqth: "HamQTH" };
+const SERVICES = { qrz: "QRZ.com", hamqth: "HamQTH", wavelog: "Wavelog / Cloudlog", clublog: "Club Log" };
 /** Named as in Wavelog, in every language. */
 function thirdPartyCard(s) {
-  const parts = Object.entries(SERVICES).map(([key, name]) => {
-    // Not a login to EasyRIG: the browser must not offer or overwrite its password.
-    const user = h("input.i", { value: s.services[key].user, maxlength: 60, autocomplete: "off", autocapitalize: "none", spellcheck: "false" });
-    const password = h("input.i", { type: "password", maxlength: 200, autocomplete: "new-password" }), result = h("p.note", { role: "status" });
-    const show = () => { password.value = ""; password.placeholder = s.services[key].stored ? t("tpKept") : ""; };
-    show();
-    return { key, name, user, password, result, show };
-  });
+  const text = (value, attrs) => h("input.i", { value: value || "", maxlength: 200, autocomplete: "off", autocapitalize: "none", spellcheck: "false", ...attrs });
+  // Not a login to EasyRIG: the browser must not offer or overwrite its password.
+  const secret = () => text("", { type: "password", autocomplete: "new-password" });
+  const tick = (on) => h("input", { type: "checkbox", checked: on });
+  const results = Object.fromEntries(Object.keys(SERVICES).map((key) => [key, h("p.note", { role: "status" })]));
+  const now = s.services;
+  const callbook = Object.fromEntries(["qrz", "hamqth"].map((key) => [key, { user: text(now[key].user, { maxlength: 60 }), password: secret() }]));
+  const wavelog = { url: text(now.wavelog.url, { placeholder: "https://log.example.org", inputmode: "url" }), key: secret(), station: h("select.i"), auto: tick(now.wavelog.auto) };
+  const clublog = { email: text(now.clublog.email, { type: "text", inputmode: "email" }), password: secret(), call: text(now.clublog.call || s.station.call, { maxlength: 20, autocapitalize: "characters" }), key: secret(), auto: tick(now.clublog.auto) };
+  const location = field(t("tpLoc"), wavelog.station);
+  const show = () => {
+    const kept = (input, stored) => { input.value = ""; input.placeholder = stored ? t("tpKept") : ""; };
+    for (const key of ["qrz", "hamqth"]) kept(callbook[key].password, s.services[key].stored);
+    const w = s.services.wavelog, c = s.services.clublog;
+    kept(wavelog.key, w.stored);
+    kept(clublog.password, c.stored);
+    kept(clublog.key, c.key_stored);
+    wavelog.url.value = w.url || wavelog.url.value;
+    wavelog.station.replaceChildren(...options(w.stations.map((x) => [x.id, [x.name, x.call].filter(Boolean).join(", ")]), w.station));
+    location.hidden = !w.stations.length;
+  };
+  show();
+  const send = (input) => h("label.row", null, input, t("tpAuto"));
+  const account = (key) => [h("h2", null, SERVICES[key]), h("div.fields", null, field(t("tpUser"), callbook[key].user), field(t("pw"), callbook[key].password)), key === "qrz" && h("p", null, t("tpQrz")), results[key]];
   return card("Third Party Integration", t("tpSave"), async () => {
-    const answer = await api("PUT", "services", Object.fromEntries(parts.map((p) => [p.key, { user: p.user.value, password: p.password.value }])));
+    const values = (part) => Object.fromEntries(Object.entries(part).map(([key, input]) => [key, input.type === "checkbox" ? input.checked : input.value]));
+    const answer = await api("PUT", "services", { qrz: values(callbook.qrz), hamqth: values(callbook.hamqth), wavelog: values(wavelog), clublog: values(clublog) });
     s.services = answer.services;
-    for (const p of parts) {
-      const word = answer.result[p.key];
-      p.show();
-      p.result.textContent = word ? t("s_" + word) : "";
-      p.result.className = ["ok", "limited"].includes(word) ? "note good" : "note error";
+    show();
+    for (const [key, note] of Object.entries(results)) {
+      const word = answer.result[key];
+      note.textContent = word ? t("s_" + word) : "";
+      note.className = ["ok", "limited", "stored"].includes(word) ? "note good" : "note error";
     }
     update();
-  }, h("p", null, t("tpN")), parts.map((p) => [h("h2", null, p.name), h("div.fields", null, field(t("tpUser"), p.user), field(t("pw"), p.password)), p.key === "qrz" && h("p", null, t("tpQrz")), p.result]),
-  h("p", null, `${t("tpStore")} ${t("tpDel")}`), h("h2", null, "Wavelog"), h("p", null, t("tpWave")));
+  }, h("p", null, t("tpN")), account("qrz"), account("hamqth"),
+  h("h2", null, SERVICES.wavelog), h("div.fields", null, field(t("tpUrl"), wavelog.url), field(t("tpKey"), wavelog.key), location), send(wavelog.auto), h("p", null, t("tpWl")), results.wavelog,
+  h("h2", null, SERVICES.clublog), h("div.fields", null, field(t("tpMail"), clublog.email), field(t("tpApp"), clublog.password), field(t("callsign"), clublog.call), field(t("tpKey"), clublog.key)), send(clublog.auto), h("p", null, t("tpCl")), results.clublog,
+  me.sim && h("p", null, t("tpSim")), h("p", null, `${t("tpStore")} ${t("tpDel")}`));
 }
+
+/** Where a QSO has been sent, for the tables. */
+function uploadState(q) {
+  return Object.entries(q.uploads).map(([service, [state, detail]]) =>
+    h("div" + (state === "rejected" ? ".error" : state === "ok" ? ".good" : ".quiet"), null, `${service === "wavelog" ? "Wavelog" : "Club Log"}: ${t("u_" + state)}${detail ? " (" + detail + ")" : ""}`));
+}
+const stoppedText = (stopped) => Object.entries(stopped).map(([service, detail]) => `${SERVICES[service]}: ${t("upStop")} (${detail})`).join(" ");
 
 function accessCard(s) {
   const until = new Date(s.tls.until + "T12:00:00Z").toLocaleDateString(lang, { day: "2-digit", month: "2-digit", year: "numeric" });

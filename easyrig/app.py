@@ -19,6 +19,7 @@ from .logbook import Logbook, LogError
 from .rig import Rig, check_settings
 from .tasks import end
 from .update import Updater, UpdateError
+from .upload import Uploader, UploadError
 
 log = logging.getLogger("easyrig")
 STATIC = Path(__file__).parent / "static"
@@ -83,6 +84,7 @@ class Server:
         self.sockets, self.models, self._tasks = {}, [], []
         self.updater = Updater()
         self.lookup = Lookup(self.config)
+        self.uploader = None  # needs the running loop
         self.ssl = None
 
     # -- start and stop ---------------------------------------------------
@@ -111,6 +113,7 @@ class Server:
         r.add_get("/api/update", self.get_update)
         r.add_post("/api/update/check", self.check_update)
         r.add_post("/api/update/install", self.install_update)
+        r.add_post(r"/api/log/{id:\d+}/send", self.send_log)
         r.add_get("/api/call", self.get_call)
         r.add_get("/api/lookup", self.get_lookup)
         r.add_put("/api/services", self.put_services)
@@ -137,7 +140,8 @@ class Server:
             await web.TCPSite(redirect, port=self.http_port).start()
         self.models = await hamlib.list_models()
         self.rig.start()
-        self._tasks = [asyncio.ensure_future(t) for t in (self._broadcast(), self._housekeeping(), self._announce())]
+        self.uploader = Uploader(self.config, self.log, self.sim)
+        self._tasks = [asyncio.ensure_future(t) for t in (self._broadcast(), self._housekeeping(), self._announce(), self.uploader.run())]
         try:
             await asyncio.Event().wait()
         finally:
@@ -301,7 +305,7 @@ class Server:
     async def settings(self, request):
         info = await self._hash(self.certs.info)
         return web.json_response({
-            "station": self.config["station"], "rig": self.config["rig"], "audio": self.config["audio"], "services": self.lookup.info(),
+            "station": self.config["station"], "rig": self.config["rig"], "audio": self.config["audio"], "services": {**self.lookup.info(), **self.uploader.info()},
             "ports": serial_ports(), "sounds": await audio.list_devices(), "tls": info})
 
     async def put_station(self, request):
@@ -381,7 +385,7 @@ class Server:
         limit = request.query.get("limit", "")
         limit = min(500, int(limit)) if re.fullmatch(r"[1-9]\d{0,3}", limit) else 500
         total, rows = self.log.find(limit=limit, **self._filters(request))
-        return web.json_response({"total": total, "rows": rows})
+        return web.json_response({"total": total, "rows": rows, "stopped": self.uploader.stopped()})
 
     async def get_call(self, request):
         """What is known about a callsign while it is being typed."""
@@ -405,10 +409,11 @@ class Server:
             user, password = str(new.get("user", "")).strip()[:60], str(new.get("password", ""))[:200]
             # An empty password field means "leave it", an empty user name deletes the account.
             stored[service] = {"user": user, "password": password or (old["password"] if user == old["user"] else "")} if user else {"user": "", "password": ""}
-        self.config["services"] = stored
-        self.config.save()
+        self.config["services"].update(stored)
+        sending = await self.uploader.save(data)  # saves the settings
         self.lookup.reset()
-        return web.json_response({"services": self.lookup.info(), "result": await self.lookup.test()})
+        return web.json_response({"services": {**self.lookup.info(), **self.uploader.info()},
+                                  "result": {**await self.lookup.test(), **sending}})
 
     async def add_log(self, request):
         data = await request.json()
@@ -423,7 +428,17 @@ class Server:
             new = self.log.add(data)
         except LogError as err:
             return problem(str(err))
-        return web.json_response({"id": new}) if new else problem("known", 409)
+        if not new:
+            return problem("known", 409)
+        self.uploader.logged(new)
+        return web.json_response({"id": new})
+
+    async def send_log(self, request):
+        try:
+            self.uploader.send(int(request.match_info["id"]), str((await request.json()).get("service", "")))
+        except UploadError as err:
+            return problem("send_" + err.word)
+        return web.json_response({"ok": True})
 
     async def del_log(self, request):
         return web.json_response({"ok": self.log.delete(int(request.match_info["id"]))})

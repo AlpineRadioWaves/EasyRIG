@@ -115,6 +115,8 @@ class Logbook:
                 if column not in there:
                     self.db.execute("ALTER TABLE qso ADD COLUMN %s TEXT NOT NULL DEFAULT ''" % column)
             self.db.execute("CREATE INDEX IF NOT EXISTS qso_time ON qso(time)")
+            self.db.execute("CREATE TABLE IF NOT EXISTS upload (qso INTEGER NOT NULL, service TEXT NOT NULL, state TEXT NOT NULL, "
+                            "detail TEXT NOT NULL DEFAULT '', PRIMARY KEY (qso, service))")
             # Same station, minute, band and mode is the same QSO.
             self.db.execute("CREATE UNIQUE INDEX IF NOT EXISTS qso_same ON qso(call, substr(time, 1, 16), band, mode, submode)")
 
@@ -129,6 +131,7 @@ class Logbook:
 
     def delete(self, qso_id):
         with self.db:
+            self.db.execute("DELETE FROM upload WHERE qso = ?", (qso_id,))
             return self.db.execute("DELETE FROM qso WHERE id = ?", (qso_id,)).rowcount > 0
 
     def find(self, call="", band="", mode="", start="", end="", limit=None):
@@ -151,7 +154,12 @@ class Logbook:
         sql = " FROM qso WHERE " + " AND ".join(where)
         total = self.db.execute("SELECT count(*)" + sql, args).fetchone()[0]
         rows = self.db.execute("SELECT *" + sql + " ORDER BY time DESC, id DESC" + (" LIMIT %d" % limit if limit else ""), args)
-        return total, [dict(r) for r in rows]
+        rows = [dict(r, uploads={}) for r in rows]
+        by_id = {r["id"]: r["uploads"] for r in rows}
+        for up in self.db.execute("SELECT * FROM upload" + (" WHERE qso IN (%s)" % ",".join(str(i) for i in by_id) if limit else "")):
+            if up["qso"] in by_id:
+                by_id[up["qso"]][up["service"]] = [up["state"], up["detail"]]
+        return total, rows
 
     def known(self, call):
         """Name, location and locator from the latest QSO with this station that has them."""
@@ -160,28 +168,41 @@ class Logbook:
                                (base, base + "/%", "%/" + base)).fetchall()
         return {key: next((r[key] for r in rows if r[key]), "") for key in ("name", "qth", "locator")}
 
-    def adif(self, station, **filters):
+    @staticmethod
+    def record(q, station, count_bytes=True):
+        """One QSO as ADIF."""
         def field(name, value):
             value = str(value)
-            return "<%s:%d>%s" % (name, len(value.encode("utf-8")), value) if value else ""
+            return "<%s:%d>%s" % (name, len(value.encode("utf-8")) if count_bytes else len(value), value) if value else ""
 
-        out = ["EasyRIG log export", field("ADIF_VER", "3.1.4") + field("PROGRAMID", "EasyRIG")
-               + field("PROGRAMVERSION", __version__) + "<EOH>", ""]
-        for q in reversed(self.find(**filters)[1]):
-            rec = [field("QSO_DATE", q["time"][:10].replace("-", "")), field("TIME_ON", q["time"][11:].replace(":", ""))]
-            if q["freq"]:
-                rec.append(field("FREQ", "%.6f" % (q["freq"] / 1e6)))
-            rec += [field(name, q[col].replace(" ", "").upper() if col == "band" else q[col]) for col, name in FIELDS.items()]
-            sig = next((key for key in SIGS if q[key]), None)
-            if sig:
-                rec += [field("SIG", SIGS[sig]), field("SIG_INFO", q[sig])]
-                if sig == "bota":
-                    rec.append(field("APP_EASYRIG_TOTA", q["tota"]))
-            else:
-                rec.append(field("SIG_INFO", q["ref"]))
-            rec += [field("STATION_CALLSIGN", station.get("call", "")), field("MY_GRIDSQUARE", station.get("locator", ""))]
-            out.append("".join(rec) + "<EOR>")
-        return "\n".join(out) + "\n"
+        rec = [field("QSO_DATE", q["time"][:10].replace("-", "")), field("TIME_ON", q["time"][11:].replace(":", ""))]
+        if q["freq"]:
+            rec.append(field("FREQ", "%.6f" % (q["freq"] / 1e6)))
+        rec += [field(name, q[col].replace(" ", "").upper() if col == "band" else q[col]) for col, name in FIELDS.items()]
+        sig = next((key for key in SIGS if q[key]), None)
+        if sig:
+            rec += [field("SIG", SIGS[sig]), field("SIG_INFO", q[sig])]
+            if sig == "bota":
+                rec.append(field("APP_EASYRIG_TOTA", q["tota"]))
+        else:
+            rec.append(field("SIG_INFO", q["ref"]))
+        rec += [field("STATION_CALLSIGN", station.get("call", "")), field("MY_GRIDSQUARE", station.get("locator", ""))]
+        return "".join(rec) + "<EOR>"
+
+    def adif(self, station, **filters):
+        head = "<ADIF_VER:5>3.1.4<PROGRAMID:7>EasyRIG<PROGRAMVERSION:%d>%s<EOH>" % (len(__version__), __version__)
+        return "\n".join(["EasyRIG log export", head, ""] + [self.record(q, station) for q in reversed(self.find(**filters)[1])]) + "\n"
+
+    # -- where a QSO has been sent: wait, ok or rejected --------------------
+
+    def set_upload(self, qso_id, service, state, detail=""):
+        with self.db:
+            self.db.execute("INSERT OR REPLACE INTO upload (qso, service, state, detail) SELECT id, ?, ?, ? FROM qso WHERE id = ?", (service, state, detail, qso_id))
+
+    def waiting(self, service):
+        """The oldest QSO that still has to go to this service."""
+        row = self.db.execute("SELECT qso.* FROM upload JOIN qso ON qso.id = upload.qso WHERE service = ? AND state = 'wait' ORDER BY time, id LIMIT 1", (service,)).fetchone()
+        return dict(row) if row else None
 
     def csv(self, **filters):
         out = io.StringIO()

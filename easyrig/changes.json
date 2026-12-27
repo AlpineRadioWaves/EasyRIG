@@ -1,5 +1,36 @@
 [
   {
+    "version": "0.6.0",
+    "date": "2026-12-27",
+    "notes": {
+      "de": [
+        "Neue QSOs gehen automatisch an Wavelog oder Cloudlog und an Club Log",
+        "Ohne Internet warten sie im Logbuch und werden nachgeliefert",
+        "Im Logbuch steht, wohin ein QSO übertragen wurde; ältere lassen sich einzeln senden"
+      ],
+      "en": [
+        "New QSOs go to Wavelog or Cloudlog and to Club Log automatically",
+        "Without internet they wait in the logbook and are sent later",
+        "The logbook shows where a QSO has been sent; older ones can be sent one by one"
+      ],
+      "fr": [
+        "Les nouveaux QSO partent automatiquement vers Wavelog ou Cloudlog et Club Log",
+        "Sans Internet, ils attendent dans le journal et partent plus tard",
+        "Le journal indique où un QSO a été transmis ; les anciens s’envoient un par un"
+      ],
+      "es": [
+        "Los QSO nuevos van automáticamente a Wavelog o Cloudlog y a Club Log",
+        "Sin Internet esperan en el log y se envían después",
+        "El log muestra adónde se transmitió un QSO; los antiguos se envían uno a uno"
+      ],
+      "pt": [
+        "Os QSO novos vão automaticamente para o Wavelog ou Cloudlog e o Club Log",
+        "Sem Internet esperam no log e são enviados depois",
+        "O log mostra para onde foi transmitido um QSO; os antigos podem ser enviados um a um"
+      ]
+    }
+  },
+  {
     "version": "0.5.0",
     "date": "2026-12-27",
     "notes": {

@@ -13,8 +13,9 @@ Remote control of an amateur radio station in the browser: a Raspberry Pi (or an
 | ALC, compressor, power and SWR display while someone transmits at the radio | FT8 / FT4 / FT2 |
 | Receive audio and audio waterfall | Winlink with VARA |
 | Logbook with ADIF and CSV export and ADIF import | DX cluster, POTA / SOTA / BOTA / TOTA / WWFF, propagation |
-| HTTPS with a self-signed certificate, password login | Wavelog upload, spectrum scope |
+| HTTPS with a self-signed certificate, password login | Spectrum scope |
 | Name, location and locator from QRZ.com and HamQTH with your own accounts | |
+| QSO upload to Wavelog / Cloudlog and Club Log | |
 | German, English, French, Spanish, Portuguese | |
 
 ## Installation

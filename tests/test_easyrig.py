@@ -18,7 +18,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import auth, hamlib, lookup, rig, update
+from easyrig import auth, hamlib, lookup, rig, update, upload
 from easyrig.app import Server
 from easyrig.bands import band_of
 from easyrig.certs import Certificates
@@ -307,6 +307,159 @@ class LookupTest(unittest.IsolatedAsyncioTestCase):
     def test_entities(self):
         with self.assertRaises(lookup.LookupFailed):
             lookup.parse_xml(b'<!DOCTYPE a [<!ENTITY b "c">]><a>&b;</a>')
+
+
+class FakeLogs:
+    """Wavelog as its source code answers, Club Log as its documentation says."""
+
+    def __init__(self):
+        self.wavelog, self.clublog, self.clubcode, self.down, self.rights = [], [], (200, "QSO OK"), False, "rw"
+
+    async def auth(self, request):
+        if request.match_info["key"] != "wl-good":
+            return web.Response(text="<auth><message>Key Invalid - either not found or disabled</message></auth>", content_type="text/xml")
+        return web.Response(text="<auth><status>Valid</status><rights>%s</rights></auth>" % self.rights, content_type="text/xml")
+
+    async def stations(self, request):
+        return web.json_response([{"station_id": "3", "station_profile_name": "Urlaub", "station_callsign": "9A/OE1ABC", "station_active": "0"},
+                                  {"station_id": "7", "station_profile_name": "Zuhause", "station_callsign": "OE1ABC", "station_active": "1"}])
+
+    async def qso(self, request):
+        if self.down:
+            return web.Response(status=502, text="<html>Bad gateway</html>")
+        q = await request.json()
+        if q["key"] != "wl-good":
+            return web.json_response({"status": "failed", "reason": "missing or wrong api key"}, status=401)
+        self.wavelog.append((q["station_profile_id"], q["string"]))
+        if "DUP" in q["string"]:
+            return web.json_response({"status": "abort", "adif_errors": 1, "messages": ["", "Date/Time: x Callsign: OE9DUP <b>Duplicate</b> for Station<br>"]}, status=400)
+        if "BAD" in q["string"]:
+            return web.json_response({"status": "abort", "adif_errors": 1, "messages": ["", "Wrong station<br>callsign"]}, status=400)
+        return web.json_response({"status": "created", "adif_count": 1, "adif_errors": 0, "messages": [""]}, status=201)
+
+    async def club(self, request):
+        q = await request.post()
+        self.clublog.append(dict(q))
+        return web.Response(status=self.clubcode[0], text=self.clubcode[1])
+
+
+class UploadTest(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.fake, self.dir = FakeLogs(), tempfile.mkdtemp()
+        app = web.Application()
+        app.router.add_get("/index.php/api/auth/{key}", self.fake.auth)
+        app.router.add_get("/index.php/api/station_info/{key}", self.fake.stations)
+        app.router.add_post("/index.php/api/qso", self.fake.qso)
+        app.router.add_post("/club", self.fake.club)
+        self.runner = web.AppRunner(app)
+        await self.runner.setup()
+        port = rig.free_port()
+        await web.TCPSite(self.runner, "127.0.0.1", port).start()
+        self.url = "http://127.0.0.1:%d" % port
+        for name, value in (("CLUBLOG", self.url + "/club"), ("PACE", {"wavelog": 0, "clublog": 0}), ("RETRY", (0.2,))):
+            patch = mock.patch.object(upload, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.config, self.log = Config(self.dir), Logbook(self.dir)
+        self.config["station"]["call"] = "OE1ABC"
+        self.start(False)
+
+    def start(self, sim):
+        self.up = upload.Uploader(self.config, self.log, sim)
+        self.task = asyncio.ensure_future(self.up.run())
+
+    async def asyncTearDown(self):
+        await end(self.task)
+        await self.runner.cleanup()
+        shutil.rmtree(self.dir, True)
+
+    def both(self, **club):
+        return {"wavelog": {"url": self.url + "/index.php/", "key": "wl-good"},
+                "clublog": {"email": "a@example.org", "password": "app", "call": "oe1abc", "key": "k", **club}}
+
+    def qso(self, call="DL1ABC", **more):
+        new = self.log.add({"call": call, "freq": 14205000, "mode": "USB", "name": "Jörg", "qth": "Köln", **more})
+        self.up.logged(new)
+        return new
+
+    def states(self):
+        return {r["call"]: {k: v[0] for k, v in r["uploads"].items()} for r in self.log.find(limit=100)[1]}
+
+    async def until(self, check):
+        for _ in range(100):
+            if check():
+                return
+            await asyncio.sleep(0.05)
+        self.fail(self.states())
+
+    async def test_both(self):
+        self.assertEqual(await self.up.save(self.both()), {"wavelog": "ok", "clublog": "stored"})
+        self.assertEqual(self.config["services"]["wavelog"]["station"], "7")  # own callsign, active
+        self.qso()
+        await self.until(lambda: self.states()["DL1ABC"] == {"wavelog": "ok", "clublog": "ok"})
+        self.assertIn("<NAME:4>Jörg", self.fake.wavelog[0][1])  # characters
+        self.assertIn("<NAME:5>Jörg", self.fake.clublog[0]["adif"])  # bytes
+        self.assertEqual(self.fake.clublog[0]["callsign"], "OE1ABC")
+
+    async def test_answers(self):
+        await self.up.save({"wavelog": self.both()["wavelog"]})
+        self.qso("OE9DUP")
+        self.qso("OE9BAD")
+        await self.until(lambda: self.states() == {"OE9DUP": {"wavelog": "ok"}, "OE9BAD": {"wavelog": "rejected"}})
+
+    async def test_waits_while_down(self):
+        await self.up.save({"wavelog": self.both()["wavelog"]})
+        self.fake.down = True
+        self.qso()
+        await asyncio.sleep(0.5)
+        self.assertEqual(self.states()["DL1ABC"], {"wavelog": "wait"})
+        self.fake.down = False
+        await self.until(lambda: self.states()["DL1ABC"] == {"wavelog": "ok"})
+
+    async def test_clublog_stops_after_refusal(self):
+        await self.up.save({"clublog": self.both()["clublog"]})
+        self.fake.clubcode = (403, "Invalid login")
+        self.qso()
+        self.qso("DL2ABC")
+        await self.until(lambda: self.up.stopped())
+        await asyncio.sleep(0.5)
+        self.assertEqual(len(self.fake.clublog), 1)  # or Club Log blocks the address
+        self.assertEqual(self.up.stopped(), {"clublog": "Invalid login"})
+        self.assertEqual(Config(self.dir)["services"]["clublog"]["stopped"], "Invalid login")  # also after a restart
+        self.assertEqual(await self.up.save({"clublog": {**self.both()["clublog"], "password": ""}}), {"clublog": "stopped"})
+        self.fake.clubcode = (200, "QSO OK")
+        await self.up.save({"clublog": self.both(password="right")["clublog"]})
+        await self.until(lambda: self.states() == {"DL1ABC": {"clublog": "ok"}, "DL2ABC": {"clublog": "ok"}})
+
+    async def test_checks(self):
+        async def word(**conf):
+            return (await self.up.save({"wavelog": {"url": self.url, "key": "wl-good", **conf}}))["wavelog"]
+        self.assertEqual(await word(key="wl-bad"), "key")
+        self.assertEqual(await word(url="ftp://x y"), "url")
+        self.assertEqual(await word(url="http://127.0.0.1:%d" % rig.free_port()), "network")
+        self.fake.rights = "r"
+        self.assertEqual(await word(), "readonly")
+        self.assertFalse(self.up.ready("wavelog"))
+        self.fake.rights = "rw"
+        self.assertEqual(await word(station="3"), "ok")
+        self.assertEqual(self.config["services"]["wavelog"]["station"], "3")
+        self.assertEqual(await word(key=""), "ok")  # kept
+        self.assertEqual(await word(url=self.url.replace("127.0.0.1", "localhost"), key=""), "key")  # but not for another server
+        self.assertEqual((await self.up.save({"clublog": {"email": "OE1ABC", "password": "x", "call": "OE1ABC", "key": "k"}}))["clublog"], "email")
+        text = str(self.up.info())
+        self.assertNotIn("wl-good", text)
+
+    async def test_simulation_keeps_its_qsos(self):
+        await end(self.task)
+        self.start(True)
+        await self.up.save(self.both())
+        new = self.qso()
+        await asyncio.sleep(0.3)
+        self.assertEqual((self.states()["DL1ABC"], self.fake.wavelog, self.fake.clublog), ({}, [], []))
+        with self.assertRaises(upload.UploadError):
+            self.up.send(new, "clublog")
+        self.up.send(new, "wavelog")
+        await self.until(lambda: self.states()["DL1ABC"] == {"wavelog": "ok"})
 
 
 class EndTest(unittest.IsolatedAsyncioTestCase):
