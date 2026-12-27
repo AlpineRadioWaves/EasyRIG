@@ -12,6 +12,7 @@ DEFAULTS = {
                 "iaru": "", "itu": "", "cq": "", "timezone": "", "units": "km"},
     "rig": {"model": 0, "maker": "", "name": "", "port": "", "baud": 0, "civ": ""},
     "audio": {"device": ""},
+    "services": {"qrz": {"user": "", "password": ""}, "hamqth": {"user": "", "password": ""}},
     "auth": {},
     "setup_code": "",
     "band_memory": {},

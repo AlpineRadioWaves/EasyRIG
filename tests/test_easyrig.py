@@ -18,7 +18,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import auth, hamlib, rig, update
+from easyrig import auth, hamlib, lookup, rig, update
 from easyrig.app import Server
 from easyrig.bands import band_of
 from easyrig.certs import Certificates
@@ -212,6 +212,103 @@ class CheckTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(str(caught.exception), word)
 
 
+class FakeCallbooks:
+    """QRZ.com and HamQTH as their documentation describes them."""
+
+    def __init__(self):
+        self.logins, self.queries, self.valid, self.free = [], [], {"qrz": "", "hamqth": ""}, False
+
+    async def qrz(self, request):
+        q = await request.post()
+        head = '<?xml version="1.0"?><QRZDatabase version="1.34" xmlns="http://xmldata.qrz.com">%s</QRZDatabase>'
+        if "username" in q:
+            self.logins.append("qrz")
+            if q["password"] != "right":
+                return web.Response(text=head % "<Session><Error>Username/password incorrect </Error></Session>", content_type="text/xml")
+            self.valid["qrz"] = "k%d" % len(self.logins)
+            exp = "non-subscriber" if self.free else "Wed Jan 1 12:34:03 2028"
+            return web.Response(text=head % ("<Session><Key>%s</Key><SubExp>%s</SubExp></Session>" % (self.valid["qrz"], exp)), content_type="text/xml")
+        if q["s"] != self.valid["qrz"]:
+            return web.Response(text=head % "<Session><Error>Session Timeout</Error></Session>", content_type="text/xml")
+        self.queries.append(("qrz", q["callsign"]))
+        key = "<Session>%s<Key>" + self.valid["qrz"] + "</Key></Session>"
+        if q["callsign"] == "K3JRZ":
+            return web.Response(text=head % ("<Callsign><call>K3JRZ</call><fname>JEFF</fname><name>X</name><addr2>BEAR</addr2></Callsign>" + key % ""), content_type="text/xml")
+        return web.Response(text=head % (key % ("<Error>Not found: %s</Error>" % q["callsign"])), content_type="text/xml")
+
+    async def hamqth(self, request):
+        q = request.query
+        head = '<?xml version="1.0"?><HamQTH version="2.8" xmlns="https://www.hamqth.com">%s</HamQTH>'
+        if "u" in q:
+            self.logins.append("hamqth")
+            if q["p"] != "right":
+                return web.Response(text=head % "<session><error>Wrong user name or password</error></session>", content_type="text/xml")
+            self.valid["hamqth"] = "h%d" % len(self.logins)
+            return web.Response(text=head % ("<session><session_id>%s</session_id></session>" % self.valid["hamqth"]), content_type="text/xml")
+        if q["id"] != self.valid["hamqth"]:
+            return web.Response(text=head % "<session><error>Session does not exist or expired</error></session>", content_type="text/xml")
+        self.queries.append(("hamqth", q["callsign"]))
+        if q["callsign"] in ("K3JRZ", "OK2CQR"):
+            return web.Response(text=head % "<search><nick>Petr</nick><qth>Neratovice</qth><grid>jo70gg</grid></search>", content_type="text/xml")
+        return web.Response(text=head % "<session><error>Callsign not found</error></session>", content_type="text/xml")
+
+
+class LookupTest(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.fake, self.dir = FakeCallbooks(), tempfile.mkdtemp()
+        app = web.Application()
+        app.router.add_post("/qrz", self.fake.qrz)
+        app.router.add_get("/hamqth", self.fake.hamqth)
+        self.runner = web.AppRunner(app)
+        await self.runner.setup()
+        port = rig.free_port()
+        await web.TCPSite(self.runner, "127.0.0.1", port).start()
+        patch = mock.patch.dict(lookup.URLS, {s: "http://127.0.0.1:%d/%s" % (port, s) for s in lookup.SERVICES})
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.config = Config(self.dir)
+        self.config["services"] = {s: {"user": "OE1ABC", "password": "right"} for s in lookup.SERVICES}
+        self.lookup = lookup.Lookup(self.config)
+
+    async def asyncTearDown(self):
+        await self.runner.cleanup()
+        shutil.rmtree(self.dir, True)
+
+    async def test_second_fills_first(self):
+        answer = await self.lookup.find("k3jrz")
+        self.assertEqual(answer, {"found": {"name": "Jeff", "qth": "Bear", "locator": "JO70gg"}, "sources": ["QRZ.com", "HamQTH"], "errors": {}})
+        await self.lookup.find("K3JRZ")
+        self.assertEqual(self.fake.queries, [("qrz", "K3JRZ"), ("hamqth", "K3JRZ")])  # kept, not asked again
+        self.assertEqual((await self.lookup.find("K3JRZ/P"))["found"], {"name": "Jeff"})
+        self.assertEqual((await self.lookup.find("OK2CQR"))["sources"], ["HamQTH"])
+        self.assertEqual((await self.lookup.find("Q1ABC"))["found"], {})
+
+    async def test_session_ends(self):
+        await self.lookup.find("K3JRZ")
+        self.fake.valid = {"qrz": "other", "hamqth": "other"}
+        self.assertEqual((await self.lookup.find("OK2CQR"))["found"]["qth"], "Neratovice")
+
+    async def test_wrong_password(self):
+        self.config["services"]["qrz"]["password"] = "wrong"
+        self.assertEqual(await self.lookup.test(), {"qrz": "password", "hamqth": "ok"})
+        for call in ("K3JRZ", "OK2CQR"):
+            answer = await self.lookup.find(call)
+            self.assertEqual((answer["errors"], answer["sources"]), ({"qrz": "password"}, ["HamQTH"]))
+        self.assertEqual(self.fake.logins.count("qrz"), 1)  # or QRZ.com would block the account
+
+    async def test_free_account(self):
+        self.fake.free = True
+        self.assertEqual((await self.lookup.test())["qrz"], "limited")
+
+    async def test_unreachable(self):
+        await self.runner.cleanup()
+        self.assertEqual((await self.lookup.find("K3JRZ"))["errors"], {"qrz": "network", "hamqth": "network"})
+
+    def test_entities(self):
+        with self.assertRaises(lookup.LookupFailed):
+            lookup.parse_xml(b'<!DOCTYPE a [<!ENTITY b "c">]><a>&b;</a>')
+
+
 class EndTest(unittest.IsolatedAsyncioTestCase):
     async def test_swallowed_cancel(self):
         async def stubborn():
@@ -263,7 +360,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.post("/api/setup", {"code": self.code, "password": PASSWORD}))[0], 200)
 
     async def test_locked_without_login(self):
-        for path in ("/api/settings", "/api/log", "/api/models", "/api/update", "/ws", "/ws/audio", "/api/log/export.adi"):
+        for path in ("/api/settings", "/api/log", "/api/models", "/api/update", "/api/lookup?call=K3JRZ", "/ws", "/ws/audio", "/api/log/export.adi"):
             async with self.http.get(self.base + path) as r:
                 self.assertIn(r.status, (401, 403), path)
         async with self.http.get(self.base + "/") as r:
@@ -290,6 +387,23 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await put(call="OE1ABC"))[0], 200)  # everything else may stay empty
         for bad in ({"iaru": "4"}, {"cq": "41"}, {"itu": "x"}, {"timezone": "<b>"}, {"country": "Austria"}, {"locator": "ZZ99"}):
             self.assertEqual((await put(**bad))[0], 400, bad)
+
+    async def test_accounts_stay_secret(self):
+        await self.login()
+
+        async def put(**data):
+            with mock.patch.object(lookup.Lookup, "test", return_value={}):
+                async with self.http.put(self.base + "/api/services", json=data, headers=self.own) as r:
+                    return await r.json()
+        await put(qrz={"user": "OE1ABC", "password": "top-secret"})
+        await put(qrz={"user": "OE1ABC", "password": ""}, hamqth={"user": "OE1ABC", "password": "x"})
+        self.assertEqual(self.server.config["services"]["qrz"]["password"], "top-secret")
+        async with self.http.get(self.base + "/api/settings") as r:
+            text = await r.text()
+        self.assertNotIn("top-secret", text)
+        self.assertIn('"stored": true', text)
+        await put(qrz={"user": "SOMEONE", "password": ""})  # another account must not inherit the password
+        self.assertEqual(self.server.config["services"]["qrz"]["password"], "")
 
     async def test_foreign_origin(self):
         await self.login()

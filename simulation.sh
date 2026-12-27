@@ -7,4 +7,10 @@ if ! .venv/bin/python -c "import aiohttp" 2>/dev/null; then
   python3 -m venv .venv
   .venv/bin/python -m pip install -q aiohttp
 fi
+# Python from python.org brings no certificates on a Mac, so HTTPS to GitHub, QRZ.com and HamQTH would fail.
+if [ "$(uname -s)" = Darwin ] && [ -z "${SSL_CERT_FILE:-}" ]; then
+  .venv/bin/python -c "import certifi" 2>/dev/null || .venv/bin/python -m pip install -q certifi
+  SSL_CERT_FILE=$(.venv/bin/python -m certifi)
+  export SSL_CERT_FILE
+fi
 exec .venv/bin/python -m easyrig --sim --data "$HOME/.easyrig-simulation" --https-port 8443 --http-port 8080 "$@"

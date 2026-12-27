@@ -14,6 +14,7 @@ from . import __version__, audio, auth, hamlib
 from .certs import Certificates, host_label, local_addresses
 from .config import Config
 from .countries import country
+from .lookup import SERVICES, Lookup
 from .logbook import Logbook, LogError
 from .rig import Rig, check_settings
 from .tasks import end
@@ -81,6 +82,7 @@ class Server:
         self.sessions, self.throttle = auth.Sessions(), auth.Throttle()
         self.sockets, self.models, self._tasks = {}, [], []
         self.updater = Updater()
+        self.lookup = Lookup(self.config)
         self.ssl = None
 
     # -- start and stop ---------------------------------------------------
@@ -110,6 +112,8 @@ class Server:
         r.add_post("/api/update/check", self.check_update)
         r.add_post("/api/update/install", self.install_update)
         r.add_get("/api/call", self.get_call)
+        r.add_get("/api/lookup", self.get_lookup)
+        r.add_put("/api/services", self.put_services)
         r.add_get("/ws", self.ws_state)
         r.add_get("/ws/audio", self.ws_audio)
         r.add_static("/static/", STATIC)
@@ -297,7 +301,7 @@ class Server:
     async def settings(self, request):
         info = await self._hash(self.certs.info)
         return web.json_response({
-            "station": self.config["station"], "rig": self.config["rig"], "audio": self.config["audio"],
+            "station": self.config["station"], "rig": self.config["rig"], "audio": self.config["audio"], "services": self.lookup.info(),
             "ports": serial_ports(), "sounds": await audio.list_devices(), "tls": info})
 
     async def put_station(self, request):
@@ -385,6 +389,26 @@ class Server:
         if not re.fullmatch(r"[A-Z0-9/]{1,20}", call):
             return problem("call")
         return web.json_response({"country": country(call), "known": self.log.known(call) if len(call) > 2 else {}})
+
+    async def get_lookup(self, request):
+        """The same from QRZ.com and HamQTH; slower, so the page asks separately."""
+        call = request.query.get("call", "").upper()
+        if not re.fullmatch(r"[A-Z0-9/]{3,20}", call):
+            return problem("call")
+        return web.json_response(await self.lookup.find(call))
+
+    async def put_services(self, request):
+        data = await request.json()
+        stored = {}
+        for service in SERVICES:
+            new, old = data.get(service) or {}, self.config["services"][service]
+            user, password = str(new.get("user", "")).strip()[:60], str(new.get("password", ""))[:200]
+            # An empty password field means "leave it", an empty user name deletes the account.
+            stored[service] = {"user": user, "password": password or (old["password"] if user == old["user"] else "")} if user else {"user": "", "password": ""}
+        self.config["services"] = stored
+        self.config.save()
+        self.lookup.reset()
+        return web.json_response({"services": self.lookup.info(), "result": await self.lookup.test()})
 
     async def add_log(self, request):
         data = await request.json()

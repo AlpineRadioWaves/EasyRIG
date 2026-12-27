@@ -22,7 +22,7 @@ function h(tag, attrs, ...children) {
     else if (key === "value" || key === "checked" || key === "disabled" || key === "hidden") el[key] = value;
     else if (value !== undefined && value !== null && value !== false) el.setAttribute(key, value === true ? "" : value);
   }
-  el.append(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));
+  el.append(...children.flat(Infinity).filter((c) => c !== null && c !== undefined && c !== false));
   return el;
 }
 const field = (label, input) => h("label", null, label, input);
@@ -468,7 +468,7 @@ function logPanels() {
   const link = (name, url) => h("a.b.small", { target: "_blank", rel: "noopener noreferrer" , "data-url": url }, name);
   const links = [link("QRZ.com", "https://www.qrz.com/db/"), link("HamQTH", "https://www.hamqth.com/")];
   const typed = () => call.value.trim().toUpperCase();
-  let country = null, turn = 0, timer = 0;
+  let country = null, turn = 0, timer = 0, source = "";
 
   // Frequency, mode and report follow the radio until somebody types something else.
   live.push(() => {
@@ -494,6 +494,7 @@ function logPanels() {
         parts.push(h("span", { title: there ? null : t("short") }, `${there ? "" : "≈ "}${way.heading}°, ${Math.round(miles ? way.km / 1.609344 : way.km).toLocaleString(lang)} ${miles ? "mi" : "km"}`));
       } else parts.push(h("span", null, t("noLoc")));
     }
+    if (source) parts.push(h("span", null, source));
     about.replaceChildren(...parts);
   };
   const history = async () => {
@@ -503,6 +504,7 @@ function logPanels() {
         api("GET", "log?limit=5" + (search ? "&call=" + encodeURIComponent(base) : ""))]);
       if (mine !== turn) return; // a newer callsign is on its way
       country = info.country || null;
+      source = "";
       // Fill in what an earlier QSO already told us, but never over something typed.
       for (const [key, value] of Object.entries(info.known || {})) if (!draft[key]) f[key].value = value;
       title.textContent = search ? `${t("withC")} ${base} (${log.total})` : t("lastQ");
@@ -510,12 +512,23 @@ function logPanels() {
       rows.replaceChildren(...log.rows.map((q) => h("tr", null, h("td", null, q.time.slice(0, 16)), h("th", { scope: "row" }, q.call), h("td", null, q.name), h("td", null, q.band),
         h("td", null, q.submode || q.mode), h("td", null, q.rst_sent), h("td", null, q.rst_rcvd), h("td", null, REFS.concat("ref").map((k) => q[k]).filter(Boolean).join(", ")), h("td", null, q.comment))));
       describe();
+      // A complete callsign: ask QRZ.com and HamQTH for what the own log does not know.
+      if (!/\d[A-Z]{1,5}(\/|$)/.test(name) || Object.keys(f).slice(0, 3).every((key) => f[key].value)) return;
+      await new Promise((done) => setTimeout(done, 350));
+      if (mine !== turn) return;
+      const more = await api("GET", "lookup?call=" + encodeURIComponent(name));
+      if (mine !== turn) return;
+      for (const [key, value] of Object.entries(more.found)) if (!f[key].value && !draft[key]) f[key].value = value;
+      const [bad] = Object.entries(more.errors);
+      source = more.sources.join(", ") || (bad ? `${SERVICES[bad[0]]}: ${t("s_" + bad[1])}` : "");
+      describe();
     } catch { /* the page reconnects by itself */ }
   };
-  call.addEventListener("input", () => { country = null; describe(); clearTimeout(timer); timer = setTimeout(history, 250); });
+  call.addEventListener("input", () => { country = null; source = ""; turn++; describe(); clearTimeout(timer); timer = setTimeout(history, 250); });
   f.locator.addEventListener("input", describe);
   const clear = () => {
     draft = {};
+    source = "";
     for (const input of [call, freq, ...Object.values(f), ...refs.map(([, i]) => i)]) input.value = "";
     country = null;
     update();
@@ -611,7 +624,7 @@ function settingsPage() {
       ["ant", t("antenna"), () => t("soon"), soon(t("antenna"), "l_ant")],
       ["snd", t("tSnd"), () => (me.sim ? t("sim") : (s.sounds.find((d) => d.id === s.audio.device) || {}).name || t("st_unset")), soundCard(s)],
       ["tx", t("tTx"), () => t("soon"), soon(t("tTx"), "l_tx")],
-      ["log", t("logbook"), () => t("soon"), soon(t("logbook"), "l_log")],
+      ["third", "Third Party Integration", () => Object.keys(SERVICES).filter((k) => s.services[k].stored).map((k) => SERVICES[k]).join(", ") || t("st_unset"), thirdPartyCard(s)],
       ["wl", "Winlink, VARA", () => t("soon"), soon("Winlink, VARA", "l_wl")],
       ["dx", "DX-Cluster", () => t("soon"), soon("DX-Cluster", "l_dx")],
       ["acc", t("access"), () => location.hostname, h("div.stack", null, accessCard(s), passwordCard())],
@@ -731,6 +744,31 @@ function soundCard(s) {
   const guess = s.audio.device || (s.sounds.find((d) => /codec/i.test(d.name)) || {}).id || "";
   const pick = h("select.i", null, options([["", t("choose")], ...missing, ...s.sounds.map((d) => [d.id, d.name])], guess));
   return card(t("tSnd"), t("save"), async () => { await api("PUT", "audio", { device: pick.value }); s.audio.device = pick.value; update(); }, field(t("sound"), pick), h("p", null, t("soundN")), h("p", null, t("rigNote")));
+}
+
+const SERVICES = { qrz: "QRZ.com", hamqth: "HamQTH" };
+/** Named as in Wavelog, in every language. */
+function thirdPartyCard(s) {
+  const parts = Object.entries(SERVICES).map(([key, name]) => {
+    // Not a login to EasyRIG: the browser must not offer or overwrite its password.
+    const user = h("input.i", { value: s.services[key].user, maxlength: 60, autocomplete: "off", autocapitalize: "none", spellcheck: "false" });
+    const password = h("input.i", { type: "password", maxlength: 200, autocomplete: "new-password" }), result = h("p.note", { role: "status" });
+    const show = () => { password.value = ""; password.placeholder = s.services[key].stored ? t("tpKept") : ""; };
+    show();
+    return { key, name, user, password, result, show };
+  });
+  return card("Third Party Integration", t("tpSave"), async () => {
+    const answer = await api("PUT", "services", Object.fromEntries(parts.map((p) => [p.key, { user: p.user.value, password: p.password.value }])));
+    s.services = answer.services;
+    for (const p of parts) {
+      const word = answer.result[p.key];
+      p.show();
+      p.result.textContent = word ? t("s_" + word) : "";
+      p.result.className = ["ok", "limited"].includes(word) ? "note good" : "note error";
+    }
+    update();
+  }, h("p", null, t("tpN")), parts.map((p) => [h("h2", null, p.name), h("div.fields", null, field(t("tpUser"), p.user), field(t("pw"), p.password)), p.key === "qrz" && h("p", null, t("tpQrz")), p.result]),
+  h("p", null, `${t("tpStore")} ${t("tpDel")}`), h("h2", null, "Wavelog"), h("p", null, t("tpWave")));
 }
 
 function accessCard(s) {

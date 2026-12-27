@@ -1,5 +1,31 @@
 [
   {
+    "version": "0.5.0",
+    "date": "2026-12-27",
+    "notes": {
+      "de": [
+        "Name, Ort und Locator kommen automatisch von QRZ.com und HamQTH",
+        "Neuer Tab Third Party Integration in den Einstellungen für die Zugangsdaten"
+      ],
+      "en": [
+        "Name, location and locator come automatically from QRZ.com and HamQTH",
+        "New tab Third Party Integration in the settings for the accounts"
+      ],
+      "fr": [
+        "Nom, lieu et locator proviennent automatiquement de QRZ.com et HamQTH",
+        "Nouvel onglet Third Party Integration dans les réglages pour les comptes"
+      ],
+      "es": [
+        "Nombre, lugar y locator llegan automáticamente de QRZ.com y HamQTH",
+        "Nueva pestaña Third Party Integration en los ajustes para las cuentas"
+      ],
+      "pt": [
+        "Nome, local e locator vêm automaticamente do QRZ.com e do HamQTH",
+        "Novo separador Third Party Integration nas definições para as contas"
+      ]
+    }
+  },
+  {
     "version": "0.4.0",
     "date": "2026-12-27",
     "notes": {
