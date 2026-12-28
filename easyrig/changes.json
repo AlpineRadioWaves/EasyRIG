@@ -1,5 +1,101 @@
 [
   {
+    "version": "0.32.0",
+    "date": "2026-12-28",
+    "notes": {
+      "de": [
+        "Helle Darstellung wählbar, mit Sonne und Mond in der obersten Zeile",
+        "Die oberste Zeile bleibt beim Scrollen sichtbar",
+        "Behoben: Die Auswahl der Sprache nahm Mausklicks nicht an"
+      ],
+      "en": [
+        "Light theme, chosen with the sun and moon in the top row",
+        "The top row stays visible while scrolling",
+        "Fixed: choosing a language with the mouse did not work"
+      ],
+      "fr": [
+        "Thème clair, au choix avec le soleil et la lune dans la ligne du haut",
+        "La ligne du haut reste visible pendant le défilement",
+        "Corrigé : le choix de la langue à la souris ne fonctionnait pas"
+      ],
+      "es": [
+        "Tema claro, a elegir con el sol y la luna en la línea superior",
+        "La línea superior permanece visible al desplazarse",
+        "Corregido: no se podía elegir el idioma con el ratón"
+      ],
+      "pt": [
+        "Tema claro, à escolha com o sol e a lua na linha superior",
+        "A linha superior fica visível ao deslocar a página",
+        "Corrigido: não era possível escolher o idioma com o rato"
+      ],
+      "it": [
+        "Tema chiaro, selezionabile con il sole e la luna nella riga in alto",
+        "La riga in alto resta visibile durante lo scorrimento",
+        "Corretto: la scelta della lingua con il mouse non funzionava"
+      ],
+      "nl": [
+        "Licht thema, te kiezen met de zon en de maan in de bovenste regel",
+        "De bovenste regel blijft zichtbaar bij het scrollen",
+        "Opgelost: de taal kiezen met de muis werkte niet"
+      ],
+      "da": [
+        "Lyst tema, vælges med solen og månen i øverste linje",
+        "Den øverste linje forbliver synlig, når der rulles",
+        "Rettet: valg af sprog med musen virkede ikke"
+      ],
+      "sv": [
+        "Ljust tema, väljs med solen och månen i översta raden",
+        "Den översta raden förblir synlig vid rullning",
+        "Åtgärdat: det gick inte att välja språk med musen"
+      ],
+      "nb": [
+        "Lyst tema, velges med solen og månen i øverste linje",
+        "Den øverste linjen forblir synlig ved rulling",
+        "Rettet: valg av språk med musen virket ikke"
+      ],
+      "cs": [
+        "Světlý vzhled, volitelný sluncem a měsícem v horním řádku",
+        "Horní řádek zůstává při posouvání viditelný",
+        "Opraveno: výběr jazyka myší nefungoval"
+      ],
+      "pl": [
+        "Jasny motyw, wybierany słońcem i księżycem w górnym wierszu",
+        "Górny wiersz pozostaje widoczny podczas przewijania",
+        "Naprawiono: wybór języka myszą nie działał"
+      ],
+      "hr": [
+        "Svijetla tema, bira se suncem i mjesecom u gornjem retku",
+        "Gornji redak ostaje vidljiv pri pomicanju",
+        "Ispravljeno: odabir jezika mišem nije radio"
+      ],
+      "hu": [
+        "Világos téma, a felső sorban a nappal és a holddal választható",
+        "A felső sor görgetéskor is látható marad",
+        "Javítva: a nyelv egérrel való kiválasztása nem működött"
+      ],
+      "ru": [
+        "Светлая тема, выбирается солнцем и луной в верхней строке",
+        "Верхняя строка остаётся видимой при прокрутке",
+        "Исправлено: выбор языка мышью не работал"
+      ],
+      "zh": [
+        "浅色主题，可用顶行的太阳和月亮图标切换",
+        "滚动时顶行始终可见",
+        "已修复：无法用鼠标选择语言"
+      ],
+      "ja": [
+        "ライトテーマを追加。上段の太陽と月のアイコンで切り替え",
+        "スクロールしても上段は常に表示",
+        "修正：マウスで言語を選択できない問題"
+      ],
+      "ko": [
+        "밝은 테마 추가, 맨 윗줄의 해와 달로 전환",
+        "스크롤해도 맨 윗줄이 계속 표시됨",
+        "수정: 마우스로 언어를 선택할 수 없던 문제"
+      ]
+    }
+  },
+  {
     "version": "0.31.0",
     "date": "2026-12-28",
     "notes": {

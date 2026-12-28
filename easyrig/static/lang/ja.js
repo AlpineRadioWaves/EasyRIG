@@ -879,4 +879,6 @@ export default {
   imDone: "インポートしました。EasyRIG を再起動しています…",
   e_imp_file: "EasyRIG の設定ファイルではありません。",
   e_imp_new: "新しいバージョンのファイルです。先に EasyRIG を更新してください。",
+  thLight: "ライトテーマ",
+  thDark: "ダークテーマ",
 };

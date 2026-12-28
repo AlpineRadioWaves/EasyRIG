@@ -179,6 +179,7 @@ The terminal asks for the user name and password of the Linux system, not for th
 | | |
 |---|---|
 | Update | in the browser under SYSTEM (EasyRIG and the operating system), or run `sudo bash /opt/easyrig/install.sh`; settings and logbook stay |
+| Update from a private copy on GitHub | not needed for the public repository; for a private one store a GitHub token once that may only read its contents: `sudo bash /opt/easyrig/install.sh --token` |
 | Install the files of a folder as they are | in that folder: `sudo bash install.sh --local` |
 | Forgotten administrator password | `sudo bash /opt/easyrig/install.sh --reset-password` |
 | Remove | `sudo bash /opt/easyrig/install.sh --uninstall`, with `--purge` the logbook too |
@@ -386,6 +387,7 @@ Das Terminal fragt nach Benutzername und Passwort des Linux-Systems, nicht nach 
 | | |
 |---|---|
 | Aktualisieren | im Browser unter SYSTEM (EasyRIG und Betriebssystem) oder mit `sudo bash /opt/easyrig/install.sh`; Einstellungen und Logbuch bleiben |
+| Aus einer privaten Kopie auf GitHub aktualisieren | beim öffentlichen Repo nicht nötig; für ein privates einmal ein GitHub-Token hinterlegen, das nur dessen Inhalt lesen darf: `sudo bash /opt/easyrig/install.sh --token` |
 | Dateien aus einem Ordner unverändert installieren | in diesem Ordner: `sudo bash install.sh --local` |
 | Administrator-Passwort vergessen | `sudo bash /opt/easyrig/install.sh --reset-password` |
 | Entfernen | `sudo bash /opt/easyrig/install.sh --uninstall`, mit `--purge` auch das Logbuch |

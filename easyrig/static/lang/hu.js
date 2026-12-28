@@ -879,4 +879,6 @@ export default {
   imDone: "Importálva, az EasyRIG újraindul …",
   e_imp_file: "Ez nem az EasyRIG beállításfájlja.",
   e_imp_new: "A fájl újabb verzióból származik. Először frissítsd az EasyRIG-et.",
+  thLight: "Világos téma",
+  thDark: "Sötét téma",
 };

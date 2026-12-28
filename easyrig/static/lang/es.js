@@ -879,4 +879,6 @@ export default {
   imDone: "Importado, EasyRIG se está reiniciando …",
   e_imp_file: "Este no es un archivo de ajustes de EasyRIG.",
   e_imp_new: "El archivo procede de una versión más nueva. Actualiza primero EasyRIG.",
+  thLight: "Tema claro",
+  thDark: "Tema oscuro",
 };

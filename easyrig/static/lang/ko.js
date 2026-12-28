@@ -879,4 +879,6 @@ export default {
   imDone: "가져왔습니다. EasyRIG를 다시 시작하는 중…",
   e_imp_file: "EasyRIG 설정 파일이 아닙니다.",
   e_imp_new: "더 새로운 버전의 파일입니다. 먼저 EasyRIG를 업데이트하세요.",
+  thLight: "밝은 테마",
+  thDark: "어두운 테마",
 };

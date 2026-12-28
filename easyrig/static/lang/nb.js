@@ -879,4 +879,6 @@ export default {
   imDone: "Importert, EasyRIG starter på nytt …",
   e_imp_file: "Dette er ikke en innstillingsfil fra EasyRIG.",
   e_imp_new: "Filen er fra en nyere versjon. Oppdater EasyRIG først.",
+  thLight: "Lyst tema",
+  thDark: "Mørkt tema",
 };

@@ -6,6 +6,7 @@
   --ground: #15181b; --panel: #1e2226; --raised: #2a2f34; --line: #3d444b; --field-line: #59626b; --track: #2f353a;
   --text: #e8eaec; --quiet: #c3c9ce; --accent: #ffb454; --good: #6fd08c; --bad: #ff7a6b; --bad-text: #ff9a8e; --blue: #7cc4f0;
 }
+html { color-scheme: dark; scroll-padding-top: calc(var(--head, 70px) + 12px); }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--ground); color: var(--text); font: 14px/1.4 B612, Verdana, sans-serif; }
 button, input, select { font: inherit; color: inherit; }
@@ -17,10 +18,19 @@ h2 { font-size: 15px; }
 p, .quiet { color: var(--quiet); }
 [hidden] { display: none !important; }
 
-#app { min-height: 100vh; padding: 16px 24px 24px; display: flex; flex-direction: column; gap: 16px; }
+#app { --py: 16px; --px: 24px; min-height: 100vh; padding: var(--py) var(--px) 24px; display: flex; flex-direction: column; gap: 16px; }
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
 .brand { font-size: 22px; font-weight: 700; }
 .brand span { color: var(--accent); }
+/* The top row always stays in sight. */
+#app > header { position: sticky; top: 0; z-index: 10; margin: calc(-1 * var(--py)) calc(-1 * var(--px)) 0; padding: calc(var(--py) * .7) var(--px); background: var(--ground); border-bottom: 1px solid var(--line); }
+/* On small screens it has several rows: only the tabs stay, in one row to swipe. */
+@media (max-width: 900px), (max-height: 520px) {
+  #app > header { top: var(--keep, 0px); padding-bottom: 4px; }
+  #app > header nav { order: 3; flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  #app > header nav::-webkit-scrollbar { display: none; }
+  #app > header nav button { flex: none; }
+}
 nav { display: flex; flex-wrap: wrap; gap: 4px; }
 nav button { min-height: 44px; padding: 0 10px; border: 0; border-radius: 6px; background: none; color: var(--quiet); cursor: pointer; }
 nav button:hover { background: var(--raised); color: #fff; }
@@ -113,7 +123,7 @@ h3 { margin: 0; font-size: 14px; }
 .gate form { width: min(100%, 420px); }
 
 @media (max-width: 620px) {
-  #app { padding: 12px; }
+  #app { --py: 12px; --px: 12px; padding: 12px; }
   .panel { padding: 16px; }
   .status { margin-left: 0; }
 }
@@ -243,6 +253,8 @@ dialog .entry.first { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 760px) { .beside { flex-direction: column; } .beside > .chips:not(:first-child) { flex: 0 1 auto; } }
 .langs { position: relative; }
 .langs > button { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: auto; min-width: 122px; cursor: pointer; }
+.past { color: var(--accent); }
+.theme { width: 44px; padding: 0; }
 .langs ul { position: absolute; z-index: 20; top: calc(100% + 4px); right: 0; min-width: 100%; margin: 0; padding: 4px; overflow-y: auto; list-style: none; background: var(--panel); border: 1px solid var(--field-line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .5); }
 .langs ul.left { right: auto; left: 0; }
 .langs ul[hidden] { display: none; }
@@ -345,7 +357,7 @@ main.compact { gap: 10px; }
   .compact .std .i, .compact .std .b { height: 28px; min-height: 28px; }
 }
 @media (min-width: 1000px) {
-  #app:has(main.compact) { padding: 8px 20px 12px; gap: 10px; }
+  #app:has(main.compact) { --py: 8px; --px: 20px; padding: 8px 20px 12px; gap: 10px; }
   .page:has(main.compact) { gap: 10px 12px; }
   .compact + aside { gap: 10px; }
   .compact + aside .panel { padding: 8px 16px; gap: 6px; }
@@ -576,3 +588,58 @@ textarea.i { height: auto; min-height: 160px; padding: 10px 12px; resize: vertic
 .wlto { align-items: end; }
 .wlto .i { width: 100%; }
 .modem .form { align-items: end; }
+
+/* Bright look, chosen with the button in the top row. What shows signals stays dark in both. */
+html.light {
+  color-scheme: light;
+  --ground: #e9ecef; --panel: #fff; --raised: #dfe4e8; --line: #c5ccd2; --field-line: #7d8790; --track: #d3d9de;
+  --text: #15191d; --quiet: #48525b; --accent: #a34f00; --good: #1f7a41; --bad: #c43224; --bad-text: #a8261a; --blue: #0f6aa6;
+}
+.light nav button:hover, .light .icon:hover { color: #000; }
+.light header nav button[aria-current=page] { background: #fff; box-shadow: inset 0 -3px 0 #ffae42; }
+.light nav:not(header nav) button[aria-current=page] { background: #fdf0db; box-shadow: inset 3px 0 0 #ffae42; }
+.light .panel { box-shadow: 0 1px 2px rgba(20, 30, 40, .12); }
+.light .b:hover { background: #d0d7dc; }
+.light .b[aria-pressed=true], .light .b.main { background: #ffae42; border-color: #d98a1f; color: #15191d; }
+.light .i { background: #fff; }
+.light .i:disabled, .light .i[readonly] { background: #eef1f3; }
+.light .i[type=date] { color-scheme: light; }
+.light input[type=range] { accent-color: #b85c00; }
+.light .good { color: #1f7a41; }
+.light .scale, .light .sscale { color: #56616a; }
+.light .knobs, .light .send, .light th, .light td { border-color: #d9dee2; }
+.light .banner, .light .edge.over { background: #ffdcd7; }
+.light .busy, .light .edge { background: #fff0d2; }
+.light .log-lines, .light .cwtalk { background: #f4f6f8; }
+.light .prog, .light .ptt.on { color: #15191d; }
+.light .ptt.on { background: #ff7a6b; }
+.light .fall, .light .ftfall, .light .band { --good: #6fd08c; --bad: #ff7a6b; --accent: #ffb454; --quiet: #c3c9ce; --text: #e8eaec; }
+.light .ft tr.cq td, .light .legend .cq { background: #cdeed8; }
+.light .ft tr.me td, .light .legend .me { background: #ffd0c9; }
+.light .ft tr.sent td, .light .legend .sent { background: #ffe7a8; }
+.light .rate.good { background: #cdeed8; color: #0d4a24; }
+.light .rate.fair { background: #ffe7bd; color: #5c3500; }
+.light .rate.poor { background: #ffd6cf; color: #7a1c10; }
+@keyframes fresh-light { from { background: #ffe0a8; } }
+.light .dx tbody tr.fresh { animation-name: fresh-light; }
+.light .sea { fill: #cfe2ef; }
+.light .land-area { fill: #f3f1e6; }
+.light .borders { stroke: #a3b0b5; }
+.light .night { fill: #17324d; fill-opacity: .13; }
+.light .home { stroke: #15191d; }
+.light .dot .spot { stroke: #fff; }
+.light .dot:hover .spot, .light .dot:focus-visible .spot, .light .dot.open .spot { stroke: #15191d; }
+.light .dot .who { fill: #15191d; stroke: #fff; }
+.light .dot .many { fill: #fff; }
+.light .dot.new .spot { fill: #d92c1e; }
+.light .dot.part .spot { fill: #1668d0; }
+.light .dot.have .spot { fill: #1b9148; }
+.light .maplegend .new { background: #d92c1e; }
+.light .maplegend .part { background: #1668d0; }
+.light .maplegend .have { background: #1b9148; }
+.light .rank.new { color: #c02518; }
+.light .rank.part { color: #1259b3; }
+.light .rank.have { color: #177a3c; }
+.light .spotline { border-color: #d3d9de; }
+.light .wlrow:hover { background: #eef1f3; }
+.light .langs ul, .light .spotcard { box-shadow: 0 8px 24px rgba(20, 30, 40, .25); }

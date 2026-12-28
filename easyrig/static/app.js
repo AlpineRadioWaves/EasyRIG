@@ -252,7 +252,7 @@ function languagePicker() {
   };
   const button = h("button.i", { type: "button", role: "combobox", "aria-haspopup": "listbox", "aria-controls": "languages", "aria-expanded": "false", "aria-label": `${t("lang")}: ${LANGS[lang]}`,
     onclick: () => (list.hidden ? open() : close()),
-    onblur: () => setTimeout(() => { if (!box.contains(document.activeElement)) close(); }),
+    onblur: (e) => { if (e.relatedTarget && !box.contains(e.relatedTarget)) close(); }, // not for a click into the list, which takes the focus away as well
     onkeydown: (e) => {
       const go = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[e.key];
       if (go !== undefined) {
@@ -272,6 +272,29 @@ function languagePicker() {
   const box = h("div.langs", null, button, list);
   return box;
 }
+
+/** Dark or bright, kept in this browser. The sun leads to the bright look, the moon back. */
+function themeButton() {
+  const root = document.documentElement.classList;
+  const icon = (...paths) => g("svg", { viewBox: "0 0 24 24", width: 20, height: 20, fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, ...paths.map((d) => g("path", { d })));
+  const show = () => {
+    const name = t(root.contains("light") ? "thDark" : "thLight");
+    button.title = name;
+    button.setAttribute("aria-label", name);
+    button.replaceChildren(root.contains("light") ? icon("M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z")
+      : icon("M16.2 12a4.2 4.2 0 1 1-8.4 0 4.2 4.2 0 0 1 8.4 0z", "M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"));
+  };
+  const button = h("button.b.theme", { type: "button", onclick: () => { store.set("theme", root.toggle("light") ? "light" : "dark"); show(); } });
+  show();
+  return button;
+}
+
+/** How much of the top row may leave the screen: nothing, or on a small one all but the tabs. */
+const topRow = new ResizeObserver(([{ target }]) => {
+  const nav = target.querySelector("nav"), small = getComputedStyle(nav).flexWrap === "nowrap", all = target.offsetHeight, stays = small ? nav.offsetHeight + 8 : all;
+  document.documentElement.style.setProperty("--keep", stays - all + "px");
+  document.documentElement.style.setProperty("--head", stays + "px");
+});
 
 function draw() {
   live = [];
@@ -299,12 +322,15 @@ function draw() {
   const out = h("button.b", { type: "button", onclick: async () => { try { await api("POST", "logout"); } catch { /* already out */ } goodbye(); } }, t("logout"));
   const lost = h("div.banner", { role: "alert" }, t("lost"));
   live.push(() => { lost.hidden = connected; });
-  app.replaceChildren(
-    h("header", null, h("div.brand", null, "Easy", h("span", null, "RIG")),
+  const top = h("header", null, h("div.brand", null, "Easy", h("span", null, "RIG")),
       h("nav", null, tabs().map(([id, name]) => h("button", { type: "button", "aria-current": tab === id ? "page" : null, onclick: () => { tab = id; draw(); } }, name))),
-      h("div.status", null, me.sim && h("span.tag", null, t("sim")), status, h("span.who", null, `${t("inAs")} `, h("strong", null, me.user)), time, picker, out)),
-    lost,
+      h("div.status", null, me.sim && h("span.tag", null, t("sim")), status, h("span.who", null, `${t("inAs")} `, h("strong", null, me.user)), time, themeButton(), picker, out));
+  app.replaceChildren(top, lost,
     h("div.page", null, ...pages[tab]()));
+  topRow.disconnect();
+  topRow.observe(top);
+  const now = top.querySelector("[aria-current]"), row = now.parentNode;
+  row.scrollLeft = now.offsetLeft - row.offsetLeft - (row.clientWidth - now.offsetWidth) / 2;
   update();
 }
 
@@ -452,7 +478,7 @@ function gate() {
       }
     },
   },
-    h("div.row.apart", null, h("div.brand", null, "Easy", h("span", null, "RIG")), languagePicker()),
+    h("div.row.apart", null, h("div.brand", null, "Easy", h("span", null, "RIG")), h("div.row", null, themeButton(), languagePicker())),
     busy, first && h("h1", null, t("firstT")), first && h("p", null, t("firstN")),
     me.club ? field(t("tpUser"), user) : h("input", { type: "text", name: "username", value: "easyrig", autocomplete: "username", hidden: true }),
     first && field(t("code"), code), field(t(first ? "pwNew" : "pw"), visible(one)), first && field(t("pwAgain"), visible(two)), h("label.row", null, stay, t("stay")), note, button,
@@ -2389,7 +2415,7 @@ const megabytes = (n) => (n >= 1e9 ? (n / 1e9).toLocaleString(lang, { maximumFra
 
 /** Load of the computer; asked only while the tab is open. */
 function loadCard(onPackages) {
-  const rows = h("div.load"), past = [], chart = h("canvas", { width: 600, height: 60, "aria-hidden": "true" }), warn = h("p.error", { role: "alert", hidden: true }), rest = h("p");
+  const rows = h("div.load"), past = [], chart = h("canvas.past", { width: 600, height: 60, "aria-hidden": "true" }), warn = h("p.error", { role: "alert", hidden: true }), rest = h("p");
   const bar = (label, percent, text, high = 90) => {
     const fill = h("div");
     fill.style.width = Math.min(100, Math.max(0, percent)) + "%";
@@ -2409,7 +2435,7 @@ function loadCard(onPackages) {
     warn.hidden = !load.warn.length;
     const c = chart.getContext("2d");
     c.clearRect(0, 0, 600, 60);
-    c.fillStyle = "#ffb454";
+    c.fillStyle = getComputedStyle(chart).color;
     past.forEach((v, i) => { const y = Math.max(1, v * 0.6); c.fillRect(600 - (past.length - i) * 6, 60 - y, 5, y); });
   };
   const box = h("section.panel", null, h("h2", null, t("ldT")), warn, rows, chart, rest);

@@ -879,4 +879,6 @@ export default {
   imDone: "Importováno, EasyRIG se restartuje …",
   e_imp_file: "Toto není soubor nastavení EasyRIG.",
   e_imp_new: "Soubor pochází z novější verze. Nejdřív prosím aktualizuj EasyRIG.",
+  thLight: "Světlý vzhled",
+  thDark: "Tmavý vzhled",
 };

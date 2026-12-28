@@ -879,4 +879,6 @@ export default {
   imDone: "Importiert, EasyRIG startet neu …",
   e_imp_file: "Das ist keine Einstellungsdatei von EasyRIG.",
   e_imp_new: "Die Datei stammt von einer neueren Version. Bitte zuerst EasyRIG aktualisieren.",
+  thLight: "Helle Darstellung",
+  thDark: "Dunkle Darstellung",
 };

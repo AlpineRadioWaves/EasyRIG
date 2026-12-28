@@ -879,4 +879,6 @@ export default {
   imDone: "Uvezeno, EasyRIG se ponovno pokreće …",
   e_imp_file: "Ovo nije datoteka postavki EasyRIG-a.",
   e_imp_new: "Datoteka je iz novije verzije. Najprije ažuriraj EasyRIG.",
+  thLight: "Svijetla tema",
+  thDark: "Tamna tema",
 };

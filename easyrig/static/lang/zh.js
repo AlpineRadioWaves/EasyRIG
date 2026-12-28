@@ -879,4 +879,6 @@ export default {
   imDone: "已导入，EasyRIG 正在重新启动…",
   e_imp_file: "这不是 EasyRIG 的设置文件。",
   e_imp_new: "该文件来自更新的版本。请先更新 EasyRIG。",
+  thLight: "浅色主题",
+  thDark: "深色主题",
 };
