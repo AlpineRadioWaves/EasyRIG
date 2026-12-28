@@ -1,5 +1,119 @@
 [
   {
+    "version": "0.47.0",
+    "date": "2026-12-29",
+    "notes": {
+      "de": [
+        "Equalizer für das Mikrofon mit eigenem Fenster: fünf Bänder und Tiefenfilter zum Ziehen, eigene Profile, Probe aufnehmen und anhören ohne zu senden. Dazu MIC EQ am Gerät ein- und ausschalten (FTDX10, FTDX101, FT-991, FT-891, TS-890S, TS-990S)",
+        "Ein Schalter mit drei Stellungen bei der Filterkurve: DNF, AUS, NOTCH",
+        "Beim Wechsel auf SSB ist die Filterbreite 3000 Hz",
+        "„Senden“ in neuer Reihenfolge: Sendeleistung, Mic-Gain, Kompressor, EQ"
+      ],
+      "en": [
+        "Equalizer for the microphone in a window of its own: five bands and a low cut to drag, own profiles, record a sample and listen to it without transmitting. Also switches the MIC EQ in the radio (FTDX10, FTDX101, FT-991, FT-891, TS-890S, TS-990S)",
+        "One switch with three positions at the filter curve: DNF, OFF, NOTCH",
+        "On changing to SSB the filter width is 3000 Hz",
+        "“Transmit” in a new order: power, mic gain, compressor, EQ"
+      ],
+      "fr": [
+        "Égaliseur du micro dans sa propre fenêtre : cinq bandes et coupe-bas à tirer, profils personnels, enregistrer un essai et l’écouter sans émettre. Commute aussi le MIC EQ de l’appareil (FTDX10, FTDX101, FT-991, FT-891, TS-890S, TS-990S)",
+        "Un commutateur à trois positions près de la courbe du filtre : DNF, ARRÊT, NOTCH",
+        "Au passage en SSB, la largeur du filtre est de 3000 Hz",
+        "« Émission » dans un nouvel ordre : puissance, gain micro, compresseur, EQ"
+      ],
+      "es": [
+        "Ecualizador del micrófono en su propia ventana: cinco bandas y corte de graves para arrastrar, perfiles propios, grabar una prueba y escucharla sin transmitir. También conmuta el MIC EQ del equipo (FTDX10, FTDX101, FT-991, FT-891, TS-890S, TS-990S)",
+        "Un interruptor de tres posiciones junto a la curva del filtro: DNF, NO, NOTCH",
+        "Al cambiar a SSB el ancho del filtro es de 3000 Hz",
+        "«Transmisión» en nuevo orden: potencia, ganancia de micrófono, compresor, EQ"
+      ],
+      "pt": [
+        "Equalizador do microfone em janela própria: cinco bandas e corte de graves para arrastar, perfis próprios, gravar uma amostra e ouvi-la sem emitir. Também comuta o MIC EQ do rádio (FTDX10, FTDX101, FT-991, FT-891, TS-890S, TS-990S)",
+        "Um interruptor de três posições junto à curva do filtro: DNF, DESL., NOTCH",
+        "Ao mudar para SSB a largura do filtro é 3000 Hz",
+        "“Emissão” em nova ordem: potência, ganho de microfone, compressor, EQ"
+      ],
+      "it": [
+        "Equalizzatore del microfono in una finestra propria: cinque bande e taglio bassi da trascinare, profili propri, registrare una prova e ascoltarla senza trasmettere. Commuta anche il MIC EQ della radio (FTDX10, FTDX101, FT-991, FT-891, TS-890S, TS-990S)",
+        "Un interruttore a tre posizioni accanto alla curva del filtro: DNF, NO, NOTCH",
+        "Passando in SSB la larghezza del filtro è 3000 Hz",
+        "«Trasmissione» in nuovo ordine: potenza, guadagno microfono, compressore, EQ"
+      ],
+      "nl": [
+        "Equalizer voor de microfoon in een eigen venster: vijf banden en laagfilter om te slepen, eigen profielen, een proef opnemen en beluisteren zonder te zenden. Schakelt ook de MIC EQ in de set (FTDX10, FTDX101, FT-991, FT-891, TS-890S, TS-990S)",
+        "Eén schakelaar met drie standen bij de filtercurve: DNF, UIT, NOTCH",
+        "Bij het wisselen naar SSB is de filterbreedte 3000 Hz",
+        "‘Zenden’ in nieuwe volgorde: vermogen, mic-gain, compressor, EQ"
+      ],
+      "da": [
+        "Equalizer til mikrofonen i sit eget vindue: fem bånd og lavfilter til at trække i, egne profiler, optag en prøve og lyt uden at sende. Skifter også MIC EQ i radioen (FTDX10, FTDX101, FT-991, FT-891, TS-890S, TS-990S)",
+        "Én kontakt med tre stillinger ved filterkurven: DNF, FRA, NOTCH",
+        "Ved skift til SSB er filterbredden 3000 Hz",
+        "»Sending« i ny rækkefølge: effekt, mic-gain, kompressor, EQ"
+      ],
+      "sv": [
+        "Equalizer för mikrofonen i ett eget fönster: fem band och lågavskärning att dra i, egna profiler, spela in ett prov och lyssna utan att sända. Slår även av och på MIC EQ i radion (FTDX10, FTDX101, FT-991, FT-891, TS-890S, TS-990S)",
+        "En brytare med tre lägen vid filterkurvan: DNF, AV, NOTCH",
+        "Vid byte till SSB är filterbredden 3000 Hz",
+        "”Sändning” i ny ordning: effekt, mic-gain, kompressor, EQ"
+      ],
+      "nb": [
+        "Equalizer for mikrofonen i eget vindu: fem bånd og bassfilter til å dra i, egne profiler, ta opp en prøve og lytt uten å sende. Slår også MIC EQ i radioen av og på (FTDX10, FTDX101, FT-991, FT-891, TS-890S, TS-990S)",
+        "Én bryter med tre stillinger ved filterkurven: DNF, AV, NOTCH",
+        "Ved bytte til SSB er filterbredden 3000 Hz",
+        "«Sending» i ny rekkefølge: effekt, mic-gain, kompressor, EQ"
+      ],
+      "cs": [
+        "Ekvalizér mikrofonu ve vlastním okně: pět pásem a ořez hloubek tažením, vlastní profily, nahrát zkoušku a poslechnout bez vysílání. Přepíná i MIC EQ v rádiu (FTDX10, FTDX101, FT-991, FT-891, TS-890S, TS-990S)",
+        "Jeden třípolohový přepínač u křivky filtru: DNF, VYP, NOTCH",
+        "Při přepnutí na SSB je šířka filtru 3000 Hz",
+        "„Vysílání“ v novém pořadí: výkon, zisk mikrofonu, kompresor, EQ"
+      ],
+      "pl": [
+        "Korektor mikrofonu w osobnym oknie: pięć pasm i obcięcie basów do przeciągania, własne profile, nagranie próby i odsłuch bez nadawania. Przełącza też MIC EQ w radiu (FTDX10, FTDX101, FT-991, FT-891, TS-890S, TS-990S)",
+        "Jeden przełącznik trójpozycyjny przy krzywej filtra: DNF, WYŁ, NOTCH",
+        "Po przejściu na SSB szerokość filtra wynosi 3000 Hz",
+        "„Nadawanie” w nowej kolejności: moc, wzmocnienie mikrofonu, kompresor, EQ"
+      ],
+      "hr": [
+        "Ekvalizator mikrofona u vlastitom prozoru: pet pojaseva i rez basova povlačenjem, vlastiti profili, snimanje probe i slušanje bez odašiljanja. Uključuje i isključuje i MIC EQ u uređaju (FTDX10, FTDX101, FT-991, FT-891, TS-890S, TS-990S)",
+        "Jedan prekidač s tri položaja uz krivulju filtra: DNF, ISKLJ, NOTCH",
+        "Pri prelasku na SSB širina filtra je 3000 Hz",
+        "„Odašiljanje“ novim redom: snaga, pojačanje mikrofona, kompresor, EQ"
+      ],
+      "hu": [
+        "Mikrofon-hangszínszabályzó saját ablakban: öt sáv és mélyvágás húzással, saját profilok, próba felvétele és meghallgatása adás nélkül. A rádió MIC EQ-ját is kapcsolja (FTDX10, FTDX101, FT-991, FT-891, TS-890S, TS-990S)",
+        "Egy háromállású kapcsoló a szűrőgörbénél: DNF, KI, NOTCH",
+        "SSB-re váltáskor a szűrő szélessége 3000 Hz",
+        "Az „Adás” új sorrendben: teljesítmény, mikrofonerősítés, kompresszor, EQ"
+      ],
+      "ru": [
+        "Эквалайзер микрофона в отдельном окне: пять полос и срез НЧ мышью, свои профили, запись пробы и прослушивание без передачи. Также переключает MIC EQ в аппарате (FTDX10, FTDX101, FT-991, FT-891, TS-890S, TS-990S)",
+        "Один переключатель на три положения у кривой фильтра: DNF, ВЫКЛ, NOTCH",
+        "При переходе на SSB ширина фильтра 3000 Гц",
+        "«Передача» в новом порядке: мощность, усиление микрофона, компрессор, EQ"
+      ],
+      "zh": [
+        "麦克风均衡器独立窗口：可拖动的五个频段和低切、自定义配置、不发射即可录音试听。还可开关电台的 MIC EQ（FTDX10、FTDX101、FT-991、FT-891、TS-890S、TS-990S）",
+        "滤波器曲线旁的三档开关：DNF、关、NOTCH",
+        "切换到 SSB 时滤波器宽度为 3000 Hz",
+        "“发射”新顺序：功率、麦克风增益、压缩器、EQ"
+      ],
+      "ja": [
+        "マイク用イコライザーを専用ウィンドウで：ドラッグできる 5 バンドと低域カット、独自プロファイル、送信せずに試し録音と再生。無線機の MIC EQ も切り替え（FTDX10、FTDX101、FT-991、FT-891、TS-890S、TS-990S）",
+        "フィルター曲線の横に 3 段スイッチ：DNF、オフ、NOTCH",
+        "SSB に切り替えるとフィルター幅は 3000 Hz",
+        "「送信」の新しい並び：出力、マイクゲイン、コンプレッサー、EQ"
+      ],
+      "ko": [
+        "마이크 이퀄라이저 전용 창: 끌어서 조절하는 5개 대역과 저음 차단, 사용자 프로필, 송신 없이 녹음해 듣기. 무전기의 MIC EQ도 켜고 끕니다(FTDX10, FTDX101, FT-991, FT-891, TS-890S, TS-990S)",
+        "필터 곡선 옆의 3단 스위치: DNF, 끔, NOTCH",
+        "SSB로 바꾸면 필터 폭은 3000 Hz",
+        "‘송신’의 새 순서: 출력, 마이크 게인, 컴프레서, EQ"
+      ]
+    }
+  },
+  {
     "version": "0.46.0",
     "date": "2026-12-28",
     "notes": {

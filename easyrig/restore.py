@@ -6,13 +6,13 @@ settings page. What does not pass, or does not fit to this computer, stays as it
 
 import re
 
-from . import __version__, auth, club, cluster, cw, mail, psk, rig, rotor, rtty, sdr, tx, ultrabeam, winlink
+from . import __version__, auth, club, cluster, cw, eq, mail, psk, rig, rotor, rtty, sdr, tx, ultrabeam, winlink
 from .bands import BY_NAME
 from .mailbox import CALL, MailError
 from .steppir import BAUDS
 from .upload import UploadError, base_url
 
-NAMES = {"rig": "rig", "rotor": "rotor", "targets": "rotor", "antenna": "ant", "audio": "snd", "sdr": "snd", "tx": "tx", "keyer": "tx", "cw": "cw", "ft": "ft", "rtty": "rtty", "rtty_texts": "rtty", "psk": "psk", "psk_texts": "psk", "station": "me",
+NAMES = {"rig": "rig", "rotor": "rotor", "targets": "rotor", "antenna": "ant", "audio": "snd", "sdr": "snd", "tx": "tx", "keyer": "tx", "cw": "cw", "eq": "eq", "ft": "ft", "rtty": "rtty", "rtty_texts": "rtty", "psk": "psk", "psk_texts": "psk", "station": "me",
          "services": "third", "winlink": "wl", "modems": "modems", "cluster": "dx", "club": "club", "mail": "mail", "band_memory": "rig"}
 
 
@@ -166,7 +166,7 @@ def plan(raw, main, me, *, sim, models, rotors, sounds, details, stored):
         """What everybody has for himself."""
         found = {}
         for key, check in (("station", lambda v: {**old["station"], **_station(v, details)}), ("services", lambda v: _services(v, old["services"])), ("winlink", lambda v: _winlink(v, old["winlink"])),
-                           ("targets", rotor.check_targets), ("cw", cw.check_texts), ("rtty_texts", rtty.check_texts), ("psk_texts", psk.check_texts)):
+                           ("targets", rotor.check_targets), ("cw", cw.check_texts), ("eq", eq.check), ("rtty_texts", rtty.check_texts), ("psk_texts", psk.check_texts)):
             found.update(part(whose, source, key, check))
         return found
 

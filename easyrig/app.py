@@ -23,7 +23,7 @@ from .lookup import SERVICES, Lookup
 from .origin import Origins
 from .logbook import Logbook, LogError
 from .mailbox import MailError
-from . import club, cluster, cw, export, finder, forms, places, reach, restore, psk, rtty, mail, packet, pactor, pat, rotor, sdr, sets, tx, ultrabeam, vara, winlink
+from . import club, cluster, cw, eq, export, finder, forms, places, reach, restore, psk, rtty, mail, packet, pactor, pat, rotor, sdr, sets, tx, ultrabeam, vara, winlink
 from .rig import Rig, check_settings
 from .tasks import end
 from .system import System, characters, size
@@ -37,8 +37,8 @@ log = logging.getLogger("easyrig")
 STATIC = Path(__file__).parent / "static"
 OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset", "/api/busy"}
 # All that the users of a club station may do, everything else is for the administrator.
-FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/mic|/api/(spots|lines|worked|weather|sun/\w+(/film)?|xota|settings|rtty|psk|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
-                       r"|POST /api/(guided|spot|psk/sound|log|log/import|log/\d+/send|password|winlink/\w+)|PUT /api/(operator|targets|services|cw|rtty|psk|log/\d+)|DELETE /api/log/\d+")
+FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/mic|/api/(spots|lines|worked|weather|sun/\w+(/film)?|xota|settings|rtty|psk|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
+                       r"|POST /api/(guided|spot|psk/sound|log|log/import|log/\d+/send|password|winlink/\w+)|PUT /api/(operator|targets|services|cw|eq|rtty|psk|log/\d+)|DELETE /api/log/\d+")
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; connect-src 'self' wss:; img-src 'self' data:; "
                                "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
@@ -177,6 +177,8 @@ class Server:
         r.add_post("/api/psk/sound", self.psk_sound)
         r.add_get("/api/cw", self.get_cw)
         r.add_put("/api/cw", self.put_cw)
+        r.add_get("/api/eq", self.get_eq)
+        r.add_put("/api/eq", self.put_eq)
         r.add_put("/api/cluster", self.put_cluster)
         r.add_get("/api/lines", self.get_lines)
         r.add_get("/api/worked", self.get_worked)
@@ -1104,6 +1106,18 @@ class Server:
             return problem("cw_char" if str(err) == "cw_char" else "invalid")
         mine.config.save()
         return web.json_response(mine.config["cw"])
+
+    async def get_eq(self, request):
+        return web.json_response(self._mine(request).config["eq"])
+
+    async def put_eq(self, request):
+        mine = self._mine(request)
+        try:
+            mine.config["eq"] = eq.check(await request.json())
+        except (ValueError, TypeError, AttributeError, KeyError, OverflowError):
+            return problem("invalid")
+        mine.config.save()
+        return web.json_response(mine.config["eq"])
 
     async def get_rtty(self, request):
         """The texts of the user and what was received before the page was opened."""

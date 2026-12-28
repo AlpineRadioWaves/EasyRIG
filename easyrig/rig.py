@@ -20,7 +20,12 @@ log = logging.getLogger("easyrig.rig")
 
 LEVELS = ("MICGAIN", "COMP", "RF", "RFPOWER", "IF", "NOTCHF", "CWPITCH", "NR", "NB")
 WHOLE = ("IF", "NOTCHF", "CWPITCH")
-FUNCS = ("COMP", "MN", "NR", "NB")
+FUNCS = ("COMP", "MN", "NR", "NB", "ANF", "BC")
+AUTO_NOTCH = ("ANF", "BC")  # the radio looks for the tone itself; Kenwood calls it beat cancel
+# The equalizer for the microphone, which Hamlib does not know: command, off, on. Only what the manuals say.
+MIC_EQ = {1042: ("PR1", "1", "2"), 1040: ("PR1", "1", "2"), 1044: ("PR1", "1", "2"), 1035: ("PR1", "1", "2"), 1036: ("PR1", "0", "1"),  # Yaesu FTDX10, FTDX101, FT-991, FT-891
+          2041: ("EQT0", "0", "1"), 2039: ("EQT0", "0", "1")}  # Kenwood TS-890S, TS-990S
+SSB, SSB_WIDTH = ("USB", "LSB"), 3000  # Hz, the usual width
 WIDE = 3000  # Hz for FT8 and PSK
 FTDX10, FTDX101 = 1042, (1040, 1044)
 # Menu items of some Yaesus for SSB: transmit audio from the rear, and there from USB. With that the front
@@ -56,10 +61,11 @@ def web_caps(caps, model=0):
     if model // 1000 == 1 and 0 < levels.get("NR", {}).get("step", 0) < 0.1:
         levels["NR"] = {**levels["NR"], "min": levels["NR"]["step"]}  # Yaesu counts from 1 to 15
     pair = caps["vfos"] if len(caps["vfos"]) == 2 else []
+    funcs = [f for f in FUNCS if f in caps["funcs"] and not (f == "BC" and "ANF" in caps["funcs"])] + (["MICEQ"] if model in MIC_EQ else [])
     return {
         "modes": caps["modes"], "bands": caps["bands"], "widths": widths,
         "levels": {k: v for k, v in levels.items() if v["max"] > v["min"]},
-        "funcs": [f for f in FUNCS if f in caps["funcs"]],
+        "funcs": funcs,
         "smeter": "STRENGTH" in caps["get"],
         "meters": [m for m in METERS if m in caps["get"]],
         "vfos": bool(pair), "pair": pair, "copy": caps["copy"] and bool(pair), "both": caps["both"],
@@ -480,10 +486,26 @@ class Rig(Device):
         """Hamlib 4.7.2 sends the FTDX10 "PR;" for the speech processor, the radio wants "PR0;"."""
         return name == "COMP" and not self.sim and self.config["rig"]["model"] == FTDX10
 
+    def _own_func(self, name):
+        """(command, off, on) for what is switched past Hamlib, else None."""
+        if name == "MICEQ" and not self.sim:
+            return MIC_EQ[self.config["rig"]["model"]]
+        return ("PR0", "1", "2") if self._own_comp(name) else None
+
+    def _width_for(self, mode):
+        """What to ask for in a new mode: from another one to SSB the usual width, between USB and LSB the one in use, else that of the radio (-1)."""
+        steps = self.caps["widths"].get(mode, [])
+        if mode not in SSB or not steps:
+            return -1
+        return min(steps, key=lambda w: abs(w - (self.state["width"] if self.state["mode"] in SSB and self.state["width"] else SSB_WIDTH)))
+
     async def _read_slow(self, kind, name):
-        if kind == "func" and self._own_comp(name):
-            answer = await self._get("send_cmd PR0;", "Reply")
-            value = {"PR01;": "0", "PR02;": "1"}.get(answer)  # 1 = off, 2 = on
+        own = kind == "func" and self._own_func(name)
+        if own:
+            if name == "MICEQ" and self.state["mode"] not in ("USB", "LSB", "AM", "AMN", "FM", "FMN"):
+                return  # some radios answer with an error then
+            answer = await self._get("send_cmd %s;" % own[0], "Reply")
+            value = {own[0] + own[1] + ";": "0", own[0] + own[2] + ";": "1"}.get(answer)
         else:
             value = await self._get("get_%s %s" % (kind, name))
         if value is None:
@@ -550,9 +572,9 @@ class Rig(Device):
         """Carry out one command from the page. Returns an error word or ''."""
         if self.state["status"] != "online" or not self._link:
             return "offline"
-        if self.state["ptt"] and not (self.keyed and msg["cmd"] == "level" and msg.get("name") in ("MICGAIN", "COMP", "RFPOWER")):
+        if self.state["ptt"] and not (self.keyed and msg["cmd"] == "level" and msg.get("name") in ("MICGAIN", "COMP", "RFPOWER")) and not (self.keyed and msg["cmd"] == "func" and msg.get("name") == "MICEQ"):
             return "transmitting"
-        if self.locked() and msg["cmd"] not in ("level", "func"):
+        if self.locked() and msg["cmd"] not in ("level", "func", "notch"):
             return "tx_lent"
         try:
             return await self._do(msg) or ""
@@ -591,13 +613,13 @@ class Rig(Device):
             mode = memory.get("mode") or (voice if self.state["mode"] in ("USB", "LSB") else "")
             await ask("set_freq %d" % (memory.get("freq") or freq))
             if mode in caps["modes"] and mode != self.state["mode"]:
-                await ask("set_mode %s -1" % mode)
+                await ask("set_mode %s %d" % (mode, self._width_for(mode)))
             self._put("freq", memory.get("freq") or freq)
             self._put("band", msg["value"])
         elif kind == "mode":
             if msg["value"] not in caps["modes"]:
                 return "invalid"
-            await ask("set_mode %s -1" % msg["value"])
+            await ask("set_mode %s %d" % (msg["value"], -1 if msg["value"] == self.state["mode"] else self._width_for(msg["value"])))
             await self._read_mode()
         elif kind == "width":
             mode, width = self.state["mode"], int(msg["value"])
@@ -615,14 +637,24 @@ class Rig(Device):
         elif kind == "func":
             if msg["name"] not in caps["funcs"]:
                 return "invalid"
-            if self._own_comp(msg["name"]):
-                await self._menu("PR0", "2" if msg["value"] else "1")
-                await self._read_slow("func", "COMP")
-                if self.state["funcs"].get("COMP") != bool(msg["value"]):
-                    return "refused"
+            own = self._own_func(msg["name"])
+            if own:
+                await self._menu(own[0], own[2 if msg["value"] else 1])  # reads it back as well
+                self._put("funcs", {**self.state["funcs"], msg["name"]: bool(msg["value"])})
             else:
                 await ask("set_func %s %d" % (msg["name"], bool(msg["value"])))
                 self._put("funcs", {**self.state["funcs"], msg["name"]: bool(msg["value"])})
+        elif kind == "notch":
+            # One switch for both: the radio looks for the tone, or the frequency is set by hand, or neither.
+            auto = next((f for f in AUTO_NOTCH if f in caps["funcs"]), None)
+            want = {"auto": auto, "manual": "MN" if "MN" in caps["funcs"] else None, "off": ""}[msg["value"]]
+            if want is None:
+                return "invalid"
+            both = [f for f in (auto, "MN") if f in caps["funcs"]]
+            for name in sorted(both, key=lambda f: f == want):  # first off, then on
+                if self.state["funcs"].get(name) != (name == want):
+                    await ask("set_func %s %d" % (name, name == want))
+            self._put("funcs", {**self.state["funcs"], **{f: f == want for f in both}})
         elif kind == "vfo":
             if not caps["vfos"] or msg["value"] not in ("A", "B") or self.state["split"]:
                 return "invalid"  # in split A receives and B transmits

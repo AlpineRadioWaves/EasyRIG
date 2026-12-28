@@ -1,3 +1,4 @@
+import { equalizer } from "/static/eq.js";
 import english from "/static/lang/en.js";
 import { Receiver, TOP } from "/static/receiver.js";
 import { Fall, LOW, HIGH } from "/static/digital.js";
@@ -118,7 +119,7 @@ function say(text, dev = "rig") {
   messageTimer = setTimeout(() => { message = ""; update(); }, 6000);
   update();
 }
-function update() { for (const f of live) f(); }
+function update() { for (const f of live) f(); eq.update(); }
 
 /** A value just changed here wins over the radio's answer for a moment, so controls do not jump back. */
 class Hold {
@@ -137,6 +138,7 @@ const holds = {};
 const mac = /Mac/.test(navigator.platform);
 const upwards = (e) => e.deltaY < 0 !== (store.get("wheel", mac ? "1" : "") === "1");
 const hold = (name) => (holds[name] ||= new Hold());
+const eq = equalizer({ h, g, t, api, fail, mic, rig, tx, command, icon, update, upwards, live: (f) => live.push(f) });
 
 function command(msg) {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg));
@@ -209,7 +211,7 @@ function connect() {
     if (data.lines) { ftLines = [...ftLines, ...data.lines].slice(-400); ftNew?.(data.lines); }
     askLog();
     if (data.spots) { spots = [...data.spots.reverse(), ...spots].slice(0, 1000); newSpots?.(); }
-    receiver.mute(!!tx.on);
+    receiver.mute(!!tx.on || eq.quiet);
     const key = [rig.status, JSON.stringify(rig.caps), rotor.enabled, antenna.enabled, antenna.name, sdr.enabled, tx.enabled, cluster.enabled].join();
     if (key !== capsKey) { capsKey = key; if (!["settings", "about", "guide"].includes(tab)) draw(); }
     update();
@@ -365,7 +367,8 @@ function draw() {
   const watched = spectrum.wanted;
   spectrum.wanted = false;
   setTimeout(() => { if (watched && !spectrum.wanted) spectrum.close(); });
-  if (!me.login) { receiver.on && receiver.stop(); app.replaceChildren(...gate()); return; }
+  if (!me.login) { eq.load(null); receiver.on && receiver.stop(); app.replaceChildren(...gate()); return; }
+  if (tab === "guide") eq.close(); else eq.load(me.user);
   if (navigator.userActivation?.hasBeenActive) listen();
   if (me.guide && tab !== "guide") { tab = "guide"; guide = { step: 0 }; }
   const pages = { station: stationPage, cw: morsePage, digital: digitalPage, psk: pskTab, rtty: rttyTab, cluster: clusterPage, log: logPage, weather: weatherPage, xota: xotaPage, winlink: mailPage, settings: settingsPage, about: aboutPage, guide: assistant };
@@ -933,9 +936,10 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") mic.press(
  */
 const HOLD = 200;
 let upTimer = 0, upSends = false;
+const inEq = () => !!document.activeElement?.matches?.(".eqwin input:not([type=checkbox]), .eqwin select");
 // In a text of several lines the arrow moves the cursor, and in the settings and in the mail also in fields and lists.
 const inText = () => { const at = document.activeElement; return !!at && (at.matches("textarea, iframe, [contenteditable]") || (["settings", "winlink"].includes(tab) && at.matches("input:not([type=checkbox]), select"))); };
-const upKey = () => (mic.on && rig.status === "online" && VOICE.includes(sending().mode) && !inText() && !document.querySelector("dialog[open], .langs [aria-expanded=true]") && document.querySelector(".ptt")) || null;
+const upKey = () => (mic.on && !inEq() && rig.status === "online" && VOICE.includes(sending().mode) && !inText() && !document.querySelector("dialog[open], .langs [aria-expanded=true]") && document.querySelector(".ptt")) || null;
 const upOver = () => {
   clearTimeout(upTimer);
   upTimer = 0;
@@ -967,16 +971,16 @@ document.addEventListener("keyup", (e) => {
 window.addEventListener("blur", upOver);
 
 /** Usual filter width per mode in Hz, for a click on "Filter"; the nearest one the radio has is taken. */
-const USUAL = { USB: 2400, LSB: 2400, CW: 500, CWR: 500, RTTY: 500, RTTYR: 500, PKTUSB: 3000, PKTLSB: 3000, AM: 9000, AMN: 6000, FM: 16000, FMN: 9000, PKTFM: 16000, PKTFMN: 9000 };
+const USUAL = { USB: 3000, LSB: 3000, CW: 500, CWR: 500, RTTY: 500, RTTYR: 500, PKTUSB: 3000, PKTLSB: 3000, AM: 9000, AMN: 6000, FM: 16000, FMN: 9000, PKTFM: 16000, PKTFMN: 9000 };
 
 /** All controls of the radio: what concerns receiving, what concerns transmitting, and the filter. own: other ones for transmitting. */
 function controls(own) {
   const all = knobList(), group = (name, list) => list.length > 0 && h("div.ringset", null, h("div.quiet", null, name), h("div.rings", null, list));
   const make = (...names) => names.map((name) => all[name]?.()).filter(Boolean);
-  const filter = make("width", "IF", "NOTCHF");
+  const filter = make("width", "IF", "notch");
   return h("div.zone", null, h("div.zonein", null, group(t("rxG"), [volumeKnob(), ...make("RF", "NR", "NB")]),
     filter.length > 0 && h("div.filterset", null, filterCurve(filter), h("div.fieldset", null, filter)),
-    group(t("txG"), own ? own(all) : [...make("MICGAIN", "COMP"), powerKnob()].filter(Boolean))));
+    group(t("txG"), own ? own(all) : [powerKnob(), ...make("MICGAIN", "COMP"), eq.button()].filter(Boolean))));
 }
 
 /** Name -> control, in the usual order; only what this radio has. */
@@ -1007,11 +1011,14 @@ function knobList() {
     const closest = (width) => widthsNow().reduce((best, w, i, all) => (Math.abs(w - width) < Math.abs(all[best] - width) ? i : best), 0);
     list.width = () => knob({ name: "width", look: "field", label: t("flt"), min: 0, max: () => Math.max(1, widthsNow().length - 1), step: 1, usable: () => widthsNow().length > 1,
       text: (i) => (hold("width").active() ? widthsNow()[i] ?? rig.width : rig.width) + " Hz", read: () => closest(rig.width), write: (i) => ({ cmd: "width", value: widthsNow()[i] }),
-      normal: () => closest(USUAL[rig.mode] || 2400) });
+      normal: () => closest(USUAL[rig.mode] || 3000) });
   }
   const filter = () => !!widths[rig.mode];
   level("IF", "Shift", (v) => (v > 0 ? "+" : "") + hertz(v), filter, "", 0, "field");
-  level("NOTCHF", "Notch", hertz, filter, "MN", 1000, "field");
+  level("NOTCHF", "Notch", hertz, filter, "", 1000, "field");
+  const auto = ["ANF", "BC"].find((f) => funcs.includes(f)), manual = funcs.includes("MN");
+  if (auto || manual) list.notch = () => notchField(auto, manual, list.NOTCHF?.());
+  else if (list.NOTCHF) list.notch = list.NOTCHF;
   level("CWPITCH", t("cwPitch"), hertz, () => true, "", 600);
   return list;
 }
@@ -1030,6 +1037,31 @@ const volumeKnob = (look) => knob({ name: "volume", look, label: t("vol"), min: 
 function soloSwitch(func, label) {
   const check = h("input", { type: "checkbox", onchange: () => command({ cmd: "func", name: func, value: check.checked }) }), box = h("div.knob.ringed", null, h("div", null, h("label", null, check, label)));
   live.push(() => { check.checked = !!rig.funcs[func]; check.disabled = !!rig.ptt; box.classList.toggle("off", !!rig.ptt); });
+  return box;
+}
+
+/** A switch with three positions: the radio looks for the tone itself, off, or the frequency set here. by: the control for that frequency. */
+function notchField(auto, manual, by) {
+  const now = () => (rig.funcs.MN ? "manual" : rig.funcs[auto] ? "auto" : "off"), state = h("span"), figure = by?.querySelector("strong"), reset = by?.querySelector(".reset");
+  const places = [auto && ["auto", rig.name?.startsWith("Yaesu") ? "DNF" : "AUTO", t("ntAuto")], ["off", t("ntOff"), t("ntOffN")], manual && ["manual", "NOTCH", t("ntMan")]].filter(Boolean);
+  const buttons = places.map(([value, name, title]) => h("button", { type: "button", title, onclick: () => { if (now() !== value) command({ cmd: "notch", value }); } }, name));
+  const track = h("div.three", { role: "group", "aria-label": "Notch" }, h("i"), buttons), box = h("div.knob.notchfield", null, by?.slider, track, h("div.notchline", null, state, figure, reset));
+  track.style.setProperty("--n", places.length);
+  box.slider = by?.slider;
+  box.auto = () => now() === "auto";
+  live.push(() => {
+    const at = now(), ok = !rig.ptt && !!rig.caps.widths[rig.mode];
+    track.style.setProperty("--at", places.findIndex(([v]) => v === at));
+    track.classList.toggle("on", at !== "off");
+    buttons.forEach((b, i) => { press(b, places[i][0] === at); b.disabled = !ok; });
+    box.classList.toggle("off", !ok);
+    box.classList.toggle("changed", ok && at !== "off");
+    state.textContent = at === "auto" ? t("ntAuto") : at === "manual" && by ? "" : at === "off" ? t("ntOffN") : "";
+    if (!by) return;
+    by.slider.disabled = !ok || at !== "manual";
+    figure.hidden = at !== "manual";
+    reset.style.visibility = ok && at === "manual" && Number(by.slider.value) !== 1000 ? "visible" : "hidden";
+  });
   return box;
 }
 
@@ -1105,7 +1137,7 @@ function ringFace(slider, small) {
  * the area between them the shift, the notch its frequency; all of it through the fields beside it.
  */
 function filterCurve(fields) {
-  const part = (label) => fields.find((f) => f.slider.getAttribute("aria-label") === label)?.slider;
+  const part = (label) => fields.find((f) => f.slider?.getAttribute("aria-label") === label)?.slider, seeks = fields.find((f) => f.auto);
   const width = part(t("flt")), shift = part("Shift"), notch = part("Notch");
   const canvas = h("canvas", { role: "img", "aria-label": t("flt"), title: t("curveN") }), sound = new Float32Array(512), bars = new Float32Array(56);
   let held = null, top = 4000;
@@ -1149,6 +1181,7 @@ function filterCurve(fields) {
     c.lineWidth = 2.5 * scale;
     c.lineJoin = "round";
     c.stroke();
+    if (seeks?.auto()) { c.fillStyle = color("--accent"); c.font = `700 ${11 * scale}px B612, sans-serif`; c.textAlign = "center"; c.fillText("AUTO", W / 2, roof - 3 * scale); }
     c.fillStyle = color("--heard");
     c.fillRect(X(now.low), H - 7 * scale, X(now.high) - X(now.low), 4 * scale);
   };
@@ -2975,7 +3008,7 @@ function exportCard() {
 
 /** What restore.py names as not taken over. */
 const partNames = (skipped) => {
-  const names = { rig: "Transceiver", rotor: "Rotor", ant: t("antenna"), snd: t("tSnd"), tx: t("tTx"), cw: "CW", ft: "FT8", rtty: "RTTY", psk: "PSK", me: t("myStation"), third: "Third Party Integration", wl: "Winlink", modems: "Modems", dx: "DX-Cluster", club: t("users"), mail: t("mailT") };
+  const names = { rig: "Transceiver", rotor: "Rotor", ant: t("antenna"), snd: t("tSnd"), tx: t("tTx"), cw: "CW", eq: t("eqT"), ft: "FT8", rtty: "RTTY", psk: "PSK", me: t("myStation"), third: "Third Party Integration", wl: "Winlink", modems: "Modems", dx: "DX-Cluster", club: t("users"), mail: t("mailT") };
   return skipped.map((s) => names[s.part] + (s.user ? ` (${s.user === "club" ? t("clubCall") : s.user})` : "")).join(", ");
 };
 /** Everything may be different after a restart, so load the page again as soon as EasyRIG is back. */

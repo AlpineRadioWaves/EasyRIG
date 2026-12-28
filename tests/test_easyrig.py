@@ -2361,11 +2361,12 @@ class NoiseTest(unittest.TestCase):
 
     def test_caps(self):
         yaesu, icom = rig.web_caps(self.CAPS, 1042), rig.web_caps(self.CAPS, 3073)
-        self.assertEqual(yaesu["funcs"], ["NR", "NB"])
+        self.assertEqual((yaesu["funcs"], icom["funcs"]), (["NR", "NB", "MICEQ"], ["NR", "NB"]))
         self.assertAlmostEqual(yaesu["levels"]["NR"]["min"], 1 / 15, 5)  # the FTDX10 knows no step 0
         self.assertEqual((icom["levels"]["NR"]["min"], yaesu["levels"]["NB"]["max"]), (0, 10))
         without = rig.web_caps({**self.CAPS, "funcs": [], "set": {}}, 1042)
-        self.assertEqual((without["funcs"], without["levels"]), ([], {}))
+        self.assertEqual((without["funcs"], without["levels"]), (["MICEQ"], {}))
+        self.assertEqual(rig.web_caps({**self.CAPS, "funcs": ["ANF", "BC", "MN"]}, 2037)["funcs"], ["MN", "ANF"])  # one automatic notch is enough
         for step in range(1, 16):  # Hamlib makes the step from the level like this
             self.assertEqual(int(float("%.3f" % (step / 15)) * 15 + 0.5), step)
 
@@ -3941,6 +3942,12 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         await wait(lambda: state["sent"] > 0 and self.server.rig._link.ptt)
         await ws.close()  # the page is gone
         await wait(lambda: not state["on"] and not self.server.rig._link.ptt, 1)
+        flat = [[120, 0], [300, 0], [800, 0], [1800, 0], [2800, 0]]
+        mine = {"on": True, "name": " My  mic ", "cut": 100, "bands": [[120, -3], [300, 0], [800, 1.25], [1800, 4], [2800, 12]], "own": [{"name": "My mic", "cut": 0, "bands": flat}]}
+        kept = await put("/api/eq", mine)
+        self.assertEqual((kept["name"], kept["cut"], kept["bands"][4], kept["own"][0]["name"]), ("My mic", 100, [2800, 12.0], "My mic"))
+        for wrong in ({"cut": 900}, {"cut": 20}, {"bands": flat[:4]}, {"bands": [*flat[:4], [2800, 13]]}, {"bands": [*flat[:4], [700, 0]]}, {"bands": "x"}, {"own": [{"name": "", "bands": flat}]}, {"own": [{"name": "A", "bands": flat}, {"name": "a", "bands": flat}]}):
+            self.assertEqual(await put("/api/eq", {**mine, **wrong}), {"error": "invalid"}, wrong)
         self.assertEqual((await put("/api/cw", {"texts": [{"name": "x", "text": "#"}]})), {"error": "cw_char"})
         self.assertEqual((await put("/api/cw", {"texts": [{"name": "x", "text": "test"}], "speed": 25, "hang": 500}))["speed"], 25)
         self.assertEqual(self.server.config["cw"]["texts"], [{"name": "x", "text": "test"}])
@@ -4647,6 +4654,27 @@ class HamlibTest(unittest.IsolatedAsyncioTestCase):
             for value, code in ((False, "1"), (True, "2")):
                 self.assertEqual(await radio.command({"cmd": "func", "name": "COMP", "value": value}), "")
                 self.assertEqual((fake.values["PR0"], radio.state["funcs"]["COMP"]), (code, value))
+            # DNR and noise blanker with their steps, the microphone equalizer, which Hamlib does not know, and one switch for both kinds of notch.
+            for name, key in (("NR", "NR0"), ("NB", "NB0")):
+                for on in (True, False):
+                    self.assertEqual(await radio.command({"cmd": "func", "name": name, "value": on}), "", name)
+                    self.assertEqual(fake.values[key], str(int(on)), name)
+            for name, value, key, code in (("NR", 9 / 15, "RL0", "09"), ("NR", 0, "RL0", "01"), ("NR", 1, "RL0", "15"), ("NB", 7, "NL0", "007")):
+                self.assertEqual(await radio.command({"cmd": "level", "name": name, "value": value}), "", name)
+                self.assertEqual(int(fake.values[key]), int(code), name)
+            for on, code in ((True, "2"), (False, "1")):
+                self.assertEqual(await radio.command({"cmd": "func", "name": "MICEQ", "value": on}), "")
+                self.assertEqual((fake.values["PR1"], radio.state["funcs"]["MICEQ"]), (code, on))
+            for value in ("auto", "manual", "auto", "off", "manual", "off"):
+                self.assertEqual(await radio.command({"cmd": "notch", "value": value}), "")
+                self.assertEqual((int(fake.values["BC0"]), int(fake.values["BP00"])), (value == "auto", value == "manual"), value)
+                self.assertEqual((radio.state["funcs"]["ANF"], radio.state["funcs"]["MN"]), (value == "auto", value == "manual"))
+            self.assertEqual(await radio.command({"cmd": "notch", "value": "x"}), "invalid")
+            for before, width, mode, after in (("CW", 500, "USB", 3000), ("USB", 2400, "LSB", 2400), ("LSB", 1800, "LSB", 1800), ("PKTUSB", 500, "LSB", 3000)):
+                await radio.command({"cmd": "mode", "value": before})
+                self.assertEqual(await radio.command({"cmd": "width", "value": width}), "")
+                self.assertEqual(await radio.command({"cmd": "mode", "value": mode}), "")
+                self.assertEqual((radio.state["mode"], radio.state["width"]), (mode, after), before)
             for name, value, key, code in (("MICGAIN", 0.3, "MG", "030"), ("COMP", 0.5, "PL", "050"), ("RFPOWER", 0.5, "PC", "050"),
                                            ("RF", 0.5, "RG0", "127"), ("NOTCHF", 1500, "BP01", "150"), ("IF", 200, "IS0", "0+0200")):
                 self.assertEqual(await radio.command({"cmd": "level", "name": name, "value": value}), "", name)

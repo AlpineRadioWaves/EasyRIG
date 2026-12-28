@@ -1,3 +1,5 @@
+import { filters, softener } from "/static/eq.js";
+
 // Microphone and the button that transmits. The server only transmits while audio arrives from here.
 export class Microphone {
   constructor(onChange, onError) {
@@ -7,6 +9,7 @@ export class Microphone {
     this.wanted = false; // the button is held
     this.level = -100;
     this.gain = 1;
+    this.eq = null;
   }
 
   async start() {
@@ -21,7 +24,10 @@ export class Microphone {
       this.amp = this.context.createGain();
       this.setGain(this.gain);
       const low = [0.54, 1.31].map((Q) => Object.assign(this.context.createBiquadFilter(), { type: "lowpass" })).map((f, i) => { f.frequency.value = 4500; f.Q.value = [0.54, 1.31][i]; return f; });
-      source.connect(this.amp).connect(low[0]).connect(low[1]).connect(node);
+      this.source = source;
+      this.out = low[0];
+      this.route();
+      low[0].connect(low[1]).connect(node);
       node.port.onmessage = ({ data }) => {
         this.level = Math.max(this.level - 1.5, 20 * Math.log10(data.peak + 1e-5));
         if (this.wanted && this.ws?.readyState === WebSocket.OPEN) this.ws.send(data.data);
@@ -45,7 +51,7 @@ export class Microphone {
     ws?.close();
     this.stream?.getTracks().forEach((t) => t.stop());
     this.context?.close();
-    this.stream = this.context = this.amp = null;
+    this.stream = this.context = this.amp = this.source = this.out = null;
     this.level = -100;
     this.onChange();
   }
@@ -60,6 +66,29 @@ export class Microphone {
       this.onChange();
     };
     ws.onclose = () => { if (this.ws === ws) { this.wanted = false; this.onChange(); setTimeout(() => { if (this.ws === ws) this.connect(); }, 2000); } };
+  }
+
+  /** Switched off, the voice goes the direct way as if there were no equalizer. */
+  route() {
+    if (!this.source) return;
+    for (const part of [this.source, this.amp, ...(this.parts || [])]) part.disconnect();
+    this.parts = [];
+    if (!this.eq?.on) { this.source.connect(this.amp).connect(this.out); return; }
+    const list = filters(this.context, this.eq), soft = softener(this.context);
+    this.parts = [...list, soft.output];
+    [...list, this.amp].reduce((from, to) => from.connect(to), this.source).connect(soft.input);
+    soft.output.connect(this.out);
+  }
+
+  setEq(eq) {
+    // Only the values: a new chain with every step of the mouse would crackle.
+    const old = this.eq, same = old && this.parts?.length && old.on && eq.on && !old.cut === !eq.cut;
+    this.eq = eq;
+    if (!this.source) return;
+    if (!same) { this.route(); return; }
+    const now = this.context.currentTime, shift = eq.cut ? 2 : 0;
+    for (let i = 0; i < shift; i++) this.parts[i].frequency.setTargetAtTime(eq.cut, now, 0.02);
+    eq.bands.forEach(([f, gain], i) => { this.parts[i + shift].frequency.setTargetAtTime(f, now, 0.02); this.parts[i + shift].gain.setTargetAtTime(gain, now, 0.02); });
   }
 
   setGain(value) {
