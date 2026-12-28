@@ -859,4 +859,12 @@ export default {
   e_cw_port: "La manipolazione CW non è pronta.",
   e_cw_long: "Il testo è troppo lungo.",
   stop_keyer: "Trasmissione fermata: la manipolazione CW non risponde.",
+  exT: "Esporta impostazioni",
+  exN: "Salva tutte le impostazioni di EasyRIG in un file: stazione, apparati, stazione di club e impostazioni di tutti gli utenti.",
+  exNot: "Non comprende i log, i messaggi Winlink e il certificato HTTPS.",
+  exP: "Includi password e chiavi",
+  exW: "Il file contiene allora in chiaro gli accessi di tutti gli utenti (QRZ.com, Winlink, Wavelog, e-mail ecc.). Conservalo al sicuro e non cederlo ad altri.",
+  exOwn: "Per conferma: la tua password di EasyRIG",
+  exB: "Esporta",
+  exD: "Il file è stato creato.",
 };

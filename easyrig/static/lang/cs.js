@@ -859,4 +859,12 @@ export default {
   e_cw_port: "Klíčování CW není připraveno.",
   e_cw_long: "Text je příliš dlouhý.",
   stop_keyer: "Vysílání zastaveno: klíčování CW neodpovídá.",
+  exT: "Exportovat nastavení",
+  exN: "Uloží všechna nastavení EasyRIG do jednoho souboru: stanici, zařízení, klubovou stanici a nastavení všech uživatelů.",
+  exNot: "Neobsahuje deníky, zprávy Winlink ani certifikát HTTPS.",
+  exP: "Zahrnout hesla a klíče",
+  exW: "Soubor pak obsahuje přístupy všech uživatelů (QRZ.com, Winlink, Wavelog, e-mail atd.) jako čitelný text. Uschovejte ho bezpečně a nepředávejte dál.",
+  exOwn: "Pro potvrzení: vaše heslo k EasyRIG",
+  exB: "Exportovat",
+  exD: "Soubor byl vytvořen.",
 };

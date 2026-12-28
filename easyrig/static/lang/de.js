@@ -859,4 +859,12 @@ export default {
   e_cw_port: "Die CW-Tastung ist nicht bereit.",
   e_cw_long: "Der Text ist zu lang.",
   stop_keyer: "Senden gestoppt: Die CW-Tastung antwortet nicht.",
+  exT: "Einstellungen exportieren",
+  exN: "Speichert alle Einstellungen von EasyRIG in einer Datei: Station, Geräte, Klubstation und die Einstellungen aller Benutzer.",
+  exNot: "Nicht enthalten sind Logbücher, Winlink-Nachrichten und das HTTPS-Zertifikat.",
+  exP: "Passwörter und Schlüssel mitnehmen",
+  exW: "Die Datei enthält dann die Zugangsdaten aller Benutzer (QRZ.com, Winlink, Wavelog, E-Mail usw.) lesbar im Klartext. Bitte sicher aufbewahren und nicht weitergeben.",
+  exOwn: "Zur Bestätigung: dein Passwort für EasyRIG",
+  exB: "Exportieren",
+  exD: "Die Datei wurde erstellt.",
 };

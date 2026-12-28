@@ -22,7 +22,7 @@ from .lookup import SERVICES, Lookup
 from .origin import Origins
 from .logbook import Logbook, LogError
 from .mailbox import MailError
-from . import club, cluster, cw, forms, mail, packet, pactor, pat, rotor, sdr, tx, ultrabeam, winlink
+from . import club, cluster, cw, export, forms, mail, packet, pactor, pat, rotor, sdr, tx, ultrabeam, winlink
 from .rig import Rig, check_settings
 from .tasks import end
 from .system import System, characters, size
@@ -130,6 +130,7 @@ class Server:
         r.add_get("/api/busy", self.busy)
         r.add_get("/api/weather", self.get_weather)
         r.add_get("/api/xota", self.get_xota)
+        r.add_post("/api/export", self.export_settings)
         r.add_get("/api/system", self.get_system)
         r.add_put("/api/remote", self.put_remote)
         r.add_post("/api/system/{action}", self.power)
@@ -979,6 +980,18 @@ class Server:
         return web.json_response(self.updater.info())
 
     # -- the computer: only administrators get here, see guard() ------------
+
+    async def export_settings(self, request):
+        """With the passwords of all accounts only for somebody who knows his own, not just finds an open page."""
+        data, user = await request.json(), request["user"]
+        secrets = data.get("passwords") is True
+        if secrets:
+            stored = self.config["auth"] if user == auth.ADMIN else club.find_user(self.config, user)
+            if not stored or not await self._hash(auth.check_password, str(data.get("password", "")), stored):
+                await asyncio.sleep(1)
+                return problem("password", 403)
+        text = json.dumps(export.collect(self.config, secrets), ensure_ascii=False, indent=2) + "\n"
+        return web.Response(text=text, content_type="application/json", headers={"Content-Disposition": 'attachment; filename="easyrig-settings.json"', "Cache-Control": "no-store"})
 
     async def get_system(self, request):
         if not self.system.requests:

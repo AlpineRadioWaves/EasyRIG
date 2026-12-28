@@ -859,4 +859,12 @@ export default {
   e_cw_port: "A CW-billentyűzés nem kész.",
   e_cw_long: "A szöveg túl hosszú.",
   stop_keyer: "Adás leállítva: a CW-billentyűzés nem válaszol.",
+  exT: "Beállítások exportálása",
+  exN: "Az EasyRIG minden beállítását egy fájlba menti: állomás, készülékek, klubállomás és az összes felhasználó beállításai.",
+  exNot: "A naplók, a Winlink-üzenetek és a HTTPS-tanúsítvány nincsenek benne.",
+  exP: "Jelszavak és kulcsok is",
+  exW: "A fájl ekkor minden felhasználó hozzáférését (QRZ.com, Winlink, Wavelog, e-mail stb.) olvasható szövegként tartalmazza. Tartsd biztonságos helyen, és ne add tovább.",
+  exOwn: "Megerősítésül: az EasyRIG-jelszavad",
+  exB: "Exportálás",
+  exD: "A fájl elkészült.",
 };

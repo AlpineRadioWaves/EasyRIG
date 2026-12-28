@@ -859,4 +859,12 @@ export default {
   e_cw_port: "CW keying is not ready.",
   e_cw_long: "The text is too long.",
   stop_keyer: "Transmission stopped: the CW keying does not answer.",
+  exT: "Export settings",
+  exN: "Saves all settings of EasyRIG in one file: station, devices, club station and the settings of all users.",
+  exNot: "Logbooks, Winlink messages and the HTTPS certificate are not included.",
+  exP: "Include passwords and keys",
+  exW: "The file then contains the accounts of all users (QRZ.com, Winlink, Wavelog, e-mail and so on) as readable text. Please keep it safe and do not pass it on.",
+  exOwn: "To confirm: your password for EasyRIG",
+  exB: "Export",
+  exD: "The file has been created.",
 };

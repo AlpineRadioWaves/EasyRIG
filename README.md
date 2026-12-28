@@ -12,7 +12,7 @@ Remote control of an amateur radio station in the browser: a Raspberry Pi (or an
 | FT8, FT4 and FT2 with automatic sequence as in WSJT-X, two windows, marks for new countries, asks before logging | |
 | Ultrabeam (old controller and RCU-06) and SteppIR (SDA 100, SDA 2000): follows the transceiver, moves by hand in steps of 25, 50 and 100 kHz, offset for ice on the antenna | |
 | Access from outside the local network can be switched off, for each user local, remote or both | |
-| Load, updates, restart, power off and a terminal for the computer, in the settings under SYSTEM | |
+| Load, updates, restart, power off and a terminal for the computer, export of all settings, in the settings under SYSTEM | Import of an exported file |
 | Both VFOs and split; at radios with a second receiver (FTDX101, IC-7610, TS-990S and others) they are called MAIN and SUB, can be switched on together and sound in stereo, MAIN left and SUB right | |
 | Telegraphy: typed text and texts on F1 to F8 with callsign, name and report from the log, sidetone and practice in the browser, stop at once with ESC; keys the radio through RTS or DTR of a serial port | Decoding received CW, paddle over the network |
 | Transmitting voice with the microphone in the browser; stop at high SWR, maximum time, power limit, allowed bands, receive at once when the connection breaks | |

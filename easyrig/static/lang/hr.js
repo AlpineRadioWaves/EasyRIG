@@ -859,4 +859,12 @@ export default {
   e_cw_port: "CW tipkanje nije spremno.",
   e_cw_long: "Tekst je predug.",
   stop_keyer: "Odašiljanje zaustavljeno: CW tipkanje ne odgovara.",
+  exT: "Izvezi postavke",
+  exN: "Sprema sve postavke EasyRIG-a u jednu datoteku: stanicu, uređaje, klupsku stanicu i postavke svih korisnika.",
+  exNot: "Dnevnici, Winlink poruke i HTTPS certifikat nisu uključeni.",
+  exP: "Uključi lozinke i ključeve",
+  exW: "Datoteka tada sadrži pristupne podatke svih korisnika (QRZ.com, Winlink, Wavelog, e-pošta itd.) kao čitljiv tekst. Čuvaj je na sigurnom i ne prosljeđuj je.",
+  exOwn: "Za potvrdu: tvoja lozinka za EasyRIG",
+  exB: "Izvezi",
+  exD: "Datoteka je stvorena.",
 };

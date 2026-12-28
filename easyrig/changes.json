@@ -1,5 +1,65 @@
 [
   {
+    "version": "0.30.0",
+    "date": "2026-12-28",
+    "notes": {
+      "de": [
+        "Einstellungen samt denen aller Benutzer unter SYSTEM als Datei exportieren"
+      ],
+      "en": [
+        "Export the settings including those of all users as a file under SYSTEM"
+      ],
+      "fr": [
+        "Exporter les réglages, y compris ceux de tous les utilisateurs, dans un fichier sous SYSTEM"
+      ],
+      "es": [
+        "Exportar los ajustes, incluidos los de todos los usuarios, como archivo en SYSTEM"
+      ],
+      "pt": [
+        "Exportar as definições, incluindo as de todos os utilizadores, como ficheiro em SYSTEM"
+      ],
+      "it": [
+        "Esportare le impostazioni, comprese quelle di tutti gli utenti, come file in SYSTEM"
+      ],
+      "nl": [
+        "Instellingen, ook die van alle gebruikers, onder SYSTEM als bestand exporteren"
+      ],
+      "da": [
+        "Eksporter indstillingerne, også alle brugeres, som fil under SYSTEM"
+      ],
+      "sv": [
+        "Exportera inställningarna, även alla användares, som fil under SYSTEM"
+      ],
+      "nb": [
+        "Eksporter innstillingene, også for alle brukere, som fil under SYSTEM"
+      ],
+      "cs": [
+        "Export nastavení včetně všech uživatelů do souboru v části SYSTEM"
+      ],
+      "pl": [
+        "Eksport ustawień wraz z ustawieniami wszystkich użytkowników do pliku w SYSTEM"
+      ],
+      "hr": [
+        "Izvoz postavki, uključujući one svih korisnika, u datoteku pod SYSTEM"
+      ],
+      "hu": [
+        "A beállítások exportálása fájlba a SYSTEM alatt, minden felhasználóéval együtt"
+      ],
+      "ru": [
+        "Экспорт настроек, включая настройки всех пользователей, в файл в разделе SYSTEM"
+      ],
+      "zh": [
+        "可在 SYSTEM 中将设置（包括所有用户的设置）导出为文件"
+      ],
+      "ja": [
+        "全ユーザーの分を含む設定を SYSTEM からファイルにエクスポート可能"
+      ],
+      "ko": [
+        "모든 사용자의 설정을 포함하여 SYSTEM에서 파일로 내보내기"
+      ]
+    }
+  },
+  {
     "version": "0.29.0",
     "date": "2026-12-27",
     "notes": {

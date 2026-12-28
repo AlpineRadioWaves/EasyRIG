@@ -859,4 +859,12 @@ export default {
   e_cw_port: "La manipulación CW no está lista.",
   e_cw_long: "El texto es demasiado largo.",
   stop_keyer: "Transmisión detenida: la manipulación CW no responde.",
+  exT: "Exportar ajustes",
+  exN: "Guarda todos los ajustes de EasyRIG en un archivo: estación, equipos, estación de club y los ajustes de todos los usuarios.",
+  exNot: "No incluye los libros de guardia, los mensajes Winlink ni el certificado HTTPS.",
+  exP: "Incluir contraseñas y claves",
+  exW: "El archivo contiene entonces en texto legible los accesos de todos los usuarios (QRZ.com, Winlink, Wavelog, correo, etc.). Guárdalo en lugar seguro y no lo compartas.",
+  exOwn: "Para confirmar: tu contraseña de EasyRIG",
+  exB: "Exportar",
+  exD: "El archivo se ha creado.",
 };

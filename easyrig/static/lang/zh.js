@@ -859,4 +859,12 @@ export default {
   e_cw_port: "CW 键控未就绪。",
   e_cw_long: "文本太长。",
   stop_keyer: "发射已停止：CW 键控无响应。",
+  exT: "导出设置",
+  exN: "将 EasyRIG 的全部设置保存到一个文件：电台、设备、俱乐部电台以及所有用户的设置。",
+  exNot: "不包含日志、Winlink 消息和 HTTPS 证书。",
+  exP: "包含密码和密钥",
+  exW: "文件将以可读文本包含所有用户的账户信息（QRZ.com、Winlink、Wavelog、电子邮件等）。请妥善保管，不要转交他人。",
+  exOwn: "请输入您的 EasyRIG 密码以确认",
+  exB: "导出",
+  exD: "文件已创建。",
 };

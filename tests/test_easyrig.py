@@ -37,7 +37,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, bands, club, cluster, cw, device, forms, ft, ftx, hamlib, keyer, lookup, mail, mailbox, origin, packet, pactor, pat, rig, rotor, sdr, sdr_worker, steppir, tx, ultrabeam, update, upload, vara, weather, winlink, xota
+from easyrig import audio, auth, bands, club, cluster, cw, device, export, forms, ft, ftx, hamlib, keyer, lookup, mail, mailbox, origin, packet, pactor, pat, rig, rotor, sdr, sdr_worker, steppir, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import app as server
 from easyrig.app import Server
 from easyrig.bands import band_of
@@ -703,6 +703,40 @@ def forms_zip(folder="", **more):
             if text is not None:
                 z.writestr(folder + name, text)
     return made.getvalue()
+
+
+class ExportTest(Folder):
+    def test_settings_of_everybody(self):
+        main = Config(self.dir)
+        main["auth"] = auth.hash_password("SECRET admin")
+        main["remembered"] = {"SECRET token": {"user": "admin", "until": 9}}
+        main["setup_code"] = "SECRET code"
+        main["mail"]["password"] = main["cluster"]["password"] = "SECRET"
+        main["services"]["clublog"].update(key="SECRET", password="SECRET", email="a@example.org")
+        main["targets"] = [{"name": "Süd", "az": 180}]
+        main["club"]["users"] = [{"name": n, "email": "b@example.org", "admin": n == "max", **auth.hash_password("SECRET user")} for n in ("max", "eva")]
+        own, book = club.UserConfig(main, "max"), club.UserConfig(main, None)
+        for config in (own, book):
+            config["services"]["qrz"].update(user="OE1ABC", password="SECRET")
+            config["services"]["wavelog"].update(url="https://example.org", key="SECRET")
+            config["winlink"]["password"] = "SECRET"
+            config["cw"]["speed"] = 27
+            config.save()
+        before = json.dumps(main.data)
+        plain, whole = export.collect(main), export.collect(main, True)
+        text = json.dumps(plain)
+        for word in ("SECRET", "remembered", "setup_code", main["auth"]["hash"], main["club"]["users"][0]["hash"], main["club"]["users"][0]["salt"]):
+            self.assertNotIn(word, text)
+        self.assertEqual((plain["passwords"], plain["station"]["targets"], list(plain["users"])), (False, [{"name": "Süd", "az": 180}], ["max"]))  # eva has none of her own yet
+        self.assertEqual(plain["station"]["club"]["users"][1], {"name": "eva", "email": "b@example.org", "admin": False})
+        for part in (plain["users"]["max"], plain["club"]):
+            self.assertEqual((part["cw"]["speed"], part["services"]["qrz"], part["services"]["wavelog"]["url"]), (27, {"user": "OE1ABC", "password": ""}, "https://example.org"))
+        self.assertEqual((whole["users"]["max"], whole["club"]["winlink"]["password"]), ({k: v for k, v in own.data.items() if k not in export.NEVER}, "SECRET"))
+        self.assertEqual(whole["station"]["auth"], main["auth"])
+        self.assertNotIn("SECRET token", json.dumps(whole))
+        self.assertNotIn("SECRET code", json.dumps(whole))
+        self.assertEqual(json.dumps(main.data), before)
+        self.assertFalse(club.folder(main, "eva").exists())
 
 
 class FormsTest(Folder):
@@ -2492,7 +2526,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.person("Admin", PASSWORD))[1], 200)
 
         # Nothing of the station's settings, not even to read.
-        for method, path in (("PUT", "/api/rig"), ("PUT", "/api/rotor"), ("PUT", "/api/antenna"), ("PUT", "/api/audio"), ("GET", "/api/sdr"), ("PUT", "/api/sdr"), ("PUT", "/api/tx"), ("PUT", "/api/cluster"), ("PUT", "/api/modems"), ("POST", "/api/modems/probe"), ("POST", "/api/system/reboot"), ("POST", "/api/system/upgrade"), ("PUT", "/api/remote"), ("GET", "/api/system"), ("GET", "/ws/terminal"), ("PUT", "/api/station"), ("PUT", "/api/club"), ("POST", "/api/users"),
+        for method, path in (("PUT", "/api/rig"), ("PUT", "/api/rotor"), ("PUT", "/api/antenna"), ("PUT", "/api/audio"), ("GET", "/api/sdr"), ("PUT", "/api/sdr"), ("PUT", "/api/tx"), ("PUT", "/api/cluster"), ("PUT", "/api/modems"), ("POST", "/api/modems/probe"), ("POST", "/api/system/reboot"), ("POST", "/api/system/upgrade"), ("POST", "/api/export"), ("PUT", "/api/remote"), ("GET", "/api/system"), ("GET", "/ws/terminal"), ("PUT", "/api/station"), ("PUT", "/api/club"), ("POST", "/api/users"),
                              ("DELETE", "/api/users?name=Eva"), ("POST", "/api/club/end"), ("PUT", "/api/mail"), ("GET", "/api/models"), ("POST", "/api/update/install"), ("POST", "/api/update/check")):
             self.assertEqual(await self.call(one, method, path, {}), (403, {"error": "admin"}), path)
         self.assertEqual(set((await self.call(one, "GET", "/api/settings"))[1]), {"operator", "services", "winlink"})
@@ -2969,6 +3003,14 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         async with self.http.get(self.base + "/api/settings") as r:
             self.assertFalse((await r.json())["system"]["installed"])  # simulation, Mac
         self.assertEqual(await ask("reboot"), (400, {"error": "sys_no"}))
+
+        async def save(data):
+            async with self.http.post(self.base + "/api/export", json=data, headers=self.own) as r:
+                return r.status, await r.json()
+        self.assertEqual((await save({}))[1]["station"]["auth"], {})
+        for wrong in ({"passwords": True}, {"passwords": True, "password": "x"}):
+            self.assertEqual(await save(wrong), (403, {"error": "password"}))
+        self.assertEqual((await save({"passwords": True, "password": PASSWORD}))[1]["station"]["auth"], self.server.config["auth"])
         async with self.http.ws_connect(self.base + "/ws/terminal", headers=self.own) as ws:
             self.assertEqual(await ws.receive_json(timeout=5), {"error": "sys_no"})
 

@@ -2451,12 +2451,30 @@ function systemCards(system) {
     catch (err) { note.className = "note error"; note.textContent = fail(err.message); }
   } }, t(key));
   const head = h("section.panel", null, h("h1", null, "SYSTEM"), h("p", null, system.name), !system.installed && h("p", null, t("sysMac")));
-  if (!system.installed) return h("div.stack", null, head, updateCard()); // the rest needs what install.sh sets up
+  if (!system.installed) return h("div.stack", null, head, updateCard(), exportCard()); // the rest needs what install.sh sets up
   const packages = packageCard();
-  return h("div.stack", null, head, loadCard(packages.show), h("div.cols", null, updateCard(), packages.box),
+  return h("div.stack", null, head, loadCard(packages.show), h("div.cols", null, updateCard(), packages.box), exportCard(),
     h("section.panel", null, h("h2", null, t("sysPower")), h("div.row", null, ask("reboot", "sysBoot"), ask("poweroff", "sysOff")), h("p", null, t("sysOffN")), note),
     h("section.panel", null, h("h2", null, "Terminal"), h("p", null, t("sysTermN")), system.terminal ? null : h("p.warn", null, t("e_sys_no")),
       h("div", null, h("a.b" + (system.terminal ? ".main" : ""), { href: "/terminal#" + lang, target: "_blank", rel: "noopener" }, t("sysTerm")))));
+}
+
+/** All settings as a file, with passwords only on demand. */
+function exportCard() {
+  const secrets = h("input", { type: "checkbox", onchange: () => { ask.hidden = !secrets.checked; own.required = secrets.checked; own.value = ""; } });
+  const own = h("input.i", { type: "password", autocomplete: "current-password" });
+  const ask = h("div.stack.close", { hidden: true }, h("p.warn", null, t("exW")), h("div.fields", null, field(t("exOwn"), visible(own))));
+  return card(h("h2", null, t("exT")), t("exB"), async () => {
+    const data = await api("POST", "export", { passwords: secrets.checked, password: own.value });
+    own.value = "";
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2) + "\n"], { type: "application/json" })), day = new Date();
+    const link = h("a", { href: url, download: `easyrig-settings-${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}.json` });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    return t("exD");
+  }, h("p", null, t("exN")), h("p", null, t("exNot")), h("label.row", null, secrets, t("exP")), ask);
 }
 
 function passwordCard() {

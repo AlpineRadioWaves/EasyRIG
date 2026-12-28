@@ -174,6 +174,8 @@ While a connection is running, Direwolf can also be reached from your network, o
 
 Administrators find all of this in the settings under **SYSTEM**. The updates of the operating system also work without the browser: `sudo bash /opt/easyrig/install.sh --system-refresh` looks for them, `--system-upgrade` installs them. After powering off, the computer can only be switched on again on site.
 
+**Export settings** saves the settings of the station, the club and all users in one file. Passwords and keys are left out unless you switch them on and confirm with your own password; then the file contains the accounts of all users as readable text, so keep it safe. Logbooks, Winlink messages and the certificate are not in it, and there is no import yet.
+
 The terminal asks for the user name and password of the Linux system, not for those of EasyRIG. For root rights put `sudo` in front of a command. If the station can be reached from the internet, do that through a VPN only and use good passwords for both.
 
 ### Afterwards
@@ -381,6 +383,8 @@ Solange eine Verbindung läuft, ist Direwolf auch aus deinem Netzwerk erreichbar
 ### 10. SYSTEM: Auslastung, Updates, Neustart, Terminal
 
 Admins finden das alles in den Einstellungen unter **SYSTEM**. Die Updates des Betriebssystems gehen auch ohne Browser: `sudo bash /opt/easyrig/install.sh --system-refresh` sucht danach, `--system-upgrade` installiert sie. Nach dem Herunterfahren lässt sich der Computer nur vor Ort wieder einschalten.
+
+**Einstellungen exportieren** speichert die Einstellungen von Station, Klub und allen Benutzern in einer Datei. Passwörter und Schlüssel fehlen darin, außer du schaltest sie ein und bestätigst mit deinem eigenen Passwort; dann stehen die Zugangsdaten aller Benutzer lesbar in der Datei, also gut aufbewahren. Logbücher, Winlink-Nachrichten und das Zertifikat sind nicht enthalten, und einen Import gibt es noch nicht.
 
 Das Terminal fragt nach Benutzername und Passwort des Linux-Systems, nicht nach denen von EasyRIG. Für Root-Rechte `sudo` vor den Befehl setzen. Soll die Station aus dem Internet erreichbar sein, dann nur über ein VPN und mit guten Passwörtern für beides.
 

@@ -859,4 +859,12 @@ export default {
   e_cw_port: "CW-nycklingen är inte klar.",
   e_cw_long: "Texten är för lång.",
   stop_keyer: "Sändning stoppad: CW-nycklingen svarar inte.",
+  exT: "Exportera inställningar",
+  exN: "Sparar alla EasyRIG-inställningar i en fil: station, utrustning, klubbstation och alla användares inställningar.",
+  exNot: "Loggböcker, Winlink-meddelanden och HTTPS-certifikatet ingår inte.",
+  exP: "Ta med lösenord och nycklar",
+  exW: "Filen innehåller då alla användares inloggningar (QRZ.com, Winlink, Wavelog, e-post osv.) som läsbar text. Förvara den säkert och ge den inte vidare.",
+  exOwn: "För att bekräfta: ditt lösenord till EasyRIG",
+  exB: "Exportera",
+  exD: "Filen har skapats.",
 };

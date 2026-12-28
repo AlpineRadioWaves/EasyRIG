@@ -859,4 +859,12 @@ export default {
   e_cw_port: "A manipulação CW não está pronta.",
   e_cw_long: "O texto é demasiado longo.",
   stop_keyer: "Emissão parada: a manipulação CW não responde.",
+  exT: "Exportar definições",
+  exN: "Guarda todas as definições do EasyRIG num ficheiro: estação, equipamentos, estação de clube e as definições de todos os utilizadores.",
+  exNot: "Não inclui os livros de registo, as mensagens Winlink nem o certificado HTTPS.",
+  exP: "Incluir palavras-passe e chaves",
+  exW: "O ficheiro contém então em texto legível os acessos de todos os utilizadores (QRZ.com, Winlink, Wavelog, e-mail, etc.). Guarde-o em lugar seguro e não o partilhe.",
+  exOwn: "Para confirmar: a sua palavra-passe do EasyRIG",
+  exB: "Exportar",
+  exD: "O ficheiro foi criado.",
 };

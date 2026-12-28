@@ -859,4 +859,12 @@ export default {
   e_cw_port: "De CW-sleuteling is niet gereed.",
   e_cw_long: "De tekst is te lang.",
   stop_keyer: "Zenden gestopt: de CW-sleuteling antwoordt niet.",
+  exT: "Instellingen exporteren",
+  exN: "Slaat alle instellingen van EasyRIG in één bestand op: station, apparaten, clubstation en de instellingen van alle gebruikers.",
+  exNot: "Logboeken, Winlink-berichten en het HTTPS-certificaat zitten er niet in.",
+  exP: "Wachtwoorden en sleutels meenemen",
+  exW: "Het bestand bevat dan de toegangsgegevens van alle gebruikers (QRZ.com, Winlink, Wavelog, e-mail enz.) als leesbare tekst. Bewaar het veilig en geef het niet door.",
+  exOwn: "Ter bevestiging: je wachtwoord voor EasyRIG",
+  exB: "Exporteren",
+  exD: "Het bestand is gemaakt.",
 };
