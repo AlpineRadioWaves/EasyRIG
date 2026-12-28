@@ -121,7 +121,6 @@ export default {
   ab_what: "Dálkové ovládání radioamatérské stanice v prohlížeči.",
   ab_lic: "Svobodný software pod licencí GPL 3.0",
   ab_src: "Zdrojový kód na GitHubu",
-  ab_uses: "Používá Hamlib pro transceivery, aiohttp pro webový server a písmo B612.",
   up_check: "Vyhledat aktualizace",
   up_busy: "Vyhledávání …",
   up_ok: "EasyRIG je aktuální.",
@@ -952,4 +951,10 @@ export default {
   e_sdr_busy: "SDRplay je připojen a ovladač nainstalován, ale přijímač neodpovídá. Na chvíli ho odpojte, jinak restartujte.",
   rotPark: "Parkovací poloha",
   rotParkN: "Parkovací poloha: značka P v panelu rotátoru tam otočí anténu, například za bouřky. Prázdné: bez značky.",
+  ftAutoN: "Auto-Level sám nastavuje úroveň při vysílání a drží ALC pod 3 %. Pohybem posuvníku se vypne.",
+  crN: "EasyRIG staví na práci mnoha dalších. Děkujeme všem!",
+  crProg: "Programy a knihovny",
+  crData: "Data a služby",
+  crBy: "Projekt",
+  crMark: "Všechny názvy a značky patří svým majitelům, kteří s EasyRIG nejsou spojeni.",
 };

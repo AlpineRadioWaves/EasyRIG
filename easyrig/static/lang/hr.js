@@ -121,7 +121,6 @@ export default {
   ab_what: "Daljinsko upravljanje radioamaterskom postajom u pregledniku.",
   ab_lic: "Slobodni softver pod licencom GPL 3.0",
   ab_src: "Izvorni kod na GitHubu",
-  ab_uses: "Koristi Hamlib za primopredajnike, aiohttp za web-poslužitelj i font B612.",
   up_check: "Potraži ažuriranja",
   up_busy: "Traženje …",
   up_ok: "EasyRIG je ažuran.",
@@ -952,4 +951,10 @@ export default {
   e_sdr_busy: "SDRplay je priključen i program instaliran, ali prijamnik ne odgovara. Nakratko ga isključite, inače ponovno pokrenite.",
   rotPark: "Parkirni položaj",
   rotParkN: "Parkirni položaj: znak P na ploči rotatora okreće tamo antenu, na primjer za oluje. Prazno: bez znaka.",
+  ftAutoN: "Auto-Level sam namješta razinu odašiljanja i drži ALC ispod 3 %. Pomicanjem klizača se isključuje.",
+  crN: "EasyRIG se temelji na radu mnogih drugih. Hvala svima!",
+  crProg: "Programi i biblioteke",
+  crData: "Podaci i usluge",
+  crBy: "Projekt",
+  crMark: "Svi nazivi i oznake pripadaju vlasnicima, koji nisu povezani s EasyRIG-om.",
 };

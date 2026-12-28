@@ -258,6 +258,8 @@ dialog::backdrop { background: rgba(0, 0, 0, .6); }
 .band canvas { display: block; width: 100%; }
 .band canvas:first-child { height: 64px; }
 .band canvas:nth-child(2) { height: 96px; }
+.band.deep canvas:first-child { height: 300px; }
+.cwpair .band.deep canvas:first-child { position: absolute; inset: 0; height: 100%; }
 .band p { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 0 16px; background: rgba(11, 13, 15, .75); }
 .views .b { min-width: 96px; }
 .tag.boss { margin-left: 8px; background: var(--accent); }
@@ -719,3 +721,18 @@ html.light {
 .light .spotline { border-color: #d3d9de; }
 .light .wlrow:hover { background: #eef1f3; }
 .light .langs ul, .light .spotcard { box-shadow: 0 8px 24px rgba(20, 30, 40, .25); }
+
+/* Progress of an update */
+.progress { display: grid; grid-template-columns: 1fr 48px; gap: 12px; align-items: center; }
+.progress[hidden] { display: none; }
+.progress .track div { background: var(--good); transition: width .25s linear; }
+.progress.bad .track div { background: var(--bad); }
+.progress strong { text-align: right; }
+
+/* ABOUT */
+.maker { display: grid; grid-template-columns: minmax(200px, 340px) 1fr; gap: 24px; align-items: center; }
+.plate { background: #fff; border-radius: 8px; padding: 14px; }
+.plate img { display: block; width: 100%; height: auto; }
+table.credits { min-width: 0; }
+.credits td { padding: 5px 14px 5px 0; vertical-align: top; }
+@media (max-width: 700px) { .maker { grid-template-columns: 1fr; } .credits tr { display: grid; padding: 6px 0; } .credits td { padding: 0; } }

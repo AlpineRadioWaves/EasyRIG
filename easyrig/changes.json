@@ -1,5 +1,119 @@
 [
   {
+    "version": "0.39.0",
+    "date": "2026-12-28",
+    "notes": {
+      "de": [
+        "Fortschrittsbalken bei Updates von EasyRIG und des Systems",
+        "Auto-Level für FT8 / FT4 / FT2 und PSK: stellt den Pegel beim Senden selbst ein und hält die ALC unter 3 %",
+        "Spektrum wahlweise in 3D, umschaltbar unter dem Bild",
+        "ABOUT mit CREDITS: woher und von wem alles kommt"
+      ],
+      "en": [
+        "Progress bar for updates of EasyRIG and of the system",
+        "Auto-Level for FT8 / FT4 / FT2 and PSK: sets the transmit level by itself and keeps the ALC below 3 %",
+        "Spectrum also in 3D, the buttons are below the picture",
+        "ABOUT with CREDITS: where everything comes from and who made it"
+      ],
+      "fr": [
+        "Barre de progression pour les mises à jour d’EasyRIG et du système",
+        "Auto-Level pour FT8 / FT4 / FT2 et PSK : règle lui-même le niveau et garde l’ALC sous 3 %",
+        "Spectre aussi en 3D, boutons sous l’image",
+        "ABOUT avec CREDITS : d’où tout vient et qui l’a fait"
+      ],
+      "es": [
+        "Barra de progreso para las actualizaciones de EasyRIG y del sistema",
+        "Auto-Level para FT8 / FT4 / FT2 y PSK: ajusta solo el nivel y mantiene el ALC por debajo del 3 %",
+        "Espectro también en 3D, con botones debajo de la imagen",
+        "ABOUT con CREDITS: de dónde y de quién viene todo"
+      ],
+      "pt": [
+        "Barra de progresso nas atualizações do EasyRIG e do sistema",
+        "Auto-Level para FT8 / FT4 / FT2 e PSK: ajusta sozinho o nível e mantém o ALC abaixo de 3 %",
+        "Espectro também em 3D, com botões por baixo da imagem",
+        "ABOUT com CREDITS: de onde e de quem vem tudo"
+      ],
+      "it": [
+        "Barra di avanzamento per gli aggiornamenti di EasyRIG e del sistema",
+        "Auto-Level per FT8 / FT4 / FT2 e PSK: regola da solo il livello e tiene l’ALC sotto il 3 %",
+        "Spettro anche in 3D, pulsanti sotto l’immagine",
+        "ABOUT con CREDITS: da dove e da chi viene tutto"
+      ],
+      "nl": [
+        "Voortgangsbalk bij updates van EasyRIG en van het systeem",
+        "Auto-Level voor FT8 / FT4 / FT2 en PSK: regelt het zendniveau zelf en houdt de ALC onder 3 %",
+        "Spectrum ook in 3D, knoppen onder het beeld",
+        "ABOUT met CREDITS: waar en van wie alles komt"
+      ],
+      "da": [
+        "Statuslinje ved opdateringer af EasyRIG og systemet",
+        "Auto-Level til FT8 / FT4 / FT2 og PSK: indstiller selv niveauet og holder ALC under 3 %",
+        "Spektrum også i 3D, knapper under billedet",
+        "ABOUT med CREDITS: hvor alt kommer fra og hvem der lavede det"
+      ],
+      "sv": [
+        "Förloppsindikator vid uppdateringar av EasyRIG och systemet",
+        "Auto-Level för FT8 / FT4 / FT2 och PSK: ställer själv in nivån och håller ALC under 3 %",
+        "Spektrum även i 3D, knappar under bilden",
+        "ABOUT med CREDITS: varifrån och från vem allt kommer"
+      ],
+      "nb": [
+        "Fremdriftslinje ved oppdateringer av EasyRIG og systemet",
+        "Auto-Level for FT8 / FT4 / FT2 og PSK: stiller selv inn nivået og holder ALC under 3 %",
+        "Spektrum også i 3D, knapper under bildet",
+        "ABOUT med CREDITS: hvor alt kommer fra og hvem som laget det"
+      ],
+      "cs": [
+        "Ukazatel průběhu při aktualizacích EasyRIG a systému",
+        "Auto-Level pro FT8 / FT4 / FT2 a PSK: sám nastaví úroveň a drží ALC pod 3 %",
+        "Spektrum i ve 3D, tlačítka pod obrázkem",
+        "ABOUT s CREDITS: odkud a od koho vše pochází"
+      ],
+      "pl": [
+        "Pasek postępu przy aktualizacjach EasyRIG i systemu",
+        "Auto-Level dla FT8 / FT4 / FT2 i PSK: sam ustawia poziom i utrzymuje ALC poniżej 3 %",
+        "Widmo także w 3D, przyciski pod obrazem",
+        "ABOUT z CREDITS: skąd i od kogo wszystko pochodzi"
+      ],
+      "hr": [
+        "Traka napretka pri ažuriranju EasyRIG-a i sustava",
+        "Auto-Level za FT8 / FT4 / FT2 i PSK: sam namješta razinu i drži ALC ispod 3 %",
+        "Spektar i u 3D-u, tipke ispod slike",
+        "ABOUT s CREDITS: odakle i od koga sve dolazi"
+      ],
+      "hu": [
+        "Folyamatjelző az EasyRIG és a rendszer frissítésekor",
+        "Auto-Level FT8 / FT4 / FT2 és PSK üzemben: magától állítja a szintet, az ALC 3 % alatt marad",
+        "Spektrum 3D-ben is, a gombok a kép alatt vannak",
+        "ABOUT a CREDITS résszel: honnan és kitől származik minden"
+      ],
+      "ru": [
+        "Индикатор хода при обновлении EasyRIG и системы",
+        "Auto-Level для FT8 / FT4 / FT2 и PSK: сам подбирает уровень и держит ALC ниже 3 %",
+        "Спектр также в 3D, кнопки под изображением",
+        "ABOUT с CREDITS: откуда всё взято и кто это сделал"
+      ],
+      "zh": [
+        "EasyRIG 和系统更新时显示进度条",
+        "FT8 / FT4 / FT2 和 PSK 的 Auto-Level：自动调整电平，使 ALC 低于 3 %",
+        "频谱可切换为 3D，按钮在图像下方",
+        "ABOUT 中新增 CREDITS：各部分的来源和作者"
+      ],
+      "ja": [
+        "EasyRIG とシステムの更新時に進行状況バーを表示",
+        "FT8 / FT4 / FT2 と PSK の Auto-Level：レベルを自動調整し ALC を 3 % 未満に維持",
+        "スペクトラムの 3D 表示、ボタンは画像の下",
+        "ABOUT に CREDITS を追加：使用しているものの出典と作者"
+      ],
+      "ko": [
+        "EasyRIG와 시스템 업데이트 시 진행 막대 표시",
+        "FT8 / FT4 / FT2 및 PSK용 Auto-Level: 레벨을 자동 조정하고 ALC를 3 % 아래로 유지",
+        "스펙트럼 3D 표시, 버튼은 그림 아래",
+        "ABOUT에 CREDITS 추가: 모든 구성 요소의 출처와 제작자"
+      ]
+    }
+  },
+  {
     "version": "0.38.2",
     "date": "2026-12-28",
     "notes": {

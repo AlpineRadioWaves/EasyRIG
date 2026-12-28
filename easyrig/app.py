@@ -241,6 +241,7 @@ class Server:
         self.ft.start()
         shared = (self.config, self.sim, self.rig, self.audio, self.tx, self.rig.changed, lambda: bool(self.people), lambda: self.ft.state["gain"], self.ft.measure)
         self.rtty, self.psk = rtty.Rtty(*shared), psk.Psk(*shared)
+        self.psk.level = self.ft.level
         self._receiving = asyncio.Lock()
         self.cluster = cluster.Cluster(self.config, self.sim, self.rig.changed)
         self.cluster.start()

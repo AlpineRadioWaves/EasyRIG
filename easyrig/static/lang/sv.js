@@ -121,7 +121,6 @@ export default {
   ab_what: "Fjärrstyrning av amatörradiostationen i webbläsaren.",
   ab_lic: "Fri programvara under GPL 3.0",
   ab_src: "Källkod på GitHub",
-  ab_uses: "Använder Hamlib för transceivrarna, aiohttp för webbservern och typsnittet B612.",
   up_check: "Sök efter uppdateringar",
   up_busy: "Söker …",
   up_ok: "EasyRIG är uppdaterat.",
@@ -952,4 +951,10 @@ export default {
   e_sdr_busy: "SDRplay är ansluten och drivrutinen installerad, men mottagaren svarar inte. Koppla ur den en stund, annars starta om.",
   rotPark: "Parkeringsläge",
   rotParkN: "Parkeringsläge: skylten P i rotorpanelen vrider dit, till exempel vid storm. Tomt: ingen skylt.",
+  ftAutoN: "Auto-Level ställer själv in sändningsnivån och håller ALC under 3 %. Flyttas reglaget stängs det av.",
+  crN: "EasyRIG bygger på många andras arbete. Tack till alla!",
+  crProg: "Program och bibliotek",
+  crData: "Data och tjänster",
+  crBy: "Ett projekt av",
+  crMark: "Alla namn och varumärken tillhör sina ägare, som inte är knutna till EasyRIG.",
 };

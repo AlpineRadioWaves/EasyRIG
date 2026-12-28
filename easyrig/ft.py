@@ -17,6 +17,7 @@ import time
 from . import ftx
 from .bands import band_of
 from .countries import country
+from .level import AutoLevel
 from .tasks import end
 
 log = logging.getLogger("easyrig.ft")
@@ -75,6 +76,8 @@ class Digital:
                       "next": 6, "texts": [""] * 6, "his": "", "his_grid": "", "report": "", "got": "", "tx_hz": 1500, "rx_hz": 1500, "even": True,
                       "hold": False, "auto": True, "first": False, "gain": 0.2, "capture": None, "ask": None, "note": "", "user": "", "late": None}
         saved = config["ft"]
+        self.level = AutoLevel(config, rig, lambda levels: self._put(levels=levels))
+        self.state.update(level_auto=bool(saved.get("level_auto", True)), levels=self.level.levels())
         self.state.update({k: saved[k] for k in ("gain", "hold", "auto", "first") if k in saved})
 
     @property
@@ -243,6 +246,9 @@ class Digital:
 
     async def _do_first(self, value, user):
         await self._flag("first", bool(value))
+
+    async def _do_level_auto(self, value, user):
+        await self._flag("level_auto", bool(value))
 
     async def _do_gain(self, value, user):
         await self._flag("gain", max(0.0, min(1.0, float(value))))
@@ -576,16 +582,21 @@ class Digital:
     async def _play(self, samples):
         """Pass the sound on in time. False if it has been cut off."""
         loop = asyncio.get_running_loop()
-        begun, sent = loop.time(), 0
+        begun, sent, auto = loop.time(), 0, self.level.active()
+        if auto:
+            self.level.begin("ft")
         while sent < len(samples):
             if self._cut:
-                return False
-            gain = self.state["gain"]
+                break
+            gain = self.level.value() if auto and self.state["level_auto"] else self.state["gain"]
             self.sender.audio(self, array.array("h", [int(v * gain) for v in samples[sent:sent + CHUNK]]).tobytes())
             sent += CHUNK
             # A quarter of a second ahead, so that a short hiccup of this computer is not heard.
             await asyncio.sleep(max(0, begun + sent / ftx.RATE - 0.25 - loop.time()))
-        await asyncio.sleep(max(0, begun + len(samples) / ftx.RATE + 0.15 - loop.time()))
+        if auto and self.state["level_auto"]:
+            self.level.end()
+        if not self._cut:
+            await asyncio.sleep(max(0, begun + len(samples) / ftx.RATE + 0.15 - loop.time()))
         return not self._cut
 
     async def _carrier(self, user):

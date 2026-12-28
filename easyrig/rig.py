@@ -127,8 +127,9 @@ class SimLink:
             self.ptt = arg[0] == "1"
         elif name == "get_level" and arg[0] in self.caps["meters"]:
             loud, band = self.voice() if self.ptt else 0.0, band_of(self.data[self.b if self.split else self.vfo][0])
+            full = min(1.0, loud * 4)  # the rest only moves the ALC
             # On 160 m the simulated antenna does not fit, so that the stop can be tried.
-            return {"": str({"RFPOWER_METER_WATTS": 100 * self.level.get("RFPOWER", 1) * loud, "RFPOWER_METER": self.level.get("RFPOWER", 1) * loud, "ALC": loud * 0.6,
+            return {"": str({"RFPOWER_METER_WATTS": 100 * self.level.get("RFPOWER", 1) * full, "RFPOWER_METER": self.level.get("RFPOWER", 1) * full, "ALC": max(0, loud - 0.25),
                              "COMP_METER": loud * 12 if self.func.get("COMP") else 0, "SWR": 1.0 if loud < 0.02 else 4.6 if band == "160 m" else 1.3 + random.uniform(0, 0.1)}[arg[0]])}
         elif name == "get_level" and arg[0] == "STRENGTH":
             self.s = max(-48, min(18, self.s + random.uniform(-6, 6) - (self.s + 14) * 0.15))

@@ -121,7 +121,6 @@ export default {
   ab_what: "Zdalne sterowanie stacją krótkofalarską w przeglądarce.",
   ab_lic: "Wolne oprogramowanie na licencji GPL 3.0",
   ab_src: "Kod źródłowy na GitHubie",
-  ab_uses: "Używa Hamlib do transceiverów, aiohttp jako serwera WWW i kroju pisma B612.",
   up_check: "Szukaj aktualizacji",
   up_busy: "Wyszukiwanie …",
   up_ok: "EasyRIG jest aktualny.",
@@ -952,4 +951,10 @@ export default {
   e_sdr_busy: "SDRplay jest podłączony, a sterownik zainstalowany, ale odbiornik nie odpowiada. Odłącz go na chwilę, a jeśli to nie pomoże, uruchom ponownie.",
   rotPark: "Pozycja parkowania",
   rotParkN: "Pozycja parkowania: znak P w panelu rotora obraca tam antenę, na przykład podczas burzy. Puste: brak znaku.",
+  ftAutoN: "Auto-Level sam ustawia poziom nadawania i utrzymuje ALC poniżej 3 %. Przesunięcie suwaka go wyłącza.",
+  crN: "EasyRIG opiera się na pracy wielu innych osób. Dziękujemy wszystkim!",
+  crProg: "Programy i biblioteki",
+  crData: "Dane i usługi",
+  crBy: "Projekt",
+  crMark: "Wszystkie nazwy i znaki należą do ich właścicieli, którzy nie są związani z EasyRIG.",
 };

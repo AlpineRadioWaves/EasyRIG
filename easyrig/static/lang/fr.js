@@ -121,7 +121,6 @@ export default {
   ab_what: "Commande à distance de la station radioamateur dans le navigateur.",
   ab_lic: "Logiciel libre sous GPL 3.0",
   ab_src: "Code source sur GitHub",
-  ab_uses: "Utilise Hamlib pour les émetteurs, aiohttp pour le serveur web et la police B612.",
   up_check: "Rechercher des mises à jour",
   up_busy: "Recherche …",
   up_ok: "EasyRIG est à jour.",
@@ -952,4 +951,10 @@ export default {
   e_sdr_busy: "SDRplay est branché et le pilote installé, mais le récepteur ne répond pas. Débranchez-le un instant, sinon redémarrez.",
   rotPark: "Position de repos",
   rotParkN: "Position de repos : le panneau P du rotor y tourne l’antenne, par exemple en cas de tempête. Vide : pas de panneau.",
+  ftAutoN: "Auto-Level règle lui-même le niveau d’émission et garde l’ALC sous 3 %. Déplacer le curseur le désactive.",
+  crN: "EasyRIG s’appuie sur le travail de beaucoup d’autres. Merci à tous !",
+  crProg: "Programmes et bibliothèques",
+  crData: "Données et services",
+  crBy: "Un projet de",
+  crMark: "Les noms et marques appartiennent à leurs propriétaires, qui ne sont pas liés à EasyRIG.",
 };

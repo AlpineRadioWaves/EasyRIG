@@ -25,6 +25,7 @@ URL = "https://api.github.com/repos/%s/contents/easyrig/changes.json?ref=main" %
 CHANGES = Path(__file__).parent / "changes.json"
 TOKEN = Path("/etc/easyrig.token")  # only needed while the repository is private
 STATE = Path("/run/easyrig-update/state")
+PARTS = {"download": (3, 60), "start": (90, 99)}  # when git does it
 RUNNING = ("download", "packages", "hamlib", "install", "start")
 
 
@@ -49,6 +50,15 @@ def check_changes(data):
     return clean
 
 
+def percent(path):
+    """install.sh writes two numbers, but this may be the moment before."""
+    try:
+        reached, end = (max(0, min(100, int(n))) for n in path.read_text().split())
+    except (OSError, ValueError):
+        return [0, 3]
+    return [reached, max(reached, end)]
+
+
 class Updater:
     def __init__(self, restart=None):
         self.git = Path(os.environ["EASYRIG_GIT"]) if os.environ.get("EASYRIG_GIT") else None  # set by simulation.sh
@@ -62,7 +72,7 @@ class Updater:
         latest = self.found[0]["version"] if self.found else None
         news = [e for e in self.found or [] if number(e["version"]) > number(__version__)]
         return {"version": __version__, "installed": self.installed, "latest": latest, "news": news,
-                "checked": int(self.checked), "possible": self.request is not None or self.git is not None, "git": self.git is not None, "state": self.state()}
+                "checked": int(self.checked), "possible": self.request is not None or self.git is not None, "git": self.git is not None, "state": self.state(), "progress": self.progress(), "reason": self.reason()}
 
     def state(self):
         if self.git:
@@ -74,6 +84,26 @@ class Updater:
         except OSError:
             return ""
         return word if word in RUNNING or word == "failed" else ""
+
+    def progress(self):
+        """[percent reached, percent at the end of this step] while an update runs."""
+        word = self.state()
+        if word not in RUNNING:
+            return None
+        if self.git:
+            return list(PARTS[word])
+        if self.request.exists():
+            return [0, 3]
+        return percent(STATE.parent / "progress")
+
+    def reason(self):
+        """Why the last update failed: German, English, the last line of the program that failed."""
+        if self.git or self.state() != "failed":
+            return []
+        try:
+            return [line[:300] for line in (STATE.parent / "reason").read_text("utf-8", "replace").splitlines()[:3]]
+        except OSError:
+            return []
 
     async def _run(self, *command):
         """git with the access the user has set up himself; it must never wait for a password here."""

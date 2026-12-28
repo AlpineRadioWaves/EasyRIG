@@ -29,7 +29,7 @@ DEFAULTS = {
     "rtty_texts": {"texts": []},  # each user has his own
     "psk": {"mode": "BPSK31", "hz": 1000, "afc": True},
     "psk_texts": {"texts": []},
-    "ft": {"gain": 0.2, "hold": False, "auto": True, "first": False},
+    "ft": {"gain": 0.2, "level_auto": True, "levels": {}, "hold": False, "auto": True, "first": False},
     "cluster": {"enabled": False, "host": "dxcluster.oevsv.at", "port": 7300, "call": "", "password": "", "age": 15},
     "winlink": {"call": "", "password": "", "folders": [], "contacts": [], "stations": {}, "number": 1},
     "modems": {"telnet": {"enabled": True}, "pactor": {"enabled": False, "model": "", "port": "", "baud": 57600, "level": 3, "psk": 140, "fsk": 60}, "packet": {"enabled": False, "speed": 1200, "level": 25, "delay": 300}, "varahf": {"enabled": False, "drive": -10, "licence": False}, "varafm": {"enabled": False, "drive": -10, "licence": False}},

@@ -81,7 +81,9 @@ def _sdr(raw, old):
 
 
 def _ft(raw):
-    return {"gain": max(0.0, min(1.0, float(raw.get("gain", 0.2)))), **{k: bool(raw.get(k)) for k in ("hold", "auto", "first")}}
+    return {"gain": max(0.0, min(1.0, float(raw.get("gain", 0.2)))), **{k: bool(raw.get(k)) for k in ("hold", "auto", "first")},
+            "level_auto": bool(raw.get("level_auto", True)),
+            "levels": {k: max(0.0, min(1.0, float(v))) for k, v in (raw.get("levels") or {}).items() if re.fullmatch(r"[0-9.]+ c?m (ft|psk)", str(k))}}
 
 
 def _memory(raw):

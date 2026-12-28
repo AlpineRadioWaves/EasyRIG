@@ -11,6 +11,8 @@ import struct
 import time
 from pathlib import Path
 
+from .update import percent
+
 ACTIONS = ("reboot", "poweroff", "refresh", "upgrade")  # the last two: packages of the system
 STATE = Path("/run/easyrig-update")  # written by install.sh
 MODEL = Path("/proc/device-tree/model")
@@ -51,6 +53,7 @@ class System:
         if self.requests and any((self.requests / a).exists() for a in ("refresh", "upgrade")):
             word = "refresh"
         return {"state": word if word in ("refresh", "upgrade", "failed") else "", "count": int(count) if count.isdigit() else None,
+                "progress": percent(self.state_dir / "sysprogress") if word in ("refresh", "upgrade") else None,
                 "log": [line[:200] for line in read("system.log").splitlines() if line.strip()][-8:], "restart": Path("/run/reboot-required").exists()}
 
     def busy(self):

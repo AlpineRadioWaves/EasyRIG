@@ -49,6 +49,7 @@ class TextMode:
         self.text, self.fresh, self.count = collections.deque(), [], 0  # [how many characters there were with these, sent by us?, characters]
         self._task = self._sending = self._who = None
         self._queue, self._cut, self._live, self._beat, self._touched = collections.deque(), False, False, 0.0, 0.0
+        self.level = None  # finds the level by itself, only for PSK
         self.world = None
         self.state = {"on": False, **{k: config[self.key][k] for k in self.fields}, "signal": False, "off": None, "sending": False, "live": False, "waiting": 0, "user": "", "note": ""}
 
@@ -209,6 +210,10 @@ class TextMode:
     async def _transmit(self, before):
         loop, text = asyncio.get_running_loop(), []
         begun, sent, left, note = loop.time(), 0, array.array("h"), ""
+        level = self.level if self.level and self.level.active() else None
+        if level:
+            level.begin(self.key)
+        gain = lambda: level.value() if level and level.active() else self.gain()  # noqa: E731
         self._write(True, "\n")
         try:
             for piece in self._pieces():
@@ -217,15 +222,15 @@ class TextMode:
                     if time.monotonic() - self._beat > PATIENCE:
                         self._cut, note = True, "rtty_gone"  # whoever wrote it cannot stop it any more
                         break
-                    gain = self.gain()
-                    self.sender.audio(self, array.array("h", [int(v * gain) for v in left[:CHUNK]]).tobytes())
+                    now = gain()
+                    self.sender.audio(self, array.array("h", [int(v * now) for v in left[:CHUNK]]).tobytes())
                     del left[:CHUNK]
                     sent += CHUNK
                     await asyncio.sleep(max(0, begun + sent / RATE - AHEAD - loop.time()))
                 if self._cut:
                     break
             if not self._cut:
-                self.sender.audio(self, array.array("h", [int(v * self.gain()) for v in left]).tobytes())
+                self.sender.audio(self, array.array("h", [int(v * gain()) for v in left]).tobytes())
                 sent += len(left)
                 await asyncio.sleep(max(0, begun + sent / RATE + 0.15 - loop.time()))
             text = [t[2] for t in self.text if t[1]][-3:]
@@ -233,6 +238,8 @@ class TextMode:
             log.exception("sending")
         finally:
             whole = not self._cut
+            if level and level.active():
+                level.end()
             await self.sender.release(self)
             self._queue.clear()
             self._who = None

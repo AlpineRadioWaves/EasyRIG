@@ -121,7 +121,6 @@ export default {
   ab_what: "Control remoto de la estación de radioaficionado en el navegador.",
   ab_lic: "Software libre bajo la GPL 3.0",
   ab_src: "Código fuente en GitHub",
-  ab_uses: "Usa Hamlib para los transceptores, aiohttp para el servidor web y la fuente B612.",
   up_check: "Buscar actualizaciones",
   up_busy: "Buscando …",
   up_ok: "EasyRIG está actualizado.",
@@ -952,4 +951,10 @@ export default {
   e_sdr_busy: "SDRplay está conectado y el controlador instalado, pero el receptor no responde. Desconéctelo un momento o reinicie.",
   rotPark: "Posición de reposo",
   rotParkN: "Posición de reposo: la señal P del panel del rotor gira hasta allí, por ejemplo con tormenta. Vacío: sin señal.",
+  ftAutoN: "Auto-Level ajusta solo el nivel de transmisión y mantiene el ALC por debajo del 3 %. Mover el control lo desactiva.",
+  crN: "EasyRIG se apoya en el trabajo de muchos otros. ¡Gracias a todos!",
+  crProg: "Programas y bibliotecas",
+  crData: "Datos y servicios",
+  crBy: "Un proyecto de",
+  crMark: "Los nombres y marcas pertenecen a sus propietarios, que no están vinculados con EasyRIG.",
 };

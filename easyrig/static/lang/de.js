@@ -121,7 +121,6 @@ export default {
   ab_what: "Fernsteuerung für die Amateurfunkstation im Browser.",
   ab_lic: "Freie Software unter der GPL 3.0",
   ab_src: "Quelltext auf GitHub",
-  ab_uses: "Verwendet Hamlib für die Transceiver, aiohttp für den Webserver und die Schrift B612.",
   up_check: "Nach Updates suchen",
   up_busy: "Suche läuft …",
   up_ok: "EasyRIG ist auf dem neuesten Stand.",
@@ -952,4 +951,10 @@ export default {
   e_sdr_busy: "SDRplay ist angesteckt und der Treiber installiert, der Empfänger meldet sich aber nicht. Kurz abstecken und wieder anstecken, sonst neu starten.",
   rotPark: "Parkposition",
   rotParkN: "Parkposition: Dorthin dreht das Schild P im Rotor-Panel, zum Beispiel bei Sturm. Leer: kein Schild.",
+  ftAutoN: "Auto-Level stellt den Pegel beim Senden selbst ein und hält die ALC unter 3 %. Wer den Regler bewegt, schaltet es aus.",
+  crN: "EasyRIG baut auf der Arbeit vieler anderer auf. Danke an alle!",
+  crProg: "Programme und Bibliotheken",
+  crData: "Daten und Dienste",
+  crBy: "Ein Projekt von",
+  crMark: "Alle Namen und Marken gehören ihren Inhabern. Sie sind mit EasyRIG nicht verbunden.",
 };

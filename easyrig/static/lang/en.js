@@ -121,7 +121,6 @@ export default {
   ab_what: "Remote control for the amateur radio station in the browser.",
   ab_lic: "Free software under the GPL 3.0",
   ab_src: "Source code on GitHub",
-  ab_uses: "Uses Hamlib for the transceivers, aiohttp for the web server and the B612 font.",
   up_check: "Check for updates",
   up_busy: "Checking …",
   up_ok: "EasyRIG is up to date.",
@@ -952,4 +951,10 @@ export default {
   e_sdr_busy: "SDRplay is plugged in and the driver is installed, but the receiver does not answer. Unplug it for a moment, otherwise restart.",
   rotPark: "Parking position",
   rotParkN: "Parking position: the sign P in the rotator panel turns there, for example in a storm. Empty: no sign.",
+  ftAutoN: "Auto-Level sets the transmit level by itself and keeps the ALC below 3 %. Moving the slider switches it off.",
+  crN: "EasyRIG builds on the work of many others. Thanks to all of them!",
+  crProg: "Programs and libraries",
+  crData: "Data and services",
+  crBy: "A project by",
+  crMark: "All names and trademarks belong to their owners, who are not connected with EasyRIG.",
 };

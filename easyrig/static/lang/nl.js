@@ -121,7 +121,6 @@ export default {
   ab_what: "Afstandsbediening voor het amateurstation in de browser.",
   ab_lic: "Vrije software onder de GPL 3.0",
   ab_src: "Broncode op GitHub",
-  ab_uses: "Gebruikt Hamlib voor de transceivers, aiohttp voor de webserver en het lettertype B612.",
   up_check: "Naar updates zoeken",
   up_busy: "Bezig met zoeken …",
   up_ok: "EasyRIG is up-to-date.",
@@ -952,4 +951,10 @@ export default {
   e_sdr_busy: "SDRplay is aangesloten en de driver geïnstalleerd, maar de ontvanger antwoordt niet. Even loskoppelen, anders opnieuw starten.",
   rotPark: "Parkeerstand",
   rotParkN: "Parkeerstand: het bord P in het rotorpaneel draait daarheen, bijvoorbeeld bij storm. Leeg: geen bord.",
+  ftAutoN: "Auto-Level regelt het zendniveau zelf en houdt de ALC onder 3 %. Wie de regelaar beweegt, schakelt het uit.",
+  crN: "EasyRIG bouwt voort op het werk van vele anderen. Dank aan allen!",
+  crProg: "Programma’s en bibliotheken",
+  crData: "Gegevens en diensten",
+  crBy: "Een project van",
+  crMark: "Alle namen en merken zijn van hun eigenaars, die niet met EasyRIG verbonden zijn.",
 };

@@ -9,7 +9,7 @@ Remote control of an amateur radio station in the browser: a Raspberry Pi (or an
 | Works now | Planned |
 |---|---|
 | CAT control for all transceivers supported by Hamlib 4.7.2; the page only shows what the connected radio can do | |
-| FT8, FT4 and FT2 with automatic sequence as in WSJT-X, two windows, marks for new countries, asks before logging | |
+| FT8, FT4 and FT2 with automatic sequence as in WSJT-X, two windows, marks for new countries, asks before logging; Auto-Level keeps the ALC below 3 % (tested with simulated radios only) | |
 | Ultrabeam (old controller and RCU-06) and SteppIR (SDA 100, SDA 2000): follows the transceiver, moves by hand in steps of 25, 50 and 100 kHz, offset for ice on the antenna | |
 | An assistant for the first setup, for the administrator and for each user; finds the port of the radio by itself (tested with a simulated FTDX10) | |
 | Dark and light theme, 18 languages, top row always in sight | |
@@ -29,7 +29,7 @@ Remote control of an amateur radio station in the browser: a Raspberry Pi (or an
 | Space weather: rating of the HF bands for the own location, solar and geomagnetic values, history and 27-day forecast, data from NOAA SWPC | |
 | Warning close to and beyond the band limits, depending on the mode | |
 | DX cluster with filters as a list or as a world map with grey line, sun and moon; new countries, bands and modes in colour; a click tunes the radio and takes over the callsign | |
-| Spectrum and waterfall from an external SDR that follows the transceiver: everything with a SoapySDR driver (RTL-SDR, SDRplay, Airspy, HackRF, LimeSDR, Pluto ...) or rtl_tcp in the network | |
+| Spectrum and waterfall or a 3D picture from an external SDR that follows the transceiver: everything with a SoapySDR driver (RTL-SDR, SDRplay, Airspy, HackRF, LimeSDR, Pluto ...) or rtl_tcp in the network | |
 | HTTPS with a self-signed certificate, password login | |
 | Club station: several users with their own logbook and accounts and a common logbook under the club callsign, one at the station at a time, with a time limit | |
 | Name, location and locator from QRZ.com and HamQTH with your own accounts | |

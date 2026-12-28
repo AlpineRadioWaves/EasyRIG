@@ -121,7 +121,6 @@ export default {
   ab_what: "브라우저에서 아마추어 무선국을 원격 제어합니다.",
   ab_lic: "GPL 3.0 자유 소프트웨어",
   ab_src: "GitHub 소스 코드",
-  ab_uses: "무전기 제어에 Hamlib, 웹 서버에 aiohttp, 글꼴로 B612를 사용합니다.",
   up_check: "업데이트 확인",
   up_busy: "확인 중 …",
   up_ok: "EasyRIG가 최신 버전입니다.",
@@ -952,4 +951,10 @@ export default {
   e_sdr_busy: "SDRplay가 연결되고 드라이버도 있지만 수신기가 응답하지 않습니다. 잠시 뽑았다가 다시 꽂거나 재시작하세요.",
   rotPark: "주차 위치",
   rotParkN: "주차 위치: 로테이터 패널의 P 표지판을 누르면 이 방향으로 돌아갑니다(예: 폭풍 시). 비워 두면 표지판이 없습니다.",
+  ftAutoN: "Auto-Level이 송신 레벨을 자동으로 맞추고 ALC를 3 % 아래로 유지합니다. 슬라이더를 움직이면 꺼집니다.",
+  crN: "EasyRIG는 많은 분들의 작업을 바탕으로 만들어졌습니다. 모두 감사합니다!",
+  crProg: "프로그램과 라이브러리",
+  crData: "데이터와 서비스",
+  crBy: "제작",
+  crMark: "모든 이름과 상표는 각 소유자의 것이며 EasyRIG와 관련이 없습니다.",
 };

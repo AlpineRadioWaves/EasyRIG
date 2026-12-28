@@ -8,6 +8,7 @@ import { cwPage } from "/static/cw.js";
 import { guidePage } from "/static/guide.js";
 import { rttyPage } from "/static/rtty.js";
 import { pskPage } from "/static/psk.js";
+import { PROGRAMS as USED, SOURCES as DATA } from "/static/credits.js";
 import { winlinkPage, winlinkCard, modemCards, formsCard } from "/static/winlink.js";
 
 // -- helpers ---------------------------------------------------------------
@@ -996,7 +997,10 @@ function passband() {
 /** Spectrum of the external SDR. A click tunes the transceiver there, the mouse wheel in small steps. */
 function bandView() {
   const box = h("div.band", { title: t("specH") }), hint = h("p"), scale = h("div.scale", { "aria-hidden": true });
-  box.append(spectrum.trace, spectrum.fall, hint);
+  const views = [["2D", false], ["3D", true]].map(([name, deep]) => h("button.b.small", { type: "button", "aria-pressed": String(deep === (store.get("scope") === "3D")), onclick: () => { store.set("scope", name); draw(); } }, name));
+  spectrum.deep = store.get("scope") === "3D";
+  box.classList.toggle("deep", spectrum.deep);
+  box.append(...(spectrum.deep ? [spectrum.space] : [spectrum.trace, spectrum.fall]), hint);
   spectrum.marks = passband;
   spectrum.open();
   const step = () => (["CW", "CWR", "RTTY", "RTTYR", "PKTUSB", "PKTLSB"].includes(rig.mode) ? 10 : 100), wait = hold("freqband");
@@ -1006,7 +1010,7 @@ function bandView() {
     wanted = Math.round(hz / step()) * step();
     wait.send(() => ({ cmd: "freq", value: wanted, ...(rig.caps.vfos ? { vfo: rig.vfo } : {}) }));
   };
-  box.addEventListener("click", (e) => { const r = box.getBoundingClientRect(); if (spectrum.span) tune(spectrum.at((e.clientX - r.left) / r.width)); });
+  box.addEventListener("click", (e) => { const r = box.getBoundingClientRect(); if (spectrum.span) tune(spectrum.at(spectrum.deep ? spectrum.pick(e.clientX - r.left, e.clientY - r.top) : (e.clientX - r.left) / r.width)); });
   box.addEventListener("wheel", (e) => {
     if (!e.deltaY || e.ctrlKey) return;
     e.preventDefault();
@@ -1033,7 +1037,7 @@ function bandView() {
     hint.hidden = sdr.status === "online";
     hint.textContent = sdr.error ? t("e_" + sdr.error) : t("st_connecting");
   });
-  return [box, scale, h("div.row.apart", null, h("div.row", null, spans, mode), h("span.quiet", null, sdr.name))];
+  return [box, scale, h("div.row.apart", null, h("div.row", null, spans, mode, views), h("span.quiet", null, sdr.name))];
 }
 
 function stationZone() {
@@ -1760,15 +1764,25 @@ const loadWorked = async () => {
   try { const got = await api("GET", inLog("worked")); worked = { countries: new Set(got.countries), calls: new Set(got.calls), places: got.places }; } catch { /* only the marks are missing */ }
 };
 
+/** Auto-Level finds the level for sending for FT8 and PSK, not for RTTY. */
+const autoPossible = (kind) => !!kind && !!rig.caps?.meters?.includes("ALC");
+const txLevel = (kind) => (autoPossible(kind) && ft.level_auto ? ft.levels?.[`${rig.band} ${kind}`] ?? 0.1 : ft.gain);
+
 /** Both levels, below the UltraBeam: for FT8 and RTTY. */
-function levelPanel(listening, sending, soft) {
+function levelPanel(listening, sending, kind) {
+  const soft = kind === "psk";
   const heard = h("div"), alc = h("div"), alcText = h("strong"), rxText = h("strong");
-  const slide = (key, max) => { const wanted = hold("ft" + key), s = h("input", { type: "range", min: 0, max, step: max / 100, "aria-label": t(key === "gain" ? "ftTxL" : "ftSlotRx"), oninput: () => wanted.send(() => ({ dev: "ft", cmd: key, value: Number(s.value), log: logNow().id })) }); live.push(() => { if (!wanted.active() && ft[key] !== null) s.value = ft[key]; }); return s; };
+  const slide = (key, max) => { const wanted = hold("ft" + key), s = h("input", { type: "range", min: 0, max, step: max / 100, "aria-label": t(key === "gain" ? "ftTxL" : "ftSlotRx"), oninput: () => {
+    if (key === "gain" && ft.level_auto && autoPossible(kind)) { ft.level_auto = false; ftDo("level_auto", false); update(); } // whoever takes it himself wants to do it himself
+    wanted.send(() => ({ dev: "ft", cmd: key, value: Number(s.value), log: logNow().id }));
+  } }); live.push(() => { if (!wanted.active() && ft[key] !== null) s.value = key === "gain" ? txLevel(kind) : ft[key]; }); return s; };
   const capture = slide("capture", 100);
   const note = h("p.hint", { role: "status" });
+  const auto = h("input", { type: "checkbox", onchange: () => { if (!auto.checked) ftDo("gain", txLevel(kind)); ftDo("level_auto", auto.checked); } }), autoRow = h("label.row.autolevel", null, auto, "Auto-Level");
+  live.push(() => { autoRow.hidden = !autoPossible(kind); auto.checked = !!ft.level_auto; });
   live.push(() => {
     const loud = soft && sending() && rig.meters?.ALC > 0.1;
-    note.textContent = t(loud ? "tkAlc" : "ftLvlN");
+    note.textContent = t(loud ? "tkAlc" : ft.level_auto && autoPossible(kind) ? "ftAutoN" : "ftLvlN");
     note.className = loud ? "hint warn" : "hint";
     capture.hidden = ft.capture === null;
     const db = listening() ? receiver.peak : -100, a = (rig.meters?.ALC || 0) * 100;
@@ -1780,7 +1794,7 @@ function levelPanel(listening, sending, soft) {
     alcText.textContent = sending() ? `ALC ${Math.round(a)} %` : "";
   });
   return h("section.panel.tight", null, h("h2", null, t("ftLevels")), h("div.knob", null, h("div", null, h("span", null, t("ftSlotRx")), rxText), capture, h("div.track", null, heard)),
-    h("div.knob", null, h("div", null, h("span", null, t("ftTxL")), alcText), slide("gain", 1), h("div.track", null, alc)), note);
+    h("div.knob", null, h("div", null, h("span", null, t("ftTxL")), alcText), slide("gain", 1), h("div.track", null, alc)), autoRow, note);
 }
 
 function digitalPage() {
@@ -1883,7 +1897,7 @@ function digitalPage() {
   const legend = [["cq", "CQ"], ["me", t("ftMe")], ["sent", t("ftSent")], ["new", t("ftLand")]].map(([kind, name]) => h("span", null, h("i." + kind), name));
 
   const aside = side();
-  aside.append(levelPanel(() => ft.on, () => ft.sending || ft.tune));
+  aside.append(levelPanel(() => ft.on, () => ft.sending || ft.tune, "ft"));
   const page = h("main" + (rig.status === "online" && store.get("ftfold") === "1" ? ".compact" : ""), null, rigPanel((name) => ftDo("band", name), "ftfold"),
     h("section.panel.tight", null, h("div.row.apart", null, h("div.row", null, modes), h("div.row.period", null, what, h("div.track", null, past), seconds)), box, h("div.scale", { "aria-hidden": true }, [200, 760, 1320, 1880, 2440, 3000].map((f) => h("span", null, f === HIGH ? f + " Hz" : f)))),
     h("div.pair", null, h("section.panel.tight", null, h("div.row.apart", null, h("h2", null, t("ftBand")), h("label.row", null, onlyCq, t("ftCq"))), all.view), h("section.panel.tight", null, title, mine.view, wait)),
@@ -1936,7 +1950,7 @@ function talkTab(id, state, build, more) {
   const page = build({ h, t, api, fail, store, rig, tx, [id]: state, me, press, command, powerKnob, txLeft, options, receiver, update, lang, draft: () => draft, mine: () => logNow().call || me.station.call || "", live: (f) => live.push(f),
     here: () => tab === id && me.login, note: () => (messageOf === id ? message : ""), ...more });
   const aside = side();
-  aside.append(levelPanel(() => state.on, () => state.sending, id === "psk"));
+  aside.append(levelPanel(() => state.on, () => state.sending, id === "psk" ? "psk" : ""));
   return [h("main", null, rigPanel(placeBand(id), null, page.knobs), page.top, page.under, logPanels()), aside];
 }
 const rttyTab = () => talkTab("rtty", rtty, rttyPage, { onText: (f) => { rttyText = f; } });
@@ -2579,16 +2593,53 @@ function accessCard(s) {
     h("div", null, h("div.quiet", null, t("finger")), h("div.finger", null, s.tls.fingerprint)));
 }
 
+/** How far an update is. The server knows the steps; within a step the bar creeps towards its end and never goes back. */
+function progressBar() {
+  const fill = h("div"), text = h("strong"), box = h("div.progress", { role: "progressbar", "aria-valuemin": 0, "aria-valuemax": 100, hidden: true }, h("div.track", null, fill), text);
+  let at = 0, range = null, since = 0, timer = 0;
+  const paint = () => {
+    fill.style.width = at + "%";
+    text.textContent = Math.floor(at) + " %";
+    box.setAttribute("aria-valuenow", Math.floor(at));
+  };
+  const creep = () => {
+    if (!box.isConnected) { clearInterval(timer); timer = 0; return; }
+    at = Math.min(99, Math.max(at, range[0] + (range[1] - range[0]) * (1 - Math.exp(-(performance.now() - since) / 45000))));
+    paint();
+  };
+  /** now: [reached, end of this step] or null; failed: stands still in red. */
+  const show = (now, failed) => {
+    box.hidden = !now && !(failed && at);
+    box.classList.toggle("bad", !!failed);
+    if (now) {
+      if (!range) at = 0;
+      if (!range || range[0] !== now[0] || range[1] !== now[1]) { range = now; since = performance.now(); }
+      if (!timer) timer = setInterval(creep, 250);
+      creep();
+      return;
+    }
+    clearInterval(timer);
+    timer = 0;
+    range = null;
+    if (!failed) at = 0;
+  };
+  return { box, show, restarting: () => { if (range && range[0] >= 88) show([Math.max(range[0], 92), 99]); } };
+}
+
 /** Updates of EasyRIG itself. */
 function updateCard() {
-  const status = h("p", { role: "status" }), note = h("p.error.note", { role: "alert" }), last = h("p"), news = h("div.changes"), keep = h("p", null, t("up_note"));
+  const status = h("p", { role: "status" }), note = h("p.error.note", { role: "alert" }), last = h("p"), why = h("p.quiet"), news = h("div.changes"), keep = h("p", null, t("up_note"));
   const search = h("button.b", { type: "button", onclick: () => check() }, t("up_check"));
   const go = h("button.b.main", { type: "button", onclick: () => run("install") }, t("up_go"));
+  const bar = progressBar();
   let timer = 0;
   const show = (info) => {
     const busy = info.state && info.state !== "failed", newer = info.news.length > 0;
     status.className = newer || busy ? "" : "good";
     status.textContent = busy ? `${t("up_run")} ${t("up_" + info.state)}` : newer ? `${t("up_new")} ${info.latest}` : info.latest ? t("up_ok") : "";
+    bar.show(busy ? info.progress || [0, 3] : null, info.state === "failed");
+    const [german, english, line] = info.reason || [];
+    why.textContent = info.state === "failed" && english ? [lang === "de" ? german : english, line].filter(Boolean).join(" ") : "";
     note.textContent = info.state === "failed" ? t(info.git ? "e_git" : "up_failed") : newer && !info.possible ? t("e_manual") : "";
     last.textContent = info.checked ? `${t("up_last")} ${new Date(info.checked * 1000).toLocaleString(lang)}` : "";
     news.replaceChildren(...changeList(info.news));
@@ -2599,7 +2650,7 @@ function updateCard() {
   };
   const watch = async () => {
     if (!status.isConnected) return;
-    try { show(await api("GET", "update")); } catch { timer = setTimeout(watch, 2000); } // restarting
+    try { show(await api("GET", "update")); } catch { bar.restarting(); timer = setTimeout(watch, 2000); } // restarting
   };
   const run = async (what) => {
     search.disabled = go.disabled = true;
@@ -2613,7 +2664,7 @@ function updateCard() {
     // Opening the tab looks for updates, but not more than once an hour.
     if (!info.state && Date.now() / 1000 - info.checked > 3600) check();
   }).catch(() => {});
-  return h("section.panel", null, h("h2", null, t("sysUpOwn")), h("p", null, `Version ${me.version}`), status, news, keep, h("div.row", null, go, search), last, note);
+  return h("section.panel", null, h("h2", null, t("sysUpOwn")), h("p", null, `Version ${me.version}`), status, bar.box, news, keep, h("div.row", null, go, search), last, note, why);
 }
 
 const megabytes = (n) => (n >= 1e9 ? (n / 1e9).toLocaleString(lang, { maximumFractionDigits: 1 }) + " GB" : Math.round(n / 1e6) + " MB");
@@ -2654,7 +2705,7 @@ function loadCard(onPackages) {
 
 /** Updates of the operating system. */
 function packageCard() {
-  const status = h("p", { role: "status" }), note = h("p.error.note", { role: "alert" }), log = h("pre.log-lines", { hidden: true });
+  const status = h("p", { role: "status" }), note = h("p.error.note", { role: "alert" }), log = h("pre.log-lines", { hidden: true }), bar = progressBar();
   const run = (action) => async () => {
     if (action === "upgrade" && !confirm(t("sysUpQ"))) return;
     try { await api("POST", "system/" + action); note.textContent = ""; status.textContent = t("sys_refresh"); look.disabled = go.disabled = true; } catch (err) { note.textContent = fail(err.message); }
@@ -2667,10 +2718,11 @@ function packageCard() {
     status.className = p.count === 0 && !busy ? "good" : "";
     status.textContent = busy ? t("sys_" + p.state) : p.count === null ? t("sysUpNone") : p.count ? `${t("sysUpNew")} ${p.count}` : t("sysUpOk");
     note.textContent = p.state === "failed" ? t("sysUpBad") : p.restart && !busy ? t("sysUpBoot") : "";
+    bar.show(busy ? p.progress || [0, 3] : null, p.state === "failed");
     log.hidden = !(busy || p.state === "failed") || !p.log.length;
     log.textContent = p.log.join("\n");
   };
-  return { box: h("section.panel", null, h("h2", null, t("sysUpSys")), status, h("div.row", null, go, look), log, note), show };
+  return { box: h("section.panel", null, h("h2", null, t("sysUpSys")), status, bar.box, h("div.row", null, go, look), log, note), show };
 }
 
 /** The computer: load, updates, restart, power off, terminal. */
@@ -2769,9 +2821,16 @@ const changeList = (entries) => entries.map((e) => h("div", null, h("h3", null, 
 function aboutPage() {
   const history = h("section.panel", null, h("h2", null, t("up_news")));
   api("GET", "update").then((info) => history.append(h("div.changes", null, changeList(info.installed)))).catch(() => {});
+  const link = (url, text, cls = "a") => h(cls, { href: url, target: "_blank", rel: "noopener noreferrer" }, text);
+  const maker = h("section.panel.maker", null, h("div.plate", null, h("img", { src: "/static/alpineradiowaves.png", width: 640, height: 390, alt: "AlpineRadioWaves, AH6UN / OE4JHW" })),
+    h("div.stack.close", null, h("h2", null, t("crBy")), h("p.big", null, "AlpineRadioWaves"), h("p", null, "AH6UN / OE4JHW"), h("div.row", null, link("https://www.youtube.com/@AH6UN_OE4JHW", "YouTube", "a.b.main"), link("https://www.facebook.com/AlpineRadioWaves", "Facebook", "a.b"))));
+  const credits = h("section.panel", null, h("h2", null, "CREDITS"), h("p", null, t("crN")),
+    h("h3", null, t("crProg")), h("table.credits", null, h("tbody", null, USED.map(([name, use, by, licence, url]) => h("tr", null, h("td", null, link(url, name)), h("td.quiet", null, use), h("td", null, by), h("td.quiet", null, licence))))),
+    h("h3", null, t("crData")), h("table.credits", null, h("tbody", null, DATA.map(([name, use, by, url]) => h("tr", null, h("td", null, link(url, name)), h("td.quiet", null, use), h("td", null, by))))),
+    h("p.quiet", null, t("crMark")));
   return [h("main", null, h("h1", null, "ABOUT"), h("section.panel", null, h("div.brand", null, "Easy", h("span", null, "RIG")), h("p.big", null, `Version ${me.version}`), h("p", null, t("ab_what")),
-    h("p", null, t("ab_lic")), h("p", null, t("ab_uses")),
-    h("div", null, h("a.b", { href: "https://github.com/AlpineRadioWaves/EasyRIG", target: "_blank", rel: "noopener" }, t("ab_src")))), history)];
+    h("p", null, t("ab_lic")),
+    h("div", null, h("a.b", { href: "https://github.com/AlpineRadioWaves/EasyRIG", target: "_blank", rel: "noopener" }, t("ab_src")))), maker, credits, history)];
 }
 
 // -- start -----------------------------------------------------------------

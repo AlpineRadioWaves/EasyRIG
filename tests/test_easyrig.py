@@ -39,7 +39,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, bands, club, cluster, cw, device, export, finder, forms, ft, ftx, hamlib, keyer, lookup, mail, mailbox, origin, packet, pactor, pat, places, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sdr, sdr_worker, steppir, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
+from easyrig import audio, auth, bands, club, cluster, cw, device, export, finder, forms, ft, ftx, hamlib, keyer, level, lookup, mail, mailbox, origin, packet, pactor, pat, places, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sdr, sdr_worker, steppir, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import app as server
 from easyrig.app import Server
 from easyrig.bands import band_of
@@ -2391,7 +2391,75 @@ class SessionTest(unittest.TestCase):
         self.assertIsNone(auth.Sessions(Config(folder)).user(kept))
 
 
+class LevelTest(unittest.TestCase):
+    def radio(self, knee, steep, *, start=None, power=True, blind=False):
+        """A radio whose ALC begins at the level knee; what it tells is half a second old. Three transmissions."""
+        clock = [100.0]
+        rig = mock.Mock(caps={"meters": [] if blind else ["ALC"]}, state={"band": "20 m", "meters": {}}, readings=0)
+        config = mock.MagicMock()
+        kept = {"ft": {"level_auto": True, "levels": {} if start is None else {"20 m ft": start}}}
+        config.__getitem__.side_effect, config.__setitem__.side_effect = kept.__getitem__, kept.__setitem__
+        auto, worst, last = level.AutoLevel(config, rig, lambda levels: None), 0, 0
+        with mock.patch.object(level.time, "monotonic", lambda: clock[0]):
+            for turn in range(3):
+                auto.begin("ft")
+                past = [auto.gain] * 30
+                for tick in range(650):
+                    clock[0] += 0.02
+                    past.append(auto.value())
+                    if tick % 6 == 0:
+                        now = past[-25]
+                        last = round(max(0, (now - knee) * steep), 2)
+                        rig.state["meters"] = {"ALC": last, **({"RFPOWER_METER_WATTS": round(100 * min(1, (now / knee) ** 2), 2)} if power else {})}
+                        rig.readings += 1
+                        worst = max(worst, last) if turn == 2 else 0
+                auto.end()
+        return auto, kept["ft"]["levels"], worst, last
+
+    def test_finds_the_level(self):
+        for knee, steep, start in ((0.25, 2, None), (0.6, 3, None), (0.05, 4, None), (0.25, 2, 0.9), (0.18, 8, None)):
+            auto, kept, worst, last = self.radio(knee, steep, start=start)
+            self.assertLessEqual(worst, level.LIMIT, (knee, steep))
+            self.assertAlmostEqual(kept["20 m ft"] / knee, 1, delta=0.1)
+            self.assertEqual(kept["20 m ft"], auto.gain)
+
+    def test_radio_without_alc(self):
+        auto, kept, *_ = self.radio(0.3, 0)  # says 0 all the time: where the power does not grow any more it is enough
+        self.assertAlmostEqual(auto.gain, 0.3, delta=0.04)
+        auto, kept, *_ = self.radio(0.3, 0, power=False)
+        self.assertLessEqual(auto.gain, level.BLIND)
+        self.assertFalse(self.radio(0.3, 2, blind=True)[0].active())
+
+
 class UpdateTest(unittest.TestCase):
+    def test_progress(self):
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        one = update.Updater()
+        one.git, one.request = None, folder / "wanted"
+        with mock.patch.object(update, "STATE", folder / "state"):
+            self.assertEqual((one.progress(), one.reason()), (None, []))
+            one.request.touch()
+            self.assertEqual((one.state(), one.progress()), ("download", [0, 3]))
+            one.request.unlink()
+            (folder / "state").write_text("hamlib\n")
+            for text, wanted in (("60 88\n", [60, 88]), ("", [0, 3]), ("x y", [0, 3]), ("50 400", [50, 100]), ("70 20", [70, 70])):
+                (folder / "progress").write_text(text)
+                self.assertEqual(one.progress(), wanted)
+            (folder / "state").write_text("failed\n")
+            (folder / "reason").write_text("Geht nicht.\nDoes not work.\nno space left\n")
+            self.assertEqual((one.progress(), one.reason()), (None, ["Geht nicht.", "Does not work.", "no space left"]))
+        script = (Path(easyrig.__file__).parent.parent / "install.sh").read_text("utf-8")
+        marks = [tuple(map(int, m)) for m in re.findall(r"^ +at (\d+) (\d+)$", script, re.M)]
+        self.assertGreater(len(marks), 8)
+        self.assertTrue(all(a[1] == b[0] for a, b in zip(marks, marks[1:])), marks)  # one step ends where the next begins
+
+    def test_credits(self):
+        """What the installer fetches and what lies in the program has to be named."""
+        text = (Path(easyrig.__file__).parent / "static" / "credits.js").read_text("utf-8")
+        for name in ("Hamlib", "WSJT-X", "Pat", "xara", "Dire Wolf", "Fldigi", "SoapySDR", "SoapySDRPlay3", "SoapyAirspyHF", "aiohttp", "xterm.js", "B612", "flag-icons", "Country Files", "Natural Earth"):
+            self.assertIn('["%s' % name, text)
+
     def test_changes_match_version(self):
         updater = update.Updater()
         self.assertEqual(updater.installed[0]["version"], easyrig.__version__)

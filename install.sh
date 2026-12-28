@@ -40,12 +40,15 @@ say() { case "${LANG:-}" in de*) printf '%s\n' "$1" ;; *) printf '%s\n' "$2" ;; 
 # step word "German" "English"; the web page shows the word while it waits
 step() { state "$1"; shift; printf '\n==> '; say "$@"; }
 state() { mkdir -p $STATE; echo "$1" >$STATE/state; }
-die() { printf '\n'; say "Abbruch: $1" "Stopped: $2" >&2; exit 1; }
+# at 25 40: this much is done, and this much after the next step; for the bar on the web page
+at() { mkdir -p $STATE; echo "$1 $2" >$STATE/progress; }
+die() { { printf '%s\n%s\n%s\n' "$1" "$2" "${LAST:-}" >$STATE/reason; } 2>/dev/null || true; printf '\n'; say "Abbruch: $1" "Stopped: $2" >&2; exit 1; }
 
 # Keep long output away, but show its end when something goes wrong.
 quiet() {
   "$@" >"$TMP/output" 2>&1 </dev/null && return
   tail -n 25 "$TMP/output"
+  LAST=$(grep -v '^ *$' "$TMP/output" | tail -n 1) || true
   die "$1 ist fehlgeschlagen, siehe oben." "$1 failed, see above."
 }
 
@@ -479,16 +482,33 @@ show_result() {
   fi
 }
 
+# apt tells on file descriptor 3 how far it is; for the bar on the web page. track from middle to: percent for loading and installing
+track() {
+  local kind _ percent
+  while IFS=: read -r kind _ percent _; do
+    percent=${percent%%.*}
+    [[ $percent =~ ^[0-9]+$ ]] || continue
+    case $kind in
+      dlstatus) percent=$(($1 + percent * ($2 - $1) / 100)) ;;
+      pmstatus) percent=$(($2 + percent * ($3 - $2) / 100)) ;;
+      *) continue ;;
+    esac
+    echo "$percent $percent" >$STATE/sysprogress
+  done
+}
+
 # The web page reads what this writes to $STATE. Configuration files somebody has changed stay as they are.
 update_system() {
   local options=(-o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold) log=$STATE/system.log good=yes
   mkdir -p $STATE
   rm -f "/run/easyrig/$1"
+  if [ "$1" = upgrade ]; then echo "0 15" >$STATE/sysprogress; else echo "0 90" >$STATE/sysprogress; fi
   echo "$1" >$STATE/system
   export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l LC_ALL=C
   apt-get "${options[@]}" update 2>&1 </dev/null | tee $log || good=no
   if [ $good = yes ] && [ "$1" = upgrade ]; then
-    apt-get "${options[@]}" -y --with-new-pkgs upgrade 2>&1 </dev/null | tee $log || good=no
+    echo "15 15" >$STATE/sysprogress
+    apt-get "${options[@]}" -o APT::Status-Fd=3 -y --with-new-pkgs upgrade 3> >(track 15 45 97) 2>&1 </dev/null | tee $log || good=no
   fi
   if [ $good = yes ]; then
     { apt-get -s --with-new-pkgs upgrade 2>/dev/null || true; } | grep -c '^Inst ' >$STATE/packages || true
@@ -550,6 +570,7 @@ main() {
   TMP=$(mktemp -d)
   ACTION=$action
   trap 'finish $?' EXIT
+  rm -f $STATE/reason
   if [ $action = sdrplay ]; then install_sdrplay; state "done"; return; fi
   local mine installed
   mine=$(version "$HERE")
@@ -557,6 +578,7 @@ main() {
   if [ $source = auto ] && { [ -z "$mine" ] || { [ -n "$installed" ] && ! newer "$mine" "$installed"; }; }; then
     # Started with curl, by the web page or from an old folder: get the latest version and let its own
     # installer do the work, because it knows what that version needs.
+    at 3 12
     step download "Neueste Version laden" "Downloading the latest version"
     if download; then
       bash "$TMP/app/install.sh" --local
@@ -576,17 +598,26 @@ main() {
       say "Update: EasyRIG $installed wird zu $mine." "Update: EasyRIG $installed becomes $mine."
     fi
   fi
+  at 12 25
   install_packages
   mkdir -p $BASE
+  at 25 35
   install_sdr
   if [ -f $BASE/soapy/sdrplay ]; then free_sdrplay; fi
+  at 35 45
   install_wsjtx
+  at 45 50
   install_direwolf
+  at 50 55
   install_pat
+  at 55 60
   install_xara
+  at 60 88
   install_hamlib
+  at 88 92
   install_app
   choose_ports
+  at 92 99
   start_app
   state "done"
   show_result

@@ -121,7 +121,6 @@ export default {
   ab_what: "Rádióamatőr állomás távvezérlése böngészőből.",
   ab_lic: "Szabad szoftver a GPL 3.0 szerint",
   ab_src: "Forráskód a GitHubon",
-  ab_uses: "A rádiókhoz a Hamlibet, webkiszolgálónak az aiohttp-t használja, a betűtípus a B612.",
   up_check: "Frissítések keresése",
   up_busy: "Keresés …",
   up_ok: "Az EasyRIG naprakész.",
@@ -952,4 +951,10 @@ export default {
   e_sdr_busy: "Az SDRplay csatlakozik, az illesztőprogram telepítve van, de a vevő nem válaszol. Húzza ki egy pillanatra, vagy indítsa újra a gépet.",
   rotPark: "Parkolóállás",
   rotParkN: "Parkolóállás: a forgató paneljén a P tábla ide fordítja az antennát, például viharban. Üres: nincs tábla.",
+  ftAutoN: "Az Auto-Level magától állítja be az adási szintet, és 3 % alatt tartja az ALC-t. A csúszka mozgatása kikapcsolja.",
+  crN: "Az EasyRIG sokak munkájára épül. Köszönet mindenkinek!",
+  crProg: "Programok és könyvtárak",
+  crData: "Adatok és szolgáltatások",
+  crBy: "Készítette",
+  crMark: "Minden név és védjegy a tulajdonosáé, akik nem állnak kapcsolatban az EasyRIG-gel.",
 };

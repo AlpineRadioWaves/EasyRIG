@@ -121,7 +121,6 @@ export default {
   ab_what: "在浏览器中远程控制业余电台。",
   ab_lic: "自由软件，采用 GPL 3.0 许可",
   ab_src: "GitHub 上的源代码",
-  ab_uses: "使用 Hamlib 控制电台，使用 aiohttp 作为网页服务器，字体为 B612。",
   up_check: "检查更新",
   up_busy: "正在检查 …",
   up_ok: "EasyRIG 已是最新版本。",
@@ -952,4 +951,10 @@ export default {
   e_sdr_busy: "SDRplay 已插入且驱动已安装，但接收机没有响应。请拔下片刻再插入，或重新启动。",
   rotPark: "停放位置",
   rotParkN: "停放位置：点击旋转器面板中的 P 标志即转到该方向，例如遇到大风时。留空则不显示标志。",
+  ftAutoN: "Auto-Level 自动调整发射电平，使 ALC 保持在 3 % 以下。移动滑块即可关闭。",
+  crN: "EasyRIG 建立在许多人的工作之上，感谢所有人！",
+  crProg: "程序和库",
+  crData: "数据和服务",
+  crBy: "项目作者",
+  crMark: "所有名称和商标归其所有者所有，与 EasyRIG 无关联。",
 };
