@@ -55,6 +55,7 @@ from fake_xota import FakeSpots
 from fake_devices import FakeMail, FakeRotator, FakeRcu06, FakeRtlTcp, FakeSteppir, FakeUltrabeam
 from fake_ftdx10 import FTDX101, FakeRadio
 from fake_ptc import FakeModem
+from fake_sculan import FakeScuLan, tool as sculan
 
 PASSWORD = "correct horse"
 
@@ -1728,6 +1729,47 @@ class CwTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(kept, {"texts": [{"name": "a b", "text": "{CALL} de {MYCALL} <sk>"}], "speed": 50, "hang": 300})
         for bad in ({"texts": [{"text": "{FOO}"}]}, {"texts": [{"text": "a_b"}]}):
             self.assertRaises(ValueError, cw.check_texts, bad)
+
+
+class ScuLanTest(unittest.IsolatedAsyncioTestCase):
+    def test_packets(self):
+        """The five packets that the description of the protocol prints come out byte by byte."""
+        for number, data in enumerate(sculan.WAKE, 1):
+            self.assertEqual(sculan.pack(number, sculan.CTRL, sculan.ALIVE, bytes(4), data[11]), data)
+            self.assertEqual(sculan.unpack(data), (sculan.ALIVE, bytes(4)))
+        self.assertEqual((sculan.TABLE[:16].hex(" "), sculan.TABLE[240:256].hex(" ")), ("06 05 04 0b 0a 09 08 0f 0e 0d 0c 13 12 11 10 17", "f6 f5 f4 fb fa f9 f8 ff fe fd fc 03 02 01 00 07"))
+        for size in (0, 1, 255, 256, 4096):
+            self.assertEqual(sculan.unpack(sculan.pack(300, sculan.SCOPE, 7, bytes(i & 255 for i in range(size)))), (7, bytes(i & 255 for i in range(size))))
+        for bad in (b"", b"x" * 20, sculan.WAKE[0][:-1], sculan.WAKE[0] + b"x"):
+            self.assertIsNone(sculan.unpack(bad))
+
+    async def run_tool(self, unit, password="defaultuser"):
+        base, memory = await unit.start(), io.BytesIO()
+        self.addAsyncCleanup(unit.stop)
+        sculan.test.report = []
+        with zipfile.ZipFile(memory, "w") as out, mock.patch.object(sculan, "SECONDS", 1.5), mock.patch("builtins.print"):
+            worked = await asyncio.get_running_loop().run_in_executor(None, sculan.test, "Test 1: x", "127.0.0.1", base, "defaultuser", password, out)
+        return worked, "\n".join(sculan.test.report), {n: zipfile.ZipFile(memory).read(n) for n in zipfile.ZipFile(memory).namelist()}
+
+    async def test_scope(self):
+        unit = FakeScuLan(password="secret")
+        worked, report, files = await self.run_tool(unit, "secret")
+        self.assertTrue(worked)
+        for text in ("radio: FTDX10", "FA014205000;", "span 100 kHz (code 06), centre 14205000 Hz, left edge 14155000 Hz", "without an answer: none"):
+            self.assertIn(text, report)
+        self.assertNotIn("secret", report)
+        self.assertEqual(set(files), {"test1-main.png", "test1-raw.gz"})
+        self.assertEqual(files["test1-main.png"][:8], b"\x89PNG\r\n\x1a\n")
+        self.assertFalse(set(unit.cat) - {"ID;", "FA;", "FB;", "SS05;", "SS06;"})  # only questions, nothing that transmits or changes
+        order = [k for k in unit.kinds if k[2] in (sculan.SETUP, sculan.INIT)]
+        self.assertEqual([k[:2] for k in order], [("control", "CAT"), ("CAT", "CAT"), ("control", "audio"), ("audio", "audio"), ("control", "scope"), ("scope", "scope")])
+        self.assertEqual(unit.kinds[-1][2], sculan.BYE)
+
+    async def test_nothing(self):
+        worked, report, files = await self.run_tool(FakeScuLan(scope=False))
+        self.assertEqual((worked, files), (True, {}))
+        self.assertIn("scope: 0 lines", report)
+        self.assertFalse((await self.run_tool(FakeScuLan(), "wrong"))[0])
 
 
 class XotaTest(unittest.IsolatedAsyncioTestCase):
