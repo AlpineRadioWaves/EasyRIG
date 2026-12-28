@@ -1989,6 +1989,36 @@ class PlacesTest(unittest.IsolatedAsyncioTestCase):
         radio.state.update(freq=10115000, band="30 m", mode="CW")
         self.assertEqual(await go("phone"), (10115000, "CW"))  # there is no voice
 
+    def test_soapy_opens_one_device(self):
+        """SoapySDR built with a new SWIG takes a dict for a list of devices and fails."""
+        opened = []
+
+        class Kwargs(dict):
+            pass
+
+        class Device:
+            def __init__(self, args):
+                if type(args) is not Kwargs:
+                    raise RuntimeError("SoapySDR::Device::make() no match")
+                opened.append(dict(args))
+
+            enumerate = staticmethod(lambda: [Kwargs(driver="sdrplay", serial="B0N", label="SDRplay Dev0 RSP1 B0N")])
+
+            def __getattr__(self, name):
+                return {"listAntennas": lambda *_: ["RX"], "getSampleRateRange": lambda *_: [], "getSampleRate": lambda *_: 2_048_000.0}.get(name, lambda *_: True)
+
+        api = mock.Mock(Device=Device, SoapySDRKwargs=Kwargs, SOAPY_SDR_RX=1, SOAPY_SDR_CF32="CF32")
+        numpy = mock.Mock()
+        with mock.patch.dict(sys.modules, {"SoapySDR": api, "numpy": numpy}):
+            source = sdr_worker.Soapy({"device": "driver=sdrplay,serial=B0N", "direct": True})
+        self.assertEqual([d["serial"] for d in opened], ["B0N"])
+        self.assertEqual((source.antennas, source.rate), (["RX"], 2_048_000.0))
+        for driver, level in (("sdrplay", 24), ("airspy", 58)):
+            source.info, source.dev = {"driver": driver}, mock.Mock()
+            source.dev.getGainRange.return_value = mock.Mock(minimum=lambda: 20, maximum=lambda: 62)
+            source.gain(90)
+            self.assertAlmostEqual(source.dev.setGain.call_args[0][2], level, delta=0.5)
+
     def test_sdrplay(self):
         """What is told when the receiver is there but its driver is not."""
         with tempfile.TemporaryDirectory() as folder:

@@ -1,5 +1,65 @@
 [
   {
+    "version": "0.38.1",
+    "date": "2026-12-28",
+    "notes": {
+      "de": [
+        "Behoben: Ein externes SDR (zum Beispiel SDRplay RSP1) wurde gefunden, ließ sich auf neuen Systemen aber nicht öffnen"
+      ],
+      "en": [
+        "Fixed: an external SDR (for example SDRplay RSP1) was found but did not open on new systems"
+      ],
+      "fr": [
+        "Corrigé : un SDR externe (par exemple SDRplay RSP1) était trouvé mais ne s’ouvrait pas sur les systèmes récents"
+      ],
+      "es": [
+        "Corregido: un SDR externo (por ejemplo SDRplay RSP1) se encontraba, pero no se abría en sistemas nuevos"
+      ],
+      "pt": [
+        "Corrigido: um SDR externo (por exemplo SDRplay RSP1) era encontrado, mas não abria em sistemas novos"
+      ],
+      "it": [
+        "Corretto: un SDR esterno (per esempio SDRplay RSP1) veniva trovato ma non si apriva sui sistemi nuovi"
+      ],
+      "nl": [
+        "Opgelost: een externe SDR (bijvoorbeeld SDRplay RSP1) werd gevonden, maar ging op nieuwe systemen niet open"
+      ],
+      "da": [
+        "Rettet: en ekstern SDR (for eksempel SDRplay RSP1) blev fundet, men kunne ikke åbnes på nye systemer"
+      ],
+      "sv": [
+        "Åtgärdat: en extern SDR (till exempel SDRplay RSP1) hittades men gick inte att öppna på nya system"
+      ],
+      "nb": [
+        "Rettet: en ekstern SDR (for eksempel SDRplay RSP1) ble funnet, men lot seg ikke åpne på nye systemer"
+      ],
+      "cs": [
+        "Opraveno: externí SDR (například SDRplay RSP1) bylo nalezeno, ale na nových systémech se neotevřelo"
+      ],
+      "pl": [
+        "Naprawiono: zewnętrzny SDR (na przykład SDRplay RSP1) był wykrywany, ale na nowych systemach się nie otwierał"
+      ],
+      "hr": [
+        "Ispravljeno: vanjski SDR (na primjer SDRplay RSP1) bio je pronađen, ali se na novim sustavima nije otvarao"
+      ],
+      "hu": [
+        "Javítva: a külső SDR-t (például SDRplay RSP1) megtalálta, de az új rendszereken nem nyílt meg"
+      ],
+      "ru": [
+        "Исправлено: внешний SDR (например, SDRplay RSP1) находился, но не открывался в новых системах"
+      ],
+      "zh": [
+        "已修复：外接 SDR（例如 SDRplay RSP1）能被找到，但在新系统上无法打开"
+      ],
+      "ja": [
+        "修正：外部 SDR（SDRplay RSP1 など）が検出されても新しいシステムで開けない問題"
+      ],
+      "ko": [
+        "수정: 외부 SDR(예: SDRplay RSP1)이 검색되지만 새 시스템에서 열리지 않던 문제"
+      ]
+    }
+  },
+  {
     "version": "0.38.0",
     "date": "2026-12-28",
     "notes": {

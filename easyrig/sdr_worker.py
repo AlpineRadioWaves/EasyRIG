@@ -45,7 +45,8 @@ class Soapy:
             raise SdrError("sdr_missing")
         self.info = found[0]
         try:
-            self.dev = SoapySDR.Device(self.info)
+            # Not the dict itself: newer versions take that for a list of devices, open this one and then fail at the rest.
+            self.dev = SoapySDR.Device(SoapySDR.SoapySDRKwargs(self.info))
         except RuntimeError as err:
             print("cannot open:", err, file=sys.stderr, flush=True)
             raise SdrError("sdr_open") from None
@@ -71,7 +72,10 @@ class Soapy:
             self.dev.setGainMode(self.rx, 0, percent < 0)
         if percent >= 0 or not self.can_agc:
             r = self.dev.getGainRange(self.rx, 0)
-            self.dev.setGain(self.rx, 0, r.minimum() + (r.maximum() - r.minimum()) * (percent if percent >= 0 else 60) / 100)
+            share = (percent if percent >= 0 else 60) / 100
+            if self.info.get("driver") == "sdrplay":  # there the numbers say how much weaker it gets
+                share = 1 - share
+            self.dev.setGain(self.rx, 0, r.minimum() + (r.maximum() - r.minimum()) * share)
 
     def antenna(self, name):
         if name in self.antennas:
