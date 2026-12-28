@@ -55,13 +55,15 @@ newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail 
 # Fetch the latest version from GitHub into $TMP/app.
 download() {
   command -v curl >/dev/null || { quiet apt-get update; quiet apt-get install -y --no-install-recommends curl ca-certificates; }
-  local options=(-fL --retry 3 -sS -o "$TMP/app.tar.gz") url="https://github.com/$REPO/archive/refs/heads/main.tar.gz"
+  # A connection that stands still is given up after half a minute and tried again; at a terminal the progress is shown.
+  local options=(-fL --retry 3 --connect-timeout 20 --speed-limit 500 --speed-time 30 -o "$TMP/app.tar.gz") url="https://github.com/$REPO/archive/refs/heads/main.tar.gz"
   if [ -s $TOKEN ]; then
     # Through a file, so that the token does not show up in the process list.
     (umask 077; printf 'Authorization: Bearer %s\n' "$(cat $TOKEN)" >"$TMP/header")
     options+=(-H "@$TMP/header")
     url="https://api.github.com/repos/$REPO/tarball/main"
   fi
+  if [ -t 2 ]; then options+=(-\#); else options+=(-sS); fi
   curl "${options[@]}" "$url" || return 1
   mkdir "$TMP/app"
   tar -xzf "$TMP/app.tar.gz" -C "$TMP/app" --strip-components=1
@@ -132,7 +134,7 @@ install_direwolf() {
 # build_soapy repository commit name
 build_soapy() {
   apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends g++ make cmake libsoapysdr-dev >"$TMP/output" 2>&1 </dev/null &&
-    curl -fL --retry 3 -sS -o "$TMP/$1.tar.gz" "https://github.com/pothosware/$1/archive/$2.tar.gz" &&
+    curl -fL --retry 3 --connect-timeout 20 --speed-limit 500 --speed-time 30 -sS -o "$TMP/$1.tar.gz" "https://github.com/pothosware/$1/archive/$2.tar.gz" &&
     mkdir -p "$TMP/$1/build" && tar -xzf "$TMP/$1.tar.gz" -C "$TMP/$1" --strip-components=1 &&
     cmake -S "$TMP/$1" -B "$TMP/$1/build" -DCMAKE_BUILD_TYPE=Release >"$TMP/output" 2>&1 &&
     make -C "$TMP/$1/build" >"$TMP/output" 2>&1 && make -C "$TMP/$1/build" install >"$TMP/output" 2>&1 &&
@@ -147,7 +149,7 @@ install_sdrplay() {
   quiet apt-get -o DPkg::Lock::Timeout=600 update
   install_sdr
   step download "Treiber von SDRplay laden" "Downloading the driver of SDRplay"
-  curl -fL --retry 3 -sS -o "$TMP/$SDRPLAY_API" "https://www.sdrplay.com/software/$SDRPLAY_API" ||
+  curl -fL --retry 3 --connect-timeout 20 --speed-limit 500 --speed-time 30 -sS -o "$TMP/$SDRPLAY_API" "https://www.sdrplay.com/software/$SDRPLAY_API" ||
     die "Der Treiber ließ sich nicht laden. Es gibt ihn auch auf https://www.sdrplay.com/api/" "The driver could not be downloaded. It is also available at https://www.sdrplay.com/api/"
   echo "$SDRPLAY_SHA  $TMP/$SDRPLAY_API" | sha256sum -c --quiet - || die "Der Download ist beschädigt oder neu." "The download is damaged or new."
   say "Jetzt fragt SDRplay nach der Lizenz. Bitte lesen und bestätigen." "SDRplay now asks about its licence. Please read and confirm it."
@@ -165,7 +167,7 @@ install_hamlib() {
   step hamlib "Hamlib $HAMLIB für die Transceiver bauen. Auf einem Raspberry Pi dauert das einige Minuten." \
     "Building Hamlib $HAMLIB for the transceivers. This takes several minutes on a Raspberry Pi."
   quiet apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends gcc make libc6-dev libusb-1.0-0-dev pkg-config
-  curl -fL --retry 3 -sS -o "$TMP/hamlib.tar.gz" \
+  curl -fL --retry 3 --connect-timeout 20 --speed-limit 500 --speed-time 30 -sS -o "$TMP/hamlib.tar.gz" \
     "https://github.com/Hamlib/Hamlib/releases/download/$HAMLIB/hamlib-$HAMLIB.tar.gz"
   echo "$HAMLIB_SHA  $TMP/hamlib.tar.gz" | sha256sum -c --quiet - ||
     die "Der Hamlib-Download ist beschädigt. Bitte noch einmal starten." "The Hamlib download is damaged. Please try again."

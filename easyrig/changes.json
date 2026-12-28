@@ -1,5 +1,65 @@
 [
   {
+    "version": "0.36.1",
+    "date": "2026-12-28",
+    "notes": {
+      "de": [
+        "Installation: Fortschritt beim Herunterladen, eine hängende Verbindung wird neu versucht"
+      ],
+      "en": [
+        "Installation: shows the progress of the download, a connection that hangs is tried again"
+      ],
+      "fr": [
+        "Installation : progression du téléchargement affichée, une connexion bloquée est relancée"
+      ],
+      "es": [
+        "Instalación: muestra el progreso de la descarga, una conexión colgada se reintenta"
+      ],
+      "pt": [
+        "Instalação: mostra o progresso da transferência, uma ligação parada é repetida"
+      ],
+      "it": [
+        "Installazione: mostra l’avanzamento del download, una connessione bloccata viene ritentata"
+      ],
+      "nl": [
+        "Installatie: toont de voortgang van het downloaden, een vastgelopen verbinding wordt opnieuw geprobeerd"
+      ],
+      "da": [
+        "Installation: viser downloadets forløb, en forbindelse der hænger prøves igen"
+      ],
+      "sv": [
+        "Installation: visar hur nedladdningen går, en anslutning som hänger försöks igen"
+      ],
+      "nb": [
+        "Installasjon: viser fremdriften i nedlastingen, en forbindelse som henger prøves på nytt"
+      ],
+      "cs": [
+        "Instalace: ukazuje průběh stahování, zaseknuté spojení se zkusí znovu"
+      ],
+      "pl": [
+        "Instalacja: pokazuje postęp pobierania, zawieszone połączenie jest ponawiane"
+      ],
+      "hr": [
+        "Instalacija: prikazuje napredak preuzimanja, zapela veza pokušava se ponovno"
+      ],
+      "hu": [
+        "Telepítés: mutatja a letöltés állását, az elakadt kapcsolatot újrapróbálja"
+      ],
+      "ru": [
+        "Установка: показывает ход загрузки, зависшее соединение повторяется"
+      ],
+      "zh": [
+        "安装：显示下载进度，连接停滞时会重试"
+      ],
+      "ja": [
+        "インストール：ダウンロードの進行を表示し、止まった接続は再試行"
+      ],
+      "ko": [
+        "설치: 다운로드 진행 상황 표시, 멈춘 연결은 다시 시도"
+      ]
+    }
+  },
+  {
     "version": "0.36.0",
     "date": "2026-12-28",
     "notes": {
