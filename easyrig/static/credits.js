@@ -4,6 +4,7 @@ export const PROGRAMS = [
   ["WSJT-X", "FT8, FT4, FT2", "Joe Taylor K1JT, WSJT Development Group", "GPL 3", "https://wsjt.sourceforge.io/"],
   ["Pat", "Winlink", "Martin Hebnes Pedersen LA5NTA", "MIT", "https://getpat.io"],
   ["xara", "VARA HF, VARA FM", "x0rro", "MIT", "https://github.com/CowboyPilot/xara"],
+  ["VOACAP, voacapl", "Winlink RMS", "NTIA/ITS, Greg Hand, Jim Watson M0DNS / HZ1JW", "Public domain, CC0", "https://github.com/jawatson/voacapl"],
   ["Dire Wolf", "Packet Radio", "John Langner WB2OSZ", "GPL 2", "https://github.com/wb2osz/direwolf"],
   ["Fldigi", "PSK (QPSK)", "Dave Freese W1HKJ", "GPL 3", "http://www.w1hkj.com/"],
   ["UltraBeam-SteppIR-App", "Ultrabeam, SteppIR", "OE4JHW", "GPL 3", "https://github.com/AlpineRadioWaves/UltraBeam-SteppIR-App"],
@@ -19,8 +20,8 @@ export const PROGRAMS = [
 ];
 export const SOURCES = [
   ["Country Files", "DXCC, CQ, ITU", "Jim Reisert AD1C", "https://www.country-files.com"],
-  ["Natural Earth, world-atlas", "DX-Cluster", "Natural Earth, Mike Bostock", "https://www.naturalearthdata.com/"],
-  ["Space Weather Prediction Center", "SFI, Kp, foF2", "NOAA", "https://www.swpc.noaa.gov/"],
+  ["Natural Earth, world-atlas", "DX-Cluster, Winlink", "Natural Earth, Mike Bostock", "https://www.naturalearthdata.com/"],
+  ["Space Weather Prediction Center", "SFI, Kp, foF2, SSN", "NOAA", "https://www.swpc.noaa.gov/"],
   ["POTA", "Parks on the Air", "", "https://pota.app/"],
   ["SOTA", "Summits on the Air", "", "https://www.sota.org.uk/"],
   ["WWBOTA", "Bunkers On The Air", "", "https://wwbota.org/"],

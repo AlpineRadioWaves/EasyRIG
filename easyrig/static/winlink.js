@@ -1,6 +1,8 @@
 // The page Winlink: folders, list, message, connection, and the windows for writing, address book and position.
 // app.js hands over its helpers, so that this file has no state of its own except for what is open.
 
+import { worldMap, wheelKey, mapX, mapY } from "/static/map.js";
+
 const FIXED = ["in", "out", "sent", "drafts", "archive", "trash"], FILTERS = ["today", "files", "urgent"];
 const DRAW = {
   in: "M3 13l3-8h12l3 8v6H3zM3 13h5l1.500 3h5l1.500-3h5", out: "M6 9l-3 5v5h18v-5l-3-5M3 14h5l1.500 2.500h5L16 14h5M12 12V3M8.500 6.500L12 3l3.500 3.500", sent: "M3 11l18-8-7 18-3-7z",
@@ -28,9 +30,9 @@ export function winlinkPage(ctx) {
     if (ago <= 0) return d.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
     return ago <= 1 ? t("wlYest") : d.toLocaleDateString(lang, { day: "2-digit", month: "2-digit", ...(ago > 300 ? { year: "2-digit" } : {}) });
   };
-  const send = (action, data = {}) => api("POST", "winlink/" + action, data);
+  const send = (action, data = {}) => api("POST", "winlink/" + action, { profile: info.profile, ...data }); // the server refuses if another page has changed the profile
 
-  let info = { folders: [], contacts: [], modems: [], counts: {}, call: "", locator: "" }, rows = [], message = null, seen = -1, busy = false;
+  let info = { profiles: [], folders: [], contacts: [], modems: [], counts: {}, call: "", locator: "" }, rows = [], message = null, seen = -1, busy = false;
   const note = h("p.error.note", { role: "status" });
   const tell = (err) => { note.textContent = err ? fail(err.message) : ""; };
   const act = async (work) => { try { tell(); await work(); } catch (err) { tell(err); } };
@@ -41,6 +43,11 @@ export function winlinkPage(ctx) {
   const search = h("input.i", { type: "search", placeholder: t("wlSearch"), "aria-label": t("wlSearch"), value: open.search });
   let timer = 0;
   search.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => { open.search = search.value; load(); }, 250); });
+
+  // -- profiles: each one has its own mailbox
+  const profiles = h("div.wlprofiles", { role: "group", "aria-label": t("wlProfs") });
+  const showProfiles = () => profiles.replaceChildren(...info.profiles.map((p) => h("button.b.small", { type: "button", "aria-pressed": String(p.active), disabled: running() && !p.active, onclick: () => p.active || act(async () => { await send("profile", { id: p.id }); await load(); }) },
+    h("strong", null, p.call || "–"), p.name && h("span", null, p.name), p.unread ? h("b", { title: t("bx_in") }, String(p.unread)) : null)), tool("plus", t("wlProfNew"), openSettings));
 
   const showBoxes = () => {
     const button = (box, kind, name, badge) => h("button", { type: "button", "aria-current": box === open.box ? "page" : null, onclick: () => { open.box = box; open.mid = ""; message = null; showBoxes(); showMessage(); load(); } },
@@ -78,8 +85,21 @@ export function winlinkPage(ctx) {
     try {
       const [all, found] = await Promise.all([api("GET", `winlink?since=${midnight()}`), api("GET", `winlink/${box}?since=${midnight()}&q=${encodeURIComponent(open.search)}`)]);
       if (box !== open.box || !list.isConnected) return;
+      const other = info.profile && info.profile !== all.profile;
       info = all;
+      if (other) { // changed here or on another page: nothing of the other one may stay on the screen
+        Object.assign(open, { box: "in", mid: "", search: "" });
+        search.value = "";
+        message = null;
+        rows = [];
+        showProfiles();
+        showBoxes();
+        showList();
+        showMessage();
+        return load();
+      }
       rows = found.rows;
+      showProfiles();
       if (message && !rows.some((r) => r.mid === message.mid)) { message = null; open.mid = ""; }
       showBoxes();
       showList();
@@ -161,6 +181,7 @@ export function winlinkPage(ctx) {
     return pickOne;
   };
   function compose(start = {}) {
+    const whose = start.profile || info.profile, from = info.profiles.find((p) => p.id === whose)?.call || info.call; // stays, even if another page changes the profile
     const line = (value, attrs) => h("input.i", { value: value || "", autocomplete: "off", ...attrs });
     const to = line(start.to, { maxlength: 1000, autocapitalize: "none", spellcheck: "false" }), cc = line(start.cc, { maxlength: 1000, autocapitalize: "none", spellcheck: "false" }), subject = line(start.subject, { maxlength: 100 });
     const level = h("select.i", null, options(["R", "P", "O", "Z"].map((l) => [l, t("lv_" + l)]), start.level || "R")), text = h("textarea.i", { rows: 12, value: start.text || "", readonly: !!start.readonly });
@@ -181,7 +202,7 @@ export function winlinkPage(ctx) {
     const store_ = async (draft) => {
       try {
         const fresh = files.filter((f) => !f.from);
-        const { mid } = await send("message", { draft, to: to.value, cc: cc.value, subject: subject.value, text: text.value, level: level.value, replaces: start.replaces || "", keep: files.filter((f) => f.from).map((f) => f.from),
+        const { mid } = await send("message", { profile: whose, draft, to: to.value, cc: cc.value, subject: subject.value, text: text.value, level: level.value, replaces: start.replaces || "", keep: files.filter((f) => f.from).map((f) => f.from),
           files: await Promise.all(fresh.map(async (f) => ({ name: f.name, data: await coded(f) }))) });
         if (draft && mid) open.mid = "";
         box.close();
@@ -191,7 +212,7 @@ export function winlinkPage(ctx) {
     // ESC must not throw away what somebody has written.
     const leave = () => (dirty ? store_(true) : box.close());
     const box = h("dialog.panel.wlwrite", { "aria-label": t("wlNew"), oncancel: (e) => { e.preventDefault(); leave(); }, onclose: () => box.remove() }, h("form.stack.close", { oninput: () => { dirty = true; show(); }, onsubmit: (e) => { e.preventDefault(); store_(false); } },
-      h("h2", null, t("wlNew")), h("div.wladdr", null, field(t("wlTo"), to), contacts(to)), h("p.quiet", null, t("wlToN")), h("div.wladdr", null, field("Cc", cc), contacts(cc)),
+      h("div.row.apart", null, h("h2", null, t("wlNew")), h("span.quiet", null, `${t("wlFrom")} `, h("strong", null, from))), h("div.wladdr", null, field(t("wlTo"), to), contacts(to)), h("p.quiet", null, t("wlToN")), h("div.wladdr", null, field("Cc", cc), contacts(cc)),
       h("div.wladdr", null, field(t("wlSubj"), subject), field(t("wlLevel"), level)), field(t("wlText"), text), start.readonly && h("p.quiet", null, t("foFixed")),
       h("div.row.apart", null, h("div.row", null, h("button.b.small", { type: "button", onclick: () => file.click() }, draw("files", 15), t("wlAttach")), file, h("label.row", null, shrink, t("wlShrink"))), size), shown, error,
       h("div.row", null, h("button.b.main", { type: "submit" }, t("wlQueue")), h("button.b", { type: "button", onclick: () => store_(true) }, t("wlDraft")), h("button.b", { type: "button", onclick: () => { if (!dirty || confirm(t("wlTossQ"))) box.close(); } }, t("cancel"))),
@@ -220,17 +241,18 @@ export function winlinkPage(ctx) {
   }
   /** Puts the finished form into the window for writing. What was entered stays until the message is stored. */
   const finish = async (which, data, start, done) => {
-    const made = await send("form", { ...which, ...data, zone: zone() });
+    const made = await send("form", { profile: start.profile, ...which, ...data, zone: zone() });
     const files = made.files.map((f) => new File([Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0))], f.name));
-    compose({ to: made.to || start.to, cc: made.cc, subject: made.subject || start.subject, text: made.text, files, readonly: made.readonly, done });
+    compose({ profile: start.profile, to: made.to || start.to, cc: made.cc, subject: made.subject || start.subject, text: made.text, files, readonly: made.readonly, done });
   };
   async function fillForm(which, start = {}, name = "") {
     const error = h("p.error.note", { role: "alert" });
+    const profile = info.profile;
     let work = false;
     const ready = async (data) => {
       if (work) return;
       work = true;
-      try { error.textContent = ""; await finish(which, data, start, () => box.close()); } catch (err) { error.textContent = fail(err.message); }
+      try { error.textContent = ""; await finish(which, data, { ...start, profile }, () => box.close()); } catch (err) { error.textContent = fail(err.message); }
       work = false;
     };
     let box;
@@ -310,6 +332,7 @@ export function winlinkPage(ctx) {
   const go = h("button.b.small.main", { type: "button", onclick: () => (byRadio() && !chosen() ? stations() : act(() => send("connect", { modem: modem.value, lang, station: chosen() }))) }, t("wlGo"));
   const halt = h("button.b.small.halt", { type: "button", onclick: () => act(() => send("disconnect")) }, t("wlHalt"));
   live(() => {
+    for (const b of profiles.children) if (b.getAttribute("aria-pressed") === "false") b.disabled = running();
     go.disabled = running() || !info.modems.length;
     station.disabled = modem.disabled = running();
     halt.hidden = !running();
@@ -317,43 +340,140 @@ export function winlinkPage(ctx) {
     station.textContent = chosen() ? `${chosen().call}, ${chosen().khz.toLocaleString(lang)} kHz` : t("wlNoStation");
   });
 
-  /** Whom to call: from the list of Winlink or typed in. */
+  /** Whom to call: an own frequency, one of the stations of Winlink as a list or a map, or typed in. */
   function stations() {
-    const kind = modem.value, packet = kind === "packet", vara = kind.startsWith("vara"), fm = kind === "varafm", now = chosen() || { call: "", khz: "" }, call = h("input.i", { value: now.call, maxlength: 12, autocapitalize: "characters", spellcheck: "false", required: true }), khz = h("input.i", { type: "text", inputmode: "decimal", value: String(now.khz).replace(".", lang === "en" ? "." : ","), required: true });
-    const note = h("p", { role: "status" }, t("wlLoading")), body = h("tbody"), error = h("p.error.note", { role: "alert" }), find = h("input.i", { type: "search", placeholder: t("wlStation"), "aria-label": t("wlStation"), oninput: () => show() });
+    const kind = modem.value, packet = kind === "packet", vara = kind.startsWith("vara"), fm = kind === "varafm", now = chosen() || { call: "", khz: "" }, point = lang === "en" ? "." : ",";
+    const call = h("input.i", { value: now.call, maxlength: 12, autocapitalize: "characters", spellcheck: "false", required: true }), khz = h("input.i", { type: "text", inputmode: "decimal", value: String(now.khz).replace(".", point), required: true });
+    const title = h("input.i", { maxlength: 40 }), grid = h("input.i", { maxlength: 8, spellcheck: "false", placeholder: "JN87" });
+    const note = h("p", { role: "status" }, t("wlLoading")), hint = h("p.quiet"), body = h("tbody"), mine = h("div"), error = h("p.error.note", { role: "alert" }), find = h("input.i", { type: "search", placeholder: t("wlStation"), "aria-label": t("wlStation"), oninput: () => show() });
     const band = h("select.i", { "aria-label": t("band"), onchange: () => { store.set("wlband", band.value); show(); } });
+    const order = h("select.i", { "aria-label": t("wlRel"), hidden: true, onchange: () => { store.set("wlorder", order.value); show(); } }, options([["", t("wlSortRel")], ["far", t("wlSortFar")]], store.get("wlorder", "")));
     const via = h("input.i", { value: now.via || "", maxlength: 80, autocapitalize: "characters", spellcheck: "false" }), shift = h("input.i", { type: "text", inputmode: "decimal", value: now.shift ? String(now.shift) : "", placeholder: "0" }), number = (text) => Number(text.replace(",", ".").replace("\u2212", "-"));
     const widths = fm ? [["narrow", "Narrow"], ["wide", "Wide"]] : [[500, "500 Hz"], [2300, "2300 Hz"], [2750, "2750 Hz"]], width = h("select.i", null, options(widths, now.width || (fm ? "narrow" : 2300)));
     const widthOf = (modes) => (fm ? (modes.includes("WIDE") ? "wide" : "narrow") : Number(modes.match(/\d+/)?.[0] || 2300));
-    let rows = [], hidden = 0;
+    let rows = [], own = [], hidden = 0, rated = false, map = null, open = "";
     const bandOf = (k) => [["160 m", 1800, 2000], ["80 m", 3500, 4000], ["60 m", 5250, 5450], ["40 m", 7000, 7300], ["30 m", 10100, 10150], ["20 m", 14000, 14350], ["17 m", 18068, 18168], ["15 m", 21000, 21450], ["12 m", 24890, 24990], ["10 m", 28000, 29700],
       ["6 m", 50000, 54000], ["4 m", 70000, 70500], ["2 m", 144000, 148000], ["1.25 m", 220000, 225000], ["70 cm", 420000, 450000], ["23 cm", 1240000, 1300000]].find(([, a, b]) => k >= a && k <= b)?.[0];
-    const take = async (to, close = true) => {
-      info.stations = { ...info.stations, [kind]: to };
-      try { await send("station", { modem: kind, station: to }); if (close) box.close(); ctx.update(); } catch (err) { error.textContent = fail(err.message); }
+    const take = async (to) => {
+      try { await send("station", { modem: kind, station: to }); info.stations = { ...info.stations, [kind]: to }; box.close(); ctx.update(); } catch (err) { error.textContent = fail(err.message); }
+    };
+    const typed = () => ({ call: call.value.trim().toUpperCase(), khz: number(khz.value) || 0, ...(vara && { width: fm ? width.value : Number(width.value) }), ...(packet && { via: via.value }), ...((packet || fm) && { shift: number(shift.value || "0") }) });
+    const of = (r) => r.station || { call: r.call, khz: r.khz, ...(vara && { width: widthOf(r.modes) }), ...(packet && now.call === r.call && { via: now.via }), ...((packet || fm) && now.call === r.call && now.khz === r.khz && { shift: now.shift }) };
+    // -- own frequencies
+    const same = (r) => own.find((o) => o.call === r.call && o.khz === r.khz && (!vara || o.station.width === of(r).width));
+    const keep = async (action, data) => {
+      try { error.textContent = ""; await send(action, { modem: kind, ...data }); own = (await api("GET", `gateways/${kind}/own`)).rows; show(); return true; } catch (err) { error.textContent = fail(err.message); return false; }
+    };
+    const star = (r) => {
+      const kept = r.station ? r : same(r), label = t(kept ? "wlOwnDel" : "wlOwnKeep");
+      return h("button.icon.star", { type: "button", title: label, "aria-label": `${label}: ${r.call}`, "aria-pressed": String(!!kept), onclick: () => (kept ? (!kept.name || confirm(`${t("wlOwnDel")}: ${kept.name}?`)) && keep("unkeep", { id: kept.id }) : keep("keep", { grid: r.grid, station: of(r) })) },
+        g("svg", { viewBox: "0 0 24 24", width: 18, height: 18, fill: kept ? "currentColor" : "none", stroke: "currentColor", "stroke-width": 1.8, "stroke-linejoin": "round", "aria-hidden": "true" }, g("path", { d: "M12 3l2.800 5.900 6.400.8-4.700 4.400 1.200 6.400L12 17.400 6.300 20.500l1.200-6.400L2.800 9.700l6.400-.8z" })));
+    };
+    // -- probability
+    const grade = (r) => (typeof r.rel !== "number" ? "none" : r.rel >= 70 ? "good" : r.rel >= 30 ? "fair" : "poor");
+    const chance = (r) => (typeof r.rel === "number" ? h("strong.rel." + grade(r), { title: `S/N ${r.snr} dB` }, `${r.rel} %`) : "–");
+    const best = (a, b) => (b.rel ?? -1) - (a.rel ?? -1) || (b.snr ?? -999) - (a.snr ?? -999) || (a.km ?? 1e9) - (b.km ?? 1e9);
+    const far = (r) => (r.km === null ? "" : ctx.km(r.km)), kHz = (r) => r.khz.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 3 });
+    const turn = (r) => (r.deg === null ? "" : rotor.enabled ? h("button.link", { type: "button", title: t("turn"), onclick: () => command({ dev: "rotor", cmd: "turn", value: r.deg }) }, r.deg + "°") : r.deg + "°");
+    const kindOf = (r) => (vara ? widths.find(([w]) => w === of(r).width)?.[1] || "" : (r.modes || "").replace(/pactor |packet /i, ""));
+    const line = (r) => h("tr", null, h("td", null, star(r)), h("td", null, h("button.link", { type: "button", title: t("wlTake"), onclick: () => take(of(r)) }, r.call), r.name ? h("div.quiet", null, r.name) : ""), h("td", null, kHz(r)), rated && h("td", null, chance(r)), h("td", null, r.grid), h("td", null, far(r)), h("td", null, turn(r)), h("td", null, kindOf(r)));
+    const head = () => h("thead", null, h("tr", null, h("th"), [t("callsign"), "kHz", ...(rated ? [t("wlRel")] : []), "Locator", t("wlFar"), t("wlDeg"), packet ? "Bd" : vara ? t("wlWidth") : "PACTOR"].map((x) => h("th", { scope: "col" }, x))));
+    const table = h("table.short"), place = h("div");
+    // -- the map: one point for each station, in the colour of its best frequency
+    const spots = () => {
+      const found = new Map();
+      for (const r of [...own.filter((o) => !band.value || bandOf(o.khz) === band.value), ...wanted()]) {
+        if (!ctx.coordinates(r.grid) || (!r.station && same(r))) continue;
+        const key = `${r.call} ${r.grid.slice(0, 6).toUpperCase()}`;
+        found.set(key, [...(found.get(key) || []), r]);
+      }
+      return found;
+    };
+    const details = (all) => {
+      const list = [...(all.get(open) || [])].sort(best);
+      for (const el of map.dots.children) el.classList.toggle("open", el.dataset.key === open);
+      map.card.hidden = !list.length;
+      if (!list.length) return;
+      const r = list[0], { lat, lon } = ctx.coordinates(r.grid);
+      map.card.setAttribute("aria-label", r.call);
+      map.card.replaceChildren(h("div.row.apart", null, h("strong", null, r.call), h("button.b.small", { type: "button", "aria-label": t("hide"), title: `${t("hide")} (ESC)`, onclick: () => { open = ""; details(all); } }, "×")),
+        h("div.row", null, r.grid, h("span", null, far(r)), h("span", null, turn(r))),
+        ...list.map((x) => h("div.gateline", null, star(x), h("span", null, `${kHz(x)} kHz`, h("div.quiet", null, [x.name, kindOf(x)].filter(Boolean).join(", "))), rated ? chance(x) : h("span"), h("button.b.small.main", { type: "button", onclick: () => take(of(x)) }, t("wlTake")))));
+      const x = (mapX(lon) - map.view.x) / map.view.w * map.box.clientWidth, room = map.box.clientWidth - 306;
+      Object.assign(map.card.style, { left: Math.max(8, Math.min(room, x < map.box.clientWidth / 2 ? x + 20 : x - 310)) + "px", top: "8px" });
+    };
+    const paint = () => {
+      const all = spots();
+      map.dots.replaceChildren(...[...all].map(([key, list]) => [key, [...list].sort(best)]).sort(([, a], [, b]) => best(b[0], a[0])).map(([key, list]) => {
+        const r = list[0], { lat, lon } = ctx.coordinates(r.grid), x = mapX(lon), name = `${r.call}, ${kHz(r)} kHz${typeof r.rel === "number" ? `, ${r.rel} %` : ""}`;
+        const dot = g("g", { class: `dot gate-${grade(r)}`, "data-key": key, tabindex: 0, role: "button", "aria-label": name }, g("title", {}, name), g("circle", { r: 6, class: "spot" }), g("text", { x: x > 900 ? -10 : 10, y: 4, class: "who", "text-anchor": x > 900 ? "end" : "start" }, r.call));
+        dot.at = [x, mapY(lat)];
+        dot.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(key); } });
+        return dot;
+      }));
+      map.arrange();
+      details(all);
+    };
+    const toggle = (key) => { open = open === key ? "" : key; details(spots()); };
+    const makeMap = () => {
+      const home = () => ctx.coordinates(info.locator || ""), at = home();
+      map = worldMap({ h, g }, t("mMap"), home, (dot) => toggle(dot.dataset.key));
+      if (at) Object.assign(map.view, { w: 260, x: mapX(at.lon) - 130, y: mapY(at.lat) - 57 }); // the stations around are the important ones
+      map.sky();
+      map.look();
+      const legend = h("div.row.maplegend", null, rated ? [["good", "≥ 70 %"], ["fair", "30 – 69 %"], ["poor", "< 30 %"], ["none", "?"]].map(([k, text]) => h("span", null, h("i.gate-" + k), text)) : "", h("span.quiet", null, `${wheelKey(lang)} + ${t("mWheel")}`));
+      place.replaceChildren(map.box, legend);
+    };
+    const views = [["", t("mList")], ["map", t("mMap")]].map(([key, label]) => h("button.b.small", { type: "button", "data-view": key, onclick: () => { store.set("wlview", key); show(); } }, label));
+    const wanted = () => {
+      const word = find.value.trim().toUpperCase();
+      return rows.filter((r) => (!band.value || bandOf(r.khz) === band.value) && (!word || r.call.includes(word) || r.grid.toUpperCase().startsWith(word)));
     };
     const show = () => {
-      const word = find.value.trim().toUpperCase(), wanted = rows.filter((r) => (!band.value || bandOf(r.khz) === band.value) && (!word || r.call.includes(word) || r.grid.toUpperCase().startsWith(word)));
-      body.replaceChildren(...wanted.slice(0, 200).map((r) => h("tr", null, h("td", null, h("button.link", { type: "button", onclick: () => take({ call: r.call, khz: r.khz, ...(vara && { width: widthOf(r.modes) }), ...(packet && now.call === r.call && { via: now.via }), ...((packet || fm) && now.call === r.call && now.khz === r.khz && { shift: now.shift }) }) }, r.call)), h("td", null, r.khz.toLocaleString(lang, { minimumFractionDigits: 1 })), h("td", null, r.grid),
-        h("td", null, r.km === null ? "" : ctx.km(r.km)), h("td", null, r.deg === null ? "" : rotor.enabled ? h("button.link", { type: "button", title: t("turn"), onclick: () => command({ dev: "rotor", cmd: "turn", value: r.deg }) }, r.deg + "°") : r.deg + "°"), h("td", null, vara ? widths.find(([w]) => w === widthOf(r.modes))[1] : r.modes.replace(/pactor |packet /i, "")))));
+      if (!box.isConnected) return;
+      const chart = store.get("wlview", "") === "map", scroll = gate.scrollTop;
+      for (const b of views) b.setAttribute("aria-pressed", String(b.dataset.view === (chart ? "map" : "")));
+      order.hidden = !rated || chart;
+      mine.replaceChildren(...(own.length ? [h("h3", null, t("wlOwn")), h("div.scroll.wlgate.few", null, h("table.short", null, head(), h("tbody", null, own.map(line))))] : []));
+      gate.hidden = chart;
+      place.hidden = !chart;
+      if (chart) { if (!map) makeMap(); paint(); return; }
+      const list = wanted();
+      if (rated && !order.value) list.sort(best);
+      body.replaceChildren(...list.slice(0, 200).map(line));
+      table.replaceChildren(head(), body);
+      gate.scrollTop = scroll;
+    };
+    const rating = (answer) => {
+      rated ||= answer.rated === "yes";
+      if (answer.rated === "yes") hint.textContent = `${t("wlRelN")} (${String(answer.hour).padStart(2, "0")} UTC, ${answer.watts} W)`;
+      if (answer.rated === "missing") hint.textContent = t("wlRelNo");
     };
     const get = async (fresh) => {
       note.textContent = t("wlLoading");
+      // The own ones are there without the internet, too.
+      try { const answer = await api("GET", `gateways/${kind}/own`); own = answer.rows; rating(answer); show(); } catch (err) { error.textContent = fail(err.message); }
       try {
         const answer = await api("GET", `gateways/${kind}${fresh ? "?fresh" : ""}`);
         const has = rig.caps?.bands; // a station on a band that this radio does not have is of no use
         rows = has?.length ? answer.rows.filter((r) => has.includes(bandOf(r.khz))) : answer.rows;
         hidden = answer.rows.length - rows.length;
+        rating(answer);
         const bands = [...new Set([...rows].sort((a, b) => a.khz - b.khz).map((r) => bandOf(r.khz)).filter(Boolean))];
         band.replaceChildren(...options([["", `${t("band")}: ${t("all")}`], ...bands.map((b) => [b, b])], store.get("wlband", "")));
         note.textContent = `${rows.length}, ${t("wxAt")} ${new Date(answer.time * 1000).toLocaleString(lang, { dateStyle: "short", timeStyle: "short" })}${hidden ? `. ${t("wlHidden")} ${hidden}` : ""}`;
         show();
       } catch (err) { note.textContent = fail(err.message); }
     };
-    const box = h("dialog.panel.wlwrite", { "aria-label": t("wlStation"), onclose: () => box.remove() }, h("form.stack.close", { onsubmit: (e) => { e.preventDefault(); take({ call: call.value.trim().toUpperCase(), khz: number(khz.value) || 0, ...(vara && { width: fm ? width.value : Number(width.value) }), ...(packet && { via: via.value }), ...((packet || fm) && { shift: number(shift.value || "0") }) }); } },
-      h("h2", null, t("wlStation")), h("p", null, t("wlStationN")), h("div.row.wlto", null, field(t("callsign"), call), field(t(packet || fm ? "wlKhz" : "wlFreq"), khz), vara && field(t("wlWidth"), width), (packet || fm) && field(t("wlShift"), shift), packet && field(t("wlVia"), via), h("button.b.main.low", { type: "submit" }, t("wlTake")), h("button.b.low", { type: "button", onclick: () => box.close() }, t("cancel"))), (packet || fm) && h("p", null, t("wlShiftN")), error,
-      h("div.row.apart", null, h("div.row.wlseek", null, find, band), h("button.b.small", { type: "button", onclick: () => get(true) }, t("wlFresh"))), note,
-      h("div.scroll.wlgate", null, h("table.short", null, h("thead", null, h("tr", null, [t("callsign"), "kHz", "Locator", t("wlFar"), t("wlDeg"), packet ? "Bd" : vara ? t("wlWidth") : "PACTOR"].map((x) => h("th", { scope: "col" }, x)))), body))));
+    const store_ = async () => {
+      if (await keep("keep", { name: title.value, grid: grid.value, station: typed() })) title.value = "";
+    };
+    const gate = h("div.scroll.wlgate", null, table);
+    const box = h("dialog.panel.wlwrite.wlwide", { "aria-label": t("wlStation"), oncancel: (e) => { if (open && !place.hidden) { e.preventDefault(); toggle(open); } }, onclose: () => box.remove() }, h("form.stack.close", { onsubmit: (e) => { e.preventDefault(); take(typed()); } },
+      h("h2", null, t("wlStation")), h("p", null, t("wlStationN")), h("div.row.wlto", null, field(t("callsign"), call), field(t(packet || fm ? "wlKhz" : "wlFreq"), khz), vara && field(t("wlWidth"), width), (packet || fm) && field(t("wlShift"), shift), packet && field(t("wlVia"), via), h("button.b.main.low", { type: "submit" }, t("wlTake")), h("button.b.low", { type: "button", onclick: () => box.close() }, t("cancel"))), (packet || fm) && h("p", null, t("wlShiftN")),
+      h("div.row.wlto", null, field(t("wlName"), title), field("Locator", grid), h("button.b.low", { type: "button", onclick: store_ }, t("wlOwnKeep"))), error, mine,
+      h("div.row.apart", null, h("div.row.wlseek", null, h("div.row.two", null, views), find, band, order), h("button.b.small", { type: "button", onclick: () => get(true) }, t("wlFresh"))), note,
+      gate, place, hint));
     document.body.append(box);
     box.showModal();
     find.focus();
@@ -405,7 +525,7 @@ export function winlinkPage(ctx) {
   showMessage();
   if (open.mid) setTimeout(() => load().then(() => { const r = rows.find((x) => x.mid === open.mid); if (r) pick(r); else open.mid = ""; }));
   return [h("main", null, slim,
-    h("section.panel.tight.wl", { "aria-label": "Winlink" },
+    h("section.panel.tight.wl", { "aria-label": "Winlink" }, profiles,
       h("div.wltools", null, h("button.b.small.main", { type: "button", onclick: () => compose() }, draw("write", 15), t("wlNew")), h("div", null, reply, replyAll, forward), h("div", null, archive, trash, unread), target,
         h("div", null, h("button.b.small", { type: "button", onclick: () => act(pickForm) }, draw("form"), t("foT")), tool("pos", t("wlPos"), position), tool("book", t("wlBook"), () => book())), h("div.wlgo", null, modem, station, go)), note,
       h("div.wlgrid", null, boxes, h("div.wlmid", null, h("div.wlfind", null, search), list), read)),
@@ -413,18 +533,36 @@ export function winlinkPage(ctx) {
       h("div.wlses", null, h("div.stack.close", null, direction, track, sums, setup), log))), side()];
 }
 
-/** The account of a user, in the settings. */
-export function winlinkCard({ h, t, api, card, field, visible, live }, s) {
-  const mine = s.winlink, call = h("input.i", { value: mine.own, maxlength: 12, autocomplete: "off", autocapitalize: "characters", spellcheck: "false", placeholder: mine.call });
+/** The profiles of a user, in the settings: a callsign with its password and its own mailbox. */
+export function winlinkCard({ h, t, api, fail, card, field, options, visible }, s) {
+  const call = h("input.i", { maxlength: 12, autocomplete: "off", autocapitalize: "characters", spellcheck: "false" }), name = h("input.i", { maxlength: 40 });
   const secret = h("input.i", { type: "password", autocomplete: "new-password", maxlength: 40 }), forget = h("input", { type: "checkbox" }), drop = h("label.row", null, forget, t("wlForget"));
-  const show = () => { secret.value = ""; secret.placeholder = mine.password ? t("tpKept") : ""; forget.checked = false; drop.hidden = !mine.password; };
-  show();
+  const error = h("p.error.note", { role: "alert" }), choice = h("select.i", { onchange: () => show(choice.value) });
+  const away = h("button.b.small", { type: "button", onclick: async () => {
+    const p = s.winlink.profiles.find((x) => x.id === choice.value);
+    if (!p || !confirm(`${t("wlProfDel")}: ${p.name || p.call}? ${t("wlProfDelN")}`)) return;
+    try { error.textContent = ""; await api("POST", "winlink/forget", { id: p.id }); await fresh(); show(s.winlink.profile); } catch (err) { error.textContent = fail(err.message); }
+  } }, t("wlProfDel"));
+  const fresh = async () => Object.assign(s.winlink, (await api("GET", "settings")).winlink);
+  const show = (id) => {
+    const all = s.winlink.profiles, p = all.find((x) => x.id === id);
+    choice.replaceChildren(...options([...all.map((x) => [x.id, [x.call || "–", x.name].filter(Boolean).join(", ")]), ["", `+ ${t("wlProfNew")}`]], p ? id : ""));
+    call.value = p?.own || "";
+    call.placeholder = p?.call || "";
+    call.required = !p;
+    name.value = p?.name || "";
+    secret.value = "";
+    secret.placeholder = p?.password ? t("tpKept") : "";
+    forget.checked = false;
+    drop.hidden = !p?.password;
+    away.hidden = !p || all.length < 2;
+  };
+  show(s.winlink.profile);
   return card("Winlink", t("save"), async () => {
-    await api("POST", "winlink/account", { call: call.value, password: secret.value, forget: forget.checked });
-    Object.assign(mine, (await api("GET", "settings")).winlink);
-    call.placeholder = mine.call;
-    show();
-  }, h("p", null, t("wlAccN")), h("div.fields", null, field(t("callsign"), call), field(t("wlPw"), visible(secret))), drop, h("p", null, t("wlPwN2")), h("p", null, t("wlPwN3")),
+    const { id } = await api("POST", "winlink/account", { id: choice.value, name: name.value, call: call.value, password: secret.value, forget: forget.checked });
+    await fresh();
+    show(id);
+  }, h("p", null, t("wlAccN")), h("p", null, t("wlProfN")), h("div.fields", null, field(t("wlProf"), choice), field(t("wlName"), name), field(t("callsign"), call), field(t("wlPw"), visible(secret))), drop, h("div.row", null, away), error, h("p", null, t("wlPwN2")), h("p", null, t("wlPwN3")),
   h("p", null, h("a", { href: "https://www.winlink.org/user", target: "_blank", rel: "noopener noreferrer" }, "winlink.org")));
 }
 

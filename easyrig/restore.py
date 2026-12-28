@@ -52,6 +52,25 @@ def _services(raw, old):
 
 
 def _winlink(raw, old):
+    """The profile in use and the others. Two with the same callsign would share a mailbox."""
+    mine = _profile(raw, old)
+    before, calls, ids, others = {p["id"]: p for p in (old, *old["others"])}, {mine["call"]}, {mine["id"]}, []
+    for entry in (raw.get("others") or [])[:winlink.PROFILES - 1]:
+        fresh = winlink.new_profile()
+        new = _profile(entry, before.get(entry.get("id"), fresh))
+        if new["call"] in calls or new["id"] in ids:
+            raise ValueError("invalid")
+        calls.add(new["call"])
+        ids.add(new["id"])
+        others.append(new)
+    others += [p for p in ({k: v for k, v in old.items() if k != "others"}, *old["others"]) if p["id"] not in ids and p["call"] not in calls]
+    return {**mine, "others": others[:winlink.PROFILES - 1]}
+
+
+def _profile(raw, old):
+    which = raw.get("id") or old["id"]
+    if not re.fullmatch(r"p(0|[0-9a-f]{8})", which):
+        raise ValueError("invalid")
     call, password = line(raw.get("call")).upper(), str(raw.get("password") or "")
     if (call and not re.fullmatch(CALL, call)) or len(password) > 40 or not password.isascii() or (password and not password.isprintable()):
         raise ValueError("invalid")
@@ -63,7 +82,10 @@ def _winlink(raw, old):
     for modem, station in (raw.get("stations") or {}).items():
         if modem in winlink.RADIO:
             stations[modem] = winlink.check_station(modem, station)
-    return {"call": call, "password": password or (old["password"] if call == old["call"] else ""), "folders": folders + [f for f in old["folders"] if f["id"] not in kept],
+    saved = [{"id": s["id"], **winlink.check_saved(s.get("modem"), s)} for s in (raw.get("saved") or [])[:winlink.SAVED]]
+    if any(not re.fullmatch(r"s[0-9a-f]{8}", s["id"]) for s in saved):
+        raise ValueError("invalid")
+    return {"id": which, "name": line(raw.get("name"), 40), "saved": saved, "call": call, "password": password or (old["password"] if call == old["call"] else ""), "folders": folders + [f for f in old["folders"] if f["id"] not in kept],
             "contacts": winlink.check_contacts(raw.get("contacts") or []), "stations": stations, "number": max(1, min(999_999, int(raw.get("number") or 1)))}
 
 

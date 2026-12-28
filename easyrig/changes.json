@@ -1,5 +1,119 @@
 [
   {
+    "version": "0.41.0",
+    "date": "2026-12-28",
+    "notes": {
+      "de": [
+        "Winlink: mehrere Profile mit eigenem Rufzeichen und streng getrennten Postfächern, umschaltbar oben auf der Seite",
+        "Winlink: geschätzte Chance, jede Station zu dieser Stunde zu erreichen, berechnet mit VOACAP",
+        "Winlink: Karte der Stationen, zusätzlich zur Liste",
+        "Winlink: eigene Frequenzen speichern, je Profil"
+      ],
+      "en": [
+        "Winlink: several profiles with their own callsign and strictly separate mailboxes, switched at the top of the page",
+        "Winlink: estimated chance of reaching each station at this hour, calculated with VOACAP",
+        "Winlink: map of the stations in addition to the list",
+        "Winlink: save own frequencies, for each profile"
+      ],
+      "fr": [
+        "Winlink : plusieurs profils avec leur propre indicatif et des boîtes strictement séparées, à changer en haut de la page",
+        "Winlink : chance estimée de joindre chaque station à cette heure, calculée avec VOACAP",
+        "Winlink : carte des stations en plus de la liste",
+        "Winlink : enregistrer des fréquences personnelles, par profil"
+      ],
+      "es": [
+        "Winlink: varios perfiles con indicativo propio y buzones estrictamente separados, se cambian arriba en la página",
+        "Winlink: probabilidad estimada de alcanzar cada estación a esta hora, calculada con VOACAP",
+        "Winlink: mapa de las estaciones además de la lista",
+        "Winlink: guardar frecuencias propias, por perfil"
+      ],
+      "pt": [
+        "Winlink: vários perfis com indicativo próprio e caixas estritamente separadas, mudam-se no topo da página",
+        "Winlink: probabilidade estimada de alcançar cada estação a esta hora, calculada com VOACAP",
+        "Winlink: mapa das estações além da lista",
+        "Winlink: guardar frequências próprias, por perfil"
+      ],
+      "it": [
+        "Winlink: più profili con nominativo proprio e caselle rigorosamente separate, si cambiano in alto nella pagina",
+        "Winlink: probabilità stimata di raggiungere ogni stazione a quest’ora, calcolata con VOACAP",
+        "Winlink: mappa delle stazioni oltre all’elenco",
+        "Winlink: salvare frequenze proprie, per profilo"
+      ],
+      "nl": [
+        "Winlink: meerdere profielen met eigen roepnaam en strikt gescheiden postbussen, te wisselen bovenaan de pagina",
+        "Winlink: geschatte kans om elk station in dit uur te bereiken, berekend met VOACAP",
+        "Winlink: kaart van de stations naast de lijst",
+        "Winlink: eigen frequenties opslaan, per profiel"
+      ],
+      "da": [
+        "Winlink: flere profiler med eget kaldesignal og strengt adskilte postkasser, skiftes øverst på siden",
+        "Winlink: skønnet chance for at nå hver station i denne time, beregnet med VOACAP",
+        "Winlink: kort over stationerne ud over listen",
+        "Winlink: gem egne frekvenser, for hver profil"
+      ],
+      "sv": [
+        "Winlink: flera profiler med egen anropssignal och strikt åtskilda brevlådor, byts överst på sidan",
+        "Winlink: uppskattad chans att nå varje station denna timme, beräknad med VOACAP",
+        "Winlink: karta över stationerna utöver listan",
+        "Winlink: spara egna frekvenser, per profil"
+      ],
+      "nb": [
+        "Winlink: flere profiler med eget kallesignal og strengt adskilte postkasser, byttes øverst på siden",
+        "Winlink: anslått sjanse for å nå hver stasjon denne timen, beregnet med VOACAP",
+        "Winlink: kart over stasjonene i tillegg til listen",
+        "Winlink: lagre egne frekvenser, for hver profil"
+      ],
+      "cs": [
+        "Winlink: více profilů s vlastní značkou a přísně oddělenými schránkami, přepínají se nahoře na stránce",
+        "Winlink: odhad šance dosáhnout každou stanici v tuto hodinu, počítá VOACAP",
+        "Winlink: mapa stanic navíc k seznamu",
+        "Winlink: ukládání vlastních frekvencí pro každý profil"
+      ],
+      "pl": [
+        "Winlink: kilka profili z własnym znakiem i ściśle oddzielonymi skrzynkami, przełączane na górze strony",
+        "Winlink: szacowana szansa osiągnięcia każdej stacji o tej godzinie, liczona przez VOACAP",
+        "Winlink: mapa stacji oprócz listy",
+        "Winlink: zapisywanie własnych częstotliwości dla każdego profilu"
+      ],
+      "hr": [
+        "Winlink: više profila s vlastitom oznakom i strogo odvojenim sandučićima, mijenjaju se na vrhu stranice",
+        "Winlink: procijenjeni izgledi da u ovom satu dosegneš svaku stanicu, računa VOACAP",
+        "Winlink: karta stanica uz popis",
+        "Winlink: spremanje vlastitih frekvencija za svaki profil"
+      ],
+      "hu": [
+        "Winlink: több profil saját hívójellel és szigorúan elkülönített postafiókkal, az oldal tetején válthatók",
+        "Winlink: becsült esély az egyes állomások elérésére ebben az órában, a VOACAP számítja",
+        "Winlink: az állomások térképe a lista mellett",
+        "Winlink: saját frekvenciák mentése profilonként"
+      ],
+      "ru": [
+        "Winlink: несколько профилей со своим позывным и строго раздельными ящиками, переключение вверху страницы",
+        "Winlink: оценка шанса связи с каждой станцией в этот час, расчёт VOACAP",
+        "Winlink: карта станций в дополнение к списку",
+        "Winlink: сохранение своих частот для каждого профиля"
+      ],
+      "zh": [
+        "Winlink：可使用多个配置，各有自己的呼号和完全分开的邮箱，在页面顶部切换",
+        "Winlink：用 VOACAP 估算此时段联络到各电台的概率",
+        "Winlink：除列表外还有电台地图",
+        "Winlink：可为每个配置保存自定义频率"
+      ],
+      "ja": [
+        "Winlink：コールサインごとのプロファイルと完全に分かれたメールボックス、ページ上部で切り替え",
+        "Winlink：この時間帯に各局へ届く確率を VOACAP で推定",
+        "Winlink：一覧に加えて局の地図を表示",
+        "Winlink：プロファイルごとに自分の周波数を保存"
+      ],
+      "ko": [
+        "Winlink: 호출부호별 프로필과 완전히 분리된 메일함, 페이지 위쪽에서 전환",
+        "Winlink: 이 시간대에 각 무선국에 닿을 확률을 VOACAP으로 추정",
+        "Winlink: 목록 외에 무선국 지도 추가",
+        "Winlink: 프로필별로 내 주파수 저장"
+      ]
+    }
+  },
+  {
     "version": "0.40.1",
     "date": "2026-12-28",
     "notes": {

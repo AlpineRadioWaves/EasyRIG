@@ -130,6 +130,10 @@ Transmitting ends by itself when nobody has the page open, after six minutes wit
 
 The connection goes over the internet (Telnet) or over radio with VARA, a PACTOR modem or packet radio, see below. Administrators switch the modems on and off under **Modems**. The installer also downloads the program Pat for this, checked with its checksum.
 
+**Several callsigns:** in the settings under **Winlink** choose **New profile** and enter callsign and password, for example of a relief organisation. Each profile has its own mailbox with inbox, outbox, drafts, folders, address book and own frequencies. At the top of the page **WINLINK** you switch between them; the number shows unread messages. The profile in use is also the callsign on the air. During a connection it cannot be changed.
+
+**Station to call:** the button beside **Connect** opens the stations of Winlink as a list or a map. On short wave **Chance** is the estimated probability of reaching the station at this hour with the power from **Transmit and safety**, calculated by VOACAP, which Winlink Express uses as well. It knows the average of the month and assumes simple antennas; storms and flares of today it does not know. The star keeps a station as own frequency, **Save as own frequency** does the same with what you typed in; with a locator it gets a chance and a point on the map. The protections stay in force: outside of the amateur bands EasyRIG does not transmit.
+
 In the simulation there are two choices: *Simulation* only has invented messages, *Telnet* connects to the real Winlink. For Macs with Apple silicon EasyRIG brings its own build of Pat, Rosetta is not needed.
 
 #### Forms
@@ -160,7 +164,7 @@ For the modems of SCS: PTC-II, IIe, IIex, IIpro, IIusb, IIIusb, DR-7400, DR-7800
 2. FTDX10 and FTDX101: if the cable is in the jack RTTY/DATA, set **REAR SELECT** of the mode DATA to **DATA** in the menu of the radio. For FT8 over USB it has to be on **USB** again.
 3. In the settings under **Modems** choose model and port, then press **Check modem**. EasyRIG asks the modem for its name, finds the baud rate and transmits nothing. If it does not answer, **Terminal to the modem** shows what it says. This also works in the simulation. Switch PACTOR on and save.
 4. Under **Transmit and safety** allow transmitting and set the power. The limits for bands, SWR and antenna there count for PACTOR, too.
-5. On the page **WINLINK** choose PACTOR and the station to call. The list comes from Winlink and is sorted by distance; the frequency is the centre of the channel. Listen whether it is free, then **Connect**. EasyRIG tunes the radio 1.5 kHz lower in DATA-U and puts everything back afterwards.
+5. On the page **WINLINK** choose PACTOR and the station to call. The list comes from Winlink; the frequency is the centre of the channel. Listen whether it is free, then **Connect**. EasyRIG tunes the radio 1.5 kHz lower in DATA-U and puts everything back afterwards.
 6. Set the levels for PSK and FSK under **Modems** so that the ALC only just begins to move.
 
 During the connection the radio cannot be changed from the web page. EasyRIG silences the modem at once if the SWR is too high, somebody turns the dial, the transmitter stays on for more than 12 seconds or nobody has the page open for 60 seconds. If the page says that the modem does not answer, switch it off by hand.
@@ -358,6 +362,10 @@ Das Senden endet von selbst, wenn niemand mehr die Seite offen hat, nach sechs M
 
 Die Verbindung geht über das Internet (Telnet) oder über Funk mit VARA, einem PACTOR-Modem oder Packet Radio, siehe unten. Admins schalten die Modems unter **Modems** ein und aus. Das dafür nötige Programm Pat lädt die Installation mit und prüft es anhand der Prüfsumme.
 
+**Mehrere Rufzeichen:** In den Einstellungen unter **Winlink** bei **Profil** auf **Neues Profil** stellen und Rufzeichen und Passwort eintragen, etwa das einer Hilfsorganisation. Jedes Profil hat sein eigenes Postfach mit Eingang, Ausgang, Entwürfen, Ordnern, Adressbuch und eigenen Frequenzen. Umgeschaltet wird oben auf der Seite **WINLINK**, die Zahl zeigt ungelesene Nachrichten. Das gewählte Profil ist auch das Rufzeichen auf dem Band. Während einer Verbindung lässt es sich nicht wechseln.
+
+**Gegenstation:** Die Taste neben **Verbinden** öffnet die Stationen von Winlink als Liste oder Karte. Auf Kurzwelle ist **Chance** die geschätzte Wahrscheinlichkeit, die Station zu dieser Stunde mit der Leistung aus **Senden und Schutz** zu erreichen. Sie kommt von VOACAP, das auch Winlink Express verwendet. Es rechnet mit dem Monatsmittel und einfachen Antennen, Stürme und Flares von heute kennt es nicht. Der Stern merkt eine Station als eigene Frequenz, **Als eigene Frequenz speichern** macht das mit den eingetippten Angaben; mit Locator bekommt sie eine Chance und einen Punkt auf der Karte. Der Schutz gilt weiter: Außerhalb der Amateurfunkbänder sendet EasyRIG nicht.
+
 In der Simulation gibt es zwei Möglichkeiten: *Simulation* kennt nur erfundene Nachrichten, *Telnet* verbindet mit dem echten Winlink. Für Macs mit Apple Silicon bringt EasyRIG eine eigene Übersetzung von Pat mit, Rosetta ist nicht nötig.
 
 #### Formulare
@@ -388,7 +396,7 @@ Für die Modems von SCS: PTC-II, IIe, IIex, IIpro, IIusb, IIIusb, DR-7400, DR-78
 2. FTDX10 und FTDX101: Steckt das Kabel in der Buchse RTTY/DATA, im Menü des Geräts bei der Betriebsart DATA **REAR SELECT** auf **DATA** stellen. Für FT8 über USB muss es wieder auf **USB** stehen.
 3. In den Einstellungen unter **Modems** Modell und Anschluss wählen, dann **Modem prüfen** drücken. EasyRIG fragt das Modem nach seinem Namen, findet die Baudrate und sendet nichts. Antwortet es nicht, zeigt **Terminal zum Modem**, was es sagt. Das geht auch in der Simulation. PACTOR einschalten und speichern.
 4. Unter **Senden und Schutz** das Senden erlauben und die Leistung einstellen. Die Grenzen für Bänder, SWR und Antenne gelten auch für PACTOR.
-5. Auf der Seite **WINLINK** PACTOR und die Gegenstation wählen. Die Liste kommt von Winlink und ist nach Entfernung sortiert, die Frequenz ist die Mitte des Kanals. Hören, ob er frei ist, dann **Verbinden**. EasyRIG stellt das Gerät 1,5 kHz tiefer auf DATA-U und danach alles wieder zurück.
+5. Auf der Seite **WINLINK** PACTOR und die Gegenstation wählen. Die Liste kommt von Winlink, die Frequenz ist die Mitte des Kanals. Hören, ob er frei ist, dann **Verbinden**. EasyRIG stellt das Gerät 1,5 kHz tiefer auf DATA-U und danach alles wieder zurück.
 6. Die Pegel für PSK und FSK unter **Modems** so einstellen, dass die ALC gerade erst anfängt auszuschlagen.
 
 Während der Verbindung lässt sich der Transceiver auf der Webseite nicht verstellen. EasyRIG bringt das Modem sofort zum Schweigen, wenn das SWR zu hoch ist, jemand am Gerät dreht, der Sender länger als 12 Sekunden ansteht oder 60 Sekunden lang niemand die Seite offen hat. Meldet die Seite, dass das Modem nicht antwortet, das Modem bitte von Hand ausschalten.

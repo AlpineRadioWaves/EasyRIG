@@ -23,7 +23,7 @@ from .lookup import SERVICES, Lookup
 from .origin import Origins
 from .logbook import Logbook, LogError
 from .mailbox import MailError
-from . import club, cluster, cw, export, finder, forms, places, restore, psk, rtty, mail, packet, pactor, pat, rotor, sdr, tx, ultrabeam, winlink
+from . import club, cluster, cw, export, finder, forms, places, reach, restore, psk, rtty, mail, packet, pactor, pat, rotor, sdr, tx, ultrabeam, vara, winlink
 from .rig import Rig, check_settings
 from .tasks import end
 from .system import System, characters, size
@@ -37,7 +37,7 @@ log = logging.getLogger("easyrig")
 STATIC = Path(__file__).parent / "static"
 OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset", "/api/busy"}
 # All that the users of a club station may do, everything else is for the administrator.
-FOR_USERS = re.compile(r"GET (/ws|/ws/audio|/ws/spectrum|/ws/mic|/api/(spots|lines|worked|weather|xota|settings|rtty|psk|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|gateways/\w+|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
+FOR_USERS = re.compile(r"GET (/ws|/ws/audio|/ws/spectrum|/ws/mic|/api/(spots|lines|worked|weather|xota|settings|rtty|psk|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
                        r"|POST /api/(guided|psk/sound|log|log/import|log/\d+/send|password|winlink/\w+)|PUT /api/(operator|targets|services|cw|rtty|psk|log/\d+)|DELETE /api/log/\d+")
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; connect-src 'self' wss:; img-src 'self' data:; "
@@ -113,6 +113,7 @@ class Server:
         self.codes, self.mails, self._mailing = mail.Codes(), auth.Throttle(), set()
         self.sockets, self.models, self._tasks = {}, [], []
         self._finding = False
+        self.reach = reach.Reach()
         self._gateways = {}  # modem -> (when, stations, for which locator)
         self.updater, self.system, self.origins = Updater(self._restart), System(), Origins()
         self.done, self.restart = asyncio.Event(), False
@@ -195,6 +196,7 @@ class Server:
         r.add_put("/api/modems", self.put_modems)
         r.add_post("/api/modems/probe", self.probe_modem)
         r.add_get(r"/api/gateways/{modem:\w+}", self.get_gateways)
+        r.add_get(r"/api/gateways/{modem:\w+}/own", self.get_own_gateways)
         r.add_get("/api/winlink", self.get_winlink)
         r.add_get("/api/forms", self.get_forms)
         r.add_get("/api/forms/page", self.get_form_page)
@@ -1305,7 +1307,7 @@ class Server:
     @staticmethod
     def _account(mine):
         own = mine.config["winlink"]
-        return {"call": mine.winlink.call, "own": own["call"], "password": bool(own["password"]), "modems": mine.winlink.modems()}
+        return {"call": mine.winlink.call, "own": own["call"], "password": bool(own["password"]), "modems": mine.winlink.modems(), "profile": own["id"], "profiles": mine.winlink.list_profiles()}
 
     async def put_modems(self, request):
         try:
@@ -1352,7 +1354,25 @@ class Server:
             except (ValueError, KeyError, TypeError):
                 return problem("wl_list")
             kept = self._gateways[modem] = (time.time(), rows, basis)
-        return web.json_response({"time": int(kept[0]), "rows": kept[1]})
+        return web.json_response({"time": int(kept[0]), **await self._reachable(modem, kept[1])})
+
+    async def get_own_gateways(self, request):
+        """What this user has stored himself; needs no internet."""
+        modem = request.match_info["modem"]
+        if modem not in winlink.RADIO:
+            return problem("invalid", 404)
+        return web.json_response(await self._reachable(modem, self._mine(request).winlink.own_frequencies(modem)))
+
+    async def _reachable(self, modem, rows):
+        """The same stations with the probability to reach them at this hour, where the ionosphere matters."""
+        if modem not in reach.NEED:
+            return {"rows": rows, "rated": "no"}
+        now, watts = time.gmtime(), self.config["tx"]["power"]  # a hundred watts are the usual full power
+        width = lambda r: r["station"].get("width") if "station" in r else vara.width_of(r["modes"]) if modem == "varahf" else None
+        found = await self.reach.rate(place(self.config["station"]["locator"]), [(place(r["grid"][:6]) or place(r["grid"][:4]), r["khz"], reach.need(modem, width(r))) for r in rows], watts, now)
+        if found is None:
+            return {"rows": rows, "rated": "missing"}
+        return {"rows": [{**r, "rel": f and f[0], "snr": f and f[1]} for r, f in zip(rows, found)], "rated": "yes", "hour": now.tm_hour, "watts": watts}
 
     @staticmethod
     def _since(request):
@@ -1488,6 +1508,8 @@ class Server:
         mine, action, data = self._mine(request).winlink, request.match_info["action"], await request.json()
         result = {}
         try:
+            if action not in ("profile", "account", "forget", "disconnect", "answer", "message"):
+                mine.same(data.get("profile"))  # that of a message is checked while it is written
             if action == "message":
                 files = [(str(f["name"]), base64.b64decode(f["data"], validate=True)) for f in (data.get("files") or [])[:20]]
                 result = {"mid": await self._hash(mine.write, data, files)}
@@ -1507,7 +1529,15 @@ class Server:
             elif action == "contacts":
                 mine.save_contacts(data["contacts"])
             elif action == "account":
-                mine.save_account(data)
+                result = mine.save_account(data)
+            elif action == "profile":
+                mine.switch(data.get("id"))
+            elif action == "forget":
+                mine.drop_profile(data.get("id"))
+            elif action == "keep":
+                result = mine.save_frequency(data.get("modem"), data)
+            elif action == "unkeep":
+                mine.drop_frequency(data.get("id"))
             elif action == "connect":
                 mine.connect(data.get("modem"), str(data.get("lang", "en")), data.get("station"))
             elif action == "station":

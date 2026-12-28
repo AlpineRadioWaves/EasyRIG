@@ -33,6 +33,7 @@ SDRPLAY_API=SDRplay_RSP_API-Linux-3.15.2.run
 SDRPLAY_SHA=3a97ca764263bbe76fb0f2220e6408942357e8864c19e1408a6d6987af382fe3
 SOAPY_SDRPLAY=c7b8ea762cd1a1de7bf8bb7b4f228ceba912ac0b
 SOAPY_AIRSPYHF=0b3daf0b47c3c1d0857c873bb184f6a86a37333c
+VOACAP=c12a98b348c39f36f2659b8b3aa97b86284c8a1d
 HAMLIB_SHA=ae1fcf2dbc80ea0786ea8f047b09399c3f7737d1930442f61a031708ed33e88f
 
 # say "German" "English"
@@ -219,6 +220,27 @@ install_xara() {
   chmod -R u=rwX,go=rX $BASE/xara
 }
 
+# The propagation forecast that tells which stations of Winlink are within reach.
+install_voacap() {
+  [ "$(cat $BASE/voacap/.version 2>/dev/null || true)" = $VOACAP ] && return
+  step packages "Programm für die Ausbreitungsvorhersage bauen" "Building the program for the propagation forecast"
+  if ! { apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends gfortran make libc6-dev </dev/null &&
+    curl -fL --retry 3 --connect-timeout 20 --speed-limit 500 --speed-time 30 -sS -o "$TMP/voacap.tar.gz" "https://github.com/jawatson/voacapl/archive/$VOACAP.tar.gz" &&
+    mkdir -p "$TMP/voacap" && tar -xzf "$TMP/voacap.tar.gz" -C "$TMP/voacap" --strip-components=1 &&
+    (cd "$TMP/voacap" && ./configure --prefix=$BASE/voacap.new && make && make install) && $BASE/voacap.new/bin/voacapl --version; } >"$TMP/output" 2>&1; then
+    tail -n 3 "$TMP/output"
+    rm -rf $BASE/voacap.new
+    say "VOACAP ließ sich nicht bauen, bei den Stationen von Winlink fehlt daher die Wahrscheinlichkeit. Alles andere funktioniert trotzdem." \
+      "VOACAP could not be built, so the stations of Winlink have no probability. Everything else works anyway."
+    return 0
+  fi
+  chown -R root:root $BASE/voacap.new
+  chmod -R u=rwX,go=rX $BASE/voacap.new
+  echo $VOACAP >$BASE/voacap.new/.version
+  rm -rf $BASE/voacap
+  mv $BASE/voacap.new $BASE/voacap
+}
+
 install_app() {
   step install "EasyRIG installieren" "Installing EasyRIG"
   local here=$HERE
@@ -271,6 +293,7 @@ Environment=EASYRIG_UPDATE=/run/easyrig/update
 Environment=EASYRIG_SYSTEM=/run/easyrig
 Environment=EASYRIG_PAT=$BASE/pat
 Environment=EASYRIG_XARA=$BASE/xara
+Environment=EASYRIG_VOACAP=$BASE/voacap
 RuntimeDirectory=easyrig
 WorkingDirectory=$BASE/app
 ExecStart=/usr/bin/python3 -m easyrig --data $DATA --https-port \${HTTPS_PORT} --http-port \${HTTP_PORT}
@@ -612,7 +635,9 @@ main() {
   install_pat
   at 55 60
   install_xara
-  at 60 88
+  at 60 64
+  install_voacap
+  at 64 88
   install_hamlib
   at 88 92
   install_app

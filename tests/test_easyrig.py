@@ -39,7 +39,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, bands, club, cluster, cw, device, export, finder, forms, ft, ftx, hamlib, keyer, level, lookup, mail, mailbox, origin, packet, pactor, pat, places, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sdr, sdr_worker, steppir, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
+from easyrig import audio, auth, bands, club, cluster, cw, device, export, finder, forms, ft, ftx, hamlib, keyer, level, lookup, mail, mailbox, origin, packet, pactor, pat, places, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sdr, sdr_worker, steppir, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import app as server
 from easyrig.app import Server
 from easyrig.bands import band_of
@@ -791,7 +791,9 @@ class RestoreTest(Folder):
         main["services"]["wavelog"].update(url="https://log.example.org", key="wl123", station="2", stations=[{"id": "2", "name": "Home", "call": "OE1ABC", "active": True}])
         main["services"]["clublog"].update(email="a@example.org", password="clubpass", call="OE1ABC", key="k1")
         main["winlink"].update(call="OE1ABC", password="wlpass", folders=[{"id": "f0a1b2c3d", "name": "Notfunk"}], contacts=[{"name": "Eva", "address": "OE2EVA"}],
-                               stations={"varahf": {"call": "OE3XYZ", "khz": 3580.0, "width": 2300}}, number=12)
+                               stations={"varahf": {"call": "OE3XYZ", "khz": 3580.0, "width": 2300}}, number=12, name="Privat",
+                               saved=[{"id": "s0a1b2c3d", "modem": "pactor", "name": "Nacht", "grid": "JN78sb", "station": {"call": "OE3XEC", "khz": 3608.5}}],
+                               others=[{**winlink.new_profile("OEH41", "Rotes Kreuz"), "id": "p0a1b2c3d", "password": "otherpass"}])
         main["club"].update(on=True, call="OE4XYZ", users=[{"name": n, "email": "", "log": "both", "access": "both", "admin": n == "Max", **auth.hash_password("user " + n)} for n in ("Eva", "Max")])
         main["remembered"] = {"token": {"user": "admin", "until": 9e9}}
         main.save()
@@ -1139,6 +1141,63 @@ class PactorTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((modem.host, modem.linked, list(folder.iterdir())), (False, False, []))
 
 
+class ReachTest(unittest.IsolatedAsyncioTestCase):
+    HOME, WHEN = (47.7, 16.4), time.struct_time((2026, 12, 28, 18, 40, 0, 0, 362, 0))
+    SAMPLE = """  18.0  7.2  3.6  7.1 14.1  0.0  0.0  0.0  0.0  0.0  0.0  0.0  0.0 FREQ
+       -152 -146 -154   -    -    -    -    -    -    -    -    -  N DBW
+         57   60   55  -12   -    -    -    -    -    -    -    -  SNR
+       0.92 0.98 0.87 0.00   -    -    -    -    -    -    -    -  REL
+"""
+
+    def test_way_and_spots(self):
+        self.assertEqual(reach.way((47.7, 16.4), (40, -74)), (6877, 300))
+        self.assertEqual([round(reach.spots_then(time.struct_time((y, 1, 15, 0, 0, 0, 0, 15, 0)))) for y in (2020, 2027, 2028, 2040)], [81, 81, 58, 17])
+
+    def test_cards(self):
+        """Columns count, the program is older than the free format."""
+        lines = reach.cards(self.HOME, [((-33.9, -151.2), 36, [3.6, 14.1])], 80, 80.9, self.WHEN).splitlines()
+        self.assertIn("TIME         18   18    1    1", lines)
+        self.assertIn("CIRCUIT   47.70N    16.40E    33.90S   151.20W  S     0", lines)
+        self.assertIn("ANTENNA       1    1    2   30     0.000[default/isotrope     ]  0.0    0.0800", lines)
+        self.assertIn("FREQUENCY  3.6014.10" + " 0.00" * 9, lines)
+        midnight = reach.cards(self.HOME, [], 80, 80.9, time.struct_time((2027, 1, 1, 0, 5, 0, 0, 1, 0))).splitlines()
+        self.assertIn("TIME         24   24    1    1", midnight)
+        self.assertEqual(reach.results(self.SAMPLE), [[(98, 60), (87, 55), (0, -12)] + [None] * 8])
+
+    async def test_rate(self):
+        folder, calls = Path(tempfile.mkdtemp()), []
+        self.addCleanup(shutil.rmtree, folder, True)
+        (folder / "bin").mkdir()
+        (folder / "share" / "voacapl" / "itshfbc").mkdir(parents=True)
+        (folder / "bin" / "voacapl").write_text("")
+        r = reach.Reach()
+        r._spots = (time.monotonic(), {"2026-12": 80.0})
+
+        async def run(tool, text):
+            calls.append(text)
+            return reach.results(self.SAMPLE) * text.count("EXECUTE")
+        r._run = run
+        rows = [((50, 8.6), 3600, 36), ((50, 8.6), 7100, 36), ((50, 8.6), 14100, 36), (None, 3600, 36), ((47.71, 16.41), 3600, 36), ((50, 8.6), 144800, 36), ((40, -74), 3600, 32)]
+        with mock.patch.dict("os.environ", {"EASYRIG_VOACAP": str(folder)}):
+            self.assertEqual(await r.rate(self.HOME, rows, 80, self.WHEN), [(98, 60), (87, 55), (0, -12), None, None, None, (98, 60)])
+            await r.rate(self.HOME, rows, 80, self.WHEN)
+            self.assertEqual(len(calls), 1)  # known for this hour
+            await r.rate(self.HOME, rows, 50, self.WHEN)
+            self.assertEqual(len(calls), 2)
+        with mock.patch.dict("os.environ", {"EASYRIG_VOACAP": "/nonexistent"}):
+            self.assertIsNone(await r.rate(self.HOME, rows, 80, self.WHEN))
+
+    @unittest.skipUnless(reach.program(), "without VOACAP")
+    async def test_real_program(self):
+        r = reach.Reach()
+        r._spots = (time.monotonic(), {"2026-12": 80.0})
+        places = [((50 - n % 40, n - 90.0), 1800 + 100 * (n % 250), 36) for n in range(300)]
+        near, far, *rest = await r.rate(self.HOME, [((50, 8.6), 3600, 36), ((50, 8.6), 28100, 36), *places], 80, self.WHEN)
+        self.assertGreater(near[0], 80)  # 80 m in the evening
+        self.assertEqual(far[0], 0)  # 10 m at night
+        self.assertFalse([v for v in rest if v is None or not 0 <= v[0] <= 100])
+
+
 class WinlinkTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.dir = Path(tempfile.mkdtemp())
@@ -1216,6 +1275,55 @@ class WinlinkTest(unittest.IsolatedAsyncioTestCase):
         for bad in ({"call": "../x"}, {"call": "OE1ABC/P"}, {"password": "a\nb"}):
             with self.assertRaises(mailbox.MailError):
                 self.wl.save_account(bad)
+
+    async def test_profiles(self):
+        self.wl.write({"to": "DL1XYZ", "subject": "Mine", "text": "x"}, [])
+        self.wl.add_folder("Notfunk")
+        self.wl.save_contacts([{"name": "Eva", "address": "OE2EVA"}])
+        second = self.wl.save_account({"id": "", "call": "oeh41", "name": "Rotes Kreuz", "password": "Other"})["id"]
+        self.assertEqual((self.wl.call, self.config["winlink"]["password"]), ("OE1ABC", "Secret"))  # a new one is not used yet
+        for bad, word in (({"id": "", "call": "OEH41"}, "wl_twice"), ({"id": "", "call": ""}, "wl_twice"), ({"id": second, "call": "OE1ABC"}, "wl_twice"), ({"call": "OEH41"}, "wl_twice"), ({"id": "p99", "call": "OE3AAA"}, "invalid")):
+            with self.assertRaises(mailbox.MailError) as caught:
+                self.wl.save_account(bad)
+            self.assertEqual(str(caught.exception), word)
+        self.wl.switch(second)
+        info = self.wl.info()
+        self.assertEqual((info["call"], info["folders"], info["contacts"], info["counts"]["out"], info["stations"]), ("OEH41", [], [], [0, 0], {}))
+        with self.assertRaises(mailbox.MailError) as caught:
+            self.wl.write({"to": "DL1XYZ", "subject": "Wrong", "text": "x", "profile": "p0"}, [])  # written while the other one was in use
+        self.assertEqual(str(caught.exception), "wl_profile")
+        self.wl.write({"to": "OE1ABC", "subject": "Theirs", "text": "x", "profile": second}, [])
+        self.assertEqual(await self.session(), ("done", ""))
+        seen = json.loads((self.dir / "winlink" / "mail" / "seen.json").read_text())
+        self.assertEqual((seen["config"]["mycall"], seen["config"]["secure_login_password"]), ("OEH41", "Other"))
+        self.assertEqual([(p["call"], p["active"], p["unread"]) for p in self.wl.list_profiles()], [("OE1ABC", False, 0), ("OEH41", True, 1)])
+        self.assertTrue((self.dir / "winlink" / "mail" / "OEH41" / "in" / "ABCDEFGHIJKL.b2f").exists())
+        folder = self.wl.add_folder("Lage")["id"]
+        self.wl.move([{"box": "in", "mid": "ABCDEFGHIJKL"}], folder)
+        self.wl.switch("p0")
+        self.assertEqual((self.wl.state["phase"], self.wl.state["log"], len(self.wl.box().list("in")), len(self.wl.box().list("out")), len(self.wl.box().list("sent"))), ("idle", [], 0, 1, 0))
+        self.assertEqual(([f["name"] for f in self.config["winlink"]["folders"]], self.wl.box().own), (["Notfunk"], [self.config["winlink"]["folders"][0]["id"]]))
+        again = winlink.Winlink(Config(self.dir), self.config, False, self.desk, "admin")  # after a restart
+        self.assertEqual([p["call"] for p in again.list_profiles()], ["OE1ABC", "OEH41"])
+        self.wl.drop_profile(second)
+        self.assertEqual([p["call"] for p in self.wl.list_profiles()], ["OE1ABC"])
+        self.wl.switch(self.wl.save_account({"id": "", "call": "OEH41"})["id"])
+        self.assertEqual([r["mid"] for r in self.wl.box().list("archive")], ["ABCDEFGHIJKL"])  # nothing is lost
+        self.assertEqual(self.config["winlink"]["password"], "")
+
+    async def test_own_frequencies(self):
+        new = self.wl.save_frequency("pactor", {"name": " Nacht  80 m ", "grid": "jn78SB", "station": {"call": "oe3xec", "khz": "3608.5"}})
+        self.wl.save_frequency("packet", {"station": {"call": "OE1XIK-10", "khz": 144825}})
+        self.assertEqual([(r["name"], r["call"], r["grid"], r["km"] > 50) for r in self.wl.own_frequencies("pactor")], [("Nacht 80 m", "OE3XEC", "JN78sb", True)])
+        self.assertEqual(self.wl.own_frequencies("packet")[0]["km"], None)
+        self.wl.save_frequency("pactor", {"id": new["id"], "name": "Neu", "station": {"call": "oe3xec", "khz": 3600}})
+        self.assertEqual([(r["id"], r["name"], r["khz"]) for r in self.wl.own_frequencies("pactor")], [(new["id"], "Neu", 3600.0)])
+        for modem, bad, word in (("telnet", {}, "invalid"), ("pactor", {"grid": "x"}, "locator"), ("pactor", {"station": {"call": "OE3XEC", "khz": 145000}}, "wl_channel")):
+            with self.assertRaises(mailbox.MailError) as caught:
+                self.wl.save_frequency(modem, bad)
+            self.assertEqual(str(caught.exception), word)
+        self.wl.drop_frequency(new["id"])
+        self.assertEqual(self.wl.own_frequencies("pactor"), [])
 
     async def by_radio(self, kind, station=None, then=None):
         """A connection with PACTOR; the modem is asked for its prompt before and after it."""
@@ -3282,7 +3390,8 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.call(user, "PUT", "/api/modems", {"telnet": {"enabled": False}}))[0], 403)
         self.assertEqual((await self.call(user, "POST", "/api/winlink/account", {"call": "OE1XYZ", "password": "Secret1"}))[0], 200)
         settings = (await self.call(user, "GET", "/api/settings"))[1]
-        self.assertEqual(settings["winlink"], {"call": "OE1XYZ", "own": "OE1XYZ", "password": True, "modems": ["sim", "telnet"]})
+        self.assertEqual(settings["winlink"], {"call": "OE1XYZ", "own": "OE1XYZ", "password": True, "modems": ["sim", "telnet"], "profile": "p0",
+                                               "profiles": [{"id": "p0", "name": "", "call": "OE1XYZ", "own": "OE1XYZ", "password": True, "active": True, "unread": 0}]})
         self.assertNotIn("Secret1", json.dumps([settings, (await self.call(user, "GET", "/api/winlink"))[1]]))
         self.assertEqual((await self.call(admin, "PUT", "/api/modems", {"telnet": {"enabled": False}}))[0], 200)
         self.assertEqual((await self.call(user, "POST", "/api/winlink/connect", {"modem": "telnet"}))[0], 400)
@@ -3295,6 +3404,25 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.call(user, "GET", "/api/winlink"))[1]["stations"], {"pactor": {"call": "OE3XEC", "khz": 3608.5}})
         self.assertEqual((await self.call(admin, "PUT", "/api/modems", {"packet": {"enabled": True, "speed": 9600}}))[1], {"error": "invalid"})
         self.assertEqual((await self.call(user, "GET", "/api/gateways/telnet"))[0], 404)
+        self.assertEqual((await self.call(user, "GET", "/api/gateways/telnet/own"))[0], 404)
+
+        # A second profile: its own mailbox, and nothing goes into the wrong one.
+        second = (await self.call(user, "POST", "/api/winlink/account", {"id": "", "call": "OE9ZZZ", "name": "Übung", "password": "Secret2"}))[1]["id"]
+        kept = {"profile": "p0", "modem": "pactor", "name": "Nacht", "grid": "jn78", "station": {"call": "oe3xec", "khz": 3608.5}}
+        self.assertEqual((await self.call(user, "POST", "/api/winlink/keep", kept))[0], 200)
+        with mock.patch.dict("os.environ", {"EASYRIG_VOACAP": "/nonexistent"}):
+            own = (await self.call(user, "GET", "/api/gateways/pactor/own"))[1]
+        self.assertEqual((own["rated"], [(r["call"], r["name"], r["grid"]) for r in own["rows"]]), ("missing", [("OE3XEC", "Nacht", "JN78")]))
+        self.assertEqual((await self.call(user, "POST", "/api/winlink/profile", {"id": second}))[0], 200)
+        self.assertEqual((await self.call(user, "GET", "/api/winlink/out"))[1]["rows"], [])
+        self.assertEqual((await self.call(user, "GET", "/api/winlink/out/" + mid))[1], {"error": "wl_gone"})
+        self.assertEqual((await self.call(user, "GET", "/api/gateways/pactor/own"))[1]["rows"], [])
+        for action, data in (("message", {**mail, "profile": "p0"}), ("contacts", {"contacts": [], "profile": "p0"}), ("connect", {"modem": "sim", "profile": "p0"}), ("keep", kept)):
+            self.assertEqual((await self.call(user, "POST", "/api/winlink/" + action, data))[1], {"error": "wl_profile"}, action)
+        self.assertNotIn("Secret2", json.dumps((await self.call(user, "GET", "/api/winlink"))[1]))
+        self.assertEqual((await self.call(user, "POST", "/api/winlink/forget", {"id": second}))[0], 200)
+        self.assertEqual((await self.call(user, "GET", "/api/winlink"))[1]["profile"], "p0")
+        self.assertEqual((await self.call(user, "POST", "/api/winlink/forget", {"id": "p0"}))[1], {"error": "invalid"})  # the last one stays
         for bad in ({"items": [{"box": "out", "mid": "../../config"}], "to": "trash"}, {"items": [{"box": "in", "mid": mid}], "to": "out"}, {"items": 3}):
             self.assertEqual((await self.call(user, "POST", "/api/winlink/move", bad))[0], 400)
         self.assertEqual((await self.call(user, "POST", "/api/winlink/contacts", {"contacts": [{"name": "Max", "address": "max@example.org"}]}))[0], 200)

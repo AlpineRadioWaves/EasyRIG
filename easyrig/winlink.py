@@ -14,16 +14,18 @@ import secrets
 import shutil
 import socket
 import tempfile
+import threading
 import time
 from pathlib import Path
 from urllib.parse import quote
 
 import aiohttp
 
-from . import mailbox, packet, pactor, pat, vara
+from . import mailbox, packet, pactor, pat, reach, vara
 from .device import NoDevice
 from .mailbox import MailError, Mailbox, Message, compose
 from .tasks import end
+from .weather import place
 
 log = logging.getLogger("easyrig.winlink")
 CMS = "cms.winlink.org:8772"
@@ -33,6 +35,7 @@ MOST_FILES = 5_000_000  # bytes, far more than Winlink takes
 IDLE = {"phase": "idle", "link": {}, "modem": "", "since": 0, "now": None, "sent": 0, "received": 0, "ask": None, "log": [], "error": "", "detail": "", "station": "", "seq": 0}
 MODEMS = ("telnet", "varahf", "varafm", "pactor", "packet")
 RADIO = {"pactor": (1800, 30_000), "packet": (1800, 1_300_000), "varahf": (1800, 54_000), "varafm": (28_000, 1_300_000)}  # these transmit; kHz
+PROFILES, SAVED = 20, 200  # at most so many for one user, and own frequencies in one profile
 ALONE = 60  # seconds without an open page of this user, then a connection by radio ends
 GOODBYE = {"telnet": 8, "pactor": 90, "packet": 60, "varahf": 60, "varafm": 60}  # seconds that a polite end may take
 
@@ -92,13 +95,28 @@ def check_contacts(raw):
     return sorted(seen.values(), key=lambda c: (c["name"] or c["address"]).casefold())
 
 
+def check_saved(modem, raw):
+    """An own frequency: the station, a name for it and, for the probability, where it is."""
+    grid, name = str(raw.get("grid") or "").strip(), " ".join(str(raw.get("name") or "").split())[:40]
+    if modem not in RADIO:
+        raise MailError("invalid")
+    if grid and not place(grid):
+        raise MailError("locator")
+    return {"modem": modem, "name": name, "grid": grid[:4].upper() + grid[4:].lower(), "station": check_station(modem, raw.get("station"))}
+
+
+def new_profile(call="", name=""):
+    return {"id": "p" + secrets.token_hex(4), "name": name, "call": call, "password": "", "folders": [], "contacts": [], "stations": {}, "number": 1, "saved": []}
+
+
 class Winlink:
     def __init__(self, config, main, sim, desk, user=None):
         """desk: the server with the radio, the antenna and everybody who has the page open."""
         self.config, self.main, self.sim, self.desk, self.user, self.changed = config, main, sim, desk, user, desk.rig.changed
         self.home = Path(config.dir) / "winlink"
         self.state = dict(IDLE)
-        self._task = self._box = self._http = None
+        self._task = self._http = None
+        self._boxes, self._lock = {}, threading.Lock()  # messages are written in a thread, no profile may change meanwhile
         self._base, self._answers, self._late = "", {}, None
         self._cut = ""
 
@@ -106,14 +124,95 @@ class Winlink:
 
     @property
     def call(self):
-        return self.config["winlink"]["call"] or base_call(self.config["station"]["call"])
+        return self.call_of(self.config["winlink"])
 
-    def box(self):
-        path = self.home / "mail" / (self.call or "none").replace("/", "_")
-        folders = self.config["winlink"]["folders"]
-        if not self._box or self._box.path != path:
-            self._box = Mailbox(path, folders)
-        return self._box
+    def call_of(self, profile):
+        return profile["call"] or base_call(self.config["station"]["call"])
+
+    def box(self, profile=None):
+        """The mailbox of the profile in use, or of another one. Each callsign has a folder of its own on the disk."""
+        profile = profile or self.config["winlink"]
+        key = (profile["id"], self.call_of(profile))
+        if key not in self._boxes:
+            self._boxes[key] = Mailbox(self.home / "mail" / (key[1] or "none").replace("/", "_"), profile["folders"])
+        found = self._boxes[key]
+        found.own = [f["id"] for f in profile["folders"]]
+        return found
+
+    # -- profiles: the one in use lies in the settings themselves, the others in a list
+
+    def profiles(self):
+        mine = self.config["winlink"]
+        return [{k: v for k, v in mine.items() if k != "others"}, *mine["others"]]
+
+    def same(self, profile):
+        """Another page may have changed the profile: nothing is sent or moved in the wrong one."""
+        if profile is not None and profile != self.config["winlink"]["id"]:
+            raise MailError("wl_profile")
+
+    def list_profiles(self):
+        """For the switch: with the unread messages, sorted so that nothing jumps."""
+        found = []
+        for p in self.profiles():
+            box = self.box(p)
+            unread = sum(r[1]["unread"] for b in ("in", *box.own) for r in box.rows(b))
+            found.append({"id": p["id"], "name": p["name"], "call": self.call_of(p), "own": p["call"], "password": bool(p["password"]), "active": p["id"] == self.config["winlink"]["id"], "unread": unread})
+        return sorted(found, key=lambda p: ((p["name"] or p["call"]).casefold(), p["id"]))
+
+    def switch(self, which):
+        self._free()
+        with self._lock:
+            every = self.profiles()
+            new = next((p for p in every if p["id"] == which), None)
+            if not new:
+                raise MailError("invalid")
+            self.config["winlink"] = {**new, "others": [p for p in every if p is not new]}
+            self.config.save()
+        self.touch(**{k: IDLE[k] for k in ("phase", "link", "modem", "now", "sent", "received", "log", "error", "detail", "station")})  # what happened belongs to the other one
+
+    def drop_profile(self, which):
+        """Its settings go. The messages stay on the disk and are there again with the callsign."""
+        self._free()
+        every = self.profiles()
+        gone = next((p for p in every if p["id"] == which), None)
+        if not gone or len(every) < 2:
+            raise MailError("invalid")
+        if gone["id"] == self.config["winlink"]["id"]:
+            self.switch(next(p["id"] for p in every if p is not gone))
+        box = self.box(gone)
+        for folder in list(box.own):  # nobody would know the names of these any more
+            for row in box.rows(folder):
+                box.move(folder, row[1]["mid"], "archive")
+        self.config["winlink"]["others"] = [p for p in self.config["winlink"]["others"] if p["id"] != which]
+        self.config.save()
+        self._boxes.pop((gone["id"], self.call_of(gone)), None)
+        self.touch()
+
+    # -- own frequencies
+
+    def save_frequency(self, modem, raw):
+        new, mine = check_saved(modem, raw), self.config["winlink"]
+        rest = [s for s in mine["saved"] if s["id"] != raw.get("id")]
+        if len(rest) >= SAVED:
+            raise MailError("wl_many")
+        new = {"id": raw["id"] if len(rest) < len(mine["saved"]) else "s" + secrets.token_hex(4), **new}
+        mine["saved"] = sorted([*rest, new], key=lambda s: (s["modem"], s["station"]["khz"], s["station"]["call"]))
+        self.config.save()
+        return new
+
+    def drop_frequency(self, which):
+        self.config["winlink"]["saved"] = [s for s in self.config["winlink"]["saved"] if s["id"] != which]
+        self.config.save()
+
+    def own_frequencies(self, modem):
+        """As rows of the list of stations, seen from here."""
+        home, found = place(self.main["station"]["locator"]), []
+        for s in self.config["winlink"]["saved"]:
+            if s["modem"] == modem:
+                there = place(s["grid"])
+                km, deg = reach.way(home, there) if home and there else (None, None)
+                found.append({"id": s["id"], "name": s["name"], "station": s["station"], "call": s["station"]["call"], "khz": s["station"]["khz"], "grid": s["grid"], "km": km, "deg": deg})
+        return found
 
     def modems(self):
         """What the page offers. The simulation has an additional one without the internet."""
@@ -130,7 +229,7 @@ class Winlink:
     def info(self, since=0):
         mine = self.config["winlink"]
         return {"call": self.call, "own": mine["call"], "password": bool(mine["password"]), "folders": mine["folders"], "contacts": mine["contacts"], "modems": self.modems(),
-                "stations": mine["stations"], "counts": self.box().counts(since), "locator": self.main["station"]["locator"]}
+                "stations": mine["stations"], "profile": mine["id"], "name": mine["name"], "profiles": self.list_profiles(), "counts": self.box().counts(since), "locator": self.main["station"]["locator"]}
 
     def save_account(self, raw):
         call, password = str(raw.get("call", "")).strip().upper(), str(raw.get("password", "")).strip()
@@ -139,12 +238,30 @@ class Winlink:
         if len(password) > 40 or not password.isascii() or not password.isprintable():
             raise MailError("invalid")
         self._free()
-        old, before = self.config["winlink"], self.call
-        self.config["winlink"] = {**old, "call": call}
+        which, name = raw.get("id"), " ".join(str(raw.get("name") or "").split())[:40]
+        mine = self.config["winlink"]
+        if which == "":
+            if len(self.profiles()) >= PROFILES:
+                raise MailError("wl_many")
+            target = new_profile()
+        else:
+            target = next((p for p in (mine, *mine["others"]) if p["id"] == (which or mine["id"])), None)
+            if not target:
+                raise MailError("invalid")
+        new = call or base_call(self.config["station"]["call"])
+        if any(self.call_of(p) == new for p in self.profiles() if p["id"] != target["id"]):
+            raise MailError("wl_twice")  # both would have the same mailbox
+        before = self.call_of(target)
         # An empty field means "leave it", but a password only fits to its callsign.
-        self.config["winlink"]["password"] = "" if raw.get("forget") else password or (old["password"] if self.call == before else "")
+        target["password"] = "" if raw.get("forget") else password or (target["password"] if new == before else "")
+        target["call"] = call
+        if "name" in raw:
+            target["name"] = name
+        if which == "":
+            mine["others"].append(target)
         self.config.save()
         self.touch()
+        return {"id": target["id"]}
 
     def save_contacts(self, raw):
         self.config["winlink"]["contacts"] = check_contacts(raw)
@@ -157,7 +274,7 @@ class Winlink:
         new = {"id": "f" + secrets.token_hex(4), "name": name}
         folders.append(new)
         self.config.save()
-        self.box().own.append(new["id"])
+        self.box()
         self.touch()
         return new
 
@@ -171,6 +288,11 @@ class Winlink:
 
     def write(self, raw, files):
         """Store a message in the outbox or as a draft, instead of the draft it was before."""
+        with self._lock:
+            self.same(raw.get("profile"))
+            return self._write(raw, files)
+
+    def _write(self, raw, files):
         if not self.call:
             raise MailError("wl_call")
         if sum(len(d) for _, d in files) > MOST_FILES:
