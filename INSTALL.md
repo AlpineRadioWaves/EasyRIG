@@ -19,20 +19,7 @@ On a Linux PC just open a terminal.
 
 ### 2. Get EasyRIG
 
-**As long as the repository is private:** on GitHub choose *Code*, *Download ZIP*, unpack it and copy the folder to the Pi. Run this on your computer, not on the Pi:
-
-```sh
-scp -r ~/Downloads/EasyRIG-main USER@easyrig.local:
-```
-
-Then on the Pi:
-
-```sh
-cd EasyRIG-main
-sudo bash install.sh
-```
-
-**Once it is public** one line on the Pi is enough:
+One line on the Pi is enough:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/AlpineRadioWaves/EasyRIG/main/install.sh | sudo bash
@@ -192,7 +179,6 @@ The terminal asks for the user name and password of the Linux system, not for th
 | | |
 |---|---|
 | Update | in the browser under SYSTEM (EasyRIG and the operating system), or run `sudo bash /opt/easyrig/install.sh`; settings and logbook stay |
-| Update while the repository is private | store a GitHub token once that may only read the contents of this repository: `sudo bash /opt/easyrig/install.sh --token` |
 | Install the files of a folder as they are | in that folder: `sudo bash install.sh --local` |
 | Forgotten administrator password | `sudo bash /opt/easyrig/install.sh --reset-password` |
 | Remove | `sudo bash /opt/easyrig/install.sh --uninstall`, with `--purge` the logbook too |
@@ -209,9 +195,11 @@ A VPN counts as remote, too. If the router gives VPN devices addresses of the ho
 
 ### Try it without a radio
 
-On a Mac or Linux with Python 3.9 or newer, in the folder of EasyRIG:
+On a Mac or Linux with Python 3.9 or newer:
 
 ```sh
+git clone https://github.com/AlpineRadioWaves/EasyRIG.git
+cd EasyRIG
 ./simulation.sh
 ```
 
@@ -238,20 +226,7 @@ Am Linux-PC genügt ein Terminal.
 
 ### 2. EasyRIG holen
 
-**Solange das Repo privat ist:** auf GitHub *Code*, *Download ZIP* wählen, entpacken und den Ordner auf den Pi kopieren. Das läuft auf deinem Computer, nicht auf dem Pi:
-
-```sh
-scp -r ~/Downloads/EasyRIG-main BENUTZER@easyrig.local:
-```
-
-Danach auf dem Pi:
-
-```sh
-cd EasyRIG-main
-sudo bash install.sh
-```
-
-**Sobald es öffentlich ist,** reicht auf dem Pi eine Zeile:
+Am Pi genügt eine Zeile:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/AlpineRadioWaves/EasyRIG/main/install.sh | sudo bash
@@ -411,7 +386,6 @@ Das Terminal fragt nach Benutzername und Passwort des Linux-Systems, nicht nach 
 | | |
 |---|---|
 | Aktualisieren | im Browser unter SYSTEM (EasyRIG und Betriebssystem) oder mit `sudo bash /opt/easyrig/install.sh`; Einstellungen und Logbuch bleiben |
-| Aktualisieren, solange das Repo privat ist | einmal ein GitHub-Token hinterlegen, das nur den Inhalt dieses Repos lesen darf: `sudo bash /opt/easyrig/install.sh --token` |
 | Dateien aus einem Ordner unverändert installieren | in diesem Ordner: `sudo bash install.sh --local` |
 | Administrator-Passwort vergessen | `sudo bash /opt/easyrig/install.sh --reset-password` |
 | Entfernen | `sudo bash /opt/easyrig/install.sh --uninstall`, mit `--purge` auch das Logbuch |
@@ -428,9 +402,11 @@ Auch ein VPN gilt als remote. Gibt der Router VPN-Geräten Adressen aus dem Heim
 
 ### Ohne Funkgerät ausprobieren
 
-Am Mac oder unter Linux mit Python ab 3.9, im Ordner von EasyRIG:
+Am Mac oder unter Linux mit Python ab 3.9:
 
 ```sh
+git clone https://github.com/AlpineRadioWaves/EasyRIG.git
+cd EasyRIG
 ./simulation.sh
 ```
 
