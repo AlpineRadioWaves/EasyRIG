@@ -37,8 +37,8 @@ log = logging.getLogger("easyrig")
 STATIC = Path(__file__).parent / "static"
 OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset", "/api/busy"}
 # All that the users of a club station may do, everything else is for the administrator.
-FOR_USERS = re.compile(r"GET (/ws|/ws/audio|/ws/spectrum|/ws/mic|/api/(spots|lines|worked|weather|xota|settings|rtty|psk|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
-                       r"|POST /api/(guided|psk/sound|log|log/import|log/\d+/send|password|winlink/\w+)|PUT /api/(operator|targets|services|cw|rtty|psk|log/\d+)|DELETE /api/log/\d+")
+FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/mic|/api/(spots|lines|worked|weather|xota|settings|rtty|psk|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
+                       r"|POST /api/(guided|spot|psk/sound|log|log/import|log/\d+/send|password|winlink/\w+)|PUT /api/(operator|targets|services|cw|rtty|psk|log/\d+)|DELETE /api/log/\d+")
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; connect-src 'self' wss:; img-src 'self' data:; "
                                "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
@@ -177,6 +177,9 @@ class Server:
         r.add_get("/api/spots", self.get_spots)
         r.add_get("/api/models", self.get_models)
         r.add_post("/api/rig/find", self.find_rig)
+        r.add_post(r"/api/{device:rotor|antenna}/find", self.find_device)
+        r.add_post("/api/spot", self.post_spot)
+        r.add_get("/api/about", self.get_about)
         r.add_post("/api/guided", self.guided)
         r.add_get("/api/models/{id:\\d+}", self.get_model)
         r.add_get("/api/log", self.get_log)
@@ -314,15 +317,28 @@ class Server:
         return {**self.config["remote"], "you": self._where(request), "people": [{"user": u, "from": f, "address": a} for u, f, a in sorted(people)]}
 
     async def put_remote(self, request):
-        enabled = bool((await request.json()).get("enabled"))
+        data = await request.json()
+        enabled, url = bool(data.get("enabled")), str(data.get("url", self.config["remote"].get("url", "")) or "").strip().rstrip("/")
+        if url and "://" not in url:
+            url = "https://" + url
+        if url and not re.fullmatch(r"https://([A-Za-z0-9.-]{1,200}|\[[0-9A-Fa-f:]{2,45}\])(:\d{1,5})?(/[A-Za-z0-9._~/-]{0,100})?", url):
+            return problem("rem_url")
         if not enabled and self._where(request) != "local":
             return problem("rem_self")  # would lock himself out
-        self.config["remote"] = {"enabled": enabled}
+        self.config["remote"] = {"enabled": enabled, "url": url}
         self.config.save()
         for ws, (_, user) in list(self.people.items()):
             if self._barred(user, ws["where"]):
                 await self._hang_up(lambda token, who, gone=ws: self.people.get(gone) == (token, who) and self._barred(who, gone["where"]))
         return web.json_response(self._remote(request))
+
+    async def get_about(self, request):
+        """Where EasyRIG can be reached; the address for outside only counts while remote operation is on."""
+        names = (await self._hash(self.certs.info))["names"]
+        port = "" if self.https_port == 443 else ":%d" % self.https_port
+        local = ["https://%s%s" % ("[%s]" % n if ":" in n else n, port) for n in names if n not in ("localhost", "127.0.0.1", "::1") and not n.lower().startswith("fe80")]
+        remote = self.config["remote"]
+        return web.json_response({"remote": remote["enabled"], "local": local, "url": remote.get("url", "") if remote["enabled"] else ""})
 
     async def _broadcast(self):
         """Send changes to all open pages, at most ten times a second."""
@@ -464,8 +480,11 @@ class Server:
         old = self.config["club"]
         if new["on"] and not new["call"] and any("club" in club.logs_of(u) for u in old["users"]):
             return problem("clubcall")
+        before = self.cluster.login()
         self.config["club"] = {**old, **new}
         self.config.save()
+        if self.cluster.login() != before:
+            await self.cluster.restart()
         self.turns.changed(old["minutes"])
         if not new["on"]:
             for user in old["users"]:
@@ -903,6 +922,41 @@ class Server:
             await self.rig.restart()
         return web.json_response(found) if found else problem("find_none", 404)
 
+    async def find_device(self, request):
+        """The same for the rotator and the antenna. They are only asked where they are, nothing moves."""
+        which, data = request.match_info["device"], await request.json()
+        try:
+            if which == "rotor":
+                conf = next(r for r in self.rotors if r["id"] == int(data.get("model") or 0))
+                if not conf["serial"]:
+                    return problem("find_net")
+            else:
+                conf = {k: v for k, v in ultrabeam.check_settings({**data, "enabled": False, "port": ""}, self.sim).items() if k != "enabled"}
+        except (StopIteration, ValueError, TypeError, KeyError):
+            return problem("invalid")
+        if self._finding:
+            return problem("find_busy", 409)
+        if self.tx.state["on"] or self.tx.lent() or self.rig.state["ptt"]:
+            return problem("transmitting", 409)
+        ports = serial_ports(self.sim)
+        if self.sim:
+            await asyncio.sleep(1.5)
+            port = ports[min(len(ports) - 1, 2 if which == "rotor" else 3)]
+            return web.json_response({"port": port["id"], "name": port["name"], **({"baud": conf["baud"], "az": 315} if which == "rotor" else {"model": "SteppIR" if conf["ctl"] == "sir" else "Ultrabeam", "khz": 14200})})
+        others = [self.config[k]["port"] for k in ("rig", "rotor", "antenna", "keyer") if k != which and (k in ("rig", "keyer") or self.config[k]["enabled"])] + [self.config["modems"]["pactor"]["port"]]
+        if not finder.order(ports, "", others):
+            return problem("find_ports", 404)
+        device, self._finding = getattr(self, which), True
+        try:
+            await device.stop()
+            found = await (finder.find_rotor(conf["id"], conf["baud"], ports, others) if which == "rotor" else finder.find_antenna(conf, ports, others))
+        except NoDevice as err:
+            return problem("find_" + str(err), 500)
+        finally:
+            self._finding = False
+            await device.restart()
+        return web.json_response(found) if found else problem("find_none", 404)
+
     async def put_targets(self, request):
         """The buttons in the rotator panel, everybody has his own."""
         mine = self._mine(request)
@@ -920,12 +974,14 @@ class Server:
             return problem("call")
         if locator and not re.fullmatch(r"[A-Ra-r]{2}\d{2}([A-Xa-x]{2}(\d{2})?)?", locator):
             return problem("locator")
-        locator = locator[:4].upper() + locator[4:].lower()
+        locator, before = locator[:4].upper() + locator[4:].lower(), self.cluster.login()
         try:
             self.config["station"] = {"call": call, "locator": locator, **station_details(data)}
         except ValueError:
             return problem("invalid")
         self.config.save()
+        if self.cluster.login() != before:
+            await self.cluster.restart()
         return web.json_response(self.config["station"])
 
     async def put_rig(self, request):
@@ -1085,6 +1141,16 @@ class Server:
         else:
             await self.cluster.restart()
         return web.json_response(self._cluster_info())
+
+    async def post_spot(self, request):
+        """Somebody announces a station himself, with the callsign of the club or the station."""
+        data = await request.json()
+        try:
+            result = await self.cluster.spot(data.get("khz"), data.get("call"), data.get("text"))
+        except cluster.SpotError as err:
+            return problem(str(err))
+        log.info("spot of %s by %s: %s", data.get("call"), request["user"], result)
+        return web.json_response({"result": result, "as": self.cluster.expected()})
 
     async def get_spots(self, request):
         return web.json_response(self.cluster.latest())

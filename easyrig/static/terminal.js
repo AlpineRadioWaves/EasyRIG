@@ -8,11 +8,15 @@ const english = (await import("/static/lang/en.js")).default;
 const texts = /^[a-z]{2}$/.test(lang) ? (await import(`/static/lang/${lang}.js`).catch(() => ({ default: english }))).default : english;
 const t = (key) => texts[key] ?? english[key];
 
-const bar = document.getElementById("bar"), baud = document.getElementById("baud");
+const bar = document.getElementById("bar"), baud = document.getElementById("baud"), echo = document.getElementById("echo");
+const kept = (() => { try { return localStorage.getItem("easyrig.echo"); } catch { return null; } })();
 if (modem) {
   document.title = "EasyRIG PACTOR";
   bar.hidden = false;
   document.getElementById("hint").textContent = t("ptTermN");
+  document.getElementById("echotext").textContent = t("ptEcho");
+  echo.checked = kept !== "0";
+  echo.onchange = () => { try { localStorage.setItem("easyrig.echo", echo.checked ? "1" : "0"); } catch { /* private window */ } term.focus(); };
   for (const b of new Set([modem.get("baud"), "2000000", "829440", "115200", "57600", "38400", "19200", "9600"])) baud.add(new Option(b, b));
   baud.value = modem.get("baud");
   baud.onchange = () => { modem.set("baud", baud.value); const old = ws; ws = null; term.reset(); if (old) { old.onclose = () => connect(); old.close(); } else connect(); term.focus(); };
@@ -48,7 +52,15 @@ function connect() {
   };
 }
 const encode = new TextEncoder();
-term.onData((data) => { if (ws) send(encode.encode(data)); else if (data === "\r") { term.reset(); connect(); } });
+/** What was typed, as it would look if the modem sent it back; keys without a character stay invisible. */
+const typed = (data) => (data.startsWith("\x1b") ? "" : data.replace(/\r\n?|\n/g, "\r\n").replace(/[\b\x7f]/g, "\b \b").replace(/[^\r\n\b\x20-\x7e\xa0-\uffff]/g, ""));
+term.onData((data) => {
+  if (modem && ws) {
+    data = data.replace(/\x7f/g, "\b"); // the modem wants BS for the key that deletes
+    if (echo.checked) term.write(typed(data));
+  }
+  if (ws) send(encode.encode(data)); else if (data === "\r") { term.reset(); connect(); }
+});
 term.onBinary((data) => send(Uint8Array.from(data, (c) => c.charCodeAt(0))));
 if (!modem) term.onResize(resize);
 new ResizeObserver(() => fit.fit()).observe(document.getElementById("terminal"));

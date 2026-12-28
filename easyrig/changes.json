@@ -1,5 +1,155 @@
 [
   {
+    "version": "0.42.0",
+    "date": "2026-12-28",
+    "notes": {
+      "de": [
+        "Selbst spotten: beim QSO-Loggen und im DX-Cluster, an einer Klubstation unter deren Rufzeichen",
+        "Rotor und Antenne: Anschluss automatisch suchen, auch im Assistenten",
+        "Transceiver-Panel in jedem Tab einklappbar, „Letzte QSOs“ ebenso",
+        "Mausrad: Richtung umkehrbar, am Mac von Haus aus an „Natürliches Scrollen“ angepasst",
+        "ABOUT zeigt den Remotebetrieb und die Adressen von EasyRIG, das Logo steht oben",
+        "Terminal zum PACTOR-Modem mit lokalem Echo"
+      ],
+      "en": [
+        "Spot stations yourself: when logging and in the DX cluster, at a club station with its callsign",
+        "Rotator and antenna: find the port automatically, in the assistant too",
+        "Transceiver panel folds on every page, so do the latest QSOs",
+        "Mouse wheel: direction can be reversed, on a Mac it fits \"natural scrolling\" from the start",
+        "ABOUT shows remote operation and the addresses of EasyRIG, the logo is at the top",
+        "Terminal to the PACTOR modem with local echo"
+      ],
+      "fr": [
+        "Spotter soi-même : au journal et dans le DX cluster, avec l’indicatif du club pour une station de club",
+        "Rotor et antenne : recherche automatique du port, aussi dans l’assistant",
+        "Panneau de l’émetteur-récepteur repliable sur chaque page, les derniers QSO aussi",
+        "Molette : sens inversable, adapté d’origine au « défilement naturel » sur Mac",
+        "ABOUT montre l’exploitation à distance et les adresses d’EasyRIG, le logo est en haut",
+        "Terminal du modem PACTOR avec écho local"
+      ],
+      "es": [
+        "Anunciar estaciones: al registrar y en el DX cluster, en un club con su indicativo",
+        "Rotor y antena: búsqueda automática del puerto, también en el asistente",
+        "Panel del transceptor plegable en cada página, los últimos QSO también",
+        "Rueda del ratón: sentido invertible, en Mac adaptado al «desplazamiento natural»",
+        "ABOUT muestra la operación remota y las direcciones de EasyRIG, el logo está arriba",
+        "Terminal del módem PACTOR con eco local"
+      ],
+      "pt": [
+        "Anunciar estações: ao registar e no DX cluster, num clube com o seu indicativo",
+        "Rotor e antena: procura automática da porta, também no assistente",
+        "Painel do transcetor recolhível em cada página, os últimos QSO também",
+        "Roda do rato: sentido invertível, no Mac adaptado ao «deslocamento natural»",
+        "ABOUT mostra a operação remota e os endereços do EasyRIG, o logótipo está no topo",
+        "Terminal do modem PACTOR com eco local"
+      ],
+      "it": [
+        "Spottare da sé: nel log e nel DX cluster, in un club con il suo nominativo",
+        "Rotore e antenna: ricerca automatica della porta, anche nell’assistente",
+        "Pannello del ricetrasmettitore richiudibile in ogni pagina, anche gli ultimi QSO",
+        "Rotella: senso invertibile, su Mac già adatto allo «scorrimento naturale»",
+        "ABOUT mostra il funzionamento remoto e gli indirizzi di EasyRIG, il logo è in alto",
+        "Terminale del modem PACTOR con eco locale"
+      ],
+      "nl": [
+        "Zelf spotten: bij het loggen en in het DX-cluster, bij een clubstation met diens roepnaam",
+        "Rotor en antenne: poort automatisch zoeken, ook in de assistent",
+        "Transceiverpaneel op elke pagina inklapbaar, de laatste QSO’s ook",
+        "Muiswiel: richting omkeerbaar, op een Mac al passend bij ‘natuurlijk scrollen’",
+        "ABOUT toont bediening op afstand en de adressen van EasyRIG, het logo staat bovenaan",
+        "Terminal naar het PACTOR-modem met lokale echo"
+      ],
+      "da": [
+        "Spot selv: ved logning og i DX-clusteret, på en klubstation med dens kaldesignal",
+        "Rotor og antenne: find porten automatisk, også i assistenten",
+        "Transceiverpanelet kan foldes på hver side, de seneste QSO’er også",
+        "Musehjul: retningen kan vendes, på en Mac passer den til „naturlig rulning“ fra start",
+        "ABOUT viser fjernbetjening og EasyRIGs adresser, logoet er øverst",
+        "Terminal til PACTOR-modemet med lokalt ekko"
+      ],
+      "sv": [
+        "Spotta själv: vid loggning och i DX-klustret, på en klubbstation med dess anropssignal",
+        "Rotor och antenn: hitta porten automatiskt, även i assistenten",
+        "Transceiverpanelen kan fällas ihop på varje sida, de senaste QSO:na också",
+        "Mushjul: riktningen kan vändas, på Mac passar den ”naturlig rullning” från början",
+        "ABOUT visar fjärrdrift och EasyRIGs adresser, logotypen är överst",
+        "Terminal till PACTOR-modemet med lokalt eko"
+      ],
+      "nb": [
+        "Spot selv: ved logging og i DX-clusteret, på en klubbstasjon med dens kallesignal",
+        "Rotor og antenne: finn porten automatisk, også i assistenten",
+        "Transceiverpanelet kan foldes på hver side, de siste QSO-ene også",
+        "Musehjul: retningen kan snus, på en Mac passer den til «naturlig rulling» fra start",
+        "ABOUT viser fjernbetjening og adressene til EasyRIG, logoen er øverst",
+        "Terminal til PACTOR-modemet med lokalt ekko"
+      ],
+      "cs": [
+        "Vlastní spoty: při zápisu do deníku a v DX clusteru, u klubové stanice s její značkou",
+        "Rotátor a anténa: automatické hledání portu, i v průvodci",
+        "Panel transceiveru lze sbalit na každé stránce, poslední QSO také",
+        "Kolečko myši: směr lze obrátit, na Macu odpovídá „přirozenému posouvání“",
+        "ABOUT ukazuje vzdálený provoz a adresy EasyRIG, logo je nahoře",
+        "Terminál k modemu PACTOR s místním echem"
+      ],
+      "pl": [
+        "Własne spoty: przy zapisie w logu i w DX clusterze, na stacji klubowej z jej znakiem",
+        "Rotor i antena: automatyczne szukanie portu, także w asystencie",
+        "Panel transceivera zwijany na każdej stronie, ostatnie QSO także",
+        "Kółko myszy: kierunek można odwrócić, na Macu pasuje do „naturalnego przewijania”",
+        "ABOUT pokazuje pracę zdalną i adresy EasyRIG, logo jest u góry",
+        "Terminal modemu PACTOR z lokalnym echem"
+      ],
+      "hr": [
+        "Vlastiti spotovi: pri upisu u dnevnik i u DX clusteru, na klupskoj stanici s njezinom oznakom",
+        "Rotor i antena: automatsko traženje priključka, i u pomoćniku",
+        "Panel primopredajnika sklopiv na svakoj stranici, zadnji QSO-i također",
+        "Kotačić miša: smjer se može obrnuti, na Macu odgovara „prirodnom pomicanju“",
+        "ABOUT prikazuje daljinski rad i adrese EasyRIG-a, logotip je gore",
+        "Terminal prema PACTOR modemu s lokalnim odjekom"
+      ],
+      "hu": [
+        "Saját spotok: naplózáskor és a DX clusterben, klubállomáson annak hívójelével",
+        "Forgató és antenna: a port automatikus keresése, a segédben is",
+        "Az adóvevő panelje minden oldalon összecsukható, a legutóbbi QSO-k is",
+        "Egérgörgő: az irány megfordítható, Macen alapból a „természetes görgetéshez” igazodik",
+        "Az ABOUT mutatja a távoli üzemet és az EasyRIG címeit, a logó felül van",
+        "Terminál a PACTOR modemhez helyi visszhanggal"
+      ],
+      "ru": [
+        "Свои споты: при записи в журнал и в DX-кластере, на клубной станции с её позывным",
+        "Поворотный механизм и антенна: автоматический поиск порта, также в помощнике",
+        "Панель трансивера сворачивается на каждой странице, последние QSO тоже",
+        "Колесо мыши: направление можно изменить, на Mac сразу учтена «естественная прокрутка»",
+        "ABOUT показывает удалённую работу и адреса EasyRIG, логотип вверху",
+        "Терминал модема PACTOR с локальным эхом"
+      ],
+      "zh": [
+        "自行发布 Spot：在记录 QSO 时和 DX 集群中，俱乐部电台使用其呼号",
+        "旋转器和天线：自动查找端口，助手中也可用",
+        "电台面板可在每个页面折叠，最近的 QSO 也可以",
+        "鼠标滚轮：方向可反转，Mac 上默认适配“自然滚动”",
+        "ABOUT 显示远程操作状态和 EasyRIG 的地址，徽标在顶部",
+        "PACTOR 调制解调器终端支持本地回显"
+      ],
+      "ja": [
+        "自分でスポット：ログ記入時と DX クラスターで、クラブ局ではそのコールサインで送信",
+        "ローテーターとアンテナ：ポートの自動検索、アシスタントでも可能",
+        "トランシーバーパネルを全ページで折りたたみ可能、最近の QSO も",
+        "マウスホイール：向きを逆にでき、Mac では最初から「ナチュラルなスクロール」に対応",
+        "ABOUT にリモート運用と EasyRIG のアドレスを表示、ロゴは上に",
+        "PACTOR モデムのターミナルにローカルエコー"
+      ],
+      "ko": [
+        "직접 스폿 올리기: 로그 기록 때와 DX 클러스터에서, 클럽국은 클럽 호출부호로",
+        "로테이터와 안테나: 포트 자동 찾기, 도우미에서도 가능",
+        "모든 페이지에서 트랜시버 패널 접기, 최근 QSO도 접기",
+        "마우스 휠: 방향을 뒤집을 수 있고 Mac에서는 처음부터 '자연스러운 스크롤'에 맞춤",
+        "ABOUT에 원격 운용과 EasyRIG 주소 표시, 로고는 위쪽에",
+        "PACTOR 모뎀 터미널에 로컬 에코"
+      ]
+    }
+  },
+  {
     "version": "0.41.0",
     "date": "2026-12-28",
     "notes": {

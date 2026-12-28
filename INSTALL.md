@@ -39,7 +39,7 @@ Plug everything in by USB and switch it on **before** the first login. An assist
 
 1. **My station:** callsign, locator and IARU region. The rating of the bands under Propagation needs the locator, the warning at the band limits the region.
 2. **Transceiver:** choose manufacturer and model and press **Find port**. EasyRIG asks the free USB ports one after the other, which can take up to two minutes. Unplug any interface that keys the PTT through a serial port first. If nothing is found, choose port and baud rate yourself and press **Save and connect**.
-3. **Rotor** and **Antenna:** only if you have them. With a parking position the rotator panel shows a sign P that turns there. For the cable of the antenna see [Ultrabeam and SteppIR](#ultrabeam-and-steppir).
+3. **Rotor** and **Antenna:** only if you have them. **Find port** works here, too, after the transceiver has been set up: EasyRIG only asks for direction or status, nothing moves. Boxes that never answer have to be chosen by hand. With a parking position the rotator panel shows a sign P that turns there. For the cable of the antenna see [Ultrabeam and SteppIR](#ultrabeam-and-steppir).
 4. **Audio and spectrum:** choose the sound card, and an external SDR if you have one.
 
 **Yaesu FTDX10:** one USB cable is enough. Take the "Enhanced COM Port" (usually the entry with `if00`), the baud rate set as CAT RATE in the radio, and "USB Audio CODEC" as sound card.
@@ -106,9 +106,11 @@ In DATA-L the real frequency (mark) is lower than the one on the display by the 
 
 ### 7. DX cluster
 
-Switch it on under **DX-Cluster**. The Austrian node is filled in already, any other one works too. If your callsign is already signed in there with another program, enter a variant such as `OE1ABC-2`.
+Switch it on under **DX-Cluster**. The Austrian node is filled in already, any other one works too. If your callsign is already signed in there with another program, enter a variant such as `OE1ABC-2`. Leave the callsign empty and EasyRIG uses that of the club, or of the station if there is no club.
 
 The **DX-Cluster** page shows the spots as a list or on a map. On the map countries that are not in your log yet are red, those that are missing on the band or in the mode blue, the others green. Modes are counted as CW, voice and digital. A point stands in the middle of the country. Zoom with + and − or with CTRL (COMMAND on a Mac) and the mouse wheel, then drag. A click on a point shows the spots, with a button to tune to each of them. Spots older than 15 minutes disappear; this can be changed in the settings under **DX-Cluster**.
+
+**Spot** on this page and beside **Save** at the log announces a station yourself. Nothing goes out before you press **Send spot** in the window. At a club station the spot carries the callsign of the club; if EasyRIG is logged in to the cluster with another one, it refuses and says so. In the simulation nothing is ever sent.
 
 The **xOTA** page fetches BOTA, POTA, TOTA and WWFF from the internet by itself. SOTA spots come from the DX cluster, so it has to be switched on for them.
 
@@ -212,7 +214,7 @@ The terminal asks for the user name and password of the Linux system, not for th
 
 ### Remote operation
 
-Access from outside the local network is switched off at first. An administrator switches it on in the settings under **Remote operation**, and under **Users** chooses for everybody *local*, *remote* or *both*.
+Access from outside the local network is switched off at first. An administrator switches it on in the settings under **Remote operation**, and under **Users** chooses for everybody *local*, *remote* or *both*. There you can also enter the **address from outside**, for example from DynDNS or the VPN. **ABOUT** shows whether remote operation is on and under which addresses EasyRIG can be reached.
 
 **Use a VPN** such as WireGuard or Tailscale. **Port forwarding is potentially unsafe:** it puts the station openly on the internet.
 
@@ -271,7 +273,7 @@ Alles **vor** der ersten Anmeldung per USB anstecken und einschalten. Ein Assist
 
 1. **Meine Station:** Rufzeichen, Locator und IARU-Region. Die Bewertung der Bänder unter Funkwetter braucht den Locator, die Warnung an den Bandgrenzen die Region.
 2. **Transceiver:** Hersteller und Modell wählen und auf **Anschluss suchen** klicken. EasyRIG fragt nacheinander die freien USB-Anschlüsse ab, das kann bis zu zwei Minuten dauern. Ein Interface, das die PTT über einen seriellen Anschluss tastet, vorher abstecken. Wird nichts gefunden, Anschluss und Baudrate selbst wählen und auf **Speichern und verbinden** klicken.
-3. **Rotor** und **Antenne:** nur, wenn vorhanden. Mit einer Parkposition zeigt das Rotor-Panel ein Schild P, das dorthin dreht. Zum Kabel der Antenne siehe [Ultrabeam und SteppIR](#ultrabeam-und-steppir).
+3. **Rotor** und **Antenne:** nur, wenn vorhanden. **Anschluss suchen** geht auch hier, sobald der Transceiver eingerichtet ist: EasyRIG fragt nur nach Richtung oder Status, dabei bewegt sich nichts. Steuergeräte, die nie antworten, bitte von Hand wählen. Mit einer Parkposition zeigt das Rotor-Panel ein Schild P, das dorthin dreht. Zum Kabel der Antenne siehe [Ultrabeam und SteppIR](#ultrabeam-und-steppir).
 4. **Audio und Spektrum:** die Soundkarte wählen, und ein externes SDR, falls du eines hast.
 
 **Yaesu FTDX10:** Ein USB-Kabel genügt. Den „Enhanced COM Port“ nehmen (meist der Eintrag mit `if00`), dazu die Baudrate, die im Gerät als CAT RATE eingestellt ist, und als Soundkarte „USB Audio CODEC“.
@@ -338,9 +340,11 @@ In DATA-L liegt die wirkliche Frequenz (Mark) um den Wert neben *Mark* tiefer al
 
 ### 7. DX-Cluster
 
-Unter **DX-Cluster** einschalten. Der Knoten des ÖVSV ist schon eingetragen, jeder andere geht auch. Ist dein Rufzeichen dort schon mit einem anderen Programm angemeldet, trage eine Variante wie `OE1ABC-2` ein.
+Unter **DX-Cluster** einschalten. Der Knoten des ÖVSV ist schon eingetragen, jeder andere geht auch. Ist dein Rufzeichen dort schon mit einem anderen Programm angemeldet, trage eine Variante wie `OE1ABC-2` ein. Bleibt das Rufzeichen leer, nimmt EasyRIG das der Klubstation, ohne Klubstation das der Station.
 
 Die Seite **DX-Cluster** zeigt die Spots als Liste oder auf einer Karte. Auf der Karte sind Länder, die noch nicht in deinem Log stehen, rot, solche, die auf dem Band oder in der Betriebsart fehlen, blau, die übrigen grün. Gezählt wird nach CW, Sprache und Digital. Ein Punkt steht in der Mitte des Landes. Zoomen mit + und − oder mit STRG (am Mac COMMAND) und dem Mausrad, dann ziehen. Ein Klick auf einen Punkt zeigt die Spots, mit einer Taste zum Einstellen. Spots, die älter als 15 Minuten sind, verschwinden; das lässt sich in den Einstellungen unter **DX-Cluster** ändern.
+
+Mit **Spotten** auf dieser Seite und neben **Speichern** beim Log meldest du selbst eine Station. Gesendet wird erst, wenn du im Fenster auf **Spot senden** klickst. An einer Klubstation geht der Spot unter deren Rufzeichen hinaus; ist EasyRIG am Cluster mit einem anderen angemeldet, lehnt es ab und sagt das. In der Simulation wird nie etwas gesendet.
 
 Die Seite **xOTA** holt BOTA, POTA, TOTA und WWFF selbst aus dem Internet. SOTA-Spots kommen aus dem DX-Cluster, dafür muss er eingeschaltet sein.
 
@@ -444,7 +448,7 @@ Das Terminal fragt nach Benutzername und Passwort des Linux-Systems, nicht nach 
 
 ### Remotebetrieb
 
-Der Zugriff von außerhalb des lokalen Netzwerks ist zunächst ausgeschaltet. Ein Admin schaltet ihn in den Einstellungen unter **Remotebetrieb** ein und wählt unter **Benutzer** für jeden *lokal*, *remote* oder *beides*.
+Der Zugriff von außerhalb des lokalen Netzwerks ist zunächst ausgeschaltet. Ein Admin schaltet ihn in den Einstellungen unter **Remotebetrieb** ein und wählt unter **Benutzer** für jeden *lokal*, *remote* oder *beides*. Dort lässt sich auch die **Adresse von außen** eintragen, etwa von DynDNS oder aus dem VPN. **ABOUT** zeigt, ob der Remotebetrieb eingeschaltet ist und unter welchen Adressen EasyRIG erreichbar ist.
 
 **Verwende ein VPN** wie WireGuard oder Tailscale. **Port-Forwarding ist potentiell unsicher:** Damit steht die Station offen im Internet.
 

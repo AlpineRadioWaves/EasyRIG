@@ -1,3 +1,3 @@
 """EasyRIG - remote station control in the browser."""
 
-__version__ = "0.41.0"
+__version__ = "0.42.0"

@@ -15,6 +15,7 @@ from .tasks import end
 log = logging.getLogger("easyrig.cluster")
 KEEP = 1000
 RETRY = (10, 30, 60, 300)  # seconds; nodes throw out whoever comes back too often
+PAUSE = 5  # seconds between two own spots
 QUIET = 900  # seconds without a word: the connection is dead
 CALL = r"[A-Z0-9/]{3,15}"
 LIVE = re.compile(r"DX de\s+(%s)(?:-\d+)?(?:-#)?:?\s+(\d+(?:\.\d+)?)\s+(%s)\s+(.*?)\s*(\d{4})Z" % (CALL, CALL), re.I)
@@ -95,20 +96,72 @@ def check_settings(raw, old):
     return {"age": age, "enabled": bool(raw.get("enabled")), "host": host, "port": port, "call": call, "password": password[:100] or (old["password"] if same else "")}
 
 
+class SpotError(Exception):
+    """The word is translated by the page."""
+
+
+def check_spot(khz, call, text):
+    """What goes to the node is one line, so nothing in it may begin another one."""
+    try:
+        khz = float(str(khz).replace(",", "."))
+    except ValueError:
+        raise SpotError("dx_khz")
+    call, text = str(call or "").strip().upper(), " ".join("".join(c if c.isprintable() else " " for c in str(text or "")).split())
+    if not 100 <= khz <= 250_000_000:
+        raise SpotError("dx_khz")
+    if not re.fullmatch(CALL, call) or not re.search(r"\d", call) or not re.search(r"[A-Z]", call):
+        raise SpotError("call")
+    return round(khz, 1), call, text.encode("latin-1", "replace").decode("latin-1")[:30]
+
+
 class Cluster:
     def __init__(self, config, sim, changed):
         self.config, self.sim, self.changed = config, sim, changed
         self.spots, self.fresh, self._number = collections.deque(maxlen=KEEP), [], 0
         self._task, self._seen = None, collections.deque(maxlen=300)
         self.state = {}
+        self._as, self._send, self._last = "", None, -PAUSE  # logged in with this callsign
         self._reset()
 
     def _reset(self, status="connecting", error=""):
         c = self.config["cluster"]
         invented = self.sim and not c["enabled"]
         self.state = {"enabled": c["enabled"] or invented, "status": status if c["enabled"] else "online" if invented else "unset", "error": error,
-                      "name": "Simulation" if invented else c["host"], "age": c["age"]}
+                      "name": "Simulation" if invented else c["host"], "age": c["age"], "as": self.expected() if self.sim else self._as}
         self.changed.set()
+
+    def expected(self):
+        """Who sends the spots: the club, if there is one, or else the station."""
+        c = self.config["club"]
+        return re.sub(r"-\d+$", "", c["call"] if c["on"] and c["call"] else self.config["station"]["call"])
+
+    def login(self):
+        return self.config["cluster"]["call"] or self.expected()
+
+    async def spot(self, khz, call, text):
+        """Announce a station. Tells whether the node has passed it on."""
+        khz, call, text = check_spot(khz, call, text)
+        if self.state["status"] != "online":
+            raise SpotError("dx_offline")
+        me = self.expected()
+        if not me:
+            raise SpotError("dx_call")
+        if self.sim:  # never leaves this computer, even if a real node is connected
+            self.add(make_spot(me, khz, call, text, time.time()))
+            return "sim"
+        if self._as != me:
+            raise SpotError("dx_who")
+        if time.monotonic() - self._last < PAUSE:
+            raise SpotError("dx_wait")
+        if not self._send:
+            raise SpotError("dx_offline")
+        self._last, before = time.monotonic(), self._number
+        self._send(("DX %.1f %s %s" % (khz, call, text)).strip())
+        for _ in range(50):
+            await asyncio.sleep(0.1)
+            if any(s["id"] > before and s["call"] == call and s["de"] == me for s in list(self.spots)[-50:]):
+                return "seen"
+        return "sent"
 
     def start(self):
         self._reset()
@@ -149,7 +202,7 @@ class Cluster:
             begun, writer = time.monotonic(), None
             try:
                 c = self.config["cluster"]
-                call = c["call"] or self.config["station"]["call"]
+                call = self.login()
                 if not call:
                     self._reset("offline", "dx_call")
                     return
@@ -160,6 +213,7 @@ class Cluster:
             except Exception as err:  # whatever the other side does, the station keeps running
                 log.warning("cluster: %s", err or type(err).__name__)
             finally:
+                self._as, self._send = "", None
                 if writer:
                     writer.close()
             self._reset("offline", "dx_offline")
@@ -197,6 +251,7 @@ class Cluster:
             if not logged_in and (raw is None or re.search(r"(login|call(sign)?|enter your call.*)\s*[:>]?\s*$", rest, re.I)):
                 send(call)
                 logged_in, rest = True, ""
+                self._as, self._send = re.sub(r"-\d+$", "", call.upper()), send
             elif logged_in and password and re.search(r"password\s*:?\s*$", rest, re.I):
                 send(password)
                 password, rest = "", ""

@@ -25,6 +25,7 @@ import subprocess
 import tarfile
 import tempfile
 import threading
+import tty
 import time
 import types
 import sys
@@ -3204,6 +3205,140 @@ class DeviceTest(unittest.IsolatedAsyncioTestCase):
             ultrabeam.check_settings({"enabled": True, "ctl": "x", "port": "/dev/ttyUSB0", "range": "80", "step": 50}, False)
 
 
+class OwnSpotTest(unittest.IsolatedAsyncioTestCase):
+    """Own spots, against an invented node."""
+
+    async def asyncSetUp(self):
+        self.dir, self.heard, self.echo = Path(tempfile.mkdtemp()), [], True
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.server = await asyncio.start_server(self.node, "127.0.0.1", 0)
+        self.config = Config(self.dir)
+        self.config["station"]["call"] = "OE1ABC"
+        self.config["cluster"].update(enabled=True, host="127.0.0.1", port=self.server.sockets[0].getsockname()[1], call="")
+        self.cluster = cluster.Cluster(self.config, False, asyncio.Event())
+
+    async def asyncTearDown(self):
+        await self.cluster.stop()
+        self.server.close()
+
+    async def node(self, reader, writer):
+        writer.write(b"login: ")
+        who = (await reader.readline()).decode().strip()
+        writer.write(b"Hello\r\n%s de NODE>\r\n" % who.encode())
+        while True:
+            line = (await reader.readline()).decode("latin-1")
+            if not line:
+                return
+            self.heard.append(line.strip())
+            if line.startswith("DX ") and self.echo:
+                _, khz, call, *text = line.split()
+                writer.write(("DX de %s: %s %s %s %sZ\r\n" % (who, khz, call, " ".join(text), time.strftime("%H%M", time.gmtime()))).encode())
+
+    async def online(self):
+        self.cluster.start()
+        for _ in range(100):
+            if self.cluster.state["status"] == "online" and "show/dx 100" in self.heard:
+                return
+            await asyncio.sleep(0.1)
+        self.fail(self.cluster.state)
+
+    async def test_spot(self):
+        with self.assertRaises(cluster.SpotError) as caught:
+            await self.cluster.spot(14205, "K1ABC", "")
+        self.assertEqual(str(caught.exception), "dx_offline")
+        await self.online()
+        self.assertEqual(self.cluster.state["as"], "OE1ABC")
+        self.assertEqual(await self.cluster.spot("14205.04", "k1abc", "CW\r\nBYE \x07"), "seen")
+        self.assertEqual(self.heard[-1], "DX 14205.0 K1ABC CW BYE")
+        with self.assertRaises(cluster.SpotError) as caught:
+            await self.cluster.spot(14205, "K1ABC", "")
+        self.assertEqual(str(caught.exception), "dx_wait")
+        self.cluster._last, self.echo = -cluster.PAUSE, False
+        self.assertEqual(await self.cluster.spot(7012, "K1ABC/P", ""), "sent")
+        for khz, call, word in (("x", "K1ABC", "dx_khz"), (0, "K1ABC", "dx_khz"), (7000, "K1 ABC", "call"), (7000, "ABCDE", "call")):
+            with self.assertRaises(cluster.SpotError) as caught:
+                await self.cluster.spot(khz, call, "")
+            self.assertEqual(str(caught.exception), word)
+
+    async def test_callsign_of_the_club(self):
+        """Never with a callsign that is not that of the club."""
+        self.config["club"].update(on=True, call="OE4XYZ")
+        self.config["cluster"]["call"] = "OE1ABC"
+        await self.online()
+        with self.assertRaises(cluster.SpotError) as caught:
+            await self.cluster.spot(14205, "K1ABC", "")
+        self.assertEqual((str(caught.exception), [x for x in self.heard if x.startswith("DX")]), ("dx_who", []))
+        await self.cluster.stop()
+        self.heard.clear()
+        self.config["cluster"]["call"] = "OE4XYZ-2"
+        await self.online()
+        self.assertEqual(await self.cluster.spot(14205, "K1ABC", "x"), "seen")  # OE4XYZ-2 is the same station
+
+
+class FakeBox:
+    """Something on a serial port that answers what a function tells it to."""
+
+    def __init__(self, answer):
+        self.master, self.slave = pty.openpty()
+        tty.setraw(self.slave)
+        self.port, self.heard, self.answer = os.ttyname(self.slave), b"", answer
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self):
+        try:
+            while True:
+                data = os.read(self.master, 200)
+                self.heard += data
+                back = self.answer(data)
+                if back:
+                    os.write(self.master, back)
+        except OSError:
+            pass
+
+    def close(self):
+        for fd in (self.master, self.slave):
+            os.close(fd)
+
+
+class DeviceFinderTest(unittest.IsolatedAsyncioTestCase):
+    """The ports of rotator and antenna. Nothing may move, and a PACTOR modem gets no commands."""
+
+    def box(self, answer):
+        box = FakeBox(answer)
+        self.addCleanup(box.close)
+        return box
+
+    @unittest.skipUnless(hamlib.tool("rotctl"), "Hamlib is missing")
+    async def test_rotor(self):
+        modem, silent = self.box(lambda d: b"\r\ncmd: " if b"\r" in d else b""), self.box(lambda d: b"")
+        rotor = self.box(lambda d: b"AZ=123EL=000\r\n" if b"C2" in d else b"")
+        ports = [{"id": b.port, "name": "USB%d" % i} for i, b in enumerate((modem, silent, rotor))] + [{"id": "/dev/gone", "name": "USB"}, {"id": silent.port, "name": "PXdragon DR-9400"}]
+        found = await finder.find_rotor(603, 9600, ports)
+        self.assertEqual((found["port"], found["baud"], found["az"]), (rotor.port, 9600, 123))
+        self.assertEqual(modem.heard.replace(b"\r", b""), b"")  # nothing but ENTER
+        self.assertNotRegex(rotor.heard, rb"[MWRLUD]")  # no command that turns
+        with mock.patch.object(finder, "ROTORS", (9600,)):
+            self.assertIsNone(await finder.find_rotor(603, 9600, ports, [rotor.port]))
+
+    async def test_antenna(self):
+        decoder = ultrabeam.Decoder()
+
+        def answer(data):
+            return b"".join(ultrabeam.pack(seq, 0, bytes([1, 0, 0, 14200 & 255, 14200 >> 8, 0, 0, 0, 0, 0])) for seq, com, _ in decoder.feed(data) if com == 1)
+        controller, modem = self.box(answer), self.box(lambda d: b"cmd: " if b"\r" in d else b"")
+        ports = [{"id": b.port, "name": "USB%d" % i} for i, b in enumerate((modem, controller))]
+        found = await finder.find_antenna({"ctl": "ub", "vert": False, "range": "20", "step": 50}, ports)
+        self.assertEqual((found["port"], found["model"], found["khz"]), (controller.port, "Ultrabeam", 14200))
+        self.assertEqual({com for _, com, _ in ultrabeam.Decoder().feed(controller.heard)}, {1})  # only the status
+        self.assertEqual(modem.heard.replace(b"\r", b""), b"")
+
+    async def test_steppir(self):
+        controller = self.box(lambda d: b"@A\0" + (1420000).to_bytes(3, "big") + b"\0\0\0\0\r" if b"?A" in d else b"")
+        found = await finder.find_antenna({"ctl": "sir", "vert": False, "range": "20", "step": 50}, [{"id": controller.port, "name": "USB"}])
+        self.assertEqual((found["port"], found["khz"]), (controller.port, 14200))
+        self.assertNotIn(b"@A", controller.heard)
+
+
 class FinderTest(unittest.IsolatedAsyncioTestCase):
     """The port of the transceiver."""
 
@@ -3493,7 +3628,13 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         for method, path in (("PUT", "/api/rig"), ("PUT", "/api/rotor"), ("PUT", "/api/antenna"), ("PUT", "/api/audio"), ("GET", "/api/sdr"), ("PUT", "/api/sdr"), ("PUT", "/api/tx"), ("PUT", "/api/cluster"), ("PUT", "/api/modems"), ("POST", "/api/modems/probe"), ("POST", "/api/system/reboot"), ("POST", "/api/system/upgrade"), ("POST", "/api/export"), ("POST", "/api/import"), ("PUT", "/api/remote"), ("GET", "/api/system"), ("GET", "/ws/terminal"), ("GET", "/ws/modem"), ("PUT", "/api/station"), ("PUT", "/api/club"), ("POST", "/api/users"),
                              ("DELETE", "/api/users?name=Eva"), ("POST", "/api/club/end"), ("PUT", "/api/mail"), ("GET", "/api/models"), ("POST", "/api/update/install"), ("POST", "/api/update/check")):
             self.assertEqual(await self.call(one, method, path, {}), (403, {"error": "admin"}), path)
-        self.assertEqual((await self.call(one, "POST", "/api/rig/find", {}))[0], 403)
+        for which in ("rig", "rotor", "antenna"):
+            self.assertEqual((await self.call(one, "POST", "/api/%s/find" % which, {}))[0], 403)
+        # He may spot, always with the callsign of the club; the simulation sends nothing.
+        self.assertEqual(await self.call(one, "POST", "/api/spot", {"khz": "14250,5", "call": "dl1abc", "text": "loud\r\nDX 1 X"}), (200, {"result": "sim", "as": "OE4XYZ"}))
+        self.assertEqual([(s["de"], s["call"], s["khz"], s["text"]) for s in self.server.cluster.spots if s["call"] == "DL1ABC"], [("OE4XYZ", "DL1ABC", 14250.5, "loud DX 1 X")])
+        self.assertEqual((await self.call(one, "POST", "/api/spot", {"khz": 14250, "call": "ABC"}))[1], {"error": "call"})
+        self.assertEqual((await self.call(one, "GET", "/api/about"))[1]["remote"], False)
         self.assertEqual(set((await self.call(one, "GET", "/api/settings"))[1]), {"operator", "services", "winlink"})
         # The assistant comes for each of them until it is finished; the mail address is his own business.
         self.assertTrue(me["guide"])
