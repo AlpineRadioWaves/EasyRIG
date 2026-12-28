@@ -5,6 +5,7 @@ remote(connected) gets a function to send with and returns what is called with e
 
 import os
 import re
+import termios
 import threading
 
 from easyrig.pactor import CHANNEL, _crc
@@ -14,7 +15,8 @@ from fake_devices import Line
 class FakeModem(Line):
     BANNER = b"\r\nSCS PTC-IIpro\r\nBIOS: 1.60, Version: 4.0\r\nPACTOR-III LICENSE: OK\r\n"
 
-    def __init__(self, remote=None, fresh=False):
+    def __init__(self, remote=None, fresh=False, only=0):
+        self.only = only  # the one baud rate it understands
         self.fresh, self.deaf = fresh, False  # fresh: just switched on, the first character tells the baud rate
         self.host, self.buffer, self.commands, self.linked, self.waiting = False, b"", [], False, b""
         self.remote, self.peer, self.dd, self.last, self.reply, self.echo = remote, None, 0, None, b"", True
@@ -29,7 +31,7 @@ class FakeModem(Line):
             data = data[1:]
             if not self.deaf:
                 threading.Timer(0.5, self.say, [self.BANNER + b"\r\ncmd: "]).start()
-        if self.deaf:
+        if self.deaf or self.only and termios.tcgetattr(self.master)[5] != getattr(termios, "B%d" % self.only):
             return
         self.buffer += data
         while self.buffer:

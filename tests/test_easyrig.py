@@ -1108,6 +1108,21 @@ class PactorTest(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(await ask(modem.port))
             self.assertFalse(modem.deaf)
 
+    async def test_dr9400(self):
+        """At USB it only understands 2 Mbaud, and it calls itself a PTC-IIpro."""
+        modem = FakeModem(only=2_000_000)
+        self.addCleanup(modem.close)
+        self.assertEqual((await pactor.probe(modem.port, 115200))["baud"], 2_000_000)
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        port = folder / "usb-SCS_SCS_PXdragon_9400_BG001N58-if00-port0"
+        port.symlink_to(modem.port)
+        begun = time.monotonic()
+        found = await pactor.probe(str(port), 115200)
+        self.assertEqual((found["baud"], found["name"]), (2_000_000, "PXdragon DR-9400"))
+        self.assertLess(time.monotonic() - begun, 5)
+        self.assertEqual(pactor.check_settings({"model": "dr9400"})["baud"], 2_000_000)
+
     async def test_modem_left_in_hostmode(self):
         modem = self.modem()
         modem.host = True

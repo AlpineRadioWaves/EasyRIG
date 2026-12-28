@@ -1,5 +1,65 @@
 [
   {
+    "version": "0.40.1",
+    "date": "2026-12-28",
+    "notes": {
+      "de": [
+        "Behoben: Der PXdragon DR-9400 wird gefunden, er arbeitet am USB mit 2.000.000 Baud"
+      ],
+      "en": [
+        "Fixed: the PXdragon DR-9400 is found, at USB it works with 2,000,000 baud"
+      ],
+      "fr": [
+        "Corrigé : le PXdragon DR-9400 est trouvé, il fonctionne en USB à 2 000 000 bauds"
+      ],
+      "es": [
+        "Corregido: se encuentra el PXdragon DR-9400, por USB funciona a 2.000.000 baudios"
+      ],
+      "pt": [
+        "Corrigido: o PXdragon DR-9400 é encontrado, por USB funciona a 2 000 000 baud"
+      ],
+      "it": [
+        "Corretto: il PXdragon DR-9400 viene trovato, via USB lavora a 2.000.000 baud"
+      ],
+      "nl": [
+        "Opgelost: de PXdragon DR-9400 wordt gevonden, via USB werkt hij op 2.000.000 baud"
+      ],
+      "da": [
+        "Rettet: PXdragon DR-9400 findes, via USB arbejder det med 2.000.000 baud"
+      ],
+      "sv": [
+        "Åtgärdat: PXdragon DR-9400 hittas, via USB arbetar det med 2 000 000 baud"
+      ],
+      "nb": [
+        "Rettet: PXdragon DR-9400 blir funnet, via USB arbeider det med 2 000 000 baud"
+      ],
+      "cs": [
+        "Opraveno: PXdragon DR-9400 je nalezen, přes USB pracuje rychlostí 2 000 000 Bd"
+      ],
+      "pl": [
+        "Naprawiono: PXdragon DR-9400 jest wykrywany, przez USB pracuje z prędkością 2 000 000 bodów"
+      ],
+      "hr": [
+        "Ispravljeno: PXdragon DR-9400 je pronađen, preko USB-a radi na 2.000.000 bauda"
+      ],
+      "hu": [
+        "Javítva: a PXdragon DR-9400 megtalálható, USB-n 2 000 000 baudon működik"
+      ],
+      "ru": [
+        "Исправлено: PXdragon DR-9400 находится, по USB он работает на скорости 2 000 000 бод"
+      ],
+      "zh": [
+        "已修复：可识别 PXdragon DR-9400，其 USB 波特率为 2,000,000"
+      ],
+      "ja": [
+        "修正：PXdragon DR-9400 を検出、USB では 2,000,000 ボーで動作"
+      ],
+      "ko": [
+        "수정: PXdragon DR-9400 인식, USB에서 2,000,000보로 동작"
+      ]
+    }
+  },
+  {
     "version": "0.40.0",
     "date": "2026-12-28",
     "notes": {

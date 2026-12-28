@@ -459,7 +459,7 @@ export function modemCards({ h, t, api, card, me, field, options, fail, portPick
   const p = s.modems.pactor, models = s.pactor_models, tick = (on) => h("input", { type: "checkbox", checked: on });
   const telnet = tick(s.modems.telnet.enabled), pactor = tick(p.enabled), number = (value) => h("input.i", { type: "number", min: 30, max: 3000, step: 10, value });
   const model = h("select.i", { onchange: () => fit(true) }, options([["", t("choose")], ...models.map((m) => [m.id, m.name])], p.model));
-  const port = portPicker(s.ports, p.port), baud = h("select.i", null, options([829440, 115200, 57600, 38400, 19200, 9600].map((b) => [b, String(b)]), p.baud)), level = h("select.i"), psk = number(p.psk), fsk = number(p.fsk);
+  const port = portPicker(s.ports, p.port), baud = h("select.i", null, options([2000000, 829440, 115200, 57600, 38400, 19200, 9600].map((b) => [b, String(b)]), p.baud)), level = h("select.i"), psk = number(p.psk), fsk = number(p.fsk);
   const fit = (fresh) => { // only what this modem can do
     const m = models.find((x) => x.id === model.value) || { level: 4, baud: p.baud };
     level.replaceChildren(...options([1, 2, 3, 4].slice(0, m.level).map((l) => [l, "PACTOR " + l]), fresh ? m.level : Math.min(p.level, m.level)));

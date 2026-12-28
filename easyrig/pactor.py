@@ -20,13 +20,13 @@ import time
 from .device import NoDevice, check_port, valid_port
 
 log = logging.getLogger("easyrig.pactor")
-# name, highest level, usual baud rate; the PTC-II family finds it out by itself, the DR-9400 is at USB like a DR-7400
+# name, highest level, usual baud rate; the PTC-II family finds it out by itself, the DR-9400 has this one at USB, whatever it says itself (measured)
 MODELS = {
     "ptc2": ("PTC-II", 3, 57600), "ptc2e": ("PTC-IIe", 3, 57600), "ptc2ex": ("PTC-IIex", 3, 57600), "ptc2pro": ("PTC-IIpro", 3, 57600),
     "ptc2usb": ("PTC-IIusb", 3, 115200), "ptc3usb": ("PTC-IIIusb", 3, 115200),
-    "dr7400": ("P4dragon DR-7400", 4, 829440), "dr7800": ("P4dragon DR-7800", 4, 829440), "dr9400": ("PXdragon DR-9400", 4, 829440),
+    "dr7400": ("P4dragon DR-7400", 4, 829440), "dr7800": ("P4dragon DR-7800", 4, 829440), "dr9400": ("PXdragon DR-9400", 4, 2000000),
 }
-BAUDS = (115200, 829440, 57600, 38400, 19200, 9600)
+BAUDS = (115200, 829440, 2000000, 57600, 38400, 19200, 9600)
 CHANNEL = 31  # as Pat uses it
 CENTRE = 1500  # Hz, middle of the tones; this far below the channel the radio is tuned in USB
 WIDTH = {1: 500, 2: 500, 3: 2400, 4: 2400}  # Hz on the air
@@ -44,7 +44,7 @@ def check_settings(raw):
     if model and model not in MODELS:
         raise ValueError("invalid")
     level = number("level", 1, 4, 3)
-    return {"enabled": bool(raw.get("enabled")), "model": model, "port": valid_port(raw.get("port")), "baud": number("baud", 2400, 1_000_000, MODELS[model][2] if model else 57600),
+    return {"enabled": bool(raw.get("enabled")), "model": model, "port": valid_port(raw.get("port")), "baud": number("baud", 2400, 3_000_000, MODELS[model][2] if model else 57600),
             "level": min(level, MODELS[model][1]) if model else level, "psk": number("psk", 30, 3000, 140), "fsk": number("fsk", 30, 3000, 60)}
 
 
@@ -213,7 +213,8 @@ def _silence(port, baud, awake):
 
 def _probe(port, baud):
     """Find the modem at this port. Nothing is transmitted."""
-    speeds = list(dict.fromkeys([baud, *BAUDS]))
+    dragon = re.search(r"PXdragon.?9400", port, re.I)  # the name of the USB port
+    speeds = list(dict.fromkeys([*([2_000_000] if dragon else []), baud, *BAUDS]))
     # First only ENTER, at all baud rates. Then the harder way, in case a program has left the modem in hostmode.
     for speed, rouse in [(s, lambda line, s=s: _wake(line, 4 if s == baud else 2)) for s in speeds] + [(s, _standby) for s in speeds]:
         try:
@@ -230,7 +231,8 @@ def _probe(port, baud):
             names = [n.decode("latin-1").strip() for n in NAMES.findall(text)]
             lines = [" ".join("".join(chr(c) if 32 <= c < 127 else " " for c in part).split()) for part in re.split(rb"[\r\n]+", text)]
             lines = [part for part in lines if part and part.lower() not in ("version", "cmd:")]
-            return {"baud": speed, "name": max(names, key=len) if names else "", "text": lines[:6]}
+            # It pretends to be a PTC-IIpro, for old programs.
+            return {"baud": speed, "name": MODELS["dr9400"][0] if dragon else max(names, key=len) if names else "", "text": lines[:6]}
         finally:
             line.close()
     raise NoDevice("silent")

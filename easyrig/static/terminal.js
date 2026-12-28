@@ -13,7 +13,7 @@ if (modem) {
   document.title = "EasyRIG PACTOR";
   bar.hidden = false;
   document.getElementById("hint").textContent = t("ptTermN");
-  for (const b of new Set([modem.get("baud"), "829440", "115200", "57600", "38400", "19200", "9600"])) baud.add(new Option(b, b));
+  for (const b of new Set([modem.get("baud"), "2000000", "829440", "115200", "57600", "38400", "19200", "9600"])) baud.add(new Option(b, b));
   baud.value = modem.get("baud");
   baud.onchange = () => { modem.set("baud", baud.value); const old = ws; ws = null; term.reset(); if (old) { old.onclose = () => connect(); old.close(); } else connect(); term.focus(); };
 }
