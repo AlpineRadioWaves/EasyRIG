@@ -881,4 +881,5 @@ export default {
   e_imp_new: "더 새로운 버전의 파일입니다. 먼저 EasyRIG를 업데이트하세요.",
   thLight: "밝은 테마",
   thDark: "어두운 테마",
+  txSpace: "길게 누르기, 스페이스바로도 가능",
 };

@@ -881,4 +881,5 @@ export default {
   e_imp_new: "Plik pochodzi z nowszej wersji. Najpierw zaktualizuj EasyRIG.",
   thLight: "Jasny motyw",
   thDark: "Ciemny motyw",
+  txSpace: "Przytrzymać, także spacją",
 };

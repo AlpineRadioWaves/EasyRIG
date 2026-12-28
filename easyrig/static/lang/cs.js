@@ -881,4 +881,5 @@ export default {
   e_imp_new: "Soubor pochází z novější verze. Nejdřív prosím aktualizuj EasyRIG.",
   thLight: "Světlý vzhled",
   thDark: "Tmavý vzhled",
+  txSpace: "Podržet, také mezerníkem",
 };

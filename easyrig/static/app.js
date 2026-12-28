@@ -656,9 +656,9 @@ function meters() {
     return h("div.tx", null, h("span", null, name), h("div.track", null, b), v);
   }));
   live.push(() => {
-    receive.hidden = rig.ptt;
+    receive.classList.toggle("away", !!rig.ptt);
     send.firstChild.textContent = tx.on ? `${t("txOn")}: ${tx.user}` : t("localTx");
-    send.hidden = !rig.ptt;
+    send.classList.toggle("away", !rig.ptt);
     title.textContent = rig.caps.dual ? "S-Meter " + vfoName(rig.vfo) : "S-Meter";
     if (rig.s === null || rig.s === undefined || rig.ptt) return;
     const latched = store.get("peak") === "1", now = performance.now();
@@ -721,7 +721,7 @@ function vfos() {
 /** Microphone, transmit button, remaining time; after a stop the reason, which has to be confirmed. */
 function transmitBar() {
   const ready = h("button.b", { type: "button", onclick: () => (mic.on ? mic.stop() : mic.start()) });
-  const key = h("button.ptt", { type: "button", "aria-pressed": "false" }), latch = h("input", { type: "checkbox", checked: !!store.get("latch"), onchange: () => { mic.press(false); store.set("latch", latch.checked ? "1" : ""); update(); } });
+  const key = h("button.ptt", { type: "button", "aria-pressed": "false", title: t("txSpace"), "aria-keyshortcuts": "Space" }), latch = h("input", { type: "checkbox", checked: !!store.get("latch"), onchange: () => { mic.press(false); store.set("latch", latch.checked ? "1" : ""); update(); } });
   const bar = h("div"), left = h("strong.time"), reason = h("p"), alarm = h("div.alarm", { role: "alert" }, reason, h("button.b.main", { type: "button", onclick: () => command({ dev: "tx", cmd: "ack" }) }, t("txAck")));
   const halt = h("button.b.halt", { type: "button", onclick: () => { mic.press(false); command({ dev: "tx", cmd: "stop" }); } }, t("txHalt"));
   const gain = h("input", { type: "range", min: 0, max: 1, step: 0.01, value: mic.gain, "aria-label": t("txMic"), oninput: () => { mic.setGain(Number(gain.value)); store.set("mic", gain.value); } });
@@ -735,8 +735,8 @@ function transmitBar() {
   });
   const loose = () => { if (!latch.checked) mic.press(false); };
   for (const what of ["pointerup", "pointercancel", "lostpointercapture", "blur"]) key.addEventListener(what, loose);
-  key.addEventListener("keydown", (e) => { if (e.key !== " " && e.key !== "Enter") return; e.preventDefault(); if (!e.repeat) mic.press(latch.checked ? !mic.wanted : true); });
-  key.addEventListener("keyup", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); loose(); } });
+  key.addEventListener("keydown", (e) => { if (e.key !== "Enter") return; e.preventDefault(); if (!e.repeat) mic.press(latch.checked ? !mic.wanted : true); });
+  key.addEventListener("keyup", (e) => { if (e.key === "Enter") { e.preventDefault(); loose(); } });
   const timer = setInterval(() => {
     if (!key.isConnected) { clearInterval(timer); return; }
     bar.style.width = Math.max(0, Math.min(100, (mic.level + 50) * 2)) + "%";
@@ -754,7 +754,7 @@ function transmitBar() {
     press(key, mic.wanted);
     left.textContent = tx.on ? `${Math.floor(tx.left / 60)}:${String(tx.left % 60).padStart(2, "0")}` : "";
     left.classList.toggle("soon", tx.on && tx.left < 15);
-    halt.hidden = !tx.on || mic.wanted;
+    halt.classList.toggle("away", !tx.on || mic.wanted);
     alarm.hidden = !tx.stop;
     if (tx.stop) reason.textContent = t("stop_" + tx.stop.why) + (tx.stop.swr ? ` SWR ${tx.stop.swr.toLocaleString(lang, { maximumFractionDigits: 1 })}` : "");
   });
@@ -762,6 +762,33 @@ function transmitBar() {
 }
 window.addEventListener("blur", () => { if (!store.get("latch")) mic.press(false); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") mic.press(false); });
+
+/**
+ * The space bar is the PTT wherever there is a transmit button, no matter what was clicked last. It only stays a space
+ * inside of a text; an empty field, a callsign or a report needs none. It never moves a switch, those are for the mouse.
+ */
+const TYPING = "textarea, input:not([type=checkbox], [type=radio], [type=range], [type=button], [type=file])";
+const inText = (el) => el.matches?.(TYPING) && (!document.querySelector(".ptt") || !!document.querySelector("dialog[open]")
+  || (el.value !== "" && (!el.closest(".entry") || ["name", "qth", "comment"].includes(el.dataset.key))));
+let spaceHeld = false;
+const isSpace = (e) => e.key === " " && !e.ctrlKey && !e.altKey && !e.metaKey;
+document.addEventListener("keydown", (e) => {
+  if (!isSpace(e) || inText(e.target)) return;
+  const key = document.querySelector(".ptt"), open = document.querySelector("dialog[open], .langs [aria-expanded=true]");
+  if (!key || open) { if (e.target.matches?.("input[type=checkbox]")) e.preventDefault(); return; }
+  e.preventDefault();
+  e.stopPropagation();
+  if (e.repeat || key.disabled) return;
+  spaceHeld = true;
+  mic.press(store.get("latch") ? !mic.wanted : true);
+}, true);
+document.addEventListener("keyup", (e) => {
+  if (e.key !== " ") return;
+  // A button is clicked when the key is released, so this has to be stopped as well.
+  if (spaceHeld || (!inText(e.target) && document.querySelector(".ptt") && !document.querySelector("dialog[open], .langs [aria-expanded=true]")) || e.target.matches?.("input[type=checkbox]")) e.preventDefault();
+  if (spaceHeld && !store.get("latch")) mic.press(false);
+  spaceHeld = false;
+}, true);
 
 /** Usual filter width per mode in Hz, for a click on "Filter"; the nearest one the radio has is taken. */
 const USUAL = { USB: 2400, LSB: 2400, CW: 500, CWR: 500, RTTY: 500, RTTYR: 500, PKTUSB: 3000, PKTLSB: 3000, AM: 9000, AMN: 6000, FM: 16000, FMN: 9000, PKTFM: 16000, PKTFMN: 9000 };

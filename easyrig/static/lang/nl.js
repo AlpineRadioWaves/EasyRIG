@@ -881,4 +881,5 @@ export default {
   e_imp_new: "Het bestand komt van een nieuwere versie. Werk eerst EasyRIG bij.",
   thLight: "Licht thema",
   thDark: "Donker thema",
+  txSpace: "Ingedrukt houden, ook met de spatiebalk",
 };

@@ -1,5 +1,101 @@
 [
   {
+    "version": "0.32.1",
+    "date": "2026-12-28",
+    "notes": {
+      "de": [
+        "Leertaste = PTT, egal was zuletzt angeklickt wurde; nur mitten im Text bleibt sie ein Leerzeichen",
+        "Schalter lassen sich nur noch mit der Maus umlegen",
+        "Beim Senden springt das Transceiver-Panel nicht mehr"
+      ],
+      "en": [
+        "Space bar = PTT, no matter what was clicked last; only inside of a text it stays a space",
+        "Switches only react to the mouse",
+        "The transceiver panel no longer jumps when transmitting"
+      ],
+      "fr": [
+        "Barre d’espace = PTT, quel que soit le dernier clic ; elle reste une espace seulement dans les champs de texte",
+        "Les interrupteurs ne réagissent plus qu’à la souris",
+        "Le panneau du transceiver ne saute plus à l’émission"
+      ],
+      "es": [
+        "Barra espaciadora = PTT, sin importar el último clic; solo en los campos de texto sigue siendo un espacio",
+        "Los interruptores solo reaccionan al ratón",
+        "El panel del transceptor ya no salta al transmitir"
+      ],
+      "pt": [
+        "Barra de espaço = PTT, seja qual for o último clique; só nos campos de texto continua a ser um espaço",
+        "Os interruptores só reagem ao rato",
+        "O painel do transceptor já não salta ao emitir"
+      ],
+      "it": [
+        "Barra spaziatrice = PTT, qualunque sia l’ultimo clic; resta uno spazio solo nei campi di testo",
+        "Gli interruttori reagiscono solo al mouse",
+        "Il pannello del transceiver non salta più in trasmissione"
+      ],
+      "nl": [
+        "Spatiebalk = PTT, wat er ook het laatst is aangeklikt; alleen in tekstvelden blijft het een spatie",
+        "Schakelaars reageren alleen nog op de muis",
+        "Het transceiverpaneel verspringt niet meer bij het zenden"
+      ],
+      "da": [
+        "Mellemrumstast = PTT, uanset hvad der sidst blev klikket på; kun i tekstfelter er den et mellemrum",
+        "Kontakter reagerer kun på musen",
+        "Transceiverpanelet hopper ikke længere ved sending"
+      ],
+      "sv": [
+        "Mellanslag = PTT, oavsett vad som senast klickades; bara i textfält är det ett mellanslag",
+        "Reglagen reagerar bara på musen",
+        "Transceiverpanelen hoppar inte längre vid sändning"
+      ],
+      "nb": [
+        "Mellomromstast = PTT, uansett hva som sist ble klikket; bare i tekstfelt er den et mellomrom",
+        "Bryterne reagerer bare på musen",
+        "Transceiverpanelet hopper ikke lenger ved sending"
+      ],
+      "cs": [
+        "Mezerník = PTT bez ohledu na poslední kliknutí; jen v textových polích zůstává mezerou",
+        "Přepínače reagují jen na myš",
+        "Panel transceiveru při vysílání už neposkakuje"
+      ],
+      "pl": [
+        "Spacja = PTT bez względu na ostatnie kliknięcie; tylko w polach tekstowych pozostaje spacją",
+        "Przełączniki reagują tylko na mysz",
+        "Panel transceivera nie przeskakuje już przy nadawaniu"
+      ],
+      "hr": [
+        "Razmaknica = PTT bez obzira na zadnji klik; samo u poljima za tekst ostaje razmak",
+        "Prekidači reagiraju samo na miš",
+        "Ploča primopredajnika više ne skače pri odašiljanju"
+      ],
+      "hu": [
+        "Szóköz = PTT, bármire is kattintottál utoljára; csak a szövegmezőkben marad szóköz",
+        "A kapcsolók csak az egérre reagálnak",
+        "Az adó-vevő panel adáskor már nem ugrik"
+      ],
+      "ru": [
+        "Пробел = PTT независимо от последнего щелчка; только в текстовых полях остаётся пробелом",
+        "Переключатели реагируют только на мышь",
+        "Панель трансивера больше не прыгает при передаче"
+      ],
+      "zh": [
+        "空格键 = PTT，无论最后点击了什么；仅在文本框中仍为空格",
+        "开关只能用鼠标操作",
+        "发射时收发信机面板不再跳动"
+      ],
+      "ja": [
+        "スペースキー = PTT（最後のクリックに関係なく）。文字入力欄でのみ空白になります",
+        "スイッチはマウスでのみ操作可能",
+        "送信時にトランシーバーパネルが動かなくなりました"
+      ],
+      "ko": [
+        "스페이스바 = PTT, 마지막에 무엇을 클릭했든 동작; 텍스트 칸에서만 공백",
+        "스위치는 마우스로만 조작",
+        "송신할 때 송수신기 패널이 더 이상 움직이지 않음"
+      ]
+    }
+  },
+  {
     "version": "0.32.0",
     "date": "2026-12-28",
     "notes": {

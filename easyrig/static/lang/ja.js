@@ -881,4 +881,5 @@ export default {
   e_imp_new: "新しいバージョンのファイルです。先に EasyRIG を更新してください。",
   thLight: "ライトテーマ",
   thDark: "ダークテーマ",
+  txSpace: "押し続ける（スペースキーでも可）",
 };

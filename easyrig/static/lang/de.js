@@ -881,4 +881,5 @@ export default {
   e_imp_new: "Die Datei stammt von einer neueren Version. Bitte zuerst EasyRIG aktualisieren.",
   thLight: "Helle Darstellung",
   thDark: "Dunkle Darstellung",
+  txSpace: "Gedrückt halten, auch mit der Leertaste",
 };

@@ -79,12 +79,16 @@ input[type=checkbox]:disabled { opacity: .5; cursor: default; }
 .freq span[data-step] { cursor: ns-resize; border-radius: 4px; }
 .freq span[data-step]:hover { background: var(--raised); }
 .freq .lead { opacity: .3; }
-.meter { flex: 1 1 300px; max-width: 460px; min-height: 76px; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; }
+/* Both displays lie on top of each other and only one is visible, so nothing moves when transmitting begins. */
+.meter { flex: 1 1 300px; max-width: 460px; min-height: 76px; display: grid; align-items: end; }
+.meter > div, .meter > p { grid-area: 1 / 1; min-width: 0; }
 .track { height: 14px; background: var(--track); border-radius: 2px; overflow: hidden; }
 .track div { height: 100%; width: 0; }
 .scale { display: flex; justify-content: space-between; color: #aab1b7; }
 .big { font-size: 26px; }
 .tx { display: grid; grid-template-columns: 96px 1fr 60px; gap: 12px; align-items: center; }
+.meter .tx, .meter .keyed { font-size: 12px; line-height: 15px; }
+.meter .tx .track { height: 9px; }
 .tx strong { text-align: right; }
 .knobs { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 10px 16px; padding-top: 10px; border-top: 1px solid #30363c; }
 .knob > div { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 24px; white-space: nowrap; }

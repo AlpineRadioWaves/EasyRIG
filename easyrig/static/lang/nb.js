@@ -881,4 +881,5 @@ export default {
   e_imp_new: "Filen er fra en nyere versjon. Oppdater EasyRIG først.",
   thLight: "Lyst tema",
   thDark: "Mørkt tema",
+  txSpace: "Hold inne, også med mellomromstasten",
 };
