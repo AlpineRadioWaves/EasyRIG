@@ -21,7 +21,8 @@ SIGS = {"bota": "WWBOTA", "tota": "TOTA"}
 REFS = ("iota", "sota", "wwff", "pota", "bota", "tota", "ref")
 TEXT = list(FIELDS) + ["bota", "tota", "ref", "owner"]  # owner: the EasyRIG user, in the log of a club station
 ADIF_MODE = {"LSB": ("SSB", "LSB"), "USB": ("SSB", "USB"), "CWR": ("CW", ""), "RTTYR": ("RTTY", ""),
-             "AMN": ("AM", ""), "FMN": ("FM", ""), "FT4": ("MFSK", "FT4"), "FT2": ("MFSK", "FT2")}
+             "AMN": ("AM", ""), "FMN": ("FM", ""), "FT4": ("MFSK", "FT4"), "FT2": ("MFSK", "FT2"),
+             **{m: ("PSK", m) for m in ("PSK31", "PSK63", "PSK125", "QPSK31", "QPSK63")}}
 
 
 class LogError(ValueError):

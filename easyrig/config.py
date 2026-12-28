@@ -21,12 +21,14 @@ DEFAULTS = {
     "services": {"qrz": {"user": "", "password": ""}, "hamqth": {"user": "", "password": ""},
                  "wavelog": {"url": "", "key": "", "station": "", "stations": [], "auto": True, "stopped": ""},
                  "clublog": {"email": "", "password": "", "call": "", "key": "", "auto": True, "stopped": ""}},
-    "tx": {"enabled": False, "swr": 3.0, "seconds": 180, "power": 100, "rtty": 50, "bands": [b[0] for b in BANDS], "limits": True},
+    "tx": {"enabled": False, "swr": 3.0, "seconds": 180, "power": 100, "rtty": 50, "psk": 50, "bands": [b[0] for b in BANDS], "limits": True},
     "keyer": {"port": "", "line": "dtr"},  # for telegraphy
     "cw": {"texts": [], "speed": 20, "hang": 300},  # each user has his own
     "remote": {"enabled": False},  # access from outside the local network
     "rtty": {"baud": 45.45, "shift": 170, "low": 2125, "reverse": False, "afc": False},
     "rtty_texts": {"texts": []},  # each user has his own
+    "psk": {"mode": "BPSK31", "hz": 1000, "afc": True},
+    "psk_texts": {"texts": []},
     "ft": {"gain": 0.2, "hold": False, "auto": True, "first": False},
     "cluster": {"enabled": False, "host": "dxcluster.oevsv.at", "port": 7300, "call": "", "password": "", "age": 15},
     "winlink": {"call": "", "password": "", "folders": [], "contacts": [], "stations": {}, "number": 1},

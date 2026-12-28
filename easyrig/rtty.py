@@ -1,44 +1,19 @@
-"""Operating RTTY: what is received as text, sending text with two tones, and an invented band for the simulation.
-
-The tones go through the data mode of the radio like those of FT8, so tx.py with all its protections decides
-about every transmission. It ends when the text is over, or when the page that wrote it does not answer any more.
-"""
+"""Operating RTTY: what is received as text, sending text with two tones, and an invented band for the simulation. The rest is in textmode.py."""
 
 import array
-import asyncio
-import collections
-import logging
 import random
 import statistics
 import time
 
 from .baudot import BAUDS, LTRS, RATE, SHIFTS, Demodulator, Encoder, Modulator, clean, sound
-from .hamlib import RigError
-from .tasks import end
+from .textmode import HIGH, LOW, LOWER, MODES, TextMode
+from . import textmode
 
-log = logging.getLogger("easyrig.rtty")
-MODES = ("PKTLSB", "PKTUSB", "LSB", "USB")  # in which it can be sent
-LOWER = ("PKTLSB", "LSB", "RTTY")  # here the higher tone is the lower frequency on the air
-CHUNK, AHEAD = 640, 0.25
 SQUELCH = 0.7  # quality below which nothing is written
-KEEP, LONGEST = 6000, 1000  # characters that are kept, and that may wait for sending
-PATIENCE, QUIET = 3, 30  # seconds without the page, and without a key being touched in direct typing
-ALONE = 600  # seconds without anybody at the station, then the decoder stops
-LOW, HIGH = 300, 3000  # Hz of the sound
 
 
 def check_texts(raw):
-    """The texts of a user for F1 to F8; empty: the usual one."""
-    texts = []
-    for entry in (raw.get("texts") or [])[:8]:
-        name, text = " ".join(str(entry.get("name") or "").split())[:14], " ".join(str(entry.get("text") or "").split())[:300]
-        plain = text
-        for word in ("{MYCALL}", "{CALL}", "{RST}", "{NAME}", "{MYNAME}", "{MYQTH}", "{MYLOC}"):
-            plain = plain.replace(word, "")
-        if clean(plain) is None:
-            raise ValueError("rtty_char")
-        texts.append({"name": name, "text": text})
-    return {"texts": texts}
+    return textmode.check_texts(raw, clean, "rtty_char")
 
 
 def check_settings(raw):
@@ -56,23 +31,17 @@ def middle(offs):
     return round(best) if sum(abs(x - best) < 5 for x in offs) * 2 > len(offs) else None
 
 
-class Rtty:
-    def __init__(self, config, sim, rig, audio, sender, changed, present, gain, measure):
-        self.config, self.sim, self.rig, self.audio, self.sender, self.changed = config, sim, rig, audio, sender, changed
-        self.present, self.gain, self.measure = present, gain, measure  # is anybody there? level for sending; read the recording level
-        self.text, self.fresh, self.count = collections.deque(), [], 0  # [how many characters there were with these, sent by us?, characters]
-        self._task = self._sending = self._who = None
-        self._queue, self._cut, self._live, self._beat, self._touched = collections.deque(), False, False, 0.0, 0.0
-        self._fine = (0, 0)  # after a click on a signal: how often it is still corrected, and until when
-        c = config["rtty"]
-        self.world = World(self.tones) if sim else None
-        self.state = {"on": False, **{k: c[k] for k in ("baud", "shift", "reverse", "afc", "low")}, "mark": 0, "space": 0, "signal": False, "off": None, "sending": False, "live": False, "waiting": 0, "user": "", "note": ""}
-        self._place()
+class Rtty(TextMode):
+    key, fields, wanted = "rtty", ("baud", "shift", "reverse", "afc", "low"), MODES
+    clean = staticmethod(clean)
 
-    def _put(self, **values):
-        if any(self.state.get(k) != v for k, v in values.items()):
-            self.state.update(values)
-            self.changed.set()
+    def __init__(self, *args):
+        super().__init__(*args)
+        self._fine = (0, 0)  # after a click on a signal: how often it is still corrected, and until when
+        self.world = World(self.tones) if self.sim else None
+        self.state.update(mark=0, space=0)
+        self._machine, self._known, self._held, self._looked, self._offs = None, None, "", 0.0, []
+        self._placed()
 
     def tones(self):
         """(mark, space) in the sound: on the air mark is the higher one, in the lower sideband that turns round."""
@@ -80,196 +49,66 @@ class Rtty:
         low, high = s["low"], s["low"] + s["shift"]
         return (low, high) if (self.rig.state["mode"] in LOWER) != s["reverse"] else (high, low)
 
-    def _place(self):
+    def _placed(self):
         mark, space = self.tones()
         self._put(mark=mark, space=space)
 
-    def _keep(self):
-        self.config["rtty"] = {k: self.state[k] for k in ("baud", "shift", "reverse", "afc", "low")}
-        self.config.save()
+    def _pause(self):
+        self._machine = None
 
-    async def stop(self):
-        self._cut = True
-        await end(self._sending)
-        await self._monitor(False)
+    def _told(self, text):
+        self.world.told(text, self.state["low"])
 
-    # -- commands -----------------------------------------------------------
-
-    async def command(self, who, user, msg):
-        """Returns an error word or ''."""
-        kind, value = msg.get("cmd"), msg.get("value")
-        if kind == "beat":
-            if who is self._who:
-                self._beat = time.monotonic()
-            return ""
-        try:
-            return await getattr(self, "_do_" + str(kind))(who, user, value, msg) or ""
-        except (AttributeError, ValueError, TypeError, KeyError):
-            log.info("rtty command: %s", str(msg)[:200])
-            return "invalid"
-
-    async def _do_monitor(self, who, user, value, msg):
-        await self._monitor(bool(value))
-
-    async def _do_set(self, who, user, value, msg):
-        """One or some of baud, shift, low, reverse, afc."""
-        if self.state["sending"]:
-            return "transmitting"
-        new = {k: self.state[k] for k in ("baud", "shift", "reverse", "afc", "low")}
-        new.update({k: v for k, v in value.items() if k in new})
+    def check(self, new, msg):
         new["low"] = max(LOW, min(HIGH - int(new["shift"]), round(float(new["low"]))))
         self._fine = (3, time.monotonic() + 20) if msg.get("fine") else (0, 0)
-        self._put(**check_settings(new))
-        self._place()
-        self._keep()
+        return check_settings(new)
 
     async def _do_mode(self, who, user, value, msg):
-        """To the data mode of the radio. What was just heard in its own RTTY mode stays in the same place."""
-        modes, now = self.rig.caps["modes"] if self.rig.caps else [], self.rig.state["mode"]
-        wanted = next((m for m in MODES if m in modes), None)
-        if not wanted:
-            return "rtty_mode"
-        if now in ("RTTY", "RTTYR"):  # there the radio shows the frequency of mark
+        """What was just heard in the radio's own RTTY mode stays in the same place."""
+        modes = self.rig.caps["modes"] if self.rig.caps else []
+        wanted = next((m for m in self.wanted if m in modes), None)
+        if wanted and self.rig.state["mode"] in ("RTTY", "RTTYR"):  # there the radio shows the frequency of mark
             mark = self.state["low"] if wanted in LOWER else -self.state["low"] - self.state["shift"]
             word = await self.rig.command({"cmd": "freq", "value": self.rig.state["freq"] + mark})
             if word:
                 return word
-        return await self.rig.command({"cmd": "mode", "value": wanted})
+        return await super()._do_mode(who, user, value, msg)
 
-    async def _do_send(self, who, user, value, msg):
-        """A text. live: more follows character by character until "over"."""
-        text = clean(value or "")
-        if text is None:
-            return "rtty_char"
-        live = msg.get("live") is True
-        if not text and not live:
-            return ""
-        if self.state["sending"]:
-            if who is not self._who:
-                return "transmitting"
-            if len(self._queue) + len(text) > LONGEST:
-                return "rtty_long"
-            self._queue += text
-            self._touched = time.monotonic()
-            self._put(waiting=len(self._queue))
-            return ""
-        if len(text) > LONGEST:
-            return "rtty_long"
-        if self._sending and not self._sending.done():
-            return "transmitting"
-        before = self.rig.state["levels"].get("RFPOWER")
-        self._put(note="")
-        word = await self.sender.press(self, user, data=MODES, power=self.config["tx"].get("rtty", 50))
-        if word:
-            return "rtty_mode" if word == "ft_mode" else word
-        self._queue, self._cut, self._live, self._who = collections.deque(text), False, live, who
-        self._beat = self._touched = time.monotonic()
-        self._put(sending=True, live=live, user=user, waiting=len(text))
-        self._sending = asyncio.ensure_future(self._transmit(before))
-
-    async def _do_over(self, who, user, value, msg):
-        """Direct typing: end when everything has been sent."""
-        if who is self._who:
-            self._live = False
-            self._put(live=False)
-
-    def cut(self):
-        """Somebody or something else ended the transmission."""
-        self._cut = True
-
-    def gone(self, who):
-        if who is self._who:
-            self._cut = True
-
-    # -- text -------------------------------------------------------------------
-
-    def _write(self, sent, text):
-        self.count += len(text)
-        last = self.fresh[-1] if self.fresh else None
-        if last and last[1] == sent:
-            last[0], last[2] = self.count, last[2] + text
-        else:
-            self.fresh.append([self.count, sent, text])
-        if self.text and self.text[-1][1] == sent and len(self.text[-1][2]) < 200:
-            self.text[-1][0], self.text[-1][2] = self.count, self.text[-1][2] + text
-        else:
-            self.text.append([self.count, sent, text])
-        while sum(len(t[2]) for t in self.text) > KEEP:
-            self.text.popleft()
-        self.changed.set()
-
-    # -- receiving ------------------------------------------------------------
-
-    async def _monitor(self, on):
-        if on == self.state["on"]:
+    def _hear(self, samples, now):
+        s = self.state
+        wanted = (s["mark"], s["space"], s["baud"])
+        if not self._machine or self._known[2] != wanted[2] or abs(self._known[0] - wanted[0]) + abs(self._known[1] - wanted[1]) > 80:  # another signal: what is known about the old one does not count
+            self._machine, self._held = Demodulator(*wanted), ""
+            self._offs = []
+        elif self._known != wanted:
+            self._machine.tune(*wanted[:2])
+            self._offs = []
+        self._known = wanted
+        for char, quality in self._machine.feed(samples):
+            if quality < SQUELCH:
+                self._held = (self._held + char)[-4:] if quality > 0.6 else ""  # the first characters of a signal, before it is sure
+            elif char not in "\r\0\7":
+                self._write(False, self._held.translate({13: None, 0: None, 7: None}) + char)
+                self._held = ""
+        self._put(signal=self._machine.quality >= SQUELCH)
+        off = self._machine.offset()
+        self._offs = self._offs + [off] if off is not None else self._offs[1:]
+        if now - self._looked < 0.4:
             return
-        self._put(on=on, signal=False, off=None)
-        if on:
-            self._task = asyncio.ensure_future(self._listen())
-            await self.measure()
+        # A single value is off quite often, the middle one of ten is right to about one Hertz.
+        self._looked, off, self._offs = now, middle(self._offs), []
+        self._put(off=off)
+        if off is None or abs(off) < 2:
+            return
+        times, until = self._fine
+        if times and now < until:
+            self._fine = (times - 1, until)
+        elif s["afc"]:
+            off = max(-3, min(3, off))  # follows slowly, somebody else beside it must not pull it away
         else:
-            task, self._task = self._task, None
-            await end(task)
-
-    async def _listen(self):
-        queue, s = self.audio.listen(), self.state
-        machine, known, seen, held, looked, offs = None, None, time.monotonic(), "", 0.0, []
-        try:
-            while True:
-                channels, data = await queue.get()
-                if self.sim and not self.audio.scene:
-                    self.audio.scene = self.world.scene
-                now = time.monotonic()
-                if self.present():
-                    seen = now
-                elif now - seen > ALONE:
-                    asyncio.ensure_future(self._monitor(False))
-                    return
-                if self.sender.state["on"]:  # the radio may play what we send ourselves
-                    machine = None
-                    continue
-                samples = array.array("h", data)
-                if channels == 2:
-                    samples = samples[self.rig.main_ear()::2]
-                self._place()
-                wanted = (s["mark"], s["space"], s["baud"])
-                if not machine or known[2] != wanted[2] or abs(known[0] - wanted[0]) + abs(known[1] - wanted[1]) > 80:  # another signal: what is known about the old one does not count
-                    machine, held = Demodulator(*wanted), ""
-                    offs = []
-                elif known != wanted:
-                    machine.tune(*wanted[:2])
-                    offs = []
-                known = wanted
-                for char, quality in machine.feed(samples):
-                    if quality < SQUELCH:
-                        held = (held + char)[-4:] if quality > 0.6 else ""  # the first characters of a signal, before it is sure
-                    elif char not in "\r\0\7":
-                        self._write(False, held.translate({13: None, 0: None, 7: None}) + char)
-                        held = ""
-                self._put(signal=machine.quality >= SQUELCH)
-                off = machine.offset()
-                offs = offs + [off] if off is not None else offs[1:]
-                if now - looked < 0.4:
-                    continue
-                # A single value is off quite often, the middle one of ten is right to about one Hertz.
-                looked, off, offs = now, middle(offs), []
-                self._put(off=off)
-                if off is None or abs(off) < 2:
-                    continue
-                times, until = self._fine
-                if times and now < until:
-                    self._fine = (times - 1, until)
-                elif s["afc"]:
-                    off = max(-3, min(3, off))  # follows slowly, somebody else beside it must not pull it away
-                else:
-                    continue
-                self._put(low=max(LOW, min(HIGH - s["shift"], s["low"] + off)))
-        finally:
-            if self.world and self.audio.scene == self.world.scene:
-                self.audio.scene = None
-            await self.audio.leave(queue)
-
-    # -- sending ------------------------------------------------------------------
+            return
+        self._put(low=max(LOW, min(HIGH - s["shift"], s["low"] + off)))
 
     def _pieces(self):
         """The sound of the transmission, character by character as it is needed."""
@@ -284,57 +123,12 @@ class Rtty:
                 self._put(waiting=len(self._queue))
                 self._touched = time.monotonic()
                 yield sum((wave.code(code) for code in encoder.codes(char)), array.array("h"))
-            elif self._live and time.monotonic() - self._touched < QUIET:
+            elif self._live and time.monotonic() - self._touched < textmode.QUIET:
                 encoder.figures = False
                 yield wave.code(LTRS)  # keeps the others in step
             else:
                 break
         yield wave.steady(0.12)
-
-    async def _transmit(self, before):
-        loop, text = asyncio.get_running_loop(), []
-        begun, sent, left, note = loop.time(), 0, array.array("h"), ""
-        self._write(True, "\n")
-        try:
-            for piece in self._pieces():
-                left += piece
-                while len(left) >= CHUNK and not self._cut:
-                    if time.monotonic() - self._beat > PATIENCE:
-                        self._cut, note = True, "rtty_gone"  # whoever wrote it cannot stop it any more
-                        break
-                    gain = self.gain()
-                    self.sender.audio(self, array.array("h", [int(v * gain) for v in left[:CHUNK]]).tobytes())
-                    del left[:CHUNK]
-                    sent += CHUNK
-                    await asyncio.sleep(max(0, begun + sent / RATE - AHEAD - loop.time()))
-                if self._cut:
-                    break
-            if not self._cut:
-                self.sender.audio(self, array.array("h", [int(v * self.gain()) for v in left]).tobytes())
-                sent += len(left)
-                await asyncio.sleep(max(0, begun + sent / RATE + 0.15 - loop.time()))
-            text = [t[2] for t in self.text if t[1]][-3:]
-        except Exception:
-            log.exception("sending")
-        finally:
-            whole = not self._cut
-            await self.sender.release(self)
-            self._queue.clear()
-            self._who = None
-            self._write(True, "\n")
-            self._put(sending=False, live=False, waiting=0, user="", note=note)
-            await self._power(before)
-        if self.sim and whole:
-            self.world.told("".join(text), self.state["low"])
-
-    async def _power(self, before):
-        """The power that was set before, it is only lower for RTTY."""
-        now = self.rig.state["levels"].get("RFPOWER")
-        if before is not None and now is not None and now < before - 0.005:
-            try:
-                await self.rig.command({"cmd": "level", "name": "RFPOWER", "value": before})
-            except (RigError, OSError, RuntimeError, AttributeError) as err:
-                log.warning("power: %s", err)
 
 
 # -- an invented band for the simulation -------------------------------------------

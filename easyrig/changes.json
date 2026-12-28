@@ -1,5 +1,65 @@
 [
   {
+    "version": "0.36.0",
+    "date": "2026-12-28",
+    "notes": {
+      "de": [
+        "Neuer Tab PSK zwischen FT8 und RTTY: PSK31, 63 und 125, QPSK, Liste aller Signale, Phasenanzeige, eigene Leistungsgrenze"
+      ],
+      "en": [
+        "New tab PSK between FT8 and RTTY: PSK31, 63 and 125, QPSK, list of all signals, phase display, its own power limit"
+      ],
+      "fr": [
+        "Nouvel onglet PSK entre FT8 et RTTY : PSK31, 63 et 125, QPSK, liste de tous les signaux, affichage de phase, sa propre limite de puissance"
+      ],
+      "es": [
+        "Nueva pestaña PSK entre FT8 y RTTY: PSK31, 63 y 125, QPSK, lista de todas las señales, indicador de fase, su propio límite de potencia"
+      ],
+      "pt": [
+        "Novo separador PSK entre FT8 e RTTY: PSK31, 63 e 125, QPSK, lista de todos os sinais, indicador de fase, limite de potência próprio"
+      ],
+      "it": [
+        "Nuova scheda PSK tra FT8 e RTTY: PSK31, 63 e 125, QPSK, elenco di tutti i segnali, indicatore di fase, un proprio limite di potenza"
+      ],
+      "nl": [
+        "Nieuw tabblad PSK tussen FT8 en RTTY: PSK31, 63 en 125, QPSK, lijst van alle signalen, faseweergave, een eigen vermogensgrens"
+      ],
+      "da": [
+        "Ny fane PSK mellem FT8 og RTTY: PSK31, 63 og 125, QPSK, liste over alle signaler, fasevisning, egen effektgrænse"
+      ],
+      "sv": [
+        "Ny flik PSK mellan FT8 och RTTY: PSK31, 63 och 125, QPSK, lista över alla signaler, fasvisning, egen effektgräns"
+      ],
+      "nb": [
+        "Ny fane PSK mellom FT8 og RTTY: PSK31, 63 og 125, QPSK, liste over alle signaler, fasevisning, egen effektgrense"
+      ],
+      "cs": [
+        "Nová záložka PSK mezi FT8 a RTTY: PSK31, 63 a 125, QPSK, seznam všech signálů, zobrazení fáze, vlastní omezení výkonu"
+      ],
+      "pl": [
+        "Nowa zakładka PSK między FT8 a RTTY: PSK31, 63 i 125, QPSK, lista wszystkich sygnałów, wskaźnik fazy, własne ograniczenie mocy"
+      ],
+      "hr": [
+        "Nova kartica PSK između FT8 i RTTY: PSK31, 63 i 125, QPSK, popis svih signala, prikaz faze, vlastito ograničenje snage"
+      ],
+      "hu": [
+        "Új PSK lap az FT8 és az RTTY között: PSK31, 63 és 125, QPSK, az összes jel listája, fáziskijelző, saját teljesítményhatár"
+      ],
+      "ru": [
+        "Новая вкладка PSK между FT8 и RTTY: PSK31, 63 и 125, QPSK, список всех сигналов, индикатор фазы, собственное ограничение мощности"
+      ],
+      "zh": [
+        "FT8 与 RTTY 之间新增 PSK 标签页：PSK31、63、125 和 QPSK，所有信号列表，相位显示，独立功率限制"
+      ],
+      "ja": [
+        "FT8 と RTTY の間に PSK タブを追加：PSK31・63・125、QPSK、全信号の一覧、位相表示、専用の出力制限"
+      ],
+      "ko": [
+        "FT8과 RTTY 사이에 PSK 탭 추가: PSK31, 63, 125, QPSK, 모든 신호 목록, 위상 표시, 별도 출력 제한"
+      ]
+    }
+  },
+  {
     "version": "0.35.1",
     "date": "2026-12-28",
     "notes": {

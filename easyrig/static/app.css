@@ -355,7 +355,24 @@ dialog .entry.first { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .rtext .call { all: unset; cursor: pointer; color: var(--accent); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .rtext .call:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .rtext .sent .call { color: inherit; }
-.rtype.i { min-height: 92px; height: 92px; resize: none; text-transform: uppercase; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.rtype.upper { text-transform: uppercase; }
+.rtype.i { min-height: 92px; height: 92px; resize: none; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.pskmark { position: absolute; top: 0; bottom: 0; min-width: 6px; box-sizing: border-box; border: solid #6fd08c; border-width: 0 2px; background: rgba(111, 208, 140, .12); pointer-events: none; }
+.pskmark b { position: absolute; top: 3px; left: calc(100% + 6px); font-size: 11px; line-height: 14px; padding: 0 3px; border-radius: 3px; color: #6fd08c; background: rgba(11, 13, 16, .7); }
+.psklist { height: 178px; overflow-y: auto; overflow-x: hidden; }
+.psklist table { width: 100%; min-width: 0; table-layout: fixed; border-collapse: collapse; }
+.psklist th, .psklist td { padding: 4px 8px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--line); }
+.psklist th { position: sticky; top: 0; background: var(--panel); font-weight: 400; }
+.psklist th:first-child { width: 48px; }
+.psklist th:nth-child(2) { width: 110px; }
+.psklist tbody tr { cursor: pointer; }
+.psklist tbody tr:hover, .psklist tr.here { background: var(--raised); }
+.psklist tr.cq { box-shadow: inset 3px 0 0 var(--good); }
+.psklist tr.gone { opacity: .55; }
+.psklist .text { overflow: hidden; font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; direction: rtl; text-align: left; text-overflow: ellipsis; }
+.psklist .text span { direction: ltr; unicode-bidi: isolate; }
+.psklist .call { all: unset; cursor: pointer; font-weight: 700; color: var(--accent); }
+.psklist .call:focus-visible, .psklist tr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .rtype.i::placeholder { text-transform: none; }
 .rgo { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; }
 .cwpad select { width: auto; height: 32px; }

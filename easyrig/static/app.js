@@ -7,6 +7,7 @@ import { LAND, BORDERS } from "/static/world.js";
 import { cwPage } from "/static/cw.js";
 import { guidePage } from "/static/guide.js";
 import { rttyPage } from "/static/rtty.js";
+import { pskPage } from "/static/psk.js";
 import { winlinkPage, winlinkCard, modemCards, formsCard } from "/static/winlink.js";
 
 // -- helpers ---------------------------------------------------------------
@@ -86,7 +87,7 @@ async function api(method, path, body) {
 // -- state -----------------------------------------------------------------
 
 const app = document.getElementById("app");
-const rig = {}, rotor = {}, antenna = {}, sdr = {}, tx = {}, cluster = {}, ft = {}, winlink = {}, cw = {}, rtty = {};
+const rig = {}, rotor = {}, antenna = {}, sdr = {}, tx = {}, cluster = {}, ft = {}, winlink = {}, cw = {}, rtty = {}, psk = {};
 let spots = [], newest = 0; // of the DX cluster
 let me = {}, tab = "station", live = [], socket = null, connected = false, capsKey = "", ticker = null;
 let message = "", messageOf = "rig", messageTimer = 0, draft = {};
@@ -193,7 +194,10 @@ function connect() {
     Object.assign(winlink, data.winlink);
     Object.assign(cw, data.cw);
     Object.assign(rtty, data.rtty);
+    Object.assign(psk, data.psk);
     if (data.rtty_text) rttyText?.(data.rtty_text);
+    if (data.psk_text) pskText?.(data.psk_text);
+    if (data.psk_signals || data.psk_phase) pskNews?.(data);
     if (data.lines) { ftLines = [...ftLines, ...data.lines].slice(-400); ftNew?.(data.lines); }
     askLog();
     if (data.spots) { spots = [...data.spots.reverse(), ...spots].slice(0, 1000); newSpots?.(); }
@@ -218,7 +222,7 @@ function connect() {
 // -- frame -----------------------------------------------------------------
 
 function tabs() {
-  return [["station", t("phone")], ["cw", "CW"], ["digital", "FT8 / FT4 / FT2"], ["rtty", "RTTY"], ["winlink", "Winlink"], ["cluster", "DX-Cluster"],
+  return [["station", t("phone")], ["cw", "CW"], ["digital", "FT8 / FT4 / FT2"], ["psk", "PSK"], ["rtty", "RTTY"], ["winlink", "Winlink"], ["cluster", "DX-Cluster"],
     ["xota", "xOTA"], ["weather", t("wx")], ["log", t("logbook")], ["settings", t("settings")], ["about", "ABOUT"]];
 }
 
@@ -320,7 +324,7 @@ function draw() {
   live = [];
   document.documentElement.lang = lang === "zh" ? "zh-Hans" : lang; // decides which form of a character is drawn
   receiver.canvas = null;
-  newSpots = ftNew = rttyText = receiver.tap = null;
+  newSpots = ftNew = rttyText = pskText = pskNews = receiver.tap = null;
   setTimeout(() => receiver.watch(!!receiver.tap && !!me.login));
   if (mic.wanted && !store.get("latch")) mic.press(false);
   const watched = spectrum.wanted;
@@ -328,7 +332,7 @@ function draw() {
   setTimeout(() => { if (watched && !spectrum.wanted) spectrum.close(); });
   if (!me.login) { receiver.on && receiver.stop(); app.replaceChildren(...gate()); return; }
   if (me.guide && tab !== "guide") { tab = "guide"; guide = { step: 0 }; }
-  const pages = { station: stationPage, cw: morsePage, digital: digitalPage, rtty: rttyTab, cluster: clusterPage, log: logPage, weather: weatherPage, xota: xotaPage, winlink: mailPage, settings: settingsPage, about: aboutPage, guide: assistant };
+  const pages = { station: stationPage, cw: morsePage, digital: digitalPage, psk: pskTab, rtty: rttyTab, cluster: clusterPage, log: logPage, weather: weatherPage, xota: xotaPage, winlink: mailPage, settings: settingsPage, about: aboutPage, guide: assistant };
   const status = h("span");
   live.push(() => { status.textContent = `${rig.name || "Transceiver"} ${t("st_" + (rig.status || "connecting"))}`; });
   const picker = languagePicker();
@@ -1142,7 +1146,7 @@ function antennaPanel() {
   return h("section.panel.tight", { "aria-label": antenna.name }, h("div.row.apart", null, h("h2", null, antenna.name), at), off, body, panelNote("antenna"));
 }
 
-const LOG_MODES = ["LSB", "USB", "CW", "AM", "FM", "RTTY", "FT8", "FT4", "FT2", "PSK31", "SSTV", "JS8", "DMR", "C4FM", "DSTAR"];
+const LOG_MODES = ["LSB", "USB", "CW", "AM", "FM", "RTTY", "FT8", "FT4", "FT2", "PSK31", "PSK63", "PSK125", "QPSK31", "QPSK63", "SSTV", "JS8", "DMR", "C4FM", "DSTAR"];
 const REFS = ["iota", "sota", "wwff", "pota", "bota", "tota"];
 /** The radio's mode as the log knows it; DATA does not say which digital mode it is. */
 const logMode = () => ({ CWR: "CW", RTTYR: "RTTY", AMN: "AM", FMN: "FM" }[rig.mode] || (LOG_MODES.includes(rig.mode) ? rig.mode : ""));
@@ -1228,9 +1232,9 @@ function logPanels() {
     day.value = now.slice(0, 10).split("-").reverse().join(".");
     clock.value = now.slice(11, 19);
     if (!draft.khz && document.activeElement !== freq) freq.value = online ? (sending().freq / 1000).toFixed(2) : "";
-    if (!draft.mode) mode.value = tab === "rtty" ? "RTTY" : online ? logMode() : "";
+    if (!draft.mode) mode.value = tab === "rtty" ? "RTTY" : tab === "psk" && psk.mode ? psk.mode.replace(/^B/, "") : online ? logMode() : "";
     band.value = !draft.khz && online && !rig.split ? rig.band || "" : bandOf(Number(freq.value.replace(",", ".")));
-    const usual = ["CW", "RTTY", "PSK31"].includes(mode.value) ? "599" : ["FT8", "FT4", "FT2", "JS8"].includes(mode.value) ? "" : "59";
+    const usual = /^(CW|RTTY|Q?PSK\d+)$/.test(mode.value) ? "599" : ["FT8", "FT4", "FT2", "JS8"].includes(mode.value) ? "" : "59";
     for (const key of Object.keys(rst)) if (draft[key] === undefined) rst[key].value = usual;
   });
 
@@ -1707,7 +1711,7 @@ function clusterPage() {
 // -- FT8, FT4, FT2 -----------------------------------------------------------
 
 const SLOT = { FT8: 15, FT4: 7.5, FT2: 3.75 }, WIDE = { FT8: 50, FT4: 83, FT2: 167 };
-let rttyText = null;
+let rttyText = null, pskText = null, pskNews = null;
 let ftLines = [], ftNew = null, ftFrom = 0, worked = { countries: new Set(), calls: new Set(), places: null };
 const ftDo = (cmd, value) => command({ dev: "ft", cmd, value, log: logNow().id });
 const digits = (ms) => new Date(ms).toISOString().slice(11, 19).replaceAll(":", "");
@@ -1716,11 +1720,15 @@ const loadWorked = async () => {
 };
 
 /** Both levels, below the UltraBeam: for FT8 and RTTY. */
-function levelPanel(listening, sending) {
+function levelPanel(listening, sending, soft) {
   const heard = h("div"), alc = h("div"), alcText = h("strong"), rxText = h("strong");
   const slide = (key, max) => { const wanted = hold("ft" + key), s = h("input", { type: "range", min: 0, max, step: max / 100, "aria-label": t(key === "gain" ? "ftTxL" : "ftSlotRx"), oninput: () => wanted.send(() => ({ dev: "ft", cmd: key, value: Number(s.value), log: logNow().id })) }); live.push(() => { if (!wanted.active() && ft[key] !== null) s.value = ft[key]; }); return s; };
   const capture = slide("capture", 100);
+  const note = h("p.hint", { role: "status" });
   live.push(() => {
+    const loud = soft && sending() && rig.meters?.ALC > 0.1;
+    note.textContent = t(loud ? "tkAlc" : "ftLvlN");
+    note.className = loud ? "hint warn" : "hint";
     capture.hidden = ft.capture === null;
     const db = listening() ? receiver.peak : -100, a = (rig.meters?.ALC || 0) * 100;
     heard.style.width = Math.max(0, Math.min(100, (db + 60) / 0.6)) + "%";
@@ -1731,7 +1739,7 @@ function levelPanel(listening, sending) {
     alcText.textContent = sending() ? `ALC ${Math.round(a)} %` : "";
   });
   return h("section.panel.tight", null, h("h2", null, t("ftLevels")), h("div.knob", null, h("div", null, h("span", null, t("ftSlotRx")), rxText), capture, h("div.track", null, heard)),
-    h("div.knob", null, h("div", null, h("span", null, t("ftTxL")), alcText), slide("gain", 1), h("div.track", null, alc)), h("p.hint", null, t("ftLvlN")));
+    h("div.knob", null, h("div", null, h("span", null, t("ftTxL")), alcText), slide("gain", 1), h("div.track", null, alc)), note);
 }
 
 function digitalPage() {
@@ -1884,13 +1892,16 @@ function askLog() {
 
 // -- RTTY --------------------------------------------------------------------
 
-function rttyTab() {
-  const page = rttyPage({ h, t, api, fail, store, rig, tx, rtty, me, press, command, powerKnob, txLeft, options, receiver, update, lang, draft: () => draft, mine: () => logNow().call || me.station.call || "", live: (f) => live.push(f),
-    here: () => tab === "rtty" && me.login, onText: (f) => { rttyText = f; }, note: () => (messageOf === "rtty" ? message : "") });
+/** RTTY and PSK are built alike. */
+function talkTab(id, state, build, more) {
+  const page = build({ h, t, api, fail, store, rig, tx, [id]: state, me, press, command, powerKnob, txLeft, options, receiver, update, lang, draft: () => draft, mine: () => logNow().call || me.station.call || "", live: (f) => live.push(f),
+    here: () => tab === id && me.login, note: () => (messageOf === id ? message : ""), ...more });
   const aside = side();
-  aside.append(levelPanel(() => rtty.on, () => rtty.sending));
+  aside.append(levelPanel(() => state.on, () => state.sending, id === "psk"));
   return [h("main", null, rigPanel(null, null, page.knobs), page.top, page.under, logPanels()), aside];
 }
+const rttyTab = () => talkTab("rtty", rtty, rttyPage, { onText: (f) => { rttyText = f; } });
+const pskTab = () => talkTab("psk", psk, pskPage, { onText: (f) => { pskText = f; }, onNews: (f) => { pskNews = f; } });
 
 // -- logbook ---------------------------------------------------------------
 
@@ -2336,7 +2347,7 @@ function soundCard(s) {
 
 function txCard(s) {
   const c = s.tx, tick = (value) => h("input", { type: "checkbox", checked: value }), on = tick(c.enabled), limits = tick(c.limits);
-  const number = (value, min, max, step = 1) => h("input.i", { type: "number", value, min, max, step, required: true }), swr = number(c.swr, 1.5, 5, 0.1), time = number(Math.round(c.seconds / 6) / 10, 0, 60, "any"), endless = h("p.warn", null, t("txEndless")), power = number(c.power, 1, 100), slow = number(c.rtty ?? 50, 1, 100);
+  const number = (value, min, max, step = 1) => h("input.i", { type: "number", value, min, max, step, required: true }), swr = number(c.swr, 1.5, 5, 0.1), time = number(Math.round(c.seconds / 6) / 10, 0, 60, "any"), endless = h("p.warn", null, t("txEndless")), power = number(c.power, 1, 100), slow = number(c.rtty ?? 50, 1, 100), soft = number(c.psk ?? 50, 1, 100);
   time.addEventListener("input", () => update());
   const bands = BANDS.map(([name]) => [name, tick(c.bands.includes(name))]), region = h("p"), warn = h("p.warn");
   live.push(() => {
@@ -2347,9 +2358,9 @@ function txCard(s) {
     warn.hidden = !warn.textContent;
   });
   return card(t("tTx"), t("save"), async () => {
-    s.tx = await api("PUT", "tx", { enabled: on.checked, swr: swr.value, seconds: time.value === "" ? "" : Math.round(Number(time.value) * 60), power: power.value, rtty: slow.value, limits: limits.checked, bands: bands.filter(([, b]) => b.checked).map(([name]) => name) });
+    s.tx = await api("PUT", "tx", { enabled: on.checked, swr: swr.value, seconds: time.value === "" ? "" : Math.round(Number(time.value) * 60), power: power.value, rtty: slow.value, psk: soft.value, limits: limits.checked, bands: bands.filter(([, b]) => b.checked).map(([name]) => name) });
   }, h("label.row", null, on, t("txAllow")), h("p", null, t("txN")), warn,
-  h("div.fields", null, field(t("txSwr"), swr), field(t("txTime"), time), field(t("txPower"), power), field(t("txRtty"), slow)), endless, h("p", null, t("txSwrN")),
+  h("div.fields", null, field(t("txSwr"), swr), field(t("txTime"), time), field(t("txPower"), power), field(t("txRtty"), slow), field(t("txPsk"), soft)), endless, h("p", null, t("txSwrN")),
   h("h2", null, t("txBands")), h("div.row.ticks", null, bands.map(([name, b]) => h("label.row", null, b, name))), h("p", null, t("txBandsN")),
   h("label.row", null, limits, t("txLimits")), region, h("p", null, t("txLimitsN")), h("h2", null, "Yaesu FTDX10, FTDX101"), h("p", null, t("txFtdx10")));
 }
@@ -2659,7 +2670,7 @@ function exportCard() {
 
 /** Takes over a file from exportCard(): first shows what is in it, then asks for the password. */
 function importCard() {
-  const names = { rig: "Transceiver", rotor: "Rotor", ant: t("antenna"), snd: t("tSnd"), tx: t("tTx"), cw: "CW", ft: "FT8", me: t("myStation"), third: "Third Party Integration", wl: "Winlink", modems: "Modems", dx: "DX-Cluster", club: t("users"), mail: t("mailT") };
+  const names = { rig: "Transceiver", rotor: "Rotor", ant: t("antenna"), snd: t("tSnd"), tx: t("tTx"), cw: "CW", ft: "FT8", rtty: "RTTY", psk: "PSK", me: t("myStation"), third: "Third Party Integration", wl: "Winlink", modems: "Modems", dx: "DX-Cluster", club: t("users"), mail: t("mailT") };
   const note = h("p.note", { role: "status" }), own = h("input.i", { type: "password", autocomplete: "current-password", required: true }), found = h("div.stack.close"), go = h("button.b.main", { type: "submit" }, t("imB"));
   const ask = h("form.stack.close", { hidden: true }, found, h("div.fields", null, field(t("exOwn"), visible(own))), h("div", null, go));
   let file = null;

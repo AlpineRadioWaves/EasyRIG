@@ -1,4 +1,4 @@
-// The waterfall for FT8, FT4, FT2 and RTTY: finer than the one for voice.
+// The waterfall for FT8, FT4, FT2, PSK and RTTY: finer than the one for voice.
 import { makeFFT, COLORS } from "/static/receiver.js";
 export const LOW = 200, HIGH = 3000;
 const RATE = 16000, SIZE = 4096, EVERY = 5; // one line every 0.2 seconds
@@ -37,6 +37,20 @@ export class Fall {
     g.putImageData(line, 0, 0);
     if (!this.mean) this.mean = Float32Array.from(this.bins);
     for (let i = 0; i < this.bins.length; i++) this.mean[i] += (this.bins[i] - this.mean[i]) * 0.04; // of some seconds
+  }
+
+  /** The middle of a signal as wide as baud, as near to hz as somebody can click; null if there is nothing. */
+  peak(hz, baud) {
+    if (!this.mean) return null;
+    const step = RATE / SIZE, half = Math.max(2, Math.round(baud * 0.6 / step)), power = (i) => 10 ** ((this.mean[i] ?? -120) / 10);
+    const wide = (i) => { let sum = 0; for (let k = i - half; k <= i + half; k++) sum += power(k); return sum; };
+    const noise = 10 ** (this.floor / 10) * (2 * half + 1), reach = Math.round((baud + 25) / step), middle = Math.round(hz / step);
+    let best = 0, most = noise * 4;
+    for (let i = Math.max(half + 1, middle - reach); i <= middle + reach; i++) { const v = wide(i); if (v > most) { most = v; best = i; } }
+    if (!best) return null;
+    let sum = 0, all = 0;
+    for (let k = best - half; k <= best + half; k++) { const p = Math.max(0, power(k) - noise / (2 * half + 1)); sum += p * k; all += p; }
+    return all ? sum / all * step : null;
   }
 
   /** The lower one of two tones that are shift apart, as near to hz as somebody can click; null if there is nothing. */

@@ -6,13 +6,13 @@ settings page. What does not pass, or does not fit to this computer, stays as it
 
 import re
 
-from . import __version__, auth, club, cluster, cw, mail, rig, rotor, rtty, sdr, tx, ultrabeam, winlink
+from . import __version__, auth, club, cluster, cw, mail, psk, rig, rotor, rtty, sdr, tx, ultrabeam, winlink
 from .bands import BY_NAME
 from .mailbox import CALL, MailError
 from .steppir import BAUDS
 from .upload import UploadError, base_url
 
-NAMES = {"rig": "rig", "rotor": "rotor", "targets": "rotor", "antenna": "ant", "audio": "snd", "sdr": "snd", "tx": "tx", "keyer": "tx", "cw": "cw", "ft": "ft", "rtty": "rtty", "rtty_texts": "rtty", "station": "me",
+NAMES = {"rig": "rig", "rotor": "rotor", "targets": "rotor", "antenna": "ant", "audio": "snd", "sdr": "snd", "tx": "tx", "keyer": "tx", "cw": "cw", "ft": "ft", "rtty": "rtty", "rtty_texts": "rtty", "psk": "psk", "psk_texts": "psk", "station": "me",
          "services": "third", "winlink": "wl", "modems": "modems", "cluster": "dx", "club": "club", "mail": "mail", "band_memory": "rig"}
 
 
@@ -142,7 +142,7 @@ def plan(raw, main, me, *, sim, models, rotors, sounds, details, stored):
         """What everybody has for himself."""
         found = {}
         for key, check in (("station", lambda v: {**old["station"], **_station(v, details)}), ("services", lambda v: _services(v, old["services"])), ("winlink", lambda v: _winlink(v, old["winlink"])),
-                           ("targets", rotor.check_targets), ("cw", cw.check_texts), ("rtty_texts", rtty.check_texts)):
+                           ("targets", rotor.check_targets), ("cw", cw.check_texts), ("rtty_texts", rtty.check_texts), ("psk_texts", psk.check_texts)):
             found.update(part(whose, source, key, check))
         return found
 
@@ -163,7 +163,7 @@ def plan(raw, main, me, *, sim, models, rotors, sounds, details, stored):
     s, missing = raw["station"], []
     station = own("", s, main)
     for key, check in (("rig", lambda v: rig.check_settings(v, models) if v.get("model") else {**main["rig"]}), ("rotor", lambda v: rotor.check_settings(v, rotors, sim)), ("antenna", lambda v: _antenna(v, main["antenna"], sim)),
-                       ("audio", sound), ("sdr", lambda v: _sdr(v, main["sdr"])), ("tx", lambda v: {**tx.check_settings(v), "enabled": False}), ("keyer", cw.check_settings), ("ft", _ft), ("rtty", rtty.check_settings),
+                       ("audio", sound), ("sdr", lambda v: _sdr(v, main["sdr"])), ("tx", lambda v: {**tx.check_settings(v), "enabled": False}), ("keyer", cw.check_settings), ("ft", _ft), ("rtty", rtty.check_settings), ("psk", psk.check_settings),
                        ("cluster", lambda v: cluster.check_settings(v, main["cluster"])), ("modems", winlink.check_modems), ("mail", lambda v: mail.check_settings(v, main["mail"])),
                        ("band_memory", _memory), ("club", of_club)):
         station.update(part("", s, key, check))
