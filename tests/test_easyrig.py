@@ -1660,6 +1660,26 @@ class CwTest(unittest.IsolatedAsyncioTestCase):
         self.cw._deaf = 0
         await self.until(lambda: not self.cw.state["on"])
 
+    async def test_near(self):
+        """In the own network it follows sooner, and a late message makes the delay longer without spoiling the rest."""
+        await self.ready()
+        self.rig.state["meters"], dit = {"SWR": 1.0}, 0.06
+
+        async def lag(near, late=0.0):
+            before, begun, t0 = len(self.key()[0]), time.monotonic(), time.monotonic()
+            for i in range(6):
+                await asyncio.sleep(max(0, begun + 2 * i * dit + (late if i == 2 else 0) - time.monotonic()))
+                asyncio.ensure_future(self.cw.command(self.me, "x", {"cmd": "key", "marks": [[t0 + 2 * i * dit, 1], [t0 + (2 * i + 1) * dit, 0]], "now": t0 + 2 * i * dit, "speed": 20, "near": near}))
+            await self.until(lambda: self.cw.state["on"])
+            await self.until(lambda: not self.cw.state["on"])
+            ups = [float(at) for at, bits, on in (line.split() for line in self.notes.read_text().splitlines()) if on == "1" and int(bits) & termios.TIOCM_DTR][-6:]
+            for (length, down) in self.key()[0][-5:]:  # after the late one
+                self.assertAlmostEqual(length, dit, delta=0.02)
+            return ups[0] - begun
+        near = await lag(True)
+        self.assertAlmostEqual(await lag(False) - near, 0.1, delta=0.03)
+        await lag(True, 0.11)
+
     async def test_straight_key_comes_up(self):
         await self.ready()
 
@@ -1690,6 +1710,34 @@ class CwTest(unittest.IsolatedAsyncioTestCase):
         self.rig.state["mode"] = "USB"
         self.assertEqual(await self.cw.command(self.me, "x", {"cmd": "key", "marks": [[9.0, 1]], "now": 9.0}), "cw_mode")
         self.assertFalse(self.rig.keyed)
+
+    async def test_prepared(self):
+        """What was read while the button is held for a moment need not be read again, unless it is old."""
+        await self.ready()
+        looked = []
+
+        async def refresh():
+            looked.append(self.rig.keyed)
+            self.rig.state["freq"] = self.really
+        self.rig.refresh, self.really = refresh, 14030000
+        self.assertEqual(await self.tx.command({"cmd": "ready"}), "")
+        await asyncio.sleep(0.05)
+        self.assertEqual((looked, self.rig.keyed, self.tx.state["on"]), ([False], False, False))
+        self.assertEqual(await self.tx.press(self.me, "x", cw=self.cw), "")
+        self.assertEqual(len(looked), 1)
+        await self.tx.release()
+        self.assertEqual(await self.tx.press(self.me, "x", cw=self.cw), "")
+        self.assertEqual(len(looked), 2)  # good for one time only
+        await self.tx.release()
+        await self.tx.command({"cmd": "ready"})
+        await asyncio.sleep(0.5)
+        self.really = 27500000  # somebody turned the knob meanwhile
+        self.assertEqual(await self.tx.press(self.me, "x", cw=self.cw), "tx_band")
+        self.assertEqual(len(looked), 4)
+        self.config["tx"]["enabled"] = False
+        await self.tx.command({"cmd": "ready"})
+        await asyncio.sleep(0.05)
+        self.assertEqual(len(looked), 4)
 
     async def test_text_ends_hand(self):
         await self.ready()

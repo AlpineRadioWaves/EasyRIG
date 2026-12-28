@@ -321,11 +321,12 @@ class Cw:
         except (ValueError, TypeError, KeyError):
             return self._refuse("invalid") if going or busy else ""  # the rest of something that was stopped
         text = str(msg.get("text") or "")
+        near = msg.get("near") is True  # set by app.py
         entry = (marks, now, text if KEYED.fullmatch(text) else "")
         if marks:
             self._mark = tuple(marks[-1])
         if going and not busy:
-            self._feed(who, *entry)
+            self._feed(who, *entry, near)
             return ""
         if not busy and not marks:
             return ""
@@ -347,7 +348,7 @@ class Cw:
                     await asyncio.sleep(LEAD)
                     if self.state["on"] and self._who is who:
                         for entry in self._waiting:
-                            self._feed(who, *entry)
+                            self._feed(who, *entry, near)
         finally:
             self._waiting, self._starter = [], None
         return self._refuse(word) if word else ""
@@ -356,7 +357,7 @@ class Cw:
         self._deaf = time.monotonic() + 0.8
         return word
 
-    def _feed(self, who, marks, now, text):
+    def _feed(self, who, marks, now, text, near):
         if marks:
             self._count += 1  # a letter that was recognised does not make it longer
         if marks and self._ending:
@@ -364,7 +365,7 @@ class Cw:
             self._ending = None
         self.tx.audio(who, b"")
         if marks or now:
-            self._order(marks=marks, now=now)
+            self._order(marks=marks, now=now, near=near)
         if text:
             whole = (self.state["text"] + text)[-LONGEST:]
             self._put(text=whole, sent=len(whole))

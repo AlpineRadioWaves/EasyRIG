@@ -1,5 +1,65 @@
 [
   {
+    "version": "0.33.2",
+    "date": "2026-12-28",
+    "notes": {
+      "de": [
+        "PTT-Taste und Paddle reagieren schneller"
+      ],
+      "en": [
+        "PTT key and paddle react faster"
+      ],
+      "fr": [
+        "La touche PTT et le manipulateur réagissent plus vite"
+      ],
+      "es": [
+        "La tecla PTT y las palas reaccionan más rápido"
+      ],
+      "pt": [
+        "A tecla PTT e as palhetas reagem mais depressa"
+      ],
+      "it": [
+        "Il tasto PTT e il paddle reagiscono più in fretta"
+      ],
+      "nl": [
+        "PTT-toets en paddle reageren sneller"
+      ],
+      "da": [
+        "PTT-tasten og paddlen reagerer hurtigere"
+      ],
+      "sv": [
+        "PTT-tangenten och paddeln reagerar snabbare"
+      ],
+      "nb": [
+        "PTT-tasten og paddlen reagerer raskere"
+      ],
+      "cs": [
+        "Klávesa PTT a pastička reagují rychleji"
+      ],
+      "pl": [
+        "Klawisz PTT i manipulator reagują szybciej"
+      ],
+      "hr": [
+        "Tipka PTT i paddle reagiraju brže"
+      ],
+      "hu": [
+        "A PTT gomb és a karos billentyű gyorsabban reagál"
+      ],
+      "ru": [
+        "Клавиша PTT и манипулятор реагируют быстрее"
+      ],
+      "zh": [
+        "PTT 键和键桨反应更快"
+      ],
+      "ja": [
+        "PTT キーとパドルの反応を高速化"
+      ],
+      "ko": [
+        "PTT 키와 패들의 반응이 더 빨라짐"
+      ]
+    }
+  },
+  {
     "version": "0.33.1",
     "date": "2026-12-28",
     "notes": {

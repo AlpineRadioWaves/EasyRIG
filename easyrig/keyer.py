@@ -32,7 +32,7 @@ CODES = {
 }
 TOKEN = re.compile(r"<[A-Z]{2,3}>|.", re.S)
 SILENCE = 1.5  # seconds without a sign of life from EasyRIG
-LATER, LATEST = 0.15, 0.6  # seconds that keying by hand is played later; more if the network needs it
+NEAR, LATER, LATEST = 0.05, 0.15, 0.6  # seconds that keying by hand is played later, in the own network and from elsewhere; more if the network needs it
 GRACE, HELD = 0.25, 10  # the key comes up when nothing is heard for so long while it is down, and in any case after ten seconds
 
 
@@ -52,7 +52,7 @@ class Keyer:
         self.fd, self.bit, self.down = fd, bit, False
         self.queue, self.begun, self.dit, self.turn = [], 0, 1.2 / 20, 0
         self.heard, self.rest = time.monotonic(), b""
-        self.marks, self.offset, self.later, self.seen, self.since = [], None, LATER, 0, 0
+        self.marks, self.offset, self.later, self.least, self.seen, self.since = [], None, 0, LATER, 0, 0
 
     def say(self, text):
         os.write(1, text.encode() + b"\n")
@@ -76,7 +76,7 @@ class Keyer:
         if marks:
             first = marks[0][0]
             if self.offset is None or (first - self.seen > 0.6 and not self.marks and not self.down):
-                self.later = max(LATER, self.later * 0.9)
+                self.later = max(self.least, self.later * 0.9)
                 self.offset = now + self.later - first
             late = now - first - self.offset
             if late > 0:  # everything from here on a little later, the distances stay
@@ -141,6 +141,7 @@ class Keyer:
                 if "add" in order:
                     self.queue += tokens(order["add"])
                 if "marks" in order:
+                    self.least = NEAR if order.get("near") else LATER
                     self.expect(order["marks"], order["now"])
             self.say(".")
             if not going or (waiting and (self.queue or self.marks)):

@@ -1486,7 +1486,7 @@ class Server:
 
         async def run(data):
             if data.get("dev") == "cw":
-                error = await self.cw.command(ws, request["user"], data)
+                error = await self.cw.command(ws, request["user"], {**data, "near": ws["where"] == "local"})
             elif data.get("dev") == "ft":
                 error = await self.ft.command(data, request["user"], *self._on_air(request["user"], data.get("log")))
             else:

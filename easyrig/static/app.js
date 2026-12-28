@@ -786,6 +786,7 @@ document.addEventListener("keydown", (e) => {
   e.stopPropagation();
   if (e.repeat || upTimer || upSends) return;
   if (mic.wanted) { if (store.get("latch")) mic.press(false); return; }
+  if (!upKey().disabled) command({ dev: "tx", cmd: "ready" }); // the station looks at the radio meanwhile
   upTimer = setTimeout(() => {
     upTimer = 0;
     const key = upKey();

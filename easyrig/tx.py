@@ -45,11 +45,15 @@ def self_keys(output):
     return getattr(output, "first", False)
 
 
+FRESH = 0.4  # seconds that what was read for the button is good for
+
+
 class Transmitter:
     def __init__(self, config, sim, rig, antenna, sound, changed):
         self.config, self.sim, self.rig, self.antenna, self.sound, self.changed = config, sim, rig, antenna, sound, changed
         self._who = self._task = self._output = self._cw = None
         self._heard = self._until = 0
+        self._looked = -math.inf  # when it was last read where the radio transmits
         self.ended = None  # called with the one who transmitted when somebody or something else ended it
         self._lock = asyncio.Lock()
         self.state = {}
@@ -131,9 +135,11 @@ class Transmitter:
             word = self.refusal(data, cw)
             if word in ("", "tx_mode", "ft_mode", "cw_mode", "tx_band", "tx_split", "tx_antenna"):  # all that depends on what may have changed a moment ago
                 try:
-                    await self.rig.refresh()
+                    if time.monotonic() - self._looked > FRESH:
+                        await self.rig.refresh()
                 except (RigError, OSError, RuntimeError, AttributeError):
                     return "offline"
+                self._looked = -math.inf
                 word = self.refusal(data, cw)
             if word:
                 return word
@@ -165,6 +171,18 @@ class Transmitter:
             log.info("transmitting: %s, %s Hz", user, self.rig.state["freq"])
             self._task = asyncio.ensure_future(self._watch())
             return ""
+
+    async def prepare(self):
+        """Somebody is about to press the button: look at the radio meanwhile, that saves the time later. Transmits nothing."""
+        async with self._lock:
+            begun = time.monotonic()
+            if self.refusal() not in ("", "tx_mode", "tx_band", "tx_split", "tx_antenna"):
+                return
+            try:
+                await self.rig.refresh()
+                self._looked = begun
+            except (RigError, OSError, RuntimeError, AttributeError):
+                pass  # press() finds out
 
     def audio(self, who, data):
         if who is self._who and self._output:
@@ -382,6 +400,10 @@ class Transmitter:
             if self._lent:
                 self._lent["cut"]("")
             await self.release()
+            return ""
+        if msg.get("cmd") == "ready":
+            if not self._lock.locked():
+                self._getting = asyncio.ensure_future(self.prepare())  # STOP must not wait for that
             return ""
         if msg.get("cmd") == "ack":
             return await self.acknowledge()
