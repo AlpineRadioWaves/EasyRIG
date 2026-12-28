@@ -38,7 +38,7 @@ def check_settings(raw):
     if raw.get("seconds") in (None, "") or number("seconds", 0, 3600) and number("seconds", 0, 3600) < 10:
         raise ValueError("tx_seconds")
     return {"enabled": bool(raw.get("enabled")), "swr": round(number("swr", 1.5, 5), 1), "seconds": int(number("seconds", 0, 3600)),
-            "power": int(number("power", 1, 100)), "bands": bands, "limits": bool(raw.get("limits"))}
+            "power": int(number("power", 1, 100)), "rtty": int(number("rtty", 1, 100)) if raw.get("rtty") not in (None, "") else 50, "bands": bands, "limits": bool(raw.get("limits"))}
 
 
 def self_keys(output):
@@ -65,7 +65,7 @@ class Transmitter:
     def reset(self):
         """After a change of the settings."""
         c = self.config["tx"]
-        self.state.update({"enabled": c["enabled"], "swr": c["swr"], "seconds": c["seconds"], "power": c["power"]})
+        self.state.update({"enabled": c["enabled"], "swr": c["swr"], "seconds": c["seconds"], "power": c["power"], "rtty": c.get("rtty", 50)})
         for key, value in (("on", False), ("user", ""), ("left", 0), ("stop", None)):
             self.state.setdefault(key, value)
         self.changed.set()
@@ -121,7 +121,7 @@ class Transmitter:
             return "offline"
         if self.state["on"] or r["ptt"]:
             return "transmitting"
-        if any(v and v["mode"] not in (MORSE if cw else DATA if data else VOICE) for v in self.rig.sending()):
+        if any(v and v["mode"] not in (MORSE if cw else data if isinstance(data, tuple) else DATA if data else VOICE) for v in self.rig.sending()):
             return "cw_mode" if cw else "ft_mode" if data else "tx_mode"
         if not self.sim and not cw and not self.sound.device:
             return "tx_sound"
@@ -129,8 +129,8 @@ class Transmitter:
 
     # -- on and off -------------------------------------------------------
 
-    async def press(self, who, user, data=False, cw=None):
-        """Returns an error word or ''. data: tones from this computer instead of a microphone, cw: what keys (see cw.py)."""
+    async def press(self, who, user, data=False, cw=None, power=100):
+        """Returns an error word or ''. data: tones from this computer instead of a microphone (or the modes that suit them), cw: what keys (see cw.py), power: not more than this."""
         async with self._lock:
             word = self.refusal(data, cw)
             if word in ("", "tx_mode", "ft_mode", "cw_mode", "tx_band", "tx_split", "tx_antenna"):  # all that depends on what may have changed a moment ago
@@ -149,7 +149,7 @@ class Transmitter:
             except OSError:
                 return "cw_port" if cw else "tx_sound"
             try:
-                limit = self.config["tx"]["power"] / 100
+                limit = min(self.config["tx"]["power"], power) / 100
                 levels = self.rig.caps["levels"].get("RFPOWER")
                 if levels and self.rig.state["levels"].get("RFPOWER", 1) > levels["max"] * limit + 0.005:
                     await self.rig.command({"cmd": "level", "name": "RFPOWER", "value": levels["max"] * limit})

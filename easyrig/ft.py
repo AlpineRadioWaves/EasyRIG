@@ -250,6 +250,11 @@ class Digital:
     async def _do_gain(self, value, user):
         await self._flag("gain", max(0.0, min(1.0, float(value))))
 
+    async def measure(self):
+        """The recording level, also for RTTY."""
+        if self.state["capture"] is None:
+            self._put(capture=60 if self.sim else await capture_level(self.sound.device))
+
     async def _do_capture(self, value, user):
         if self.sim:
             self._put(capture=int(value))
@@ -299,7 +304,8 @@ class Digital:
             task = self._tasks.pop() if len(self._tasks) > 1 else None
             await end(*filter(None, [task, self._decoding]))
             self._decoding = None
-            self.sound.scene = None
+            if self.world and self.sound.scene == self.world.scene:
+                self.sound.scene = None
             shutil.rmtree(self._folder, True)
 
     async def _listen(self):

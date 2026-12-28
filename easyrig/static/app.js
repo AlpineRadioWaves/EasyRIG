@@ -5,6 +5,7 @@ import { Spectrum } from "/static/spectrum.js";
 import { Microphone } from "/static/mic.js";
 import { LAND, BORDERS } from "/static/world.js";
 import { cwPage } from "/static/cw.js";
+import { rttyPage } from "/static/rtty.js";
 import { winlinkPage, winlinkCard, modemCards, formsCard } from "/static/winlink.js";
 
 // -- helpers ---------------------------------------------------------------
@@ -84,7 +85,7 @@ async function api(method, path, body) {
 // -- state -----------------------------------------------------------------
 
 const app = document.getElementById("app");
-const rig = {}, rotor = {}, antenna = {}, sdr = {}, tx = {}, cluster = {}, ft = {}, winlink = {}, cw = {};
+const rig = {}, rotor = {}, antenna = {}, sdr = {}, tx = {}, cluster = {}, ft = {}, winlink = {}, cw = {}, rtty = {};
 let spots = [], newest = 0; // of the DX cluster
 let me = {}, tab = "station", live = [], socket = null, connected = false, capsKey = "", ticker = null;
 let message = "", messageOf = "rig", messageTimer = 0, draft = {};
@@ -190,6 +191,8 @@ function connect() {
     Object.assign(ft, data.ft);
     Object.assign(winlink, data.winlink);
     Object.assign(cw, data.cw);
+    Object.assign(rtty, data.rtty);
+    if (data.rtty_text) rttyText?.(data.rtty_text);
     if (data.lines) { ftLines = [...ftLines, ...data.lines].slice(-400); ftNew?.(data.lines); }
     askLog();
     if (data.spots) { spots = [...data.spots.reverse(), ...spots].slice(0, 1000); newSpots?.(); }
@@ -214,7 +217,7 @@ function connect() {
 // -- frame -----------------------------------------------------------------
 
 function tabs() {
-  return [["station", t("phone")], ["cw", "CW"], ["digital", "FT8 / FT4 / FT2"], ["winlink", "Winlink"], ["cluster", "DX-Cluster"],
+  return [["station", t("phone")], ["cw", "CW"], ["digital", "FT8 / FT4 / FT2"], ["rtty", "RTTY"], ["winlink", "Winlink"], ["cluster", "DX-Cluster"],
     ["xota", "xOTA"], ["weather", t("wx")], ["log", t("logbook")], ["settings", t("settings")], ["about", "ABOUT"]];
 }
 
@@ -302,14 +305,14 @@ function draw() {
   live = [];
   document.documentElement.lang = lang === "zh" ? "zh-Hans" : lang; // decides which form of a character is drawn
   receiver.canvas = null;
-  newSpots = ftNew = receiver.tap = null;
+  newSpots = ftNew = rttyText = receiver.tap = null;
   setTimeout(() => receiver.watch(!!receiver.tap && !!me.login));
   if (mic.wanted && !store.get("latch")) mic.press(false);
   const watched = spectrum.wanted;
   spectrum.wanted = false;
   setTimeout(() => { if (watched && !spectrum.wanted) spectrum.close(); });
   if (!me.login) { receiver.on && receiver.stop(); app.replaceChildren(...gate()); return; }
-  const pages = { station: stationPage, cw: morsePage, digital: digitalPage, cluster: clusterPage, log: logPage, weather: weatherPage, xota: xotaPage, winlink: mailPage, settings: settingsPage, about: aboutPage };
+  const pages = { station: stationPage, cw: morsePage, digital: digitalPage, rtty: rttyTab, cluster: clusterPage, log: logPage, weather: weatherPage, xota: xotaPage, winlink: mailPage, settings: settingsPage, about: aboutPage };
   const status = h("span");
   live.push(() => { status.textContent = `${rig.name || "Transceiver"} ${t("st_" + (rig.status || "connecting"))}`; });
   const picker = languagePicker();
@@ -1209,7 +1212,7 @@ function logPanels() {
     day.value = now.slice(0, 10).split("-").reverse().join(".");
     clock.value = now.slice(11, 19);
     if (!draft.khz && document.activeElement !== freq) freq.value = online ? (sending().freq / 1000).toFixed(2) : "";
-    if (!draft.mode) mode.value = online ? logMode() : "";
+    if (!draft.mode) mode.value = tab === "rtty" ? "RTTY" : online ? logMode() : "";
     band.value = !draft.khz && online && !rig.split ? rig.band || "" : bandOf(Number(freq.value.replace(",", ".")));
     const usual = ["CW", "RTTY", "PSK31"].includes(mode.value) ? "599" : ["FT8", "FT4", "FT2", "JS8"].includes(mode.value) ? "" : "59";
     for (const key of Object.keys(rst)) if (draft[key] === undefined) rst[key].value = usual;
@@ -1688,12 +1691,32 @@ function clusterPage() {
 // -- FT8, FT4, FT2 -----------------------------------------------------------
 
 const SLOT = { FT8: 15, FT4: 7.5, FT2: 3.75 }, WIDE = { FT8: 50, FT4: 83, FT2: 167 };
+let rttyText = null;
 let ftLines = [], ftNew = null, ftFrom = 0, worked = { countries: new Set(), calls: new Set(), places: null };
 const ftDo = (cmd, value) => command({ dev: "ft", cmd, value, log: logNow().id });
 const digits = (ms) => new Date(ms).toISOString().slice(11, 19).replaceAll(":", "");
 const loadWorked = async () => {
   try { const got = await api("GET", inLog("worked")); worked = { countries: new Set(got.countries), calls: new Set(got.calls), places: got.places }; } catch { /* only the marks are missing */ }
 };
+
+/** Both levels, below the UltraBeam: for FT8 and RTTY. */
+function levelPanel(listening, sending) {
+  const heard = h("div"), alc = h("div"), alcText = h("strong"), rxText = h("strong");
+  const slide = (key, max) => { const wanted = hold("ft" + key), s = h("input", { type: "range", min: 0, max, step: max / 100, "aria-label": t(key === "gain" ? "ftTxL" : "ftSlotRx"), oninput: () => wanted.send(() => ({ dev: "ft", cmd: key, value: Number(s.value), log: logNow().id })) }); live.push(() => { if (!wanted.active() && ft[key] !== null) s.value = ft[key]; }); return s; };
+  const capture = slide("capture", 100);
+  live.push(() => {
+    capture.hidden = ft.capture === null;
+    const db = listening() ? receiver.peak : -100, a = (rig.meters?.ALC || 0) * 100;
+    heard.style.width = Math.max(0, Math.min(100, (db + 60) / 0.6)) + "%";
+    heard.style.background = db > -3 ? "var(--bad)" : "var(--good)";
+    rxText.textContent = listening() ? Math.round(db) + " dB" : "";
+    alc.style.width = Math.min(100, a) + "%";
+    alc.style.background = a > 10 ? "var(--bad)" : "var(--good)";
+    alcText.textContent = sending() ? `ALC ${Math.round(a)} %` : "";
+  });
+  return h("section.panel.tight", null, h("h2", null, t("ftLevels")), h("div.knob", null, h("div", null, h("span", null, t("ftSlotRx")), rxText), capture, h("div.track", null, heard)),
+    h("div.knob", null, h("div", null, h("span", null, t("ftTxL")), alcText), slide("gain", 1), h("div.track", null, alc)), h("p.hint", null, t("ftLvlN")));
+}
 
 function digitalPage() {
   if (ft.possible === false) return [h("main", null, rigPanel(), h("section.panel.grow", null, h("h1", null, "FT8 / FT4 / FT2"), h("p", null, t("e_ft_none")))), side()];
@@ -1796,25 +1819,8 @@ function digitalPage() {
   });
   const legend = [["cq", "CQ"], ["me", t("ftMe")], ["sent", t("ftSent")], ["new", t("ftLand")]].map(([kind, name]) => h("span", null, h("i." + kind), name));
 
-  // Both levels, below the UltraBeam.
-  const heard = h("div"), alc = h("div"), alcText = h("strong"), rxText = h("strong");
-  const slide = (key, max) => { const wanted = hold("ft" + key), s = h("input", { type: "range", min: 0, max, step: max / 100, "aria-label": t(key === "gain" ? "ftTxL" : "ftSlotRx"), oninput: () => wanted.send(() => ({ dev: "ft", cmd: key, value: Number(s.value), log: logNow().id })) }); live.push(() => { if (!wanted.active() && ft[key] !== null) s.value = ft[key]; }); return s; };
-  const capture = slide("capture", 100);
-  live.push(() => {
-    capture.hidden = ft.capture === null;
-    const db = ft.on ? receiver.peak : -100, a = (rig.meters?.ALC || 0) * 100;
-    heard.style.width = Math.max(0, Math.min(100, (db + 60) / 0.6)) + "%";
-    heard.style.background = db > -3 ? "var(--bad)" : "var(--good)";
-    rxText.textContent = ft.on ? Math.round(db) + " dB" : "";
-    alc.style.width = Math.min(100, a) + "%";
-    alc.style.background = a > 10 ? "var(--bad)" : "var(--good)";
-    alcText.textContent = ft.sending || ft.tune ? `ALC ${Math.round(a)} %` : "";
-  });
-  const levels = h("section.panel.tight", null, h("h2", null, t("ftLevels")), h("div.knob", null, h("div", null, h("span", null, t("ftSlotRx")), rxText), capture, h("div.track", null, heard)),
-    h("div.knob", null, h("div", null, h("span", null, t("ftTxL")), alcText), slide("gain", 1), h("div.track", null, alc)), h("p.hint", null, t("ftLvlN")));
-
   const aside = side();
-  aside.append(levels);
+  aside.append(levelPanel(() => ft.on, () => ft.sending || ft.tune));
   const page = h("main" + (rig.status === "online" && store.get("ftfold") === "1" ? ".compact" : ""), null, rigPanel((name) => ftDo("band", name), "ftfold"),
     h("section.panel.tight", null, h("div.row.apart", null, h("div.row", null, modes, monitor), h("div.row.period", null, what, h("div.track", null, past), seconds)), box, h("div.scale", { "aria-hidden": true }, [200, 760, 1320, 1880, 2440, 3000].map((f) => h("span", null, f === HIGH ? f + " Hz" : f)))),
     h("div.pair", null, h("section.panel.tight", null, h("div.row.apart", null, h("h2", null, t("ftBand")), h("label.row", null, onlyCq, t("ftCq"))), all.view), h("section.panel.tight", null, title, mine.view, wait)),
@@ -1858,6 +1864,16 @@ function askLog() {
   h("div.row", null, h("button.b.main", { type: "submit" }, t("save")), h("button.b", { type: "button", onclick: done }, t("ftNoLog")))));
   document.body.append(box);
   box.showModal();
+}
+
+// -- RTTY --------------------------------------------------------------------
+
+function rttyTab() {
+  const page = rttyPage({ h, t, api, fail, store, rig, tx, rtty, me, press, command, powerKnob, txLeft, options, receiver, update, lang, draft: () => draft, mine: () => logNow().call || me.station.call || "", live: (f) => live.push(f),
+    here: () => tab === "rtty" && me.login, onText: (f) => { rttyText = f; }, note: () => (messageOf === "rtty" ? message : "") });
+  const aside = side();
+  aside.append(levelPanel(() => rtty.on, () => rtty.sending));
+  return [h("main", null, rigPanel(null, null, page.knobs), page.top, page.under, logPanels()), aside];
 }
 
 // -- logbook ---------------------------------------------------------------
@@ -2223,7 +2239,7 @@ function soundCard(s) {
 
 function txCard(s) {
   const c = s.tx, tick = (value) => h("input", { type: "checkbox", checked: value }), on = tick(c.enabled), limits = tick(c.limits);
-  const number = (value, min, max, step = 1) => h("input.i", { type: "number", value, min, max, step, required: true }), swr = number(c.swr, 1.5, 5, 0.1), time = number(Math.round(c.seconds / 6) / 10, 0, 60, "any"), endless = h("p.warn", null, t("txEndless")), power = number(c.power, 1, 100);
+  const number = (value, min, max, step = 1) => h("input.i", { type: "number", value, min, max, step, required: true }), swr = number(c.swr, 1.5, 5, 0.1), time = number(Math.round(c.seconds / 6) / 10, 0, 60, "any"), endless = h("p.warn", null, t("txEndless")), power = number(c.power, 1, 100), slow = number(c.rtty ?? 50, 1, 100);
   time.addEventListener("input", () => update());
   const bands = BANDS.map(([name]) => [name, tick(c.bands.includes(name))]), region = h("p"), warn = h("p.warn");
   live.push(() => {
@@ -2234,9 +2250,9 @@ function txCard(s) {
     warn.hidden = !warn.textContent;
   });
   return card(t("tTx"), t("save"), async () => {
-    s.tx = await api("PUT", "tx", { enabled: on.checked, swr: swr.value, seconds: time.value === "" ? "" : Math.round(Number(time.value) * 60), power: power.value, limits: limits.checked, bands: bands.filter(([, b]) => b.checked).map(([name]) => name) });
+    s.tx = await api("PUT", "tx", { enabled: on.checked, swr: swr.value, seconds: time.value === "" ? "" : Math.round(Number(time.value) * 60), power: power.value, rtty: slow.value, limits: limits.checked, bands: bands.filter(([, b]) => b.checked).map(([name]) => name) });
   }, h("label.row", null, on, t("txAllow")), h("p", null, t("txN")), warn,
-  h("div.fields", null, field(t("txSwr"), swr), field(t("txTime"), time), field(t("txPower"), power)), endless, h("p", null, t("txSwrN")),
+  h("div.fields", null, field(t("txSwr"), swr), field(t("txTime"), time), field(t("txPower"), power), field(t("txRtty"), slow)), endless, h("p", null, t("txSwrN")),
   h("h2", null, t("txBands")), h("div.row.ticks", null, bands.map(([name, b]) => h("label.row", null, b, name))), h("p", null, t("txBandsN")),
   h("label.row", null, limits, t("txLimits")), region, h("p", null, t("txLimitsN")), h("h2", null, "Yaesu FTDX10, FTDX101"), h("p", null, t("txFtdx10")));
 }

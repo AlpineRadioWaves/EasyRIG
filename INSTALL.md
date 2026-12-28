@@ -86,6 +86,16 @@ EasyRIG keys the radio like a morse key, through the line DTR or RTS of a serial
 
 When the port is opened the radio may send a short pulse in CW, so EasyRIG only opens it in other modes and keeps it open. BK-IN OFF at the radio does **not** prevent transmitting through USB; for practice without a signal use the switch **Practice**. Radios with only one USB port for CAT and keying (such as the IC-7300) are not supported for CW yet, unless they get a separate keying interface.
 
+#### RTTY
+
+EasyRIG sends RTTY as two tones through the sound card, like FT8, so it needs no other cable:
+
+1. In the settings under **Transmit and safety** set *Highest power with RTTY*. RTTY is full power all the time while it sends; 50 % is a good value for most radios. EasyRIG reduces the power before it sends and sets the old value afterwards.
+2. On the page **RTTY** press **Switch to DATA-L** and **Monitor**, then click on a signal in the waterfall. The tuning cross shows two lines at right angles when it fits. If only nonsense appears although it fits, try **Reverse**, then another shift.
+3. With the **dummy load** connected press **F8** and set the level at **Transmit** on the right so that the ALC only just begins to move. Then test **Stop (ESC)** and closing the browser while transmitting: the radio has to switch to receive.
+
+In DATA-L the real frequency (mark) is lower than the one on the display by the value next to *Mark*, usually 2125 Hz.
+
 ### 7. DX cluster
 
 Switch it on under **DX-Cluster**. The Austrian node is filled in already, any other one works too. If your callsign is already signed in there with another program, enter a variant such as `OE1ABC-2`.
@@ -295,6 +305,16 @@ EasyRIG tastet das Funkgerät wie eine Morsetaste, über die Leitung DTR oder RT
 **Von Hand geben:** Auf der Seite **CW** bei **Tasten ← →** *Paddle* (Iambic A oder B) oder *Handtaste* wählen. Den Mithörton hörst du sofort, das Funkgerät folgt etwas später (ein Puffer von 0,05 Sekunden im eigenen Netz und 0,15 von außen, bei schlechter Verbindung mehr), damit das Netz deinen Rhythmus nicht verzerrt. Zuerst mit **Üben** ausprobieren. Bricht die Verbindung bei gedrückter Taste ab, geht die Taste in weniger als einer halben Sekunde hoch.
 
 Beim Öffnen des Anschlusses kann das Gerät in CW einen kurzen Impuls senden, deshalb öffnet EasyRIG ihn nur in anderen Betriebsarten und hält ihn dann offen. BK-IN OFF am Gerät verhindert das Senden über USB **nicht**; zum Üben ohne Signal gibt es den Schalter **Üben**. Geräte mit nur einem USB-Anschluss für CAT und Tastung (etwa der IC-7300) werden für CW noch nicht unterstützt, außer mit einem eigenen Interface für die Tastung.
+
+#### RTTY
+
+EasyRIG sendet RTTY mit zwei Tönen über die Soundkarte, wie FT8. Ein weiteres Kabel ist also nicht nötig:
+
+1. In den Einstellungen unter **Senden und Schutz** die *Höchste Sendeleistung bei RTTY* festlegen. Bei RTTY sendet das Gerät ununterbrochen mit voller Leistung; 50 % passen für die meisten Geräte. EasyRIG senkt die Leistung vor dem Senden und stellt danach den alten Wert wieder ein.
+2. Auf der Seite **RTTY** auf **Auf DATA-L stellen** und **Monitor** klicken, dann im Wasserfall auf ein Signal. Passt es, zeigt das Abstimmkreuz zwei Linien im rechten Winkel. Kommt trotzdem nur Unsinn, zuerst **Reverse** und dann eine andere Shift versuchen.
+3. Mit angeschlossener **Dummyload** auf **F8** drücken und rechts den Pegel bei **Senden** so einstellen, dass die ALC gerade erst ausschlägt. Danach **Stopp (ESC)** testen und während des Sendens den Browser schließen: Das Gerät muss auf Empfang gehen.
+
+In DATA-L liegt die wirkliche Frequenz (Mark) um den Wert neben *Mark* tiefer als die Anzeige, üblich sind 2125 Hz.
 
 ### 7. DX-Cluster
 

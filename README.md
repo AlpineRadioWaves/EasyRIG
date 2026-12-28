@@ -16,6 +16,7 @@ Remote control of an amateur radio station in the browser: a Raspberry Pi (or an
 | Load, updates, restart, power off and a terminal for the computer, export and import of all settings, in the settings under SYSTEM | |
 | Both VFOs and split; at radios with a second receiver (FTDX101, IC-7610, TS-990S and others) they are called MAIN and SUB, can be switched on together and sound in stereo, MAIN left and SUB right | |
 | Telegraphy: typed text and texts on F1 to F8 with callsign, name and report from the log, sidetone and practice in the browser, the arrow keys as paddle or straight key; stop at once with ESC; keys the radio through RTS or DTR of a serial port | Decoding received CW, a real paddle |
+| RTTY with 45.45, 50 and 75 baud: waterfall, tuning cross, click on a signal, AFC, texts on F1 to F8, sending while typing, own power limit; sent as tones (AFSK) in the data mode of the radio (tested between two simulated stations and against minimodem, not on the air yet) | Keying the RTTY mode of the radio (FSK) |
 | Transmitting voice with the microphone in the browser; stop at high SWR, maximum time, power limit, allowed bands, receive at once when the connection breaks | |
 | Frequency, band, mode, VFO A/B, A=B, filter, shift, notch, RF gain, mic gain, compressor, power, S-meter with peak hold | |
 | ALC, compressor, power and SWR display while someone transmits at the radio | |

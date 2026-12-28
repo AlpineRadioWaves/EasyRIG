@@ -13,6 +13,7 @@ import json
 import math
 import termios
 import pty
+import random
 import os
 import re
 import shutil
@@ -38,7 +39,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, bands, club, cluster, cw, device, export, forms, ft, ftx, hamlib, keyer, lookup, mail, mailbox, origin, packet, pactor, pat, restore, rig, rotor, sdr, sdr_worker, steppir, tx, ultrabeam, update, upload, vara, weather, winlink, xota
+from easyrig import audio, auth, bands, club, cluster, cw, device, export, forms, ft, ftx, hamlib, keyer, lookup, mail, mailbox, origin, packet, pactor, pat, restore, rig, rotor, rtty, baudot, sdr, sdr_worker, steppir, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import app as server
 from easyrig.app import Server
 from easyrig.bands import band_of
@@ -225,10 +226,10 @@ class SmallTest(Folder):
             self.assertEqual((count, list(array.array("h", data))), wanted)
 
     def test_transmit_settings(self):
-        good = {"enabled": True, "swr": "2,5", "seconds": 60, "power": 50, "bands": ["20 m", "x"], "limits": True}
+        good = {"enabled": True, "swr": "2,5", "seconds": 60, "power": 50, "rtty": 40, "bands": ["20 m", "x"], "limits": True}
         self.assertEqual(tx.check_settings(good), {**good, "swr": 2.5, "bands": ["20 m"]})
         self.assertEqual(tx.check_settings({**good, "seconds": "0"})["seconds"], 0)  # no limit, but only if it is written
-        for key, value in (("swr", 1), ("swr", 9), ("seconds", 5), ("seconds", 9999), ("seconds", ""), ("seconds", None), ("seconds", -1), ("power", 0), ("power", 200)):
+        for key, value in (("swr", 1), ("swr", 9), ("seconds", 5), ("seconds", 9999), ("seconds", ""), ("seconds", None), ("seconds", -1), ("power", 0), ("power", 200), ("rtty", 0), ("rtty", 101)):
             with self.assertRaises(ValueError) as caught:
                 tx.check_settings({**good, key: value})
             self.assertEqual(str(caught.exception), "tx_" + key)
@@ -764,6 +765,8 @@ class RestoreTest(Folder):
         main["keyer"].update(port="/dev/ttyUSB3", line="rts")
         main["cw"].update(speed=27)
         main["ft"].update(gain=0.4, hold=True)
+        main["rtty"].update(baud=75.0, shift=850, low=1000)
+        main["rtty_texts"] = {"texts": [{"name": "CQ", "text": "CQ DE {MYCALL}"}]}
         main["cluster"].update(enabled=True, host="dx.example.org", port=8000, call="OE1ABC", password="dxpass")
         main["mail"].update(host="mail.example.org", user="me", password="mailpass", sender="a@example.org")
         main["modems"]["telnet"]["enabled"] = True
@@ -879,7 +882,7 @@ class RestoreTest(Folder):
                                   ([s, "station", "call"], "<b>", "me"), ([s, "station", "timezone"], "../x y", "me"), ([s, "services", "wavelog", "url"], "ftp://x y", "third"), ([s, "winlink", "folders"], [{"id": "../../x", "name": "a"}], "wl"),
                                   ([s, "winlink", "contacts"], [{"name": "a", "address": "a b\nc"}], "wl"), ([s, "winlink", "stations"], {"varahf": {"call": "OE3XYZ", "khz": 1e99}}, "wl"), ([s, "modems", "pactor"], {"model": "x"}, "modems"),
                                   ([s, "club", "users", 0, "name"], "../x", "club"), ([s, "club", "users", 0, "salt"], "x", "club"), ([s, "club", "users", 0, "iterations"], 10**12, "club"), ([s, "club", "users", 0, "log"], "all", "club"),
-                                  ([s, "club", "call"], "", "club"), ([s, "targets"], [{"name": "a", "to": "x"}], "rotor"), ([s, "band_memory"], {"20 m": 5}, "rig"), ([s, "ft", "gain"], "x", "ft"), ([s, "cw"], [], "cw")):
+                                  ([s, "club", "call"], "", "club"), ([s, "targets"], [{"name": "a", "to": "x"}], "rotor"), ([s, "band_memory"], {"20 m": 5}, "rig"), ([s, "ft", "gain"], "x", "ft"), ([s, "cw"], [], "cw"), ([s, "rtty", "low"], 9000, "rtty"), ([s, "rtty_texts"], {"texts": [{"text": "a_b"}]}, "rtty")):
             with self.subTest(path=path):
                 found, report, _ = self.look(change(path, value), new)
                 self.assertEqual(report["skipped"], [{"part": part, "user": ""}])
@@ -892,7 +895,7 @@ class RestoreTest(Folder):
         new = self.config("new")
         raw = export.collect(new)
         raw["version"] = "0.20.0"
-        for key in ("cw", "keyer", "modems", "winlink"):
+        for key in ("cw", "keyer", "modems", "winlink", "rtty", "rtty_texts"):
             del raw["station"][key]
         del raw["station"]["antenna"]["ctl"]
         found, report, stored = self.look(raw, new, sounds=())
@@ -1777,6 +1780,153 @@ class CwTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(kept, {"texts": [{"name": "a b", "text": "{CALL} de {MYCALL} <sk>"}], "speed": 50, "hang": 300})
         for bad in ({"texts": [{"text": "{FOO}"}]}, {"texts": [{"text": "a_b"}]}):
             self.assertRaises(ValueError, cw.check_texts, bad)
+
+
+class RttyTest(unittest.IsolatedAsyncioTestCase):
+    """Two tones, five bits."""
+
+    def test_tables(self):
+        for text in ("THE QUICK BROWN FOX 0123456789 -?:().,/'&", "599 599 DE OE4XYZ 73", "A1B2 C3"):
+            for mark, space, baud in ((2125, 2295, 45.45), (2295, 2125, 45.45), (1000, 1450, 50), (915, 1765, 75)):
+                wave, machine = baudot.sound(text, mark, space, baud, 3), baudot.Demodulator(mark, space, baud)
+                heard = "".join(c for i in range(0, len(wave), 640) for c, _ in machine.feed(wave[i:i + 640]))
+                heard += "".join(c for c, _ in machine.feed(array.array("h", bytes(3200))))
+                self.assertIn(text, heard, (mark, baud))
+        self.assertEqual(baudot.clean("für 73 = gl"), "FUER 73 - GL")
+        self.assertEqual(baudot.clean("José 5%"), "JOSE 5 PCT ")
+        self.assertIsNone(baudot.clean("A_B"))
+
+    def test_noise(self):
+        """Only what is really a signal is written, and the drift is measured."""
+        rnd = random.Random(4)
+        machine, best = baudot.Demodulator(2125, 2295, 45.45), 0
+        for _ in range(200):
+            for _, quality in machine.feed(array.array("h", [int(rnd.gauss(0, 3000)) for _ in range(640)])):
+                best = max(best, quality)
+        self.assertLess(best, 0.8)
+        self.assertLess(machine.quality, rtty.SQUELCH)
+        for off in (-15, 15):
+            machine = baudot.Demodulator(2125, 2295, 45.45)
+            machine.feed(baudot.sound("RYRYRYRYRYRYRY", 2125 + off, 2295 + off, 45.45, 3))
+            self.assertAlmostEqual(machine.offset(), off, delta=4)
+
+    def test_settings(self):
+        good = {"baud": 50, "shift": 450, "low": 900, "reverse": 1, "afc": 0}
+        self.assertEqual(rtty.check_settings(good), {"baud": 50.0, "shift": 450, "low": 900, "reverse": True, "afc": False})
+        for key, value in (("baud", 60), ("shift", 171), ("low", 100), ("low", 2900), ("baud", "x")):
+            with self.assertRaises((ValueError, TypeError)):
+                rtty.check_settings({**good, key: value})
+        self.assertEqual(rtty.check_texts({"texts": [{"name": " my  CQ ", "text": "CQ DE {MYCALL}"}]})["texts"][0]["name"], "my CQ")
+        with self.assertRaises(ValueError):
+            rtty.check_texts({"texts": [{"text": "50_"}]})
+
+    def test_beside(self):
+        """How far a station is off is only shown while it sends."""
+        world, machine, offs, seen = rtty.World(lambda: (900, 1070)), baudot.Demodulator(885, 1055, 45.45), [], []
+        for i in range(600):
+            machine.feed(world.scene(0, 640))
+            offs.append(machine.offset())
+            if i % 10 == 9:
+                known = [x for x in offs if x is not None]
+                seen.append(rtty.middle(known))
+                offs = []
+        good = [x for x in seen if x is not None]
+        self.assertGreater(len(good), 30)
+        self.assertGreater(sum(abs(x - 15) < 4 for x in good), 0.93 * len(good), seen)
+
+    async def station(self, mode="PKTLSB"):
+        radio, folder = FakeRig(), tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        radio.caps["modes"] += ["PKTLSB", "RTTY"]
+        radio.state.update(mode=mode, freq=14085000, band="20 m")
+        radio.main_ear = lambda: 0
+        config = Config(folder)
+        config["tx"].update(enabled=True)
+        sound = mock.Mock(device="hw:1", scene=None)
+        sound.queue = asyncio.Queue()
+        sound.listen = lambda: sound.queue
+        sound.leave = mock.AsyncMock()
+        sender = mock.Mock(state={"on": False}, sound=[], power=None)
+
+        async def press(who, user, data=False, cw=None, power=100):
+            if radio.state["mode"] not in data:
+                return "ft_mode"
+            sender.power, sender.state["on"] = power, True
+            if radio.state["levels"]["RFPOWER"] > power / 100:
+                await radio.command({"cmd": "level", "name": "RFPOWER", "value": power / 100})
+            return ""
+
+        async def release(who):
+            sender.state["on"] = False
+        sender.press, sender.release = press, release
+        sender.audio = lambda who, data: sender.sound.append(data)
+        one = rtty.Rtty(config, False, radio, sound, sender, asyncio.Event(), lambda: True, lambda: 0.5, mock.AsyncMock())
+        one.page = object()
+        one.do = lambda cmd, value=None, who=None, **more: one.command(who or one.page, "max", {"cmd": cmd, "value": value, **more})
+        return one
+
+    async def test_two_stations(self):
+        """What one sends in the lower sideband is what the other reads in the upper one."""
+        a, b = await self.station(), await self.station("PKTUSB")
+        self.assertEqual((a.state["mark"], a.state["space"]), (2125, 2295))
+        self.assertEqual((b.state["mark"], b.state["space"]), (2295, 2125))
+        self.assertEqual(await b.do("set", {"reverse": True}), "")  # the same sound, without the radio waves in between
+        self.assertEqual((b.state["mark"], b.config["rtty"]["reverse"]), (2125, True))
+        self.assertEqual(await b.do("monitor", True), "")
+        self.assertEqual(await a.do("send", "cq de n2abc 73"), "")
+        self.assertEqual((a.sender.power, a.rig.state["levels"]["RFPOWER"], a.state["user"]), (50, 0.5, "max"))
+        self.assertEqual(await a.do("send", "x", who=object()), "transmitting")
+        self.assertEqual(await a.do("set", {"shift": 850}), "transmitting")
+        self.assertEqual(await a.do("send", " k"), "")
+        while a.state["sending"]:
+            await a.do("beat")
+            await asyncio.sleep(0.1)
+        await a._sending
+        self.assertEqual(a.rig.state["levels"]["RFPOWER"], 1.0)  # as before
+        self.assertEqual("".join(t[2] for t in a.text if t[1]).strip(), "CQ DE N2ABC 73 K")
+        for data in a.sender.sound + [bytes(1280)] * 5:
+            b.audio.queue.put_nowait((1, data))
+        while not b.audio.queue.empty():
+            await asyncio.sleep(0.02)
+        self.assertEqual("".join(t[2] for t in b.text).strip(), "CQ DE N2ABC 73 K")
+        self.assertFalse(any(t[1] for t in b.text))
+        await a.stop()
+        await b.stop()
+
+    async def test_ends(self):
+        """It never goes on without the page, and stops at once when a protection says so."""
+        one = await self.station("CW")
+        self.assertEqual(await one.do("send", "TEST"), "rtty_mode")
+        self.assertEqual(await one.do("mode"), "")
+        self.assertEqual(one.rig.state["mode"], "PKTLSB")
+        for text, word in (("50_", "rtty_char"), ("A" * 1001, "rtty_long"), (None, "")):
+            self.assertEqual(await one.do("send", text), word)
+        self.assertFalse(one.sender.sound)
+        for how in ("cut", "gone", "beat"):
+            with mock.patch.object(rtty, "PATIENCE", 0.3 if how == "beat" else 3):
+                self.assertEqual(await one.do("send", "RYRYRYRYRYRYRYRYRYRYRYRYRYRYRYRY", live=how == "beat"), "")
+                await asyncio.sleep(0.1)
+                begun = time.monotonic()
+                one.cut() if how == "cut" else one.gone(one.page) if how == "gone" else None
+                await one._sending
+            self.assertLess(time.monotonic() - begun, 1)
+            self.assertEqual((one.state["sending"], one.sender.state["on"], one.rig.state["levels"]["RFPOWER"]), (False, False, 1.0))
+        self.assertEqual(one.state["note"], "rtty_gone")
+        # Typing directly: it goes on until it is said to be over, or nobody types.
+        self.assertEqual(await one.do("send", "A", live=True), "")
+        await asyncio.sleep(1)
+        self.assertTrue(one.state["sending"])
+        await one.do("over")
+        await asyncio.wait_for(one._sending, 2)
+        with mock.patch.object(rtty, "QUIET", 0.2):
+            self.assertEqual(await one.do("send", "", live=True), "")
+            await asyncio.wait_for(one._sending, 2)
+        self.assertEqual(one.state["note"], "")
+
+    async def test_from_the_radios_own_mode(self):
+        one = await self.station("RTTY")
+        await one.do("mode")
+        self.assertEqual((one.rig.state["mode"], one.rig.state["freq"]), ("PKTLSB", 14087125))
 
 
 class ScuLanTest(unittest.IsolatedAsyncioTestCase):

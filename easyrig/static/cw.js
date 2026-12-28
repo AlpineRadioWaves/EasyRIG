@@ -1,6 +1,7 @@
 // The page CW: typing, texts on F1 to F8, sidetone and practice. The rhythm on the air is made by keyer.py.
 
 import { Hand } from "/static/key.js";
+import { fill, edit } from "/static/texts.js";
 
 const CODES = { A: ".-", B: "-...", C: "-.-.", D: "-..", E: ".", F: "..-.", G: "--.", H: "....", I: "..", J: ".---", K: "-.-", L: ".-..", M: "--", N: "-.", O: "---", P: ".--.", Q: "--.-", R: ".-.", S: "...", T: "-", U: "..-", V: "...-", W: ".--", X: "-..-", Y: "-.--", Z: "--..",
   0: "-----", 1: ".----", 2: "..---", 3: "...--", 4: "....-", 5: ".....", 6: "-....", 7: "--...", 8: "---..", 9: "----.",
@@ -81,16 +82,6 @@ export function cwPage(ctx) {
   let wrong = "";
   const tell = (word, more = "") => { wrong = word ? fail(word) + more : ""; update(); };
 
-  /** The blanks come from the form for the log; what is missing there cannot be sent. */
-  const fill = (text) => {
-    const form = document.querySelector("form.log"), read = (key) => (draft()[key] || form?.querySelector(`[data-key=${key}]`)?.value || "").trim();
-    const known = { MYCALL: ctx.mine(), MYNAME: me.station.name, MYQTH: me.station.qth, MYLOC: me.station.locator, CALL: read("call"), NAME: read("name"), RST: read("rst_sent") || "599" };
-    let missing = "";
-    const done = text.replace(/\{([A-Z]+)\}/g, (all, key) => { if (!(key in known)) return all; if (!known[key]) missing ||= key; return known[key] || ""; });
-    if (missing) { tell("cw_blank", ` ${{ CALL: t("callsign"), NAME: t("name"), MYCALL: t("callsign"), MYNAME: t("name"), MYQTH: t("place"), MYLOC: "Locator" }[missing]} (${t(missing.startsWith("MY") ? "myStation" : "log")})`); return null; }
-    return done;
-  };
-
   // -- sending, or only practising
   const practice = (text) => {
     if (keep.practice?.byHand) { if (keep.practice.text.trim()) keep.lines = [...keep.lines, { at: Date.now() / 1000, text: keep.practice.text.trim(), train: true }].slice(-20); keep.practice = null; }
@@ -113,7 +104,7 @@ export function cwPage(ctx) {
   };
   const go = (raw) => {
     tell("");
-    const filled = fill(raw);
+    const filled = fill(ctx, raw, (what) => tell("cw_blank", what));
     if (filled === null) return false;
     const text = clean(filled);
     if (text === null) { tell("cw_char"); return false; }
@@ -250,23 +241,11 @@ export function cwPage(ctx) {
   document.addEventListener("keydown", arrow, true);
   document.addEventListener("keyup", arrow, true);
 
-  function edit() {
-    const rows = USUAL.map((usual, n) => [h("input.i", { maxlength: 14, value: set.texts[n]?.name || "", placeholder: NAMES[n] || t("cwF" + (n + 1)), "aria-label": `F${n + 1} ${t("name")}` }), h("input.i", { maxlength: 200, value: set.texts[n]?.text || "", placeholder: usual, spellcheck: "false", autocapitalize: "characters", "aria-label": `F${n + 1} Text` })]);
-    const bad = h("p.error.note", { role: "alert" });
-    const box = h("dialog.panel.cwedit", { "aria-label": t("cwTexts"), onclose: () => box.remove() }, h("form.stack.close", { onsubmit: async (e) => {
-      e.preventDefault();
-      const next = { ...set, texts: rows.map(([name, text]) => ({ name: name.value.trim(), text: text.value.trim().replace(/\{\w+\}/g, (x) => x.toUpperCase()) })) };
-      try { Object.assign(set, await api("PUT", "cw", next)); showKeys(); box.close(); } catch (err) { bad.textContent = fail(err.message); }
-    } }, h("h2", null, t("cwTexts")), h("div.cwrows", null, rows.map(([name, text], n) => [h("strong", null, "F" + (n + 1)), name, text])),
-    h("p", null, t("cwTextN")), h("p.quiet", null, "{MYCALL} {MYNAME} {MYQTH} {MYLOC} {CALL} {NAME} {RST}"), h("p", null, t("cwSignN")), bad,
-    h("div.row", null, h("button.b.main", { type: "submit" }, t("save")), h("button.b", { type: "button", onclick: () => box.close() }, t("cancel")))));
-    document.body.append(box);
-    box.showModal();
-  }
+  const change = () => edit(ctx, { where: "cw", set, usual: USUAL, nameOf: (n) => NAMES[n] || t("cwF" + (n + 1)), hint: t("cwSignN"), done: showKeys });
 
   const panel = h("section.panel.tight.cw", { "aria-label": "CW" }, h("div.row.apart", null, h("h2", null, "CW"), state), talk, locked, hint, error, form, keys,
     h("div.row.cwpad", null, h("label.row", { title: t("cwPadN") }, t("cwPad"), how), padHint),
-    h("div.row.apart", null, h("div.row", null, h("label.row", null, tone, t("cwTone")), loud), h("label.row", { title: t("cwTrainN") }, train, t("cwTrain")), h("button.b.small", { type: "button", onclick: edit }, t("cwTexts"))));
+    h("div.row.apart", null, h("div.row", null, h("label.row", null, tone, t("cwTone")), loud), h("label.row", { title: t("cwTrainN") }, train, t("cwTrain")), h("button.b.small", { type: "button", onclick: change }, t("cwTexts"))));
   showKeys();
   api("GET", "cw").then((found) => { Object.assign(set, found); showKeys(); update(); }).catch(() => {});
 

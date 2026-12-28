@@ -1,5 +1,65 @@
 [
   {
+    "version": "0.34.0",
+    "date": "2026-12-28",
+    "notes": {
+      "de": [
+        "Neuer Tab RTTY zwischen FT8 und WINLINK: Wasserfall, Abstimmkreuz, Texte auf F1 bis F8, Senden mit eigener Leistungsgrenze"
+      ],
+      "en": [
+        "New tab RTTY between FT8 and WINLINK: waterfall, tuning cross, texts on F1 to F8, sending with its own power limit"
+      ],
+      "fr": [
+        "Nouvel onglet RTTY entre FT8 et WINLINK : cascade, croix de réglage, textes sur F1 à F8, émission avec sa propre limite de puissance"
+      ],
+      "es": [
+        "Nueva pestaña RTTY entre FT8 y WINLINK: cascada, cruz de sintonía, textos en F1 a F8, transmisión con su propio límite de potencia"
+      ],
+      "pt": [
+        "Novo separador RTTY entre FT8 e WINLINK: cascata, cruz de sintonia, textos em F1 a F8, transmissão com limite de potência próprio"
+      ],
+      "it": [
+        "Nuova scheda RTTY tra FT8 e WINLINK: cascata, croce di sintonia, testi su F1–F8, trasmissione con un proprio limite di potenza"
+      ],
+      "nl": [
+        "Nieuw tabblad RTTY tussen FT8 en WINLINK: waterval, afstemkruis, teksten op F1 tot F8, zenden met een eigen vermogensgrens"
+      ],
+      "da": [
+        "Ny fane RTTY mellem FT8 og WINLINK: vandfald, afstemningskryds, tekster på F1 til F8, sending med egen effektgrænse"
+      ],
+      "sv": [
+        "Ny flik RTTY mellan FT8 och WINLINK: vattenfall, avstämningskors, texter på F1 till F8, sändning med egen effektgräns"
+      ],
+      "nb": [
+        "Ny fane RTTY mellom FT8 og WINLINK: fossefall, avstemmingskryss, tekster på F1 til F8, sending med egen effektgrense"
+      ],
+      "cs": [
+        "Nová záložka RTTY mezi FT8 a WINLINK: vodopád, ladicí kříž, texty na F1 až F8, vysílání s vlastním omezením výkonu"
+      ],
+      "pl": [
+        "Nowa zakładka RTTY między FT8 a WINLINK: wodospad, krzyż strojenia, teksty na F1–F8, nadawanie z własnym ograniczeniem mocy"
+      ],
+      "hr": [
+        "Nova kartica RTTY između FT8 i WINLINK: vodopad, križ za ugađanje, tekstovi na F1 do F8, odašiljanje s vlastitim ograničenjem snage"
+      ],
+      "hu": [
+        "Új RTTY lap az FT8 és a WINLINK között: vízesés, hangolókereszt, szövegek az F1–F8 gombokon, adás saját teljesítményhatárral"
+      ],
+      "ru": [
+        "Новая вкладка RTTY между FT8 и WINLINK: водопад, крест настройки, тексты на F1–F8, передача с собственным ограничением мощности"
+      ],
+      "zh": [
+        "FT8 与 WINLINK 之间新增 RTTY 标签页：瀑布图、调谐十字、F1 至 F8 文本、带独立功率限制的发送"
+      ],
+      "ja": [
+        "FT8 と WINLINK の間に RTTY タブを追加：ウォーターフォール、同調クロス、F1～F8 の定型文、専用の出力制限つき送信"
+      ],
+      "ko": [
+        "FT8과 WINLINK 사이에 RTTY 탭 추가: 워터폴, 동조 십자, F1~F8 문구, 별도 출력 제한 송신"
+      ]
+    }
+  },
+  {
     "version": "0.33.2",
     "date": "2026-12-28",
     "notes": {

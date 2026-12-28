@@ -23,7 +23,7 @@ from .lookup import SERVICES, Lookup
 from .origin import Origins
 from .logbook import Logbook, LogError
 from .mailbox import MailError
-from . import club, cluster, cw, export, forms, restore, mail, packet, pactor, pat, rotor, sdr, tx, ultrabeam, winlink
+from . import club, cluster, cw, export, forms, restore, rtty, mail, packet, pactor, pat, rotor, sdr, tx, ultrabeam, winlink
 from .rig import Rig, check_settings
 from .tasks import end
 from .system import System, characters, size
@@ -36,8 +36,8 @@ log = logging.getLogger("easyrig")
 STATIC = Path(__file__).parent / "static"
 OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset", "/api/busy"}
 # All that the users of a club station may do, everything else is for the administrator.
-FOR_USERS = re.compile(r"GET (/ws|/ws/audio|/ws/spectrum|/ws/mic|/api/(spots|lines|worked|weather|xota|settings|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|gateways/\w+|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
-                       r"|POST /api/(log|log/import|log/\d+/send|password|winlink/\w+)|PUT /api/(operator|targets|services|cw|log/\d+)|DELETE /api/log/\d+")
+FOR_USERS = re.compile(r"GET (/ws|/ws/audio|/ws/spectrum|/ws/mic|/api/(spots|lines|worked|weather|xota|settings|rtty|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|gateways/\w+|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
+                       r"|POST /api/(log|log/import|log/\d+/send|password|winlink/\w+)|PUT /api/(operator|targets|services|cw|rtty|log/\d+)|DELETE /api/log/\d+")
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; connect-src 'self' wss:; img-src 'self' data:; "
                                "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
@@ -160,6 +160,8 @@ class Server:
         r.add_put("/api/sdr", self.put_sdr)
         r.add_put("/api/tx", self.put_tx)
         r.add_put("/api/keyer", self.put_keyer)
+        r.add_get("/api/rtty", self.get_rtty)
+        r.add_put("/api/rtty", self.put_rtty)
         r.add_get("/api/cw", self.get_cw)
         r.add_put("/api/cw", self.put_cw)
         r.add_put("/api/cluster", self.put_cluster)
@@ -230,6 +232,7 @@ class Server:
         self.cw.start_task()
         self.ft = ft.Digital(self.config, self.sim, self.rig, self.audio, self.tx, self.rig.changed, lambda user: any(who == user for _, who in self.people.values()))
         self.ft.start()
+        self.rtty = rtty.Rtty(self.config, self.sim, self.rig, self.audio, self.tx, self.rig.changed, lambda: bool(self.people), lambda: self.ft.state["gain"], self.ft.measure)
         self.cluster = cluster.Cluster(self.config, self.sim, self.rig.changed)
         self.cluster.start()
         if not self.sim:
@@ -245,6 +248,7 @@ class Server:
         try:
             await self.done.wait()
         finally:
+            await self.rtty.stop()
             await self.ft.stop()
             await self.tx.stop()  # before everything else
             await self.cw.close()
@@ -317,7 +321,11 @@ class Server:
             lines, self.ft.fresh = self.ft.fresh, []
             if lines:
                 await self._tell({"lines": lines})
-            self.tx.look((self.ft.state["tx_hz"], ft.WIDTH[self.ft.state["mode"]]) if self.ft.state.get("on") else None)
+            text, self.rtty.fresh = self.rtty.fresh, []
+            if text:
+                await self._tell({"rtty_text": text})
+            r = self.rtty.state
+            self.tx.look((self.ft.state["tx_hz"], ft.WIDTH[self.ft.state["mode"]]) if self.ft.state.get("on") else (r["low"] - 50, r["shift"] + 100) if r["on"] else None)
             for ws, last in list(self.sockets.items()):
                 await self._push(ws, last)
             await asyncio.sleep(0.1)
@@ -325,7 +333,7 @@ class Server:
     async def _push(self, ws, last):
         diff, user = {}, self.people.get(ws, ("", ""))[1]
         mine = self.winlink if user == auth.ADMIN else getattr(self.members.get(user), "winlink", None)
-        for name, device in (*([("winlink", mine)] if mine else []), ("rig", self.rig), ("rotor", self.rotor), ("antenna", self.antenna), ("sdr", self.sdr), ("tx", self.tx), ("cluster", self.cluster), ("ft", self.ft), ("cw", self.cw)):
+        for name, device in (*([("winlink", mine)] if mine else []), ("rig", self.rig), ("rotor", self.rotor), ("antenna", self.antenna), ("sdr", self.sdr), ("tx", self.tx), ("cluster", self.cluster), ("ft", self.ft), ("rtty", self.rtty), ("cw", self.cw)):
             seen = last.setdefault(name, {})
             changed = {k: v for k, v in device.state.items() if k not in seen or seen[k] != v}
             if changed:
@@ -924,6 +932,19 @@ class Server:
         mine.config.save()
         return web.json_response(mine.config["cw"])
 
+    async def get_rtty(self, request):
+        """The texts of the user and what was received before the page was opened."""
+        return web.json_response({**self._mine(request).config["rtty_texts"], "text": list(self.rtty.text)})
+
+    async def put_rtty(self, request):
+        mine = self._mine(request)
+        try:
+            mine.config["rtty_texts"] = rtty.check_texts(await request.json())
+        except (ValueError, TypeError, AttributeError) as err:
+            return problem("rtty_char" if str(err) == "rtty_char" else "invalid")
+        mine.config.save()
+        return web.json_response(mine.config["rtty_texts"])
+
     def _cluster_info(self):
         c = self.config["cluster"]
         return {**{k: v for k, v in c.items() if k != "password"}, "stored": bool(c["password"])}
@@ -1487,6 +1508,8 @@ class Server:
         async def run(data):
             if data.get("dev") == "cw":
                 error = await self.cw.command(ws, request["user"], {**data, "near": ws["where"] == "local"})
+            elif data.get("dev") == "rtty":
+                error = await self.rtty.command(ws, request["user"], data)
             elif data.get("dev") == "ft":
                 error = await self.ft.command(data, request["user"], *self._on_air(request["user"], data.get("log")))
             else:
@@ -1504,13 +1527,14 @@ class Server:
                 except ValueError:
                     continue
                 if isinstance(data, dict) and isinstance(data.get("cmd"), str):
-                    if data.get("dev") == "antenna" or data.get("dev") == "cw" and data["cmd"] != "beat":  # its controller may take seconds, and STOP must not wait for that
+                    if data.get("dev") == "antenna" or data.get("dev") in ("cw", "rtty") and data["cmd"] != "beat":  # its controller may take seconds, and STOP must not wait for that
                         slow.add(asyncio.ensure_future(run(data)))
                         slow = {task for task in slow if not task.done()}
                     else:
                         await run(data)
         finally:
             await self.tx.release(ws)  # he was sending in telegraphy
+            self.rtty.gone(ws)
             self.sockets.pop(ws, None)
             self.people.pop(ws, None)
         return ws
@@ -1571,8 +1595,8 @@ class Server:
 
     async def _let_go(self, ws):
         """The button on that page is not pressed any more, whatever the page thinks."""
-        if ws is self.ft:
-            self.ft.cut()
+        if ws in (self.ft, self.rtty):
+            ws.cut()
             return
         try:
             await asyncio.wait_for(ws.send_json({"ended": True}), 1)
