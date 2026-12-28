@@ -82,13 +82,13 @@ class Psk(TextMode):
 
     # -- receiving ------------------------------------------------------------
 
-    async def _monitor(self, on):
+    async def receive(self, on):
         if on and not self.state["on"]:
             self._helper = asyncio.ensure_future(self._browse())
         elif not on:
             helper, self._helper = self._helper, None
             await end(helper)
-        await super()._monitor(on)
+        await super().receive(on)
 
     def _hear(self, samples, now):
         s = self.state

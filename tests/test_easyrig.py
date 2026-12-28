@@ -415,7 +415,7 @@ Simple mixer control 'Mic',0
         try:
             for one in (a, b):
                 self.assertEqual(await one.do("mode", "FT2"), "")
-                self.assertEqual(await one.do("monitor", True), "")
+                await one.receive(True)
             await a.do("first", True)
             await a.do("tx_hz", 1200)
             self.assertEqual(await a.do("cq"), "")
@@ -1886,7 +1886,7 @@ class RttyTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((b.state["mark"], b.state["space"]), (2295, 2125))
         self.assertEqual(await b.do("set", {"reverse": True}), "")  # the same sound, without the radio waves in between
         self.assertEqual((b.state["mark"], b.config["rtty"]["reverse"]), (2125, True))
-        self.assertEqual(await b.do("monitor", True), "")
+        await b.receive(True)
         self.assertEqual(await a.do("send", "cq de n2abc 73"), "")
         self.assertEqual((a.sender.power, a.rig.state["levels"]["RFPOWER"], a.state["user"]), (50, 0.5, "max"))
         self.assertEqual(await a.do("send", "x", who=object()), "transmitting")
@@ -2079,7 +2079,7 @@ class PskTest(RttyTest):
         await a._sending
         self.assertEqual(a.rig.state["levels"]["RFPOWER"], 1.0)
         b.rig.state["mode"] = "PKTUSB"
-        await b.do("monitor", True)
+        await b.receive(True)
         for data in a.sender.sound + [bytes(1280)] * 5:
             b.audio.queue.put_nowait((1, data))
         while not b.audio.queue.empty():
@@ -3711,6 +3711,34 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("<TIME_ON:6>" + time.strftime("%H%M%S", time.gmtime(began)), text)
         async with self.http.get(self.base + "/api/worked") as r:
             self.assertEqual(await r.json(), {"countries": ["Spain"], "calls": ["EA4QZT 20 m FT2"], "places": {"Spain": ["20 m", "DIGI"]}})
+
+    async def test_pages_receive(self):
+        """What a page shows is received without any button, and only that."""
+        await self.login()
+        on = lambda: "".join(name[0] for name in ("ft", "psk", "rtty") if getattr(self.server, name).state["on"])  # noqa: E731
+
+        async def show(ws, page, wanted):
+            await ws.send_json({"dev": "page", "cmd": page})
+            until = time.monotonic() + 5
+            while on() != wanted and time.monotonic() < until:
+                await asyncio.sleep(0.05)
+            self.assertEqual(on(), wanted)
+
+        async with self.http.ws_connect(self.base + "/ws", headers=self.own) as one, self.http.ws_connect(self.base + "/ws", headers=self.own) as two:
+            for page, wanted in (("ft", "f"), ("other", "f"), ("psk", "p"), ("rtty", "r"), ("rtty", "r"), ("phone", ""), ("psk", "p")):
+                await show(one, page, wanted)
+            await show(two, "ft", "fp")  # the other one still looks at PSK
+            await show(one, "cw", "f")
+            self.server.ft._put(enabled=True)
+            await show(two, "cw", "")
+            self.assertFalse(self.server.ft.state["enabled"])  # nothing goes on in FT8 behind somebody who works in CW
+            await show(two, "psk", "p")
+        for _ in range(50):
+            if not self.server.sockets:
+                break
+            await asyncio.sleep(0.05)
+        await self.server._receive("")
+        self.assertEqual(on(), "")
 
     def test_terminal_hangs_up(self):
         """The login of Debian 13 closes the line at its start and opens it again; that is not the end."""

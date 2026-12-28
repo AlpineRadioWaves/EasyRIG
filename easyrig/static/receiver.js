@@ -39,7 +39,9 @@ for (let i = 0; i < 256; i++) {
 export class Receiver {
   constructor(onChange) {
     this.onChange = onChange;
-    this.on = false;
+    this.on = false; // the loudspeaker; the picture of the sound does not need it
+    this.live = false; // sound arrives from the station
+    this.silent = false;
     this.error = "";
     this.volume = 0.6;
     this.watched = false; // somebody wants to see the sound without hearing it
@@ -56,7 +58,6 @@ export class Receiver {
   async start() {
     if (this.on) return;
     this.on = true;
-    this.silent = false;
     this.error = "";
     this.onChange();
     this.context = new AudioContext({ sampleRate: RATE, latencyHint: "interactive" });
@@ -83,13 +84,14 @@ export class Receiver {
         this.onChange();
         return;
       }
+      if (!this.live) { this.live = true; this.onChange(); }
       const raw = new DataView(e.data), n = this.channels, size = e.data.byteLength / 2 / n;
       const sides = Array.from({ length: n }, (_, side) => Float32Array.from({ length: size }, (_, i) => raw.getInt16((i * n + side) * 2, true) / 32768));
       this.draw(sides);
       this.tap?.(sides[0]);
       this.node?.port.postMessage([sides[0], sides[n - 1]]);
     };
-    ws.onclose = () => { if (this.ws === ws) { this.ws = null; setTimeout(() => this.connect(), 2000); } };
+    ws.onclose = () => { if (this.ws === ws) { this.ws = null; this.live = false; this.onChange(); setTimeout(() => this.connect(), 2000); } };
   }
 
   stop() {
@@ -104,6 +106,7 @@ export class Receiver {
   hangUp() {
     const ws = this.ws;
     this.ws = null;
+    this.live = false;
     ws?.close();
   }
 

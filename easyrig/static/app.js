@@ -94,6 +94,10 @@ let message = "", messageOf = "rig", messageTimer = 0, draft = {};
 let turn = null, turnAt = 0; // club station: who is at the station, and when we heard it
 const receiver = new Receiver(() => update());
 receiver.volume = Number(store.get("volume", 0.6));
+receiver.silent = store.get("silent") === "yes";
+/** Receiving never needs a button. Browsers only play sound after a click or a key, so the first one starts it. */
+const listen = () => { if (me.login && !receiver.on && !receiver.silent) receiver.start().catch(() => receiver.stop()); };
+for (const kind of ["click", "keydown"]) document.addEventListener(kind, (e) => { if (!e.target.closest?.(".sound")) listen(); }, true);
 const spectrum = new Spectrum();
 const mic = new Microphone(() => update(), (word) => say(fail(word)));
 mic.gain = Number(store.get("mic", 0.5));
@@ -178,7 +182,7 @@ const secondsLeft = () => (turn && turn.left !== null ? Math.max(0, turn.left - 
 function connect() {
   if (!me.login) return;
   const ws = socket = new WebSocket(`wss://${location.host}/ws`);
-  ws.onopen = () => { connected = true; update(); };
+  ws.onopen = () => { connected = true; toldPage = ""; tellPage(); update(); };
   ws.onmessage = (e) => {
     const data = JSON.parse(e.data);
     if (data.over) { goodbye({ error: "over" }); return; }
@@ -233,14 +237,24 @@ function suitMode(id) {
   if (!PAGE_OF[id] || rig.status !== "online" || rig.ptt || tx.on || cw.on || cw.sending) return;
   command({ dev: "place", cmd: PAGE_OF[id], stay: id === spotPage && Math.abs(rig.freq - spotAt) < 20 });
 }
+/** The server receives what the open page shows. */
+let toldPage = "";
+function tellPage() {
+  const page = PAGE_OF[tab] || "other";
+  if (!connected || page === toldPage) return;
+  toldPage = page;
+  command({ dev: "page", cmd: page });
+}
 const placeBand = (page) => (band) => command({ dev: "place", cmd: page, band });
 
-/** Silence without stopping what is received, or the first switching on; browsers only allow sound after a click. */
+/** Silence without stopping what is received; remembered in this browser. */
 function soundButton() {
   const icon = (...paths) => g("svg", { viewBox: "0 0 24 24", width: 20, height: 20, fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, ...paths.map((d) => g("path", { d })));
   const button = h("button.b.theme.sound", { type: "button", role: "switch", onclick: () => {
-    if (receiver.on) receiver.silence(!receiver.silent);
-    else receiver.start().catch(() => { receiver.stop(); say(fail("other")); });
+    const silent = receiver.on && !receiver.silent;
+    receiver.silence(silent);
+    store.set("silent", silent ? "yes" : "no");
+    if (!silent && !receiver.on) receiver.start().catch(() => { receiver.stop(); say(fail("other")); });
     update();
   } });
   let drawn = null;
@@ -337,16 +351,18 @@ const topRow = new ResizeObserver(([{ target }]) => {
 });
 
 function draw() {
+  tellPage();
   live = [];
   document.documentElement.lang = lang === "zh" ? "zh-Hans" : lang; // decides which form of a character is drawn
   receiver.canvas = null;
   newSpots = ftNew = rttyText = pskText = pskNews = receiver.tap = null;
-  setTimeout(() => receiver.watch(!!receiver.tap && !!me.login));
+  setTimeout(() => receiver.watch(!!(receiver.tap || receiver.canvas) && !!me.login));
   if (mic.wanted && !store.get("latch")) mic.press(false);
   const watched = spectrum.wanted;
   spectrum.wanted = false;
   setTimeout(() => { if (watched && !spectrum.wanted) spectrum.close(); });
   if (!me.login) { receiver.on && receiver.stop(); app.replaceChildren(...gate()); return; }
+  if (navigator.userActivation?.hasBeenActive) listen();
   if (me.guide && tab !== "guide") { tab = "guide"; guide = { step: 0 }; }
   const pages = { station: stationPage, cw: morsePage, digital: digitalPage, psk: pskTab, rtty: rttyTab, cluster: clusterPage, log: logPage, weather: weatherPage, xota: xotaPage, winlink: mailPage, settings: settingsPage, about: aboutPage, guide: assistant };
   const status = h("span");
@@ -927,17 +943,15 @@ app.addEventListener("wheel", (e) => {
 
 // -- station ---------------------------------------------------------------
 
-/** Loudness, the switch for receiving and the spectrum or the sound below it. */
+/** Loudness and the spectrum or the sound below it. */
 function receivePanel(power) {
   const volume = h("input", { type: "range", "aria-label": t("vol"), min: 0, max: 1, step: 0.01, value: receiver.volume,
     oninput: (e) => { receiver.setVolume(Number(e.target.value)); store.set("volume", e.target.value); } });
-  const button = h("button.b.main", { type: "button", onclick: () => (receiver.on ? receiver.stop() : receiver.start().catch(() => { receiver.stop(); say(fail("other")); })) });
-  live.push(() => { button.textContent = t(receiver.on ? "rxOff" : "rxOn"); button.classList.toggle("main", !receiver.on); });
   const wide = sdr.enabled && store.get("view") !== "audio";
   const show = (view) => { store.set("view", view); draw(); };
   const heading = !sdr.enabled ? h("h2", null, t("wf")) : h("div.equal.views", { role: "group" }, [["sdr", t("spec")], ["audio", "Audio"]].map(([id, name]) =>
     h("button.b", { type: "button", "aria-pressed": String((id === "sdr") === wide), onclick: () => show(id) }, name)));
-  return h("section.panel.tight", null, h("div.row.controls", null, heading, button, h("div.knob.volume", null, h("div", null, t("vol")), volume), power), wide ? bandView() : audioView());
+  return h("section.panel.tight", null, h("div.row.controls", null, heading, h("div.knob.volume", null, h("div", null, t("vol")), volume), power), wide ? bandView() : audioView());
 }
 
 function stationPage() {
@@ -954,13 +968,13 @@ function audioView() {
   const canvas = h("canvas", { width: 900, height: 120, role: "img", "aria-label": t("wf") }), hint = h("p");
   receiver.canvas = canvas;
   live.push(() => {
-    hint.hidden = receiver.on && !receiver.error;
-    hint.textContent = receiver.error ? t("a_" + receiver.error) : t("rxHint");
+    hint.hidden = receiver.live && !receiver.error;
+    hint.textContent = t(receiver.error ? "a_" + receiver.error : "ftOff");
   });
   const scale = h("div.scale", { "aria-hidden": true }), ears = h("p.ears", { role: "status" });
   let drawn = 0;
   live.push(() => {
-    const n = receiver.on ? receiver.channels : 1;
+    const n = receiver.live ? receiver.channels : 1;
     if (n === drawn) return;
     drawn = n;
     ears.hidden = n < 2;
@@ -1772,11 +1786,9 @@ function digitalPage() {
   const note = h("p.error.note", { role: "status" });
   live.push(() => { note.textContent = messageOf === "ft" && message ? message : ft.note ? fail(ft.note) : Math.abs(ft.late ?? 0) >= 1 ? t("ftClock") : ""; });
 
-  // Mode, monitor and how far the period has come.
+  // Mode and how far the period has come.
   const modes = Object.keys(SLOT).map((m) => { const b = h("button.b", { type: "button", onclick: () => ftDo("mode", m) }, m); live.push(() => press(b, ft.mode === m)); return b; });
-  const monitor = h("button.b", { type: "button", onclick: () => ftDo("monitor", !ft.on) }, "Monitor");
   const what = h("span.quiet"), past = h("div"), seconds = h("strong.seconds");
-  live.push(() => press(monitor, !!ft.on));
   const canvas = h("canvas", { width: 1120, height: 120, role: "img", "aria-label": t("wf") }), hint = h("p"), marks = [["Rx", "rx_hz"], ["Tx", "tx_hz"]].map(([name, key]) => {
     const m = h("div.mark.of" + name, null, name);
     live.push(() => { m.style.left = (ft[key] - LOW) / (HIGH - LOW) * 100 + "%"; m.style.width = (WIDE[ft.mode] || 50) / (HIGH - LOW) * 100 + "%"; });
@@ -1871,7 +1883,7 @@ function digitalPage() {
   const aside = side();
   aside.append(levelPanel(() => ft.on, () => ft.sending || ft.tune));
   const page = h("main" + (rig.status === "online" && store.get("ftfold") === "1" ? ".compact" : ""), null, rigPanel((name) => ftDo("band", name), "ftfold"),
-    h("section.panel.tight", null, h("div.row.apart", null, h("div.row", null, modes, monitor), h("div.row.period", null, what, h("div.track", null, past), seconds)), box, h("div.scale", { "aria-hidden": true }, [200, 760, 1320, 1880, 2440, 3000].map((f) => h("span", null, f === HIGH ? f + " Hz" : f)))),
+    h("section.panel.tight", null, h("div.row.apart", null, h("div.row", null, modes), h("div.row.period", null, what, h("div.track", null, past), seconds)), box, h("div.scale", { "aria-hidden": true }, [200, 760, 1320, 1880, 2440, 3000].map((f) => h("span", null, f === HIGH ? f + " Hz" : f)))),
     h("div.pair", null, h("section.panel.tight", null, h("div.row.apart", null, h("h2", null, t("ftBand")), h("label.row", null, onlyCq, t("ftCq"))), all.view), h("section.panel.tight", null, title, mine.view, wait)),
     h("section.panel.tight", null, h("div.keys", null, go, halt, button(t("ftCall"), () => ftDo("cq")), tune, button(t("ftClear"), () => { ftFrom = ftLines.at(-1)?.id || 0; fill(); }), button(t("log"), () => ftDo("log", true))),
       h("div.legend", null, legend, h("span", null, t("ftDbl"))), note, alarm),
@@ -2348,20 +2360,21 @@ function rigCard(s, models) {
 
 function soundCard(s) {
   // Listen and see the level, so the volume at the radio can be set right.
-  const bar = h("div"), level = h("strong"), note = h("p"), test = h("button.b", { type: "button", onclick: () => (receiver.on ? receiver.stop() : receiver.start().catch(() => { receiver.stop(); })) });
+  const bar = h("div"), level = h("strong"), note = h("p");
+  receiver.tap ||= () => {}; // the level needs the sound, the loudspeaker does not matter
+  receiver.watch(true);
   live.push(() => {
-    test.textContent = t(receiver.on ? "rxOff" : "rxOn");
     if (receiver.error) note.textContent = t("a_" + receiver.error);
   });
   const timer = setInterval(() => {
     if (!bar.isConnected) { clearInterval(timer); return; }
-    const db = receiver.on ? receiver.peak : -100;
+    const db = receiver.live ? receiver.peak : -100;
     bar.style.width = Math.max(0, Math.min(100, (db + 60) / 60 * 100)) + "%";
     bar.style.background = db > -3 ? "var(--bad)" : "var(--good)";
-    level.textContent = receiver.on ? Math.round(db) + " dB" : "";
-    if (!receiver.error) note.textContent = receiver.on && db > -3 ? t("lvlHigh") : t("lvlN");
+    level.textContent = receiver.live ? Math.round(db) + " dB" : "";
+    if (!receiver.error) note.textContent = receiver.live && db > -3 ? t("lvlHigh") : t("lvlN");
   }, 100);
-  const meter = [h("div.row", null, test, h("span", null, t("lvl")), level), h("div.track", null, bar), note];
+  const meter = [h("div.row", null, h("span", null, t("lvl")), level), h("div.track", null, bar), note];
   const missing = s.audio.device && !s.sounds.some((d) => d.id === s.audio.device) ? [[s.audio.device, s.audio.device]] : [];
   const guess = s.audio.device || (s.sounds.find((d) => /codec/i.test(d.name)) || {}).id || "";
   const pick = h("select.i", null, options([["", t("choose")], ...missing, ...s.sounds.map((d) => [d.id, d.name])], guess));

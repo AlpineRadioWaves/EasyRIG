@@ -91,7 +91,7 @@ When the port is opened the radio may send a short pulse in CW, so EasyRIG only 
 PSK31 and its relatives also go through the sound card, no other cable is needed. You find them mostly around 14.070, 7.040 or 3.580 MHz (dial frequency, data mode of the upper sideband).
 
 1. In the settings under **Transmit and safety** set *Highest power with PSK*, at most 50 %, better less.
-2. Open the page **PSK**, the radio changes to DATA-U and to the PSK frequency of the band by itself. Press **Monitor**. After some seconds *All signals* lists everybody who is heard; a click on a line tunes to it. PSK31 is called BPSK31 here, that is the usual one.
+2. Open the page **PSK**, the radio changes to DATA-U and to the PSK frequency of the band by itself. After some seconds *All signals* lists everybody who is heard; a click on a line tunes to it. PSK31 is called BPSK31 here, that is the usual one.
 3. With the **dummy load** connected press **F1** and reduce the level at **Transmit** on the right until the ALC does **not move at all**. With too much level PSK gets wide and disturbs others. Switch the compressor of the radio off for data modes. Then test **Stop (ESC)** and closing the browser while transmitting.
 
 #### RTTY
@@ -99,7 +99,7 @@ PSK31 and its relatives also go through the sound card, no other cable is needed
 EasyRIG sends RTTY as two tones through the sound card, like FT8, so it needs no other cable:
 
 1. In the settings under **Transmit and safety** set *Highest power with RTTY*. RTTY is full power all the time while it sends; 50 % is a good value for most radios. EasyRIG reduces the power before it sends and sets the old value afterwards.
-2. Open the page **RTTY**, the radio changes to DATA-L and to the RTTY range of the band by itself. Press **Monitor**, then click on a signal in the waterfall. The tuning cross shows two lines at right angles when it fits. If only nonsense appears although it fits, try **Reverse**, then another shift.
+2. Open the page **RTTY**, the radio changes to DATA-L and to the RTTY range of the band by itself. Click on a signal in the waterfall. The tuning cross shows two lines at right angles when it fits. If only nonsense appears although it fits, try **Reverse**, then another shift.
 3. With the **dummy load** connected press **F8** and set the level at **Transmit** on the right so that the ALC only just begins to move. Then test **Stop (ESC)** and closing the browser while transmitting: the radio has to switch to receive.
 
 In DATA-L the real frequency (mark) is lower than the one on the display by the value next to *Mark*, usually 2125 Hz.
@@ -115,7 +115,7 @@ The **xOTA** page fetches BOTA, POTA, TOTA and WWFF from the internet by itself.
 ### 8. FT8, FT4, FT2
 
 1. The clock of the computer has to be right to within a second. Raspberry Pi OS and the others take the time from the internet; `timedatectl` shows whether that works.
-2. On the FT8 / FT4 / FT2 page choose the mode and the band. EasyRIG sets the usual frequency and DATA-U. **Monitor** starts decoding.
+2. On the FT8 / FT4 / FT2 page choose the mode and the band. EasyRIG sets the usual frequency and DATA-U. Decoding starts by itself.
 3. At the radio the audio for DATA has to come from USB, as for WSJT-X. **Yaesu FTDX10, FTDX101:** RADIO SETTING, MODE PSK/DATA, DATA MOD SOURCE: REAR, REAR SELECT: USB.
 4. Into a dummy load press **Tune** and set the level for transmitting so that the ALC just begins to move.
 5. A double click on a station starts the QSO. When it is complete, EasyRIG asks whether to log it.
@@ -319,7 +319,7 @@ Beim Öffnen des Anschlusses kann das Gerät in CW einen kurzen Impuls senden, d
 PSK31 und seine Verwandten gehen ebenfalls über die Soundkarte, ein weiteres Kabel ist nicht nötig. Zu finden sind sie vor allem bei 14.070, 7.040 und 3.580 MHz (Anzeige des Geräts, Data-Betrieb im oberen Seitenband).
 
 1. In den Einstellungen unter **Senden und Schutz** die *Höchste Sendeleistung bei PSK* festlegen, höchstens 50 %, besser weniger.
-2. Die Seite **PSK** öffnen, das Gerät schaltet selbst auf DATA-U und auf die PSK-Frequenz des Bandes. Auf **Monitor** klicken. Nach einigen Sekunden stehen unter *Alle Signale* alle, die zu hören sind; ein Klick auf eine Zeile stellt darauf ein. PSK31 heißt hier BPSK31, das ist die übliche Art.
+2. Die Seite **PSK** öffnen, das Gerät schaltet selbst auf DATA-U und auf die PSK-Frequenz des Bandes. Nach einigen Sekunden stehen unter *Alle Signale* alle, die zu hören sind; ein Klick auf eine Zeile stellt darauf ein. PSK31 heißt hier BPSK31, das ist die übliche Art.
 3. Mit angeschlossener **Dummyload** auf **F1** drücken und rechts den Pegel bei **Senden** so weit zurücknehmen, dass sich die ALC **gar nicht bewegt**. Mit zu viel Pegel wird PSK breit und stört andere. Den Kompressor am Gerät für Data-Betrieb ausschalten. Danach **Stopp (ESC)** testen und während des Sendens den Browser schließen.
 
 #### RTTY
@@ -327,7 +327,7 @@ PSK31 und seine Verwandten gehen ebenfalls über die Soundkarte, ein weiteres Ka
 EasyRIG sendet RTTY mit zwei Tönen über die Soundkarte, wie FT8. Ein weiteres Kabel ist also nicht nötig:
 
 1. In den Einstellungen unter **Senden und Schutz** die *Höchste Sendeleistung bei RTTY* festlegen. Bei RTTY sendet das Gerät ununterbrochen mit voller Leistung; 50 % passen für die meisten Geräte. EasyRIG senkt die Leistung vor dem Senden und stellt danach den alten Wert wieder ein.
-2. Die Seite **RTTY** öffnen, das Gerät schaltet selbst auf DATA-L und in den RTTY-Bereich des Bandes. Auf **Monitor** klicken, dann im Wasserfall auf ein Signal. Passt es, zeigt das Abstimmkreuz zwei Linien im rechten Winkel. Kommt trotzdem nur Unsinn, zuerst **Reverse** und dann eine andere Shift versuchen.
+2. Die Seite **RTTY** öffnen, das Gerät schaltet selbst auf DATA-L und in den RTTY-Bereich des Bandes. Im Wasserfall auf ein Signal klicken. Passt es, zeigt das Abstimmkreuz zwei Linien im rechten Winkel. Kommt trotzdem nur Unsinn, zuerst **Reverse** und dann eine andere Shift versuchen.
 3. Mit angeschlossener **Dummyload** auf **F8** drücken und rechts den Pegel bei **Senden** so einstellen, dass die ALC gerade erst ausschlägt. Danach **Stopp (ESC)** testen und während des Sendens den Browser schließen: Das Gerät muss auf Empfang gehen.
 
 In DATA-L liegt die wirkliche Frequenz (Mark) um den Wert neben *Mark* tiefer als die Anzeige, üblich sind 2125 Hz.
@@ -343,7 +343,7 @@ Die Seite **xOTA** holt BOTA, POTA, TOTA und WWFF selbst aus dem Internet. SOTA-
 ### 8. FT8, FT4, FT2
 
 1. Die Uhr des Computers muss auf eine Sekunde genau gehen. Raspberry Pi OS und die anderen holen sich die Zeit aus dem Internet; `timedatectl` zeigt, ob das klappt.
-2. Auf der Seite FT8 / FT4 / FT2 Betriebsart und Band wählen. EasyRIG stellt die übliche Frequenz und DATA-U ein. **Monitor** startet das Dekodieren.
+2. Auf der Seite FT8 / FT4 / FT2 Betriebsart und Band wählen. EasyRIG stellt die übliche Frequenz und DATA-U ein. Das Dekodieren beginnt von selbst.
 3. Am Funkgerät muss der Ton für DATA von USB kommen, wie bei WSJT-X. **Yaesu FTDX10, FTDX101:** RADIO SETTING, MODE PSK/DATA, DATA MOD SOURCE: REAR, REAR SELECT: USB.
 4. An einer Dummyload **Abstimmen** drücken und den Pegel für das Senden so einstellen, dass die ALC gerade anfängt auszuschlagen.
 5. Ein Doppelklick auf eine Station startet das QSO. Ist es fertig, fragt EasyRIG, ob es ins Log soll.

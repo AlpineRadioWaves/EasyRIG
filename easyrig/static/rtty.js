@@ -116,7 +116,7 @@ export function rttyPage(ctx) {
     send("set", { low: Math.round(low ?? hz - rtty.shift / 2) }, { fine: low !== null });
   } }, canvas, marks, hint);
 
-  const top = h("section.panel.tight", { "aria-label": t("ftSlotRx") }, h("div.row.apart", null, h("div.row", null, button("Monitor", () => send("monitor", !rtty.on), () => !!rtty.on), button("AFC", () => send("set", { afc: !rtty.afc }), () => !!rtty.afc, t("rtAfc")), button("Reverse", () => send("set", { reverse: !rtty.reverse }), () => !!rtty.reverse, t("rtRev"))),
+  const top = h("section.panel.tight", { "aria-label": t("ftSlotRx") }, h("div.row.apart", null, h("div.row", null, button("AFC", () => send("set", { afc: !rtty.afc }), () => !!rtty.afc, t("rtAfc")), button("Reverse", () => send("set", { reverse: !rtty.reverse }), () => !!rtty.reverse, t("rtRev"))),
     h("div.row.rset", null, pick("Baud", "baud", [45.45, 50, 75].map((b) => [String(b), b.toLocaleString(ctx.lang)])), pick("Shift", "shift", [170, 200, 425, 450, 850].map((s) => [String(s), s + " Hz"])), pair)),
   h("div.rwide", null, h("div", null, box, h("div.scale", { "aria-hidden": true }, [200, 760, 1320, 1880, 2440, 3000].map((f) => h("span", null, f === HIGH ? f + " Hz" : f)))), h("div.rcross", null, cross, beside)));
   return { ...page, top };

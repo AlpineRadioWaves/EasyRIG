@@ -1,5 +1,101 @@
 [
   {
+    "version": "0.38.0",
+    "date": "2026-12-28",
+    "notes": {
+      "de": [
+        "Der Empfang läuft immer, auch in PHONIE und CW; den Ton schaltet das Lautsprecher-Symbol rechts oben stumm",
+        "FT8 / FT4 / FT2, PSK und RTTY empfangen immer, die Taste Monitor entfällt",
+        "PSK-Betriebsarten als Tasten links, wie bei FT8 / FT4 / FT2"
+      ],
+      "en": [
+        "Reception is always on, also in PHONE and CW; the loudspeaker symbol at the top right mutes the sound",
+        "FT8 / FT4 / FT2, PSK and RTTY always receive, the Monitor button is gone",
+        "PSK modes as buttons on the left, as with FT8 / FT4 / FT2"
+      ],
+      "fr": [
+        "La réception est toujours active, aussi en PHONIE et CW ; le haut-parleur en haut à droite coupe le son",
+        "FT8 / FT4 / FT2, PSK et RTTY reçoivent toujours, le bouton Monitor disparaît",
+        "Modes PSK sous forme de boutons à gauche, comme pour FT8 / FT4 / FT2"
+      ],
+      "es": [
+        "La recepción está siempre activa, también en FONÍA y CW; el altavoz de arriba a la derecha silencia el sonido",
+        "FT8 / FT4 / FT2, PSK y RTTY reciben siempre, desaparece el botón Monitor",
+        "Modos PSK como botones a la izquierda, igual que en FT8 / FT4 / FT2"
+      ],
+      "pt": [
+        "A receção está sempre ligada, também em FONIA e CW; o altifalante em cima à direita silencia o som",
+        "FT8 / FT4 / FT2, PSK e RTTY recebem sempre, o botão Monitor desaparece",
+        "Modos PSK como botões à esquerda, tal como em FT8 / FT4 / FT2"
+      ],
+      "it": [
+        "La ricezione è sempre attiva, anche in FONIA e CW; l’altoparlante in alto a destra toglie l’audio",
+        "FT8 / FT4 / FT2, PSK e RTTY ricevono sempre, il pulsante Monitor non c’è più",
+        "Modi PSK come pulsanti a sinistra, come per FT8 / FT4 / FT2"
+      ],
+      "nl": [
+        "De ontvangst staat altijd aan, ook in FONIE en CW; het luidsprekersymbool rechtsboven dempt het geluid",
+        "FT8 / FT4 / FT2, PSK en RTTY ontvangen altijd, de knop Monitor vervalt",
+        "PSK-modes als knoppen links, net als bij FT8 / FT4 / FT2"
+      ],
+      "da": [
+        "Modtagelsen er altid tændt, også i FONI og CW; højttalersymbolet øverst til højre slår lyden fra",
+        "FT8 / FT4 / FT2, PSK og RTTY modtager altid, knappen Monitor er væk",
+        "PSK-modes som knapper til venstre, som ved FT8 / FT4 / FT2"
+      ],
+      "sv": [
+        "Mottagningen är alltid på, även i FONI och CW; högtalarsymbolen uppe till höger stänger av ljudet",
+        "FT8 / FT4 / FT2, PSK och RTTY tar alltid emot, knappen Monitor är borta",
+        "PSK-trafiksätt som knappar till vänster, som för FT8 / FT4 / FT2"
+      ],
+      "nb": [
+        "Mottaket er alltid på, også i FONI og CW; høyttalersymbolet øverst til høyre demper lyden",
+        "FT8 / FT4 / FT2, PSK og RTTY mottar alltid, knappen Monitor er borte",
+        "PSK-moduser som knapper til venstre, som for FT8 / FT4 / FT2"
+      ],
+      "cs": [
+        "Příjem běží stále, i ve FONE a CW; zvuk vypíná symbol reproduktoru vpravo nahoře",
+        "FT8 / FT4 / FT2, PSK a RTTY přijímají vždy, tlačítko Monitor odpadá",
+        "Provozy PSK jako tlačítka vlevo, stejně jako u FT8 / FT4 / FT2"
+      ],
+      "pl": [
+        "Odbiór działa zawsze, także w FONII i CW; dźwięk wycisza symbol głośnika u góry po prawej",
+        "FT8 / FT4 / FT2, PSK i RTTY zawsze odbierają, przycisk Monitor znika",
+        "Emisje PSK jako przyciski po lewej, jak przy FT8 / FT4 / FT2"
+      ],
+      "hr": [
+        "Prijem je uvijek uključen, i u FONIJI i CW-u; zvuk isključuje simbol zvučnika gore desno",
+        "FT8 / FT4 / FT2, PSK i RTTY uvijek primaju, tipke Monitor više nema",
+        "PSK načini kao tipke lijevo, kao kod FT8 / FT4 / FT2"
+      ],
+      "hu": [
+        "A vétel mindig be van kapcsolva, FÓNIA és CW esetén is; a hangot a jobb felső hangszóró jel némítja",
+        "Az FT8 / FT4 / FT2, a PSK és az RTTY mindig vesz, a Monitor gomb megszűnt",
+        "PSK üzemmódok gombokként bal oldalon, mint az FT8 / FT4 / FT2 esetén"
+      ],
+      "ru": [
+        "Приём включён всегда, также в телефонии и CW; звук отключает значок динамика справа вверху",
+        "FT8 / FT4 / FT2, PSK и RTTY принимают всегда, кнопка Monitor убрана",
+        "Виды PSK кнопками слева, как для FT8 / FT4 / FT2"
+      ],
+      "zh": [
+        "始终接收，话音和 CW 页面也是如此；右上角的扬声器图标用于静音",
+        "FT8 / FT4 / FT2、PSK 和 RTTY 始终接收，不再需要 Monitor 按钮",
+        "PSK 模式改为左侧按钮，与 FT8 / FT4 / FT2 相同"
+      ],
+      "ja": [
+        "受信は常にオン（電話と CW でも）。右上のスピーカーのアイコンで消音",
+        "FT8 / FT4 / FT2、PSK、RTTY は常に受信し、Monitor ボタンは廃止",
+        "PSK モードを FT8 / FT4 / FT2 と同じく左側のボタンで選択"
+      ],
+      "ko": [
+        "음성과 CW에서도 항상 수신하며, 오른쪽 위 스피커 아이콘으로 소리를 끔",
+        "FT8 / FT4 / FT2, PSK, RTTY는 항상 수신하며 Monitor 버튼은 없어짐",
+        "PSK 모드를 FT8 / FT4 / FT2처럼 왼쪽 버튼으로 선택"
+      ]
+    }
+  },
+  {
     "version": "0.37.0",
     "date": "2026-12-28",
     "notes": {

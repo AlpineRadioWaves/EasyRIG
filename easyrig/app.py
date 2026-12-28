@@ -32,6 +32,7 @@ from .xota import Xota
 from .update import RUNNING, Updater, UpdateError
 from .upload import Uploader, UploadError
 
+ALONE = 600  # seconds without any open page, then the decoders rest
 log = logging.getLogger("easyrig")
 STATIC = Path(__file__).parent / "static"
 OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset", "/api/busy"}
@@ -240,6 +241,7 @@ class Server:
         self.ft.start()
         shared = (self.config, self.sim, self.rig, self.audio, self.tx, self.rig.changed, lambda: bool(self.people), lambda: self.ft.state["gain"], self.ft.measure)
         self.rtty, self.psk = rtty.Rtty(*shared), psk.Psk(*shared)
+        self._receiving = asyncio.Lock()
         self.cluster = cluster.Cluster(self.config, self.sim, self.rig.changed)
         self.cluster.start()
         if not self.sim:
@@ -834,6 +836,19 @@ class Server:
         mine.config["guided"] = (await request.json()).get("done") is not False
         mine.config.save()
         return web.json_response({})
+
+    async def _receive(self, page):
+        """The pages for FT8, PSK and RTTY always receive. What belongs to no open page ends when the radio goes to another one."""
+        async with self._receiving:
+            decoders = {"ft": self.ft, "psk": self.psk, "rtty": self.rtty}
+            shown = {ws.get("page") for ws in self.sockets}
+            for name, decoder in decoders.items():
+                on = decoder.state["on"]
+                if name == page and not on and decoder.state.get("possible", True):
+                    await decoder.receive(True)
+                elif on and not decoder.state["sending"] and (not self.sockets or name not in shown and page in ("phone", "cw", *decoders)):
+                    await decoder.receive(False)
+        return ""
 
     async def _place(self, data):
         """Somebody opened a page or chose a band there: to the frequency and the mode that belong to it."""
@@ -1618,6 +1633,9 @@ class Server:
                     error = await self._place({"cmd": "psk"})  # the faster ones have their place a little higher
             elif data.get("dev") == "place":
                 error = await self._place(data)
+            elif data.get("dev") == "page":
+                ws["page"] = data["cmd"]
+                error = await self._receive(data["cmd"])
             elif data.get("dev") == "ft":
                 error = await self.ft.command(data, request["user"], *self._on_air(request["user"], data.get("log")))
             else:
@@ -1642,6 +1660,7 @@ class Server:
                         await run(data)
         finally:
             await self.tx.release(ws)  # he was sending in telegraphy
+            asyncio.get_running_loop().call_later(ALONE, lambda: asyncio.ensure_future(self._receive("")))
             self.rtty.gone(ws)
             self.psk.gone(ws)
             self.sockets.pop(ws, None)

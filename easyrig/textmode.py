@@ -58,7 +58,7 @@ class TextMode:
         """After a change of the settings or of the mode of the radio."""
 
     def _pause(self):
-        """We transmit ourselves, or the monitor goes off."""
+        """We transmit ourselves, or receiving ends."""
 
     def _put(self, **values):
         if any(self.state.get(k) != v for k, v in values.items()):
@@ -72,7 +72,7 @@ class TextMode:
     async def stop(self):
         self._cut = True
         await end(self._sending)
-        await self._monitor(False)
+        await self.receive(False)
 
     # -- commands -----------------------------------------------------------
 
@@ -88,9 +88,6 @@ class TextMode:
         except (AttributeError, ValueError, TypeError, KeyError):
             log.info("rtty command: %s", str(msg)[:200])
             return "invalid"
-
-    async def _do_monitor(self, who, user, value, msg):
-        await self._monitor(bool(value))
 
     async def _do_set(self, who, user, value, msg):
         """One or some of the settings."""
@@ -169,7 +166,7 @@ class TextMode:
 
     # -- receiving ------------------------------------------------------------
 
-    async def _monitor(self, on):
+    async def receive(self, on):
         if on == self.state["on"]:
             return
         self._put(on=on, signal=False, off=None)
@@ -191,7 +188,7 @@ class TextMode:
                 if self.present():
                     seen = now
                 elif now - seen > ALONE:
-                    asyncio.ensure_future(self._monitor(False))
+                    asyncio.ensure_future(self.receive(False))
                     return
                 if self.sender.state["on"]:  # the radio may play what we send ourselves
                     self._pause()

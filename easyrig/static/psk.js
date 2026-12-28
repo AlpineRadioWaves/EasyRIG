@@ -54,8 +54,7 @@ export function pskPage(ctx) {
 
   // -- receiving
   const button = (label, act, on, title) => { const b = h("button.b", { type: "button", onclick: act, title: title || null }, label); live(() => press(b, on())); return b; };
-  const mode = h("select.i", { "aria-label": "Mode", onchange: () => { send("set", { mode: mode.value }); mode.blur(); } }, options(MODES.map((m) => [m, m]), ""));
-  live(() => { if (document.activeElement !== mode) mode.value = psk.mode; mode.disabled = !!psk.sending; });
+  const modes = MODES.map((m) => { const b = button(m, () => send("set", { mode: m }), () => psk.mode === m); live(() => { b.disabled = !!psk.sending; }); return b; });
   const where = h("span.quiet");
   live(() => { where.textContent = `${psk.hz} Hz`; });
   const canvas = h("canvas", { width: 1500, height: 160, role: "img", "aria-label": t("wf") }), hint = h("p"), clock = h("canvas", { width: 160, height: 160, role: "img", "aria-label": t("pkPhase") }), beside = h("div.beside", { role: "status" });
@@ -95,8 +94,8 @@ export function pskPage(ctx) {
   live(() => { chosen(); none.hidden = rows.length > 0; none.textContent = t(psk.on ? "pkNone" : "ftOff"); });
   ctx.onNews((news) => { if (news.psk_signals) show(news.psk_signals); if (news.psk_phase) draw(clock, news.psk_phase, psk.mode[0] === "Q"); });
 
-  const top = h("section.panel.tight", { "aria-label": t("ftSlotRx") }, h("div.row.apart", null, h("div.row", null, button("Monitor", () => send("monitor", !psk.on), () => !!psk.on), button("AFC", () => send("set", { afc: !psk.afc }), () => !!psk.afc, t("rtAfc"))),
-    h("div.row.rset", null, h("label.row", null, "Mode", mode), where)),
+  const top = h("section.panel.tight", { "aria-label": t("ftSlotRx") }, h("div.row.apart", null, h("div.row", null, modes, button("AFC", () => send("set", { afc: !psk.afc }), () => !!psk.afc, t("rtAfc"))),
+    where),
   h("div.rwide", null, h("div", null, box, h("div.scale", { "aria-hidden": true }, [200, 760, 1320, 1880, 2440, 3000].map((f) => h("span", null, f === HIGH ? f + " Hz" : f)))), h("div.rcross", null, clock, beside)),
   h("div.row.apart", null, h("h2", null, t("pkSig")), h("span.quiet", null, t("pkSigN"))), scroll);
   return { ...page, top };

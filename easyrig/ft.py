@@ -90,7 +90,7 @@ class Digital:
 
     async def stop(self):
         await self._halt()
-        await self._monitor(False)
+        await self.receive(False)
         await end(*self._tasks)
 
     # -- commands -----------------------------------------------------------
@@ -112,23 +112,20 @@ class Digital:
             log.info("ft command: %s", msg)
             return "invalid"
 
-    async def _do_monitor(self, value, user):
-        await self._monitor(bool(value))
-
     async def _do_mode(self, value, user):
         if value not in ftx.MODES:
             return "invalid"
         if value != self.state["mode"]:
             await self._halt()
             on = self.state["on"]
-            await self._monitor(False)
+            await self.receive(False)
             self._took = {}
             self._put(mode=value)
             if self._tasks:  # it would first wait for the end of a period of the old mode
                 await end(self._tasks[0])
                 self._tasks[0] = asyncio.ensure_future(self._periods())
             if on:
-                await self._monitor(True)
+                await self.receive(True)
         return await self._go(self.rig.state["band"])
 
     async def _do_band(self, value, user):
@@ -169,7 +166,7 @@ class Digital:
     async def _go_on_air(self, user):
         word = self._enable(user)
         if not word:
-            await self._monitor(True)
+            await self.receive(True)
         return word
 
     async def _do_halt(self, value, user):
@@ -285,7 +282,7 @@ class Digital:
 
     # -- receiving ------------------------------------------------------------
 
-    async def _monitor(self, on):
+    async def receive(self, on):
         if on == self.state["on"]:
             return
         if on:
