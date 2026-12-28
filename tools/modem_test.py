@@ -78,49 +78,104 @@ def show(what, data):
     return bool(data)
 
 
+RATES = (115200, 829440, 921600, 3000000, 2000000, 1500000, 1000000, 460800, 230400, 57600, 500000, 750000, 1200000, 2500000, 1152000, 857143, 960000,
+         800000, 691200, 666667, 614400, 600000, 576000, 414720, 400000, 375000, 345600, 307200, 300000, 250000, 187500, 153600, 128000, 38400, 19200, 9600)
+
+
+def facts(real):
+    """Which chip Linux believes this to be; that decides how baud rates are made."""
+    folder = os.path.realpath("/sys/class/tty/%s/device/../.." % os.path.basename(real))
+    found = []
+    for name in ("idVendor", "idProduct", "bcdDevice", "product", "speed"):
+        try:
+            with open(os.path.join(folder, name)) as f:
+                found.append("%s=%s" % (name, f.read().strip()))
+        except OSError:
+            pass
+    return " ".join(found) + ", Linux " + os.uname().release
+
+
+def record(fd, seconds):
+    """Everything with its time, at 3 Mbaud: so fast that even the single bits of the modem can be seen."""
+    begun, pieces = time.monotonic(), []
+    while time.monotonic() - begun < seconds:
+        if select.select([fd], [], [], 0.1)[0]:
+            pieces.append((time.monotonic() - begun, os.read(fd, 4096)))
+    return pieces
+
+
+def dump(pieces):
+    total, last = b"", None
+    for at, data in pieces:
+        if last is None or at - last > 0.3:
+            if total:
+                print("      ", total[:300].hex(), "(%d Byte)" % len(total))
+            print("    nach %.1f s:" % at)
+            total = b""
+        total, last = total + data, at
+    print("      ", total[:300].hex() + " (%d Byte)" % len(total) if total else "NICHTS")
+
+
 def main():
     port = sys.argv[1] if len(sys.argv) > 1 else next(iter(glob.glob("/dev/serial/by-id/*SCS*")), "")
     if not port:
         sys.exit("Kein SCS-Modem gefunden. Bitte den Anschluss angeben: sudo python3 modem_test.py /dev/ttyUSB4")
-    real = os.path.realpath(port)
-    print("Anschluss:", port, "->", real)
-    users = subprocess.run(["fuser", "-v", real], capture_output=True, text=True).stderr.strip() if any(os.path.exists(p + "/fuser") for p in ("/bin", "/usr/bin")) else ""
-    print("Benutzt von:", users or "niemandem")
-    if users:
-        print("  ACHTUNG: Ein anderes Programm hat den Anschluss offen. Bitte zuerst beenden.")
+    real, asked = os.path.realpath(port), sys.stdin.isatty()
+    print("Pruefprogramm 2\nAnschluss: %s -> %s\n%s" % (port, real, facts(real)))
+    log = subprocess.run(["dmesg"], capture_output=True, text=True).stdout.splitlines()
+    print("\n".join([line for line in log if "Detected FT" in line][-4:]))
+    if any(os.path.exists(p + "/fuser") for p in ("/bin", "/usr/bin")) and subprocess.run(["fuser", "-s", real]).returncode == 0:
+        print("ACHTUNG: Ein anderes Programm hat den Anschluss offen. Bitte zuerst beenden.")
     fd = os.open(port, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
-    print("Eingestellt: %d Baud, Leitungen: %s" % (speed(fd, 115200), signals(fd)))
-    print("\n1. Das Modem jetzt AUSSCHALTEN und nach 3 Sekunden wieder EINSCHALTEN. USB bleibt angesteckt.")
-    if sys.stdin.isatty():
-        input("   Danach hier sofort ENTER druecken: ")
-    print("   Ich hoere 30 Sekunden zu ...", flush=True)
-    any_byte = show("beim Einschalten, 115200", listen(fd, 30 if sys.stdin.isatty() else 1))
-    print("   Leitungen: %s\n\n2. ENTER an das Modem" % signals(fd))
     both = termios.TIOCM_DTR | termios.TIOCM_RTS
-    for baud in (115200, 829440, 57600, 38400, 19200, 9600):
-        real_baud = speed(fd, baud)
-        for name, bits in (("", both), *((("ohne RTS", termios.TIOCM_DTR), ("ohne DTR", termios.TIOCM_RTS)) if baud in (115200, 829440) else ())):
-            hold(fd, bits)
+
+    print("\n1. Mithoeren beim Start (%d Baud)" % speed(fd, 3000000))
+    if asked:
+        input("   Das Modem AUSSCHALTEN, dann hier ENTER druecken: ")
+        listen(fd, 0.5)
+        print("   Jetzt das Modem EINSCHALTEN. Ich hoere 50 Sekunden zu ...", flush=True)
+    dump(record(fd, 50 if asked else 1))
+
+    print("\n2. ENTER mit verschiedenen Baudraten")
+    good = []
+    for again in (1, 2):
+        for baud in RATES:
+            real_baud = speed(fd, baud)
+            hold(fd, both)
             termios.tcflush(fd, termios.TCIOFLUSH)
             data = b""
-            for _ in range(4):
+            for _ in range(3):
                 os.write(fd, b"\r")
-                data += listen(fd, 0.7)
-            any_byte |= show("%d Baud (wirklich %d) %s" % (baud, real_baud, name), data)
+                data += listen(fd, 0.35)
+            if data.strip(b"\0"):
+                show("%d Baud (wirklich %d)" % (baud, real_baud), data)
             if b"cmd:" in data:
-                print("\nDAS MODEM ANTWORTET bei %d Baud %s" % (baud, name))
-                os.write(fd, b"VERsion\r")
-                show("VERsion", listen(fd, 2))
-                os.write(fd, b"SERBaud\r")
-                show("SERBaud", listen(fd, 1.5))
-                print("Zaehler:", counters(fd))
-                return
+                good.append(baud)
+                break
+        if good:
+            break
+        print("   Durchgang %d fertig" % again, flush=True)
+    if good:
+        print("\n*** DAS MODEM ANTWORTET bei %d Baud ***" % good[0])
+        for word in (b"VERsion\r", b"SERBaud\r"):
+            os.write(fd, word)
+            show(word.decode().strip(), listen(fd, 1.5))
+        return
+
+    print("\n3. ENTER, danach sofort mit 3 MBaud mithoeren")
+    for baud in (115200, 829440, 921600, 38400):
+        speed(fd, baud)
+        for _ in range(3):
+            os.write(fd, b"\r")
+            termios.tcdrain(fd)
+            speed(fd, 3000000)
+            pieces = record(fd, 0.7)
+            speed(fd, baud)
+            if pieces:
+                print("  ENTER mit %d:" % baud)
+                dump(pieces)
     print("\nZaehler:", counters(fd))
-    print("Leitungen:", signals(fd))
-    print("Ergebnis:", "Es kommt etwas, aber kein cmd:" if any_byte else "Vom Modem ist kein einziges Byte angekommen.")
-    print("\nMeldungen des Systems:")
-    log = subprocess.run(["dmesg"], capture_output=True, text=True).stdout.splitlines()
-    print("\n".join([line for line in log if any(w in line for w in ("ftdi", "FTDI", "SCS", os.path.basename(real), "over-current", "oltage"))][-15:]))
+    print("Fertig. Bitte die ganze Ausgabe schicken.")
 
 
 if __name__ == "__main__":
