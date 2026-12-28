@@ -174,7 +174,16 @@ While a connection is running, Direwolf can also be reached from your network, o
 
 Administrators find all of this in the settings under **SYSTEM**. The updates of the operating system also work without the browser: `sudo bash /opt/easyrig/install.sh --system-refresh` looks for them, `--system-upgrade` installs them. After powering off, the computer can only be switched on again on site.
 
-**Export settings** saves the settings of the station, the club and all users in one file. Passwords and keys are left out unless you switch them on and confirm with your own password; then the file contains the accounts of all users as readable text, so keep it safe. Logbooks, Winlink messages and the certificate are not in it, and there is no import yet.
+**Export settings** saves the settings of the station, the club and all users in one file. Passwords and keys are left out unless you switch them on and confirm with your own password; then the file contains the accounts of all users as readable text, so keep it safe. Logbooks, Winlink messages and the certificate are not in it.
+
+**Import settings** takes over such a file, for example after installing EasyRIG on another Raspberry Pi: set the first password there as usual, choose the file, check what is shown and confirm with your password. EasyRIG then restarts. Good to know:
+
+- The password of "admin" and the settings for remote operation stay as they are on this computer.
+- Transmitting is switched off. Check port, sound card and protection first, then allow it again under **Transmit and safety**.
+- Whatever does not fit this computer (an unknown sound card, for example) stays as it is and is listed before you confirm.
+- Users are added or changed, never deleted. If the file has no passwords, new users need one from you before they can log in.
+- The settings from before are kept in `before-import.json` in the data folder of EasyRIG, with passwords, readable only for EasyRIG. You can import that file to go back.
+- A file from a newer version is refused, so update EasyRIG first.
 
 The terminal asks for the user name and password of the Linux system, not for those of EasyRIG. For root rights put `sudo` in front of a command. If the station can be reached from the internet, do that through a VPN only and use good passwords for both.
 
@@ -384,7 +393,16 @@ Solange eine Verbindung läuft, ist Direwolf auch aus deinem Netzwerk erreichbar
 
 Admins finden das alles in den Einstellungen unter **SYSTEM**. Die Updates des Betriebssystems gehen auch ohne Browser: `sudo bash /opt/easyrig/install.sh --system-refresh` sucht danach, `--system-upgrade` installiert sie. Nach dem Herunterfahren lässt sich der Computer nur vor Ort wieder einschalten.
 
-**Einstellungen exportieren** speichert die Einstellungen von Station, Klub und allen Benutzern in einer Datei. Passwörter und Schlüssel fehlen darin, außer du schaltest sie ein und bestätigst mit deinem eigenen Passwort; dann stehen die Zugangsdaten aller Benutzer lesbar in der Datei, also gut aufbewahren. Logbücher, Winlink-Nachrichten und das Zertifikat sind nicht enthalten, und einen Import gibt es noch nicht.
+**Einstellungen exportieren** speichert die Einstellungen von Station, Klub und allen Benutzern in einer Datei. Passwörter und Schlüssel fehlen darin, außer du schaltest sie ein und bestätigst mit deinem eigenen Passwort; dann stehen die Zugangsdaten aller Benutzer lesbar in der Datei, also gut aufbewahren. Logbücher, Winlink-Nachrichten und das Zertifikat sind nicht enthalten.
+
+**Einstellungen importieren** übernimmt so eine Datei, zum Beispiel nach der Installation auf einem anderen Raspberry Pi: dort wie gewohnt das erste Passwort setzen, die Datei auswählen, die Anzeige prüfen und mit deinem Passwort bestätigen. EasyRIG startet dann neu. Gut zu wissen:
+
+- Das Passwort von „admin“ und die Einstellungen für den Remotebetrieb bleiben, wie sie auf diesem Computer sind.
+- Das Senden ist ausgeschaltet. Prüfe zuerst Anschluss, Soundkarte und Schutz, dann erlaube es unter **Senden und Schutz** wieder.
+- Was nicht zu diesem Computer passt (zum Beispiel eine unbekannte Soundkarte), bleibt, wie es ist, und wird vor dem Bestätigen aufgezählt.
+- Benutzer werden ergänzt oder geändert, nie gelöscht. Stehen in der Datei keine Passwörter, brauchen neue Benutzer eines von dir, bevor sie sich anmelden können.
+- Die Einstellungen von vorher liegen als `before-import.json` im Datenordner von EasyRIG, mit Passwörtern und nur für EasyRIG lesbar. Diese Datei kannst du importieren, um zurückzugehen.
+- Eine Datei aus einer neueren Version wird abgelehnt, also EasyRIG zuerst aktualisieren.
 
 Das Terminal fragt nach Benutzername und Passwort des Linux-Systems, nicht nach denen von EasyRIG. Für Root-Rechte `sudo` vor den Befehl setzen. Soll die Station aus dem Internet erreichbar sein, dann nur über ein VPN und mit guten Passwörtern für beides.
 

@@ -48,6 +48,50 @@ def base_call(call):
     return max(parts, key=len) if parts else ""
 
 
+def check_station(modem, raw):
+    """Callsign and channel of the other side, kept for the next time."""
+    raw = raw if isinstance(raw, dict) else {}
+    call = str(raw.get("call", "")).strip().upper()
+    try:
+        khz = float(raw.get("khz") or 0)
+    except (ValueError, TypeError):
+        khz = 0
+    if not re.fullmatch(mailbox.CALL, call) or not re.search(r"\d", call):
+        raise MailError("wl_station")
+    low, high = RADIO[modem]
+    if not low <= khz <= high:
+        raise MailError("wl_channel")
+    station = {"call": call, "khz": round(khz, 3)}
+    if modem in ("varahf", "varafm"):
+        kinds = vara.HF if modem == "varahf" else vara.FM
+        width = raw.get("width") or (2300 if modem == "varahf" else "narrow")
+        if not isinstance(width, (int, str)) or width not in kinds:
+            raise MailError("invalid")
+        station["width"] = width
+    if modem == "packet":
+        via = str(raw.get("via") or "").upper().replace(",", " ").split()
+        if len(via) > 7 or any(not re.fullmatch(packet.VIA, v) for v in via):
+            raise MailError("wl_via")
+        station["via"] = " ".join(via)
+    if modem in ("packet", "varafm"):
+        try:
+            shift = float(raw.get("shift") or 0)
+        except (ValueError, TypeError):
+            shift = 99_999
+        if abs(shift) > 60_000:
+            raise MailError("wl_channel")
+        station["shift"] = round(shift, 3)
+    return station
+
+
+def check_contacts(raw):
+    seen = {}
+    for entry in raw[:500]:
+        name, where = " ".join(str(entry.get("name", "")).split())[:60], mailbox.shown(mailbox.address(entry.get("address", "")))
+        seen[where.casefold()] = {"name": name, "address": where}
+    return sorted(seen.values(), key=lambda c: (c["name"] or c["address"]).casefold())
+
+
 class Winlink:
     def __init__(self, config, main, sim, desk, user=None):
         """desk: the server with the radio, the antenna and everybody who has the page open."""
@@ -76,38 +120,8 @@ class Winlink:
         return (["sim"] if self.sim else []) + [m for m in MODEMS if self.main["modems"][m]["enabled"]]
 
     def keep_station(self, modem, raw):
-        """Callsign and channel of the other side, kept for the next time."""
-        raw = raw if isinstance(raw, dict) else {}
-        call = str(raw.get("call", "")).strip().upper()
-        try:
-            khz = float(raw.get("khz") or 0)
-        except (ValueError, TypeError):
-            khz = 0
-        if not re.fullmatch(mailbox.CALL, call) or not re.search(r"\d", call):
-            raise MailError("wl_station")
-        low, high = RADIO[modem]
-        if not low <= khz <= high:
-            raise MailError("wl_channel")
-        station = {"call": call, "khz": round(khz, 3)}
-        if modem in ("varahf", "varafm"):
-            kinds = vara.HF if modem == "varahf" else vara.FM
-            width = raw.get("width") or (2300 if modem == "varahf" else "narrow")
-            if not isinstance(width, (int, str)) or width not in kinds:
-                raise MailError("invalid")
-            station["width"] = width
-        if modem == "packet":
-            via = str(raw.get("via") or "").upper().replace(",", " ").split()
-            if len(via) > 7 or any(not re.fullmatch(packet.VIA, v) for v in via):
-                raise MailError("wl_via")
-            station["via"] = " ".join(via)
-        if modem in ("packet", "varafm"):
-            try:
-                shift = float(raw.get("shift") or 0)
-            except (ValueError, TypeError):
-                shift = 99_999
-            if abs(shift) > 60_000:
-                raise MailError("wl_channel")
-            station["shift"] = round(shift, 3)
+        """Kept for the next time."""
+        station = check_station(modem, raw)
         if self.config["winlink"]["stations"].get(modem) != station:
             self.config["winlink"]["stations"] = {**self.config["winlink"]["stations"], modem: station}
             self.config.save()
@@ -133,11 +147,7 @@ class Winlink:
         self.touch()
 
     def save_contacts(self, raw):
-        seen = {}
-        for entry in raw[:500]:
-            name, where = " ".join(str(entry.get("name", "")).split())[:60], mailbox.shown(mailbox.address(entry.get("address", "")))
-            seen[where.casefold()] = {"name": name, "address": where}
-        self.config["winlink"]["contacts"] = sorted(seen.values(), key=lambda c: (c["name"] or c["address"]).casefold())
+        self.config["winlink"]["contacts"] = check_contacts(raw)
         self.config.save()
 
     def add_folder(self, name):

@@ -4,6 +4,7 @@ import array
 import asyncio
 import importlib.util
 import base64
+import copy
 import datetime
 import hashlib
 import io
@@ -37,12 +38,12 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, bands, club, cluster, cw, device, export, forms, ft, ftx, hamlib, keyer, lookup, mail, mailbox, origin, packet, pactor, pat, rig, rotor, sdr, sdr_worker, steppir, tx, ultrabeam, update, upload, vara, weather, winlink, xota
+from easyrig import audio, auth, bands, club, cluster, cw, device, export, forms, ft, ftx, hamlib, keyer, lookup, mail, mailbox, origin, packet, pactor, pat, restore, rig, rotor, sdr, sdr_worker, steppir, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import app as server
 from easyrig.app import Server
 from easyrig.bands import band_of
 from easyrig.certs import Certificates
-from easyrig.config import Config
+from easyrig.config import DEFAULTS, Config
 from easyrig.countries import country
 from easyrig.device import NoDevice
 from easyrig.mailbox import MailError
@@ -737,6 +738,165 @@ class ExportTest(Folder):
         self.assertNotIn("SECRET code", json.dumps(whole))
         self.assertEqual(json.dumps(main.data), before)
         self.assertFalse(club.folder(main, "eva").exists())
+
+
+class RestoreTest(Folder):
+    MODELS = [{"id": 1042, "maker": "Yaesu", "name": "FTDX10"}]
+    ROTORS = [{"id": 603, "maker": "Yaesu", "name": "GS-232B"}]
+
+    def config(self, name, call="OE1ABC"):
+        main = Config(self.dir / name)
+        main["auth"] = auth.hash_password("admin of " + name)
+        main["station"].update(call=call, locator="JN88ee", altitude=200, country="AT")
+        return main
+
+    def full(self):
+        """A computer where everything is set."""
+        main = self.config("old")
+        main["rig"].update(model=1042, maker="Yaesu", name="FTDX10", port="/dev/ttyUSB0", baud=38400)
+        main["rotor"].update(enabled=True, model=603, maker="Yaesu", name="GS-232B", port="/dev/ttyUSB1", baud=9600)
+        main["antenna"].update(enabled=True, port="/dev/ttyUSB2", offset=-50, offset_on=True, variant=2)
+        main["audio"]["device"] = "plughw:CARD=CODEC"
+        main["sdr"].update(enabled=True, device="driver=rtlsdr,serial=1", name="RTL", span=200_000, fixed=True)
+        main["tx"].update(enabled=True, swr=2.5, power=50)
+        main["keyer"].update(port="/dev/ttyUSB3", line="rts")
+        main["cw"].update(speed=27)
+        main["ft"].update(gain=0.4, hold=True)
+        main["cluster"].update(enabled=True, host="dx.example.org", port=8000, call="OE1ABC", password="dxpass")
+        main["mail"].update(host="mail.example.org", user="me", password="mailpass", sender="a@example.org")
+        main["modems"]["telnet"]["enabled"] = True
+        main["remote"]["enabled"] = True
+        main["targets"] = [{"name": "Süd", "to": "180"}]
+        main["band_memory"] = {"20 m": {"freq": 14_200_000, "mode": "USB"}}
+        main["services"]["qrz"].update(user="OE1ABC", password="qrzpass")
+        main["services"]["wavelog"].update(url="https://log.example.org", key="wl123", station="2", stations=[{"id": "2", "name": "Home", "call": "OE1ABC", "active": True}])
+        main["services"]["clublog"].update(email="a@example.org", password="clubpass", call="OE1ABC", key="k1")
+        main["winlink"].update(call="OE1ABC", password="wlpass", folders=[{"id": "f0a1b2c3d", "name": "Notfunk"}], contacts=[{"name": "Eva", "address": "OE2EVA"}],
+                               stations={"varahf": {"call": "OE3XYZ", "khz": 3580.0, "width": 2300}}, number=12)
+        main["club"].update(on=True, call="OE4XYZ", users=[{"name": n, "email": "", "log": "both", "access": "both", "admin": n == "Max", **auth.hash_password("user " + n)} for n in ("Eva", "Max")])
+        main["remembered"] = {"token": {"user": "admin", "until": 9e9}}
+        main.save()
+        eva = club.UserConfig(main, "Eva")
+        eva["station"] = {**eva.data["station"], "call": "OE2EVA", "name": "Eva"}
+        eva["services"]["hamqth"].update(user="eva", password="hampass")
+        eva.save()
+        book = club.UserConfig(main, None)
+        book["services"]["clublog"].update(email="club@example.org", password="cp", call="OE4XYZ")
+        book.save()
+        return main
+
+    def look(self, raw, main, me=auth.ADMIN, sounds=("plughw:CARD=CODEC",)):
+        kept = {}
+
+        def stored(name):
+            return kept.setdefault(name, club.UserConfig(main, name))
+        found, report = restore.plan(json.loads(json.dumps(raw)), main, me, sim=False, models=self.MODELS, rotors=self.ROTORS, sounds=sounds, details=server.station_details, stored=stored)
+        return found, report, stored
+
+    def test_move_to_another_computer(self):
+        old, new = self.full(), self.config("new", "")
+        before = copy.deepcopy(new.data)
+        found, report, stored = self.look(export.collect(old, True), new)
+        self.assertEqual((report["skipped"], report["missing"], report["users"], report["call"], report["passwords"]), ([], [], ["Eva", "Max"], "OE1ABC", True))
+        self.assertEqual(new.data, before)  # only looked so far
+        restore.apply(found, new, stored)
+        again = Config(self.dir / "new")
+        for key in old.data:
+            if key in ("auth", "remote", "remembered", "setup_code"):
+                self.assertEqual(again.data[key], before[key], key)
+            elif key == "tx":
+                self.assertEqual(again["tx"], {**old["tx"], "enabled": False})
+            else:
+                self.assertEqual(again.data[key], old.data[key], key)
+        for name in ("Eva", None):
+            mine, was = club.UserConfig(again, name), club.UserConfig(old, name)
+            for key in ("services", "winlink", "targets", "cw"):
+                self.assertEqual(mine.data[key], was.data[key], (name, key))
+        self.assertEqual(club.UserConfig(again, "Eva")["station"]["call"], "OE2EVA")
+        self.assertTrue(auth.check_password("user Eva", club.find_user(again, "Eva")))
+
+    def test_without_passwords(self):
+        old, new = self.full(), self.config("new")
+        plain = export.collect(old)
+        found, report, stored = self.look(plain, new)
+        self.assertEqual((report["passwords"], report["missing"]), (False, ["Eva", "Max"]))
+        restore.apply(found, new, stored)
+        for user in new["club"]["users"]:
+            self.assertFalse(auth.check_password("", user) or auth.check_password("user Eva", user))
+        self.assertEqual((new["services"]["qrz"], new["cluster"]["password"], new["mail"]["password"]), ({"user": "OE1ABC", "password": ""}, "", ""))
+        # On the same computer the passwords stay, but only those of the same account.
+        plain["station"]["services"]["qrz"]["user"] = "OE9XXX"
+        plain["station"]["services"]["wavelog"]["url"] = "https://evil.example.org"
+        plain["station"]["cluster"]["host"] = "evil.example.org"
+        found, report, stored = self.look(plain, old)
+        self.assertEqual(report["missing"], [])
+        restore.apply(found, old, stored)
+        self.assertEqual((old["services"]["qrz"]["password"], old["services"]["wavelog"]["key"], old["cluster"]["password"]), ("", "", ""))
+        self.assertEqual((old["services"]["clublog"]["password"], old["services"]["clublog"]["key"], old["mail"]["password"], old["winlink"]["password"]), ("clubpass", "k1", "mailpass", "wlpass"))
+        self.assertTrue(auth.check_password("user Max", club.find_user(old, "Max")))
+        self.assertTrue(auth.check_password("admin of old", old["auth"]))
+        self.assertIn("token", old["remembered"])
+
+    def test_users_stay(self):
+        old, new = self.full(), self.config("new")
+        new["club"]["users"] = [{"name": n, "email": "", "log": "own", "access": "both", "admin": True, **auth.hash_password("here " + n)} for n in ("Ida", "max")]
+        new["remembered"] = {n: {"user": n, "until": 9e9} for n in ("Ida", "max", "admin")}
+        raw = export.collect(old, True)
+        raw["station"]["club"]["users"][1]["admin"] = False
+        found, _, stored = self.look(raw, new, me="max")
+        restore.apply(found, new, stored)
+        self.assertEqual([u["name"] for u in new["club"]["users"]], ["Eva", "Ida", "max"])
+        me = club.find_user(new, "max")  # who imports does not lock himself out
+        self.assertTrue(me["admin"] and auth.check_password("here max", me))
+        self.assertEqual(set(new["remembered"]), {"Ida", "max", "admin"})
+        found, _, stored = self.look(raw, new)
+        restore.apply(found, new, stored)
+        self.assertEqual(set(new["remembered"]), {"Ida", "admin"})  # his password is another one now
+
+    def test_what_does_not_fit(self):
+        old, new = self.full(), self.config("new")
+        good = export.collect(old, True)
+        _, report, _ = self.look(good, new, sounds=())
+        self.assertEqual(report["skipped"], [{"part": "snd", "user": ""}])
+        for bad in (None, 5, [], "x", {}, {**good, "file": "x"}, {**good, "format": 2}, {**good, "station": []}, {**good, "users": [1]}, {**good, "version": "x"}):
+            with self.assertRaisesRegex(ValueError, "imp_file"):
+                self.look(bad, new)
+        with self.assertRaisesRegex(ValueError, "imp_new"):
+            self.look({**good, "version": "99.0.0"}, new)
+
+        def change(path, value):
+            raw = json.loads(json.dumps(good))
+            at = raw
+            for key in path[:-1]:
+                at = at[key]
+            at[path[-1]] = value
+            return raw
+        s = "station"
+        for path, value, part in (([s, "rig", "port"], "/etc/passwd", "rig"), ([s, "rig", "model"], 7, "rig"), ([s, "rig"], "x", "rig"), ([s, "rotor", "beam"], "x", "rotor"), ([s, "antenna", "variant"], 9, "ant"),
+                                  ([s, "sdr", "device"], "a b", "snd"), ([s, "tx", "swr"], 99, "tx"), ([s, "keyer", "line"], "x", "tx"), ([s, "cluster", "host"], "a b", "dx"), ([s, "mail", "sender"], "a\nb", "mail"),
+                                  ([s, "station", "call"], "<b>", "me"), ([s, "station", "timezone"], "../x y", "me"), ([s, "services", "wavelog", "url"], "ftp://x y", "third"), ([s, "winlink", "folders"], [{"id": "../../x", "name": "a"}], "wl"),
+                                  ([s, "winlink", "contacts"], [{"name": "a", "address": "a b\nc"}], "wl"), ([s, "winlink", "stations"], {"varahf": {"call": "OE3XYZ", "khz": 1e99}}, "wl"), ([s, "modems", "pactor"], {"model": "x"}, "modems"),
+                                  ([s, "club", "users", 0, "name"], "../x", "club"), ([s, "club", "users", 0, "salt"], "x", "club"), ([s, "club", "users", 0, "iterations"], 10**12, "club"), ([s, "club", "users", 0, "log"], "all", "club"),
+                                  ([s, "club", "call"], "", "club"), ([s, "targets"], [{"name": "a", "to": "x"}], "rotor"), ([s, "band_memory"], {"20 m": 5}, "rig"), ([s, "ft", "gain"], "x", "ft"), ([s, "cw"], [], "cw")):
+            with self.subTest(path=path):
+                found, report, _ = self.look(change(path, value), new)
+                self.assertEqual(report["skipped"], [{"part": part, "user": ""}])
+        # Users without an entry in the list, and things nobody knows, do not get in.
+        found, report, _ = self.look({**good, "users": {**good["users"], "../../x": good["users"]["Eva"], "Bob": {}}, s: {**good[s], "auth": {"hash": "x"}, "remembered": {"x": 1}, "setup_code": "1", "nonsense": 1}}, new)
+        self.assertEqual((set(found["users"]), set(found[s]) & {"auth", "remembered", "setup_code", "remote", "nonsense"}), ({"Eva"}, set()))
+
+    def test_old_file(self):
+        """A file from before a setting existed."""
+        new = self.config("new")
+        raw = export.collect(new)
+        raw["version"] = "0.20.0"
+        for key in ("cw", "keyer", "modems", "winlink"):
+            del raw["station"][key]
+        del raw["station"]["antenna"]["ctl"]
+        found, report, stored = self.look(raw, new, sounds=())
+        self.assertEqual(report["skipped"], [])
+        restore.apply(found, new, stored)
+        self.assertEqual(set(Config(self.dir / "new").data), set(DEFAULTS))
 
 
 class FormsTest(Folder):
@@ -2375,6 +2535,31 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(r.status, 200)
             self.assertIn("default-src 'self'", r.headers["Content-Security-Policy"])
 
+    async def test_import(self):
+        await self.login()
+        _, file = await self.post("/api/export", {"passwords": True, "password": PASSWORD})
+        file["station"]["station"]["call"] = "OE1ABC"
+        file["station"]["tx"]["enabled"] = True
+        file["station"]["club"]["users"] = [{"name": "Eva", "email": "", "log": "own", "access": "both", "admin": False}]
+        file["users"] = {"Eva": file["station"]}
+        self.server.config["cw"]["speed"] = 33
+        self.server.config.save()
+        before = (self.dir / "config.json").read_bytes()
+        status, report = await self.post("/api/import", {"file": file})
+        self.assertEqual((status, report["call"], report["missing"], report["skipped"]), (200, "OE1ABC", ["Eva"], []))
+        for wrong, answer in (({"file": {}}, (400, {"error": "imp_file"})), ([], (400, {"error": "imp_file"})), ({"file": {**file, "version": "99.0"}}, (400, {"error": "imp_new"})),
+                              ({"file": file, "apply": True}, (403, {"error": "password"})), ({"file": file, "apply": True, "password": "x"}, (403, {"error": "password"}))):
+            self.assertEqual(await self.post("/api/import", wrong), answer)
+        self.assertEqual((self.dir / "config.json").read_bytes(), before)
+        self.assertFalse(club.folder(self.server.config, "Eva").exists() or (self.dir / "before-import.json").exists())
+        self.assertEqual((await self.post("/api/import", {"file": file, "apply": True, "password": PASSWORD}))[0], 200)
+        await asyncio.wait_for(asyncio.shield(self.task), 30)
+        self.assertTrue(self.server.restart)
+        now, kept = Config(self.dir), self.dir / "before-import.json"
+        self.assertEqual((now["station"]["call"], now["cw"]["speed"], now["tx"]["enabled"], [u["name"] for u in now["club"]["users"]]), ("OE1ABC", file["station"]["cw"]["speed"], False, ["Eva"]))
+        self.assertTrue(auth.check_password(PASSWORD, now["auth"]))
+        self.assertEqual((kept.stat().st_mode & 0o777, json.loads(kept.read_text("utf-8"))["station"]["cw"]["speed"]), (0o600, 33))
+
     async def test_setup_only_once(self):
         self.assertNotEqual((await self.post("/api/setup", {"code": "x", "password": PASSWORD}))[0], 200)
         await self.login()
@@ -2526,7 +2711,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.person("Admin", PASSWORD))[1], 200)
 
         # Nothing of the station's settings, not even to read.
-        for method, path in (("PUT", "/api/rig"), ("PUT", "/api/rotor"), ("PUT", "/api/antenna"), ("PUT", "/api/audio"), ("GET", "/api/sdr"), ("PUT", "/api/sdr"), ("PUT", "/api/tx"), ("PUT", "/api/cluster"), ("PUT", "/api/modems"), ("POST", "/api/modems/probe"), ("POST", "/api/system/reboot"), ("POST", "/api/system/upgrade"), ("POST", "/api/export"), ("PUT", "/api/remote"), ("GET", "/api/system"), ("GET", "/ws/terminal"), ("PUT", "/api/station"), ("PUT", "/api/club"), ("POST", "/api/users"),
+        for method, path in (("PUT", "/api/rig"), ("PUT", "/api/rotor"), ("PUT", "/api/antenna"), ("PUT", "/api/audio"), ("GET", "/api/sdr"), ("PUT", "/api/sdr"), ("PUT", "/api/tx"), ("PUT", "/api/cluster"), ("PUT", "/api/modems"), ("POST", "/api/modems/probe"), ("POST", "/api/system/reboot"), ("POST", "/api/system/upgrade"), ("POST", "/api/export"), ("POST", "/api/import"), ("PUT", "/api/remote"), ("GET", "/api/system"), ("GET", "/ws/terminal"), ("PUT", "/api/station"), ("PUT", "/api/club"), ("POST", "/api/users"),
                              ("DELETE", "/api/users?name=Eva"), ("POST", "/api/club/end"), ("PUT", "/api/mail"), ("GET", "/api/models"), ("POST", "/api/update/install"), ("POST", "/api/update/check")):
             self.assertEqual(await self.call(one, method, path, {}), (403, {"error": "admin"}), path)
         self.assertEqual(set((await self.call(one, "GET", "/api/settings"))[1]), {"operator", "services", "winlink"})

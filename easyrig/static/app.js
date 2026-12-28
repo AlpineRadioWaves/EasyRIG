@@ -2451,9 +2451,9 @@ function systemCards(system) {
     catch (err) { note.className = "note error"; note.textContent = fail(err.message); }
   } }, t(key));
   const head = h("section.panel", null, h("h1", null, "SYSTEM"), h("p", null, system.name), !system.installed && h("p", null, t("sysMac")));
-  if (!system.installed) return h("div.stack", null, head, updateCard(), exportCard()); // the rest needs what install.sh sets up
+  if (!system.installed) return h("div.stack", null, head, updateCard(), exportCard(), importCard()); // the rest needs what install.sh sets up
   const packages = packageCard();
-  return h("div.stack", null, head, loadCard(packages.show), h("div.cols", null, updateCard(), packages.box), exportCard(),
+  return h("div.stack", null, head, loadCard(packages.show), h("div.cols", null, updateCard(), packages.box), h("div.cols", null, exportCard(), importCard()),
     h("section.panel", null, h("h2", null, t("sysPower")), h("div.row", null, ask("reboot", "sysBoot"), ask("poweroff", "sysOff")), h("p", null, t("sysOffN")), note),
     h("section.panel", null, h("h2", null, "Terminal"), h("p", null, t("sysTermN")), system.terminal ? null : h("p.warn", null, t("e_sys_no")),
       h("div", null, h("a.b" + (system.terminal ? ".main" : ""), { href: "/terminal#" + lang, target: "_blank", rel: "noopener" }, t("sysTerm")))));
@@ -2475,6 +2475,46 @@ function exportCard() {
     setTimeout(() => URL.revokeObjectURL(url), 60000);
     return t("exD");
   }, h("p", null, t("exN")), h("p", null, t("exNot")), h("label.row", null, secrets, t("exP")), ask);
+}
+
+/** Takes over a file from exportCard(): first shows what is in it, then asks for the password. */
+function importCard() {
+  const names = { rig: "Transceiver", rotor: "Rotor", ant: t("antenna"), snd: t("tSnd"), tx: t("tTx"), cw: "CW", ft: "FT8", me: t("myStation"), third: "Third Party Integration", wl: "Winlink", modems: "Modems", dx: "DX-Cluster", club: t("users"), mail: t("mailT") };
+  const note = h("p.note", { role: "status" }), own = h("input.i", { type: "password", autocomplete: "current-password", required: true }), found = h("div.stack.close"), go = h("button.b.main", { type: "submit" }, t("imB"));
+  const ask = h("form.stack.close", { hidden: true }, found, h("div.fields", null, field(t("exOwn"), visible(own))), h("div", null, go));
+  let file = null;
+  const tell = (text, bad) => { note.textContent = text; note.className = bad ? "note error" : "note good"; };
+  const pick = h("input", { type: "file", accept: ".json,application/json", hidden: true, onchange: async () => {
+    const chosen = pick.files[0];
+    pick.value = own.value = "";
+    if (!chosen) return;
+    ask.hidden = true;
+    tell("");
+    try {
+      if (chosen.size > 2e7) throw new Error("imp_file");
+      try { file = JSON.parse(await chosen.text()); } catch { throw new Error("imp_file"); }
+      const r = await api("POST", "import", { file });
+      found.replaceChildren(h("p", null, h("strong", null, [r.call, `EasyRIG ${r.version}`, r.created && new Date(r.created).toLocaleString(lang)].filter(Boolean).join(", "))),
+        h("p", null, t(r.passwords ? "imWith" : "imNone")), r.users.length ? h("p", null, `${t("users")}: ${r.users.join(", ")}`) : "", r.missing.length ? h("p.warn", null, `${t("imMiss")} ${r.missing.join(", ")}`) : "",
+        r.skipped.length ? h("p.warn", null, `${t("imSkip")} ${r.skipped.map((s) => names[s.part] + (s.user ? ` (${s.user === "club" ? t("clubCall") : s.user})` : "")).join(", ")}`) : "");
+      ask.hidden = false;
+      own.focus();
+    } catch (err) { tell(fail(err.message), true); }
+  } });
+  ask.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    go.disabled = true;
+    try {
+      await api("POST", "import", { file, apply: true, password: own.value });
+      own.value = "";
+      ask.hidden = true;
+      tell(t("imDone"));
+      // Everything may be different now, so load the page again as soon as EasyRIG is back.
+      setTimeout(async function back() { try { await api("GET", "me"); location.reload(); } catch { setTimeout(back, 1500); } }, 5000);
+    } catch (err) { tell(fail(err.message), true); }
+    go.disabled = false;
+  });
+  return h("section.panel", null, h("h2", null, t("imT")), h("p", null, t("imN")), h("p", null, t("imKeep")), h("div", null, h("button.b", { type: "button", onclick: () => pick.click() }, t("imFile")), pick), ask, note);
 }
 
 function passwordCard() {

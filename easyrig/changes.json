@@ -1,5 +1,65 @@
 [
   {
+    "version": "0.31.0",
+    "date": "2026-12-28",
+    "notes": {
+      "de": [
+        "Exportierte Einstellungen unter SYSTEM wieder importieren, zum Beispiel für den Umzug auf einen anderen Raspberry Pi"
+      ],
+      "en": [
+        "Import exported settings under SYSTEM, for example to move to another Raspberry Pi"
+      ],
+      "fr": [
+        "Importer sous SYSTEM des réglages exportés, par exemple pour passer à un autre Raspberry Pi"
+      ],
+      "es": [
+        "Importar en SYSTEM ajustes exportados, por ejemplo para pasar a otra Raspberry Pi"
+      ],
+      "pt": [
+        "Importar em SYSTEM definições exportadas, por exemplo para mudar para outro Raspberry Pi"
+      ],
+      "it": [
+        "Importare in SYSTEM le impostazioni esportate, ad esempio per passare a un altro Raspberry Pi"
+      ],
+      "nl": [
+        "Geëxporteerde instellingen onder SYSTEM importeren, bijvoorbeeld om naar een andere Raspberry Pi te verhuizen"
+      ],
+      "da": [
+        "Importér eksporterede indstillinger under SYSTEM, for eksempel ved flytning til en anden Raspberry Pi"
+      ],
+      "sv": [
+        "Importera exporterade inställningar under SYSTEM, till exempel vid flytt till en annan Raspberry Pi"
+      ],
+      "nb": [
+        "Importer eksporterte innstillinger under SYSTEM, for eksempel ved flytting til en annen Raspberry Pi"
+      ],
+      "cs": [
+        "Import exportovaných nastavení v SYSTEM, například při přechodu na jiné Raspberry Pi"
+      ],
+      "pl": [
+        "Import wyeksportowanych ustawień w SYSTEM, na przykład przy przejściu na inne Raspberry Pi"
+      ],
+      "hr": [
+        "Uvoz izvezenih postavki pod SYSTEM, na primjer za prelazak na drugi Raspberry Pi"
+      ],
+      "hu": [
+        "Exportált beállítások importálása a SYSTEM alatt, például másik Raspberry Pire költözéshez"
+      ],
+      "ru": [
+        "Импорт экспортированных настроек в разделе SYSTEM, например для переезда на другой Raspberry Pi"
+      ],
+      "zh": [
+        "可在 SYSTEM 中导入已导出的设置，例如迁移到另一台 Raspberry Pi"
+      ],
+      "ja": [
+        "エクスポートした設定を SYSTEM でインポート（別の Raspberry Pi への移行など）"
+      ],
+      "ko": [
+        "SYSTEM에서 내보낸 설정 가져오기(예: 다른 Raspberry Pi로 이전)"
+      ]
+    }
+  },
+  {
     "version": "0.30.0",
     "date": "2026-12-28",
     "notes": {

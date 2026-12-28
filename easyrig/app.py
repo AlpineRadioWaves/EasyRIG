@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+import copy
 import json
 import logging
 import os
@@ -15,14 +16,14 @@ from aiohttp import WSMsgType, web
 
 from . import __version__, audio, auth, ft, hamlib
 from .certs import Certificates, host_label, local_addresses
-from .config import Config
+from .config import DEFAULTS, Config
 from .countries import country
 from .device import NoDevice
 from .lookup import SERVICES, Lookup
 from .origin import Origins
 from .logbook import Logbook, LogError
 from .mailbox import MailError
-from . import club, cluster, cw, export, forms, mail, packet, pactor, pat, rotor, sdr, tx, ultrabeam, winlink
+from . import club, cluster, cw, export, forms, restore, mail, packet, pactor, pat, rotor, sdr, tx, ultrabeam, winlink
 from .rig import Rig, check_settings
 from .tasks import end
 from .system import System, characters, size
@@ -131,6 +132,7 @@ class Server:
         r.add_get("/api/weather", self.get_weather)
         r.add_get("/api/xota", self.get_xota)
         r.add_post("/api/export", self.export_settings)
+        r.add_post("/api/import", self.import_settings)
         r.add_get("/api/system", self.get_system)
         r.add_put("/api/remote", self.put_remote)
         r.add_post("/api/system/{action}", self.power)
@@ -992,6 +994,41 @@ class Server:
                 return problem("password", 403)
         text = json.dumps(export.collect(self.config, secrets), ensure_ascii=False, indent=2) + "\n"
         return web.Response(text=text, content_type="application/json", headers={"Content-Disposition": 'attachment; filename="easyrig-settings.json"', "Cache-Control": "no-store"})
+
+    def _stored(self, name, look=False):
+        """The settings of a user, or of the club (None), whether he is there at the moment or not."""
+        member = self.members.get(name) if name else self.club_book
+        if member:
+            return member.config
+        if look and not (club.folder(self.config, name) / "config.json").exists():
+            return copy.deepcopy(DEFAULTS)  # only looking must not create anything
+        return club.UserConfig(self.config, name)
+
+    async def import_settings(self, request):
+        """First only tell what is in the file; with "apply" and the own password take it over and start again."""
+        data, user = await request.json(), request["user"]
+        if not isinstance(data, dict):
+            return problem("imp_file")
+        sounds = [d["id"] for d in await audio.list_devices(self.sim)]
+        try:
+            found, report = restore.plan(data.get("file"), self.config, user, sim=self.sim, models=self.models, rotors=self.rotors, sounds=sounds, details=station_details, stored=lambda name: self._stored(name, True))
+        except ValueError as err:
+            return problem(str(err) if str(err).startswith("imp_") else "imp_file")
+        if data.get("apply") is not True:
+            return web.json_response(report)
+        stored = self.config["auth"] if user == auth.ADMIN else club.find_user(self.config, user)
+        if not stored or not await self._hash(auth.check_password, str(data.get("password", "")), stored):
+            await asyncio.sleep(1)
+            return problem("password", 403)
+        if any(w and w.busy() for w in [self.winlink, *(m.winlink for m in self.members.values())]):
+            return problem("wl_wait")
+        await self.tx.release()
+        before = self.config.dir / "before-import.json"  # the way back, only readable for EasyRIG
+        with open(os.open(before, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+            json.dump(export.collect(self.config, True), f, ensure_ascii=False, indent=2)
+        restore.apply(found, self.config, self._stored)
+        asyncio.get_running_loop().call_later(1, self._restart)
+        return web.json_response(report)
 
     async def get_system(self, request):
         if not self.system.requests:

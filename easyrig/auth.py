@@ -20,7 +20,7 @@ def hash_password(password, salt=None, iterations=ITERATIONS):
 
 
 def check_password(password, stored):
-    if not stored:
+    if not stored or not stored.get("hash"):  # a user from an imported file may have none yet
         return False
     test = hash_password(password, stored["salt"], stored["iterations"])
     return hmac.compare_digest(test["hash"], stored["hash"])
