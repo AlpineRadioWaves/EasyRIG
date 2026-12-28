@@ -8,9 +8,13 @@ import asyncio
 import json
 import logging
 import math
+import os
 import re
+import tempfile
 import time
 from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
+from pathlib import Path
 
 import aiohttp
 
@@ -30,6 +34,9 @@ SOURCES = {
     "power": ("/text/aurora-nowcast-hemi-power.txt", 1200), "oval": ("/json/ovation_aurora_latest.json", 1800),
 }
 BANDS = (("80m-40m", (3.65, 7.1)), ("30m-20m", (10.12, 14.2)), ("17m-15m", (18.1, 21.2)), ("12m-10m", (24.93, 28.5)))
+SUN = "https://sdo.gsfc.nasa.gov/assets/img/latest/"
+# the pictures of the Solar Dynamics Observatory: name at NASA, and if there is a film of the last 48 hours
+WAVES = {"193": ("0193", True), "304": ("0304", True), "171": ("0171", True), "094": ("0094", True), "hmi": ("HMIIC", False)}
 MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
 
 
@@ -162,6 +169,68 @@ def storm(kp):
 def noise(kp):
     """A rough estimate, not a measurement."""
     return ("S0-S1", "S0-S1", "S1-S2", "S2-S3", "S3-S4", "S4-S6", "S6-S9", "> S9", "> S9", "> S9")[min(9, int(kp + 0.34))]
+
+
+class Sun:
+    """The latest pictures of the sun. Asked for only when somebody looks at them, and passed on from here:
+    this way no browser has to talk to another server."""
+
+    def __init__(self):
+        self._folder = None  # goes away with the program
+        self._made, self._tried, self._locks = {}, {}, {}  # name of the file: monotonic time
+
+    @staticmethod
+    def source(wave, film):
+        name, films = WAVES[wave]
+        if film and not films:
+            raise KeyError(wave)
+        return ("mpeg/latest_1024_%s.mp4" if film else "latest_512_%s.jpg") % name
+
+    async def file(self, wave, film=False):
+        """Where the picture or film lies, or None. An older one is better than none, but not for ever."""
+        path = self.source(wave, film)
+        name = path.rsplit("/", 1)[-1]
+        self._folder = self._folder or tempfile.TemporaryDirectory(prefix="easyrig-sun-")
+        target = Path(self._folder.name) / name
+        async with self._locks.setdefault(name, asyncio.Lock()):
+            now = time.monotonic()
+            if not (name in self._made and now - self._made[name] < (3600 if film else 600)) and not (name in self._tried and now - self._tried[name] < AGAIN):
+                try:
+                    await self._load(SUN + path, target, film)
+                    self._made[name] = time.monotonic()
+                except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError) as err:
+                    log.warning("sun: %s", str(err)[:200] or type(err).__name__)
+                    self._tried[name] = time.monotonic()
+            return target if name in self._made and time.monotonic() - self._made[name] < KEEP else None
+
+    @staticmethod
+    async def _load(url, target, film):
+        part = target.with_suffix(".part")
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=180 if film else 25), trust_env=True, headers={"User-Agent": "EasyRIG/" + __version__}) as http, http.get(url) as answer:
+                if answer.status != 200:
+                    raise ValueError("status %d" % answer.status)
+                size = 0
+                with open(part, "wb") as out:
+                    async for piece in answer.content.iter_chunked(65536):
+                        size += len(piece)
+                        if size > (80_000_000 if film else MOST):
+                            raise ValueError("too long")
+                        out.write(piece)
+                with open(part, "rb") as made:
+                    head = made.read(12)
+                if not (head[4:8] == b"ftyp" if film else head[:3] == b"\xff\xd8\xff"):
+                    raise ValueError("neither picture nor film")
+                changed = answer.headers.get("Last-Modified")
+            part.replace(target)
+            if changed:  # so the browser hears when NASA made it
+                try:
+                    at = parsedate_to_datetime(changed).timestamp()
+                    os.utime(target, (at, at))
+                except (TypeError, ValueError, OverflowError):
+                    pass
+        finally:
+            part.unlink(missing_ok=True)
 
 
 class Weather:

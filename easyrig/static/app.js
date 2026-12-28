@@ -399,13 +399,18 @@ function draw() {
 
 const WX_WORDS = ["quiet", "unsettled", "active"];
 function weatherPage() {
-  const box = h("div.stack.weather", null, h("section.panel", null, h("h1", null, t("wx")), h("p", null, t("wxLoad"))));
+  // The sun stays where it is while the values are renewed, or its film would stop.
+  const values = h("div.asis", null, h("section.panel.wxbands", null, h("h1", null, t("wx")), h("p", null, t("wxLoad")))), below = h("div.asis"), sun = sunPanel();
+  const box = h("div.stack.weather", null, h("div.wxtop", null, h("div.cols", null, values, sun)), below);
   const load = async () => {
     try {
       const w = await api("GET", "weather");
-      if (box.isConnected) box.replaceChildren(...weatherPanels(w));
+      if (!box.isConnected) return;
+      const [first, rest] = weatherPanels(w);
+      values.replaceChildren(...first);
+      below.replaceChildren(...rest.filter(Boolean));
     } catch (err) {
-      if (box.isConnected && !box.querySelector(".wxbands")) box.replaceChildren(h("section.panel", null, h("h1", null, t("wx")), h("p.error", null, fail(err.message)), h("div", null, h("button.b", { type: "button", onclick: load }, t("wxAgain")))));
+      if (box.isConnected && !box.querySelector(".rates")) values.replaceChildren(h("section.panel", null, h("h1", null, t("wx")), h("p.error", null, fail(err.message)), h("div", null, h("button.b", { type: "button", onclick: load }, t("wxAgain")))));
     }
   };
   setTimeout(load);
@@ -431,7 +436,74 @@ function weatherPanels(w) {
     item("foF2", n(w.fof2, "MHz"), t("wxFoN")), item("MUF 3000 km", n(w.muf, "MHz"), t("wxMufN")), item(t("wxBz"), n(w.bz, "nT"), t("wxBzN")),
     item(t("wxProt"), n(w.protons, "pfu"), t("wxProtN"), w.protons >= 10 && "alert"), item(t("wxElec"), n(w.electrons), "\u2265 2 MeV"), item("304 Å", n(w.euv, "µW/m²"), t("wxEuvN")),
     item(t("wxAur"), n(w.power, "GW"), t("wxDown")), item(t("wxLat"), n(w.oval, "°").replace(" °", "°"), t("wxLatN"))));
-  return [h("div.cols", null, bands, sun), trendPanel(w), more, h("p.quiet", null, t("wxSrc"), " ", h("a", { href: "https://www.swpc.noaa.gov/", target: "_blank", rel: "noreferrer" }, "NOAA Space Weather Prediction Center"))];
+  return [[bands, sun], [trendPanel(w), more, h("p.quiet", null, t("wxSrc"), " ", h("a", { href: "https://www.swpc.noaa.gov/", target: "_blank", rel: "noreferrer" }, "NOAA Space Weather Prediction Center"), ", ", h("a", { href: "https://sdo.gsfc.nasa.gov/", target: "_blank", rel: "noreferrer" }, "NASA/SDO, AIA, EVE, HMI"))]];
+}
+
+const WAVES = { 193: "SDO/AIA 193 Å", 304: "SDO/AIA 304 Å", 171: "SDO/AIA 171 Å", "094": "SDO/AIA 94 Å", hmi: "SDO/HMI" };
+/** The sun as NASA sees it: choose the light, look at two at once, or play the film of the last two days. */
+function sunPanel() {
+  const discs = h("div.discs"), second = h("button.icon", { type: "button", title: t("sunTwo"), "aria-label": t("sunTwo") }, "◫");
+  const views = [disc("sun", "193"), disc("sun2", "hmi")];
+  const show = () => {
+    const two = store.get("suns") === "2";
+    press(second, two);
+    discs.classList.toggle("both", two);
+    discs.replaceChildren(...views.slice(0, two ? 2 : 1));
+    for (const v of discs.children) v.load();
+  };
+  second.onclick = () => { store.set("suns", store.get("suns") === "2" ? "1" : "2"); show(); };
+  const panel = h("section.panel.sun", null, h("div.row.apart", null, h("h2", null, t("sunT")), second), discs);
+  setTimeout(show);
+  const timer = setInterval(() => { if (!panel.isConnected) clearInterval(timer); else for (const v of discs.children) v.load(); }, 600000);
+  return panel;
+}
+
+function disc(name, first) {
+  let wave = store.get(name, first), film = null, asked = 0;
+  if (!WAVES[wave]) wave = first;
+  const picture = h("img", { alt: "", hidden: true }), round = h("div.disc", null, picture), note = h("p.quiet", { role: "status" });
+  const choose = h("select.i", { "aria-label": t("sunT") }, Object.keys(WAVES).sort((a, b) => (b === "193") - (a === "193")).map((w) => h("option", { value: w, selected: w === wave }, t("sun_" + w))));
+  const play = h("button.icon", { type: "button" });
+  const label = () => {
+    play.textContent = film ? "■" : "▶";
+    play.title = t(film ? "sunStop" : "sunFilm");
+    play.setAttribute("aria-label", play.title);
+    play.disabled = wave === "hmi"; // NASA makes no film of it
+  };
+  const stop = () => { film?.pause(); film?.remove(); film = null; label(); };
+  const at = () => WAVES[wave] + " · NASA";
+  const view = h("div.sunview", null, h("div.row", null, choose, play), round, note);
+  view.load = async () => {
+    if (film) return;
+    const turn = ++asked, mine = wave;
+    try {
+      const answer = await fetch("/api/sun/" + mine);
+      if (!answer.ok) throw new Error("sun");
+      const blob = await answer.blob(), changed = new Date(answer.headers.get("Last-Modified") || NaN);
+      const data = await new Promise((done, bad) => { const r = new FileReader(); r.onload = () => done(r.result); r.onerror = bad; r.readAsDataURL(blob); });
+      if (turn !== asked) return;
+      picture.src = data;
+      picture.alt = t("sun_" + mine);
+      picture.hidden = false;
+      if (!film) note.textContent = at() + (isNaN(changed) ? "" : " · " + changed.toISOString().slice(11, 16) + " UTC");
+    } catch {
+      if (turn === asked && !film) { picture.hidden = true; note.textContent = t("e_sun"); }
+    }
+  };
+  choose.onchange = () => { wave = choose.value; store.set(name, wave); stop(); note.textContent = ""; view.load(); };
+  play.onclick = () => {
+    if (film) { stop(); return view.load(); }
+    const mine = film = h("video", { src: `/api/sun/${wave}/film`, loop: true, playsInline: true, hidden: true });
+    mine.muted = true;
+    note.textContent = t("sunLoad");
+    mine.onplaying = () => { mine.hidden = false; note.textContent = at() + " · " + t("sunHours"); };
+    mine.onerror = () => { if (film === mine) { stop(); note.textContent = t("e_sun"); } };
+    round.append(mine);
+    label();
+    mine.play().catch(() => {});
+  };
+  label();
+  return view;
 }
 
 /** Two charts on one time axis: solar flux as a line, the daily peak of Kp as bars. Hollow is the forecast. */

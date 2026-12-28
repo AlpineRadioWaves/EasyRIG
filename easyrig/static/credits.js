@@ -22,6 +22,7 @@ export const SOURCES = [
   ["Country Files", "DXCC, CQ, ITU", "Jim Reisert AD1C", "https://www.country-files.com"],
   ["Natural Earth, world-atlas", "DX-Cluster, Winlink", "Natural Earth, Mike Bostock", "https://www.naturalearthdata.com/"],
   ["Space Weather Prediction Center", "SFI, Kp, foF2, SSN", "NOAA", "https://www.swpc.noaa.gov/"],
+  ["Solar Dynamics Observatory", "SDO/AIA, SDO/HMI", "NASA/SDO and the AIA, EVE, and HMI science teams", "https://sdo.gsfc.nasa.gov/"],
   ["POTA", "Parks on the Air", "", "https://pota.app/"],
   ["SOTA", "Summits on the Air", "", "https://www.sota.org.uk/"],
   ["WWBOTA", "Bunkers On The Air", "", "https://wwbota.org/"],

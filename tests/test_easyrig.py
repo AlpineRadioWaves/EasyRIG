@@ -2353,6 +2353,40 @@ class XotaTest(unittest.IsolatedAsyncioTestCase):
                 pass  # handled by _load
 
 
+class SunTest(unittest.IsolatedAsyncioTestCase):
+    async def test_pictures(self):
+        asked, bad = [], []
+
+        async def answer(request):
+            asked.append(request.path)
+            if bad:
+                return web.Response(status=503)
+            film = request.path.endswith(".mp4")
+            return web.Response(body=b"\0\0\0\x18ftypmp42film" if film else b"<html>" if "0304" in request.path else b"\xff\xd8\xffpicture", headers={"Last-Modified": "Mon, 28 Dec 2026 20:20:17 GMT"})
+
+        site = web.Application()
+        site.router.add_get("/{all:.*}", answer)
+        runner, port = web.AppRunner(site), device.free_port()
+        await runner.setup()
+        self.addAsyncCleanup(runner.cleanup)
+        await web.TCPSite(runner, "127.0.0.1", port).start()
+        sun = weather.Sun()
+        with mock.patch.object(weather, "SUN", "http://127.0.0.1:%d/" % port), self.assertLogs("easyrig.weather", "WARNING"):
+            path = await sun.file("193")
+            self.assertEqual((path.read_bytes()[3:], int(path.stat().st_mtime)), (b"picture", 1798489217))
+            await asyncio.gather(sun.file("193"), sun.file("193", True), sun.file("193", True))
+            self.assertEqual(asked, ["/latest_512_0193.jpg", "/mpeg/latest_1024_0193.mp4"])  # each only once
+            self.assertIsNone(await sun.file("304"))  # an error page is no picture
+            with self.assertRaises(KeyError):
+                await sun.file("hmi", True)
+            bad.append(1)
+            sun._made["latest_512_0193.jpg"] -= 700
+            self.assertEqual(await sun.file("193"), path)  # the old one stays
+            sun._made["latest_512_0193.jpg"] -= weather.KEEP
+            self.assertIsNone(await sun.file("193"))
+        self.assertEqual(sorted(p.name for p in path.parent.iterdir()), ["latest_1024_0193.mp4", "latest_512_0193.jpg"])
+
+
 class WeatherTest(unittest.IsolatedAsyncioTestCase):
     NOW = datetime.datetime(2026, 12, 27, 14, 50, tzinfo=datetime.timezone.utc)
 

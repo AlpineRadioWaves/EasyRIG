@@ -1,5 +1,65 @@
 [
   {
+    "version": "0.43.0",
+    "date": "2026-12-28",
+    "notes": {
+      "de": [
+        "FUNKWETTER: aktuelle Bilder der Sonne von der NASA (SDO) neben den Sonnenwerten, in fünf Lichtarten, auf Wunsch zwei nebeneinander und als Film der letzten 48 Stunden"
+      ],
+      "en": [
+        "PROPAGATION: live pictures of the sun from NASA (SDO) next to the solar values, in five kinds of light, two side by side if you like, and as a film of the last 48 hours"
+      ],
+      "fr": [
+        "Propagation : images actuelles du Soleil de la NASA (SDO) à côté des valeurs solaires, en cinq types de lumière, au choix deux côte à côte et en film des dernières 48 heures"
+      ],
+      "es": [
+        "Propagación: imágenes actuales del Sol de la NASA (SDO) junto a los valores solares, en cinco tipos de luz, dos a la vez si se desea y como película de las últimas 48 horas"
+      ],
+      "pt": [
+        "Propagação: imagens atuais do Sol da NASA (SDO) ao lado dos valores solares, em cinco tipos de luz, duas lado a lado se quiser e em filme das últimas 48 horas"
+      ],
+      "it": [
+        "Propagazione: immagini attuali del Sole della NASA (SDO) accanto ai valori solari, in cinque tipi di luce, a scelta due affiancate e come filmato delle ultime 48 ore"
+      ],
+      "nl": [
+        "Propagatie: actuele beelden van de zon van NASA (SDO) naast de zonnewaarden, in vijf soorten licht, desgewenst twee naast elkaar en als film van de laatste 48 uur"
+      ],
+      "da": [
+        "Udbredelse: aktuelle billeder af solen fra NASA (SDO) ved siden af solværdierne, i fem slags lys, to ved siden af hinanden hvis ønsket og som film fra de seneste 48 timer"
+      ],
+      "sv": [
+        "Vågutbredning: aktuella bilder av solen från NASA (SDO) bredvid solvärdena, i fem sorters ljus, två bredvid varandra om man vill och som film från de senaste 48 timmarna"
+      ],
+      "nb": [
+        "Utbredelse: ferske bilder av solen fra NASA (SDO) ved siden av solverdiene, i fem slags lys, to ved siden av hverandre om ønskelig og som film fra de siste 48 timene"
+      ],
+      "cs": [
+        "Šíření: aktuální snímky Slunce od NASA (SDO) vedle slunečních hodnot, v pěti druzích světla, na přání dva vedle sebe a jako film za posledních 48 hodin"
+      ],
+      "pl": [
+        "Propagacja: aktualne zdjęcia Słońca z NASA (SDO) obok wartości słonecznych, w pięciu rodzajach światła, na życzenie dwa obok siebie i jako film z ostatnich 48 godzin"
+      ],
+      "hr": [
+        "Propagacija: aktualne slike Sunca iz NASA-e (SDO) pokraj Sunčevih vrijednosti, u pet vrsta svjetla, po želji dvije jedna do druge i kao film zadnjih 48 sati"
+      ],
+      "hu": [
+        "Terjedés: a NASA (SDO) friss képei a Napról a napadatok mellett, ötféle fényben, kívánságra kettő egymás mellett, és az elmúlt 48 óra filmjeként"
+      ],
+      "ru": [
+        "Прохождение: свежие снимки Солнца от NASA (SDO) рядом с солнечными данными, в пяти видах излучения, при желании два рядом, и фильм за последние 48 часов"
+      ],
+      "zh": [
+        "传播：太阳数据旁显示 NASA（SDO）的最新太阳图像，有五种光线可选，可并排显示两幅，也可播放最近 48 小时的影片"
+      ],
+      "ja": [
+        "伝搬：太陽データの横に NASA（SDO）の最新の太陽画像を表示。5 種類の光、2 画面並列、過去 48 時間の動画に対応"
+      ],
+      "ko": [
+        "전파 상태: 태양 수치 옆에 NASA(SDO)의 최신 태양 사진 표시, 다섯 가지 빛, 두 장 나란히 보기, 최근 48시간 영상"
+      ]
+    }
+  },
+  {
     "version": "0.42.1",
     "date": "2026-12-28",
     "notes": {

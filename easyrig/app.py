@@ -27,7 +27,7 @@ from . import club, cluster, cw, export, finder, forms, places, reach, restore, 
 from .rig import Rig, check_settings
 from .tasks import end
 from .system import System, characters, size
-from .weather import Weather, place
+from .weather import WAVES, Sun, Weather, place
 from .xota import Xota
 from .update import RUNNING, Updater, UpdateError
 from .upload import Uploader, UploadError
@@ -37,7 +37,7 @@ log = logging.getLogger("easyrig")
 STATIC = Path(__file__).parent / "static"
 OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset", "/api/busy"}
 # All that the users of a club station may do, everything else is for the administrator.
-FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/mic|/api/(spots|lines|worked|weather|xota|settings|rtty|psk|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
+FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/mic|/api/(spots|lines|worked|weather|sun/\w+(/film)?|xota|settings|rtty|psk|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
                        r"|POST /api/(guided|spot|psk/sound|log|log/import|log/\d+/send|password|winlink/\w+)|PUT /api/(operator|targets|services|cw|rtty|psk|log/\d+)|DELETE /api/log/\d+")
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; connect-src 'self' wss:; img-src 'self' data:; "
@@ -117,7 +117,7 @@ class Server:
         self._gateways = {}  # modem -> (when, stations, for which locator)
         self.updater, self.system, self.origins = Updater(self._restart), System(), Origins()
         self.done, self.restart = asyncio.Event(), False
-        self.lookup, self.weather = Lookup(self.config), Weather(self.config)
+        self.lookup, self.weather, self.sun = Lookup(self.config), Weather(self.config), Sun()
         self.xota = Xota()
         self.forms = forms.Library(self.config.dir / "winlink" / "forms")
         self.uploader = self.winlink = None  # need the running loop
@@ -133,6 +133,7 @@ class Server:
         r.add_get("/api/me", self.me)
         r.add_get("/api/busy", self.busy)
         r.add_get("/api/weather", self.get_weather)
+        r.add_get(r"/api/sun/{wave:\w+}{film:(/film)?}", self.get_sun)
         r.add_get("/api/xota", self.get_xota)
         r.add_post("/api/export", self.export_settings)
         r.add_post("/api/import", self.import_settings)
@@ -763,6 +764,15 @@ class Server:
     async def get_weather(self, request):
         report = await self.weather.report()
         return web.json_response(report) if report else problem("wx", 502)
+
+    async def get_sun(self, request):
+        wave, film = request.match_info["wave"], bool(request.match_info["film"])
+        if wave not in WAVES or (film and not WAVES[wave][1]):
+            raise web.HTTPNotFound()
+        path = await self.sun.file(wave, film)
+        if not path:
+            return problem("sun", 502)
+        return web.FileResponse(path, headers={"Content-Type": "video/mp4" if film else "image/jpeg", "Cache-Control": "private, max-age=300"})
 
     async def login(self, request):
         data, who = await request.json(), request.remote
