@@ -1110,13 +1110,15 @@ function rotorPanel() {
     else if (text && deg >= 0 && deg <= 360) turn(Math.round(deg));
     else say(t(there ? "noLoc" : "rotBad"), "rotor");
   };
-  body.append(dial, info,
-    h("div.places", null, targets(home).map(({ name, heading }) => h("button.b", { type: "button", title: heading + "°", onclick: () => turn(heading) }, name))),
-    h("form.go", { onsubmit: (e) => { e.preventDefault(); go(); } }, field(t("degLoc"), input), h("button.b", { type: "submit" }, t("turn")),
-      h("button.b.halt", { type: "button", onclick: () => command({ dev: "rotor", cmd: "stop" }) }, t("stop"))));
   // Like the road sign; it is only there when a position has been set.
   const park = h("button.park", { type: "button", hidden: true, onclick: () => turn(rotor.park) }, g("svg", { viewBox: "0 0 24 24", width: 26, height: 26, "aria-hidden": "true" },
     g("rect", { x: 1, y: 1, width: 22, height: 22, rx: 4, fill: "#1c5fc4", stroke: "#fff", "stroke-width": 1.5 }), g("path", { d: "M9 18.5V6h4.2a3.7 3.7 0 0 1 0 7.4H9", fill: "none", stroke: "#fff", "stroke-width": 2.8 })));
+  const icon = (...parts) => g("svg", { viewBox: "0 0 24 24", width: 22, height: 22, fill: "none", stroke: "currentColor", "stroke-width": 2.2, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, ...parts);
+  body.append(dial, h("div.row.apart.parkrow", null, info, park),
+    h("div.places", null, targets(home).map(({ name, heading }) => h("button.b", { type: "button", title: heading + "°", onclick: () => turn(heading) }, name))),
+    h("form.go", { onsubmit: (e) => { e.preventDefault(); go(); } }, field(t("degLoc"), input),
+      h("button.b.sign", { type: "submit", title: t("turn"), "aria-label": t("turn") }, icon(g("path", { d: "M20 12a8 8 0 1 1-2.6-5.9" }), g("path", { d: "M20.5 2.5v4.6h-4.6" }))),
+      h("button.b.halt.sign", { type: "button", title: t("stop"), "aria-label": t("stop"), onclick: () => command({ dev: "rotor", cmd: "stop" }) }, icon(g("path", { d: "M8.3 2.8h7.4l5.5 5.5v7.4l-5.5 5.5H8.3l-5.5-5.5V8.3z" }), g("rect", { x: 9, y: 9, width: 6, height: 6, rx: 0.8, fill: "currentColor", stroke: "none" })))));
   let drawn = "";
   live.push(() => {
     const online = rotor.status === "online";
@@ -1136,7 +1138,7 @@ function rotorPanel() {
     aim.replaceChildren(...(rotor.target === null ? [] : [line(rotor.target, 0, 74, { class: "aim" })]));
     stop.replaceChildren(line(rotor.stop, 70, 82, { class: "end" }));
   });
-  return h("section.panel.tight", { "aria-label": "Rotor" }, h("div.row.apart", null, h("div.row", null, h("h2", null, "Rotor"), park), at), off, body, panelNote("rotor"));
+  return h("section.panel.tight", { "aria-label": "Rotor" }, h("div.row.apart", null, h("h2", null, "Rotor"), at), off, body, panelNote("rotor"));
 }
 
 function antennaPanel() {

@@ -1,5 +1,83 @@
 [
   {
+    "version": "0.38.2",
+    "date": "2026-12-28",
+    "notes": {
+      "de": [
+        "Rotor-Panel: Das Schild P steht jetzt rechts über den Richtungstasten",
+        "Rotor-Panel: Symbole statt der Tasten Drehen und Stopp"
+      ],
+      "en": [
+        "Rotator panel: the sign P is now at the right above the direction buttons",
+        "Rotator panel: symbols instead of the buttons Turn and Stop"
+      ],
+      "fr": [
+        "Panneau du rotor : le panneau P est maintenant à droite au-dessus des directions",
+        "Panneau du rotor : des symboles remplacent les boutons Tourner et Stop"
+      ],
+      "es": [
+        "Panel del rotor: la señal P está ahora a la derecha, sobre las direcciones",
+        "Panel del rotor: símbolos en lugar de los botones Girar y Parar"
+      ],
+      "pt": [
+        "Painel do rotor: o sinal P está agora à direita, por cima das direções",
+        "Painel do rotor: símbolos em vez dos botões Rodar e Parar"
+      ],
+      "it": [
+        "Pannello del rotore: il cartello P è ora a destra sopra le direzioni",
+        "Pannello del rotore: simboli al posto dei pulsanti Gira e Stop"
+      ],
+      "nl": [
+        "Rotorpaneel: het bord P staat nu rechts boven de richtingsknoppen",
+        "Rotorpaneel: symbolen in plaats van de knoppen Draaien en Stop"
+      ],
+      "da": [
+        "Rotorpanel: skiltet P er nu til højre over retningsknapperne",
+        "Rotorpanel: symboler i stedet for knapperne Drej og Stop"
+      ],
+      "sv": [
+        "Rotorpanelen: skylten P sitter nu till höger ovanför riktningsknapparna",
+        "Rotorpanelen: symboler i stället för knapparna Vrid och Stopp"
+      ],
+      "nb": [
+        "Rotorpanelet: skiltet P er nå til høyre over retningsknappene",
+        "Rotorpanelet: symboler i stedet for knappene Drei og Stopp"
+      ],
+      "cs": [
+        "Panel rotátoru: značka P je nyní vpravo nad tlačítky směrů",
+        "Panel rotátoru: symboly místo tlačítek Otočit a Stop"
+      ],
+      "pl": [
+        "Panel rotora: znak P jest teraz po prawej nad przyciskami kierunków",
+        "Panel rotora: symbole zamiast przycisków Obróć i Stop"
+      ],
+      "hr": [
+        "Ploča rotatora: znak P sada je desno iznad tipki za smjer",
+        "Ploča rotatora: simboli umjesto tipki Okreni i Stop"
+      ],
+      "hu": [
+        "Forgatópanel: a P tábla most jobbra, az iránygombok felett van",
+        "Forgatópanel: szimbólumok a Forgatás és a Stop gomb helyett"
+      ],
+      "ru": [
+        "Панель поворотного устройства: знак P теперь справа над кнопками направлений",
+        "Панель поворотного устройства: значки вместо кнопок поворота и остановки"
+      ],
+      "zh": [
+        "旋转器面板：P 标志现位于方向按钮右上方",
+        "旋转器面板：转动和停止按钮改为图标"
+      ],
+      "ja": [
+        "ローテーターパネル：P 標識を方向ボタンの右上に移動",
+        "ローテーターパネル：回転と停止のボタンをアイコンに変更"
+      ],
+      "ko": [
+        "로테이터 패널: P 표지판이 방향 버튼 오른쪽 위로 이동",
+        "로테이터 패널: 회전 및 정지 버튼을 아이콘으로 변경"
+      ]
+    }
+  },
+  {
     "version": "0.38.1",
     "date": "2026-12-28",
     "notes": {

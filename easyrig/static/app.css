@@ -228,7 +228,9 @@ td:first-child { white-space: nowrap; }
 .aim { stroke: var(--blue); stroke-width: 2.5; stroke-dasharray: 5 5; }
 .end { stroke: var(--bad); stroke-width: 4; }
 .hub { fill: var(--text); }
-.park { display: block; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 5px; background: none; line-height: 0; cursor: pointer; }
+.parkrow { min-height: 28px; flex-wrap: nowrap; }
+.b.sign { width: 46px; padding: 0; display: inline-grid; place-items: center; }
+.park { display: block; flex: none; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 5px; background: none; line-height: 0; cursor: pointer; }
 .park:hover { filter: brightness(1.2); }
 .park[hidden] { display: none; }
 .places { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
