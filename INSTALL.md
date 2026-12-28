@@ -80,7 +80,7 @@ EasyRIG keys the radio like a morse key, through the line DTR or RTS of a serial
 
 1. **Yaesu FTDX10, FTDX101:** no other cable is needed, the USB cable has a second port. In the CW menu of the radio set **PC KEYING** to DTR.
 2. In the settings under **Transmit and safety**, at **CW keying**, choose the "Standard COM Port" (usually the entry with `if01`) and the same line. If the radio is in CW, press **Connect keying** on the page **CW**; EasyRIG briefly changes to another mode for that.
-3. On the page **CW** choose the mode CW, type a text and press **Send**. Then test **Stop (ESC)** and closing the browser while transmitting: the radio has to switch to receive.
+3. Open the page **CW**; coming from **PHONE** the radio changes to CW by itself, otherwise choose the mode CW. Type a text and press **Send**. Then test **Stop (ESC)** and closing the browser while transmitting: the radio has to switch to receive.
 
 **Keying by hand:** on the page **CW** choose at **Keys ← →** *Paddle* (iambic A or B) or *Straight key*. You hear the sidetone at once, the radio follows a little later (a buffer of 0.05 seconds in your own network and 0.15 from outside, more on a bad connection), so that the network does not spoil your rhythm. Try it with **Practice** first. If the connection breaks while the key is down, the key comes up after less than half a second.
 
@@ -300,7 +300,7 @@ EasyRIG tastet das Funkgerät wie eine Morsetaste, über die Leitung DTR oder RT
 
 1. **Yaesu FTDX10, FTDX101:** Ein weiteres Kabel ist nicht nötig, das USB-Kabel hat einen zweiten Anschluss. Im CW-Menü des Geräts **PC KEYING** auf DTR stellen.
 2. In den Einstellungen unter **Senden und Schutz** bei **CW-Tastung** den „Standard COM Port“ wählen (meist der Eintrag mit `if01`) und dieselbe Leitung. Steht das Gerät auf CW, auf der Seite **CW** auf **Tastung verbinden** klicken; EasyRIG stellt dafür kurz auf eine andere Betriebsart um.
-3. Auf der Seite **CW** die Betriebsart CW wählen, einen Text eingeben und auf **Senden** klicken. Danach **Stopp (ESC)** testen und während des Sendens den Browser schließen: Das Gerät muss auf Empfang gehen.
+3. Die Seite **CW** öffnen; von **PHONIE** aus schaltet das Gerät selbst auf CW, sonst die Betriebsart CW wählen. Einen Text eingeben und auf **Senden** klicken. Danach **Stopp (ESC)** testen und während des Sendens den Browser schließen: Das Gerät muss auf Empfang gehen.
 
 **Von Hand geben:** Auf der Seite **CW** bei **Tasten ← →** *Paddle* (Iambic A oder B) oder *Handtaste* wählen. Den Mithörton hörst du sofort, das Funkgerät folgt etwas später (ein Puffer von 0,05 Sekunden im eigenen Netz und 0,15 von außen, bei schlechter Verbindung mehr), damit das Netz deinen Rhythmus nicht verzerrt. Zuerst mit **Üben** ausprobieren. Bricht die Verbindung bei gedrückter Taste ab, geht die Taste in weniger als einer halben Sekunde hoch.
 

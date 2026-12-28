@@ -222,6 +222,20 @@ function tabs() {
     ["xota", "xOTA"], ["weather", t("wx")], ["log", t("logbook")], ["settings", t("settings")], ["about", "ABOUT"]];
 }
 
+let voice = null; // the mode for voice before CW, and its band
+/** Between PHONE and CW the radio changes, too. Only when somebody opens the page, and never while something transmits. */
+function suitMode(id) {
+  const morse = ["CW", "CWR"].includes(rig.mode), has = (m) => rig.caps?.modes.includes(m);
+  if (rig.status !== "online" || rig.ptt || tx.on || cw.on || cw.sending) return;
+  if (id === "cw" && VOICE.includes(rig.mode) && has("CW")) {
+    voice = { mode: rig.mode, band: rig.band };
+    command({ cmd: "mode", value: "CW" });
+  } else if (id === "station" && morse) {
+    const usual = rig.freq < 1e7 && rig.band !== "60 m" ? "LSB" : "USB", mode = voice && voice.band === rig.band ? voice.mode : usual;
+    if (has(mode)) command({ cmd: "mode", value: mode });
+  }
+}
+
 /** An own list, because the one of the system may open upwards. This one always opens downwards. */
 function languagePicker() {
   const all = Object.entries(LANGS), items = all.map(([code, name], i) => h("li", { role: "option", id: "lang-" + code, lang: code, "aria-selected": String(code === lang), onclick: () => take(i), onpointermove: () => mark(i) }, name));
@@ -330,7 +344,7 @@ function draw() {
   const lost = h("div.banner", { role: "alert" }, t("lost"));
   live.push(() => { lost.hidden = connected; });
   const top = h("header", null, h("div.brand", null, "Easy", h("span", null, "RIG")),
-      h("nav", { hidden: tab === "guide" }, tabs().map(([id, name]) => h("button", { type: "button", "aria-current": tab === id ? "page" : null, onclick: () => { tab = id; draw(); } }, name))),
+      h("nav", { hidden: tab === "guide" }, tabs().map(([id, name]) => h("button", { type: "button", "aria-current": tab === id ? "page" : null, onclick: () => { if (tab !== id) suitMode(id); tab = id; draw(); } }, name))),
       h("div.status", null, me.sim && h("span.tag", null, t("sim")), status, h("span.who", null, `${t("inAs")} `, h("strong", null, me.user)), time, themeButton(), picker, out));
   app.replaceChildren(top, lost,
     h("div.page", null, ...pages[tab]()));

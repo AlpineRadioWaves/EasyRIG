@@ -1,5 +1,65 @@
 [
   {
+    "version": "0.35.1",
+    "date": "2026-12-28",
+    "notes": {
+      "de": [
+        "Beim Wechsel zwischen PHONIE und CW schaltet der Transceiver die Betriebsart mit um"
+      ],
+      "en": [
+        "Changing between PHONE and CW also changes the mode of the radio"
+      ],
+      "fr": [
+        "Passer de PHONIE à CW et inversement change aussi le mode de l’appareil"
+      ],
+      "es": [
+        "Al cambiar entre FONÍA y CW también cambia el modo del equipo"
+      ],
+      "pt": [
+        "Mudar entre FONIA e CW muda também o modo do rádio"
+      ],
+      "it": [
+        "Passando da FONIA a CW e viceversa cambia anche il modo della radio"
+      ],
+      "nl": [
+        "Wisselen tussen FONIE en CW schakelt ook de mode van de transceiver om"
+      ],
+      "da": [
+        "Skift mellem FONI og CW skifter også radioens mode"
+      ],
+      "sv": [
+        "Byte mellan FONI och CW byter också radions trafiksätt"
+      ],
+      "nb": [
+        "Bytte mellom FONI og CW bytter også modus på radioen"
+      ],
+      "cs": [
+        "Přechod mezi FONE a CW přepne i druh provozu zařízení"
+      ],
+      "pl": [
+        "Przejście między FONIĄ a CW przełącza też emisję w urządzeniu"
+      ],
+      "hr": [
+        "Prelazak između FONIJE i CW-a mijenja i vrstu rada uređaja"
+      ],
+      "hu": [
+        "A FÓNIA és a CW közötti váltás a készülék üzemmódját is átkapcsolja"
+      ],
+      "ru": [
+        "При переходе между ТЕЛЕФОНИЕЙ и CW меняется и вид модуляции трансивера"
+      ],
+      "zh": [
+        "在话音与 CW 标签页之间切换时，电台模式也随之切换"
+      ],
+      "ja": [
+        "電話と CW のタブを切り替えると無線機のモードも切り替わります"
+      ],
+      "ko": [
+        "전화와 CW 탭을 오가면 무전기 모드도 함께 바뀜"
+      ]
+    }
+  },
+  {
     "version": "0.35.0",
     "date": "2026-12-28",
     "notes": {
