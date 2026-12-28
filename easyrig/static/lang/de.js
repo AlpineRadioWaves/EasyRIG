@@ -401,7 +401,7 @@ export default {
   txAllow: "Senden über EasyRIG erlauben",
   txN: "Gesendet wird nur, solange Ton vom Mikrofon im Browser ankommt. Reißt die Verbindung ab, schaltet EasyRIG nach etwa einer Sekunde auf Empfang.",
   txSwr: "Stopp ab SWR",
-  txTime: "Längste Sendezeit (Sekunden)",
+  txTime: "Längste Sendezeit (Minuten, 0 = keine Begrenzung)",
   txPower: "Höchste Sendeleistung (%)",
   txSwrN: "Nach einem Stopp bleibt das Senden gesperrt, bis jemand quittiert.",
   txBands: "Senden erlaubt auf",
@@ -417,7 +417,7 @@ export default {
   e_tx_band: "Auf dieser Frequenz darf nicht gesendet werden.",
   e_tx_antenna: "Die Antenne bewegt sich gerade oder ist eingefahren.",
   e_tx_swr: "Das SWR muss zwischen 1,5 und 5 liegen.",
-  e_tx_seconds: "Die Sendezeit muss zwischen 10 und 900 Sekunden liegen.",
+  e_tx_seconds: "Die Sendezeit muss 0 sein oder zwischen 0,5 und 60 Minuten liegen.",
   e_tx_power: "Die Leistung muss zwischen 1 und 100 % liegen.",
   e_mic_denied: "Der Browser darf das Mikrofon nicht verwenden. Bitte in der Adresszeile erlauben.",
   e_mic_none: "Kein Mikrofon gefunden.",
@@ -888,4 +888,5 @@ export default {
   cwPadS: "Handtaste",
   cwPadN: "← gibt Punkte, → Striche, beide zusammen abwechselnd. Innerhalb eines Textes bewegen sie weiter den Cursor.",
   cwPadSN: "← oder → ist die Taste: gedrückt ist Ton. Innerhalb eines Textes bewegen sie weiter den Cursor.",
+  txEndless: "Ohne Begrenzung bleibt der Sender an, bis jemand ihn ausschaltet oder ein anderer Schutz anspricht. Stelle unbedingt die Sendezeitbegrenzung (TOT) am Funkgerät ein.",
 };

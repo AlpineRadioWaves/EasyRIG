@@ -63,7 +63,7 @@ RCU-06 and SteppIR were built from the published descriptions and only tested wi
 Transmitting is locked at first. The very first time, connect a **dummy load** and stay within reach of the radio:
 
 1. Under **My station** choose your IARU region.
-2. Set the time-out timer (TOT) at the radio itself. It still works if the computer fails.
+2. Set the time-out timer (TOT) at the radio itself. It still works if the computer fails, and it is a must if you switch off the time limit of EasyRIG (*Maximum time* 0).
 3. Under **Transmit and safety** allow transmitting, set *Maximum power* to 10 % and switch on only the bands you have an antenna for.
 4. On the page **PHONE** turn on the microphone, hold **TRANSMIT** or the up arrow key and watch power, ALC and SWR.
 5. Pull the network cable of your PC while transmitting: the radio has to switch to receive after about one second.
@@ -273,7 +273,7 @@ RCU-06 und SteppIR sind nach den veröffentlichten Beschreibungen gebaut und bis
 Senden ist zunächst gesperrt. Beim allerersten Mal eine **Dummyload** anschließen und beim Gerät bleiben:
 
 1. Unter **Meine Station** die IARU-Region wählen.
-2. Am Funkgerät selbst die Sendezeitbegrenzung (TOT) einstellen. Sie wirkt auch, wenn der Computer ausfällt.
+2. Am Funkgerät selbst die Sendezeitbegrenzung (TOT) einstellen. Sie wirkt auch, wenn der Computer ausfällt, und ist Pflicht, wenn du die Begrenzung in EasyRIG abschaltest (*Längste Sendezeit* 0).
 3. Unter **Senden und Schutz** das Senden erlauben, *Höchste Sendeleistung* auf 10 % stellen und nur Bänder einschalten, für die eine Antenne da ist.
 4. Auf der Seite **PHONIE** das Mikrofon einschalten, **SENDEN** oder die Pfeiltaste nach oben gedrückt halten und Leistung, ALC und SWR beobachten.
 5. Während des Sendens das Netzwerkkabel am PC ziehen: Das Gerät muss nach etwa einer Sekunde auf Empfang gehen.

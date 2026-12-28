@@ -8,6 +8,7 @@ really does what it was told.
 
 import asyncio
 import logging
+import math
 import time
 
 from .audio import Output
@@ -33,7 +34,10 @@ def check_settings(raw):
         return value
 
     bands = [b for b in BY_NAME if b in (raw.get("bands") or [])]
-    return {"enabled": bool(raw.get("enabled")), "swr": round(number("swr", 1.5, 5), 1), "seconds": int(number("seconds", 10, 900)),
+    # 0: no limit. Only when somebody has written it, an empty field is a mistake.
+    if raw.get("seconds") in (None, "") or number("seconds", 0, 3600) and number("seconds", 0, 3600) < 10:
+        raise ValueError("tx_seconds")
+    return {"enabled": bool(raw.get("enabled")), "swr": round(number("swr", 1.5, 5), 1), "seconds": int(number("seconds", 0, 3600)),
             "power": int(number("power", 1, 100)), "bands": bands, "limits": bool(raw.get("limits"))}
 
 
@@ -155,8 +159,9 @@ class Transmitter:
                 return "refused"
             self._who, self._output, self._cw, self._heard = who, output, cw, time.monotonic()
             # One message of FT8 takes 12.6 seconds and must fit in.
-            self._until = time.monotonic() + max(self.config["tx"]["seconds"], 15 if data else 0)
-            self._put(on=True, user=user, left=self.config["tx"]["seconds"], stop=None)
+            limit = self.config["tx"]["seconds"]
+            self._until = time.monotonic() + max(limit, 15 if data else 0) if limit else math.inf
+            self._put(on=True, user=user, left=limit or None, stop=None)
             log.info("transmitting: %s, %s Hz", user, self.rig.state["freq"])
             self._task = asyncio.ensure_future(self._watch())
             return ""
@@ -366,7 +371,7 @@ class Transmitter:
             if why:
                 await self.release(why=why, swr=swr)
                 return
-            left = int(self._until - now + 0.999)
+            left = None if self._until == math.inf else int(self._until - now + 0.999)
             if left != self.state["left"]:
                 self._put(left=left)
             await asyncio.sleep(0.05)

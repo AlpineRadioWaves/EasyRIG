@@ -401,7 +401,7 @@ export default {
   txAllow: "Zezwól na nadawanie przez EasyRIG",
   txN: "EasyRIG nadaje tylko wtedy, gdy z mikrofonu w przeglądarce dociera dźwięk. Po zerwaniu połączenia przechodzi na odbiór po około sekundzie.",
   txSwr: "Zatrzymaj od SWR",
-  txTime: "Maksymalny czas (sekundy)",
+  txTime: "Maksymalny czas (minuty, 0 = bez limitu)",
   txPower: "Maksymalna moc (%)",
   txSwrN: "Po zatrzymaniu nadawanie pozostaje zablokowane, aż ktoś to potwierdzi.",
   txBands: "Nadawanie dozwolone w pasmach",
@@ -417,7 +417,7 @@ export default {
   e_tx_band: "Na tej częstotliwości nie wolno nadawać.",
   e_tx_antenna: "Antena porusza się lub jest wsunięta.",
   e_tx_swr: "SWR musi wynosić od 1,5 do 5.",
-  e_tx_seconds: "Czas musi wynosić od 10 do 900 sekund.",
+  e_tx_seconds: "Czas musi wynosić 0 albo od 0,5 do 60 minut.",
   e_tx_power: "Moc musi wynosić od 1 do 100 %.",
   e_mic_denied: "Przeglądarka nie może używać mikrofonu. Zezwól na to w pasku adresu.",
   e_mic_none: "Nie znaleziono mikrofonu.",
@@ -888,4 +888,5 @@ export default {
   cwPadS: "Klucz sztorcowy",
   cwPadN: "← daje kropki, → kreski, oba razem na przemian. Wewnątrz tekstu nadal przesuwają kursor.",
   cwPadSN: "← lub → to klucz: wciśnięty daje ton. Wewnątrz tekstu nadal przesuwają kursor.",
+  txEndless: "Bez limitu nadajnik pozostaje włączony, dopóki ktoś go nie wyłączy lub nie zadziała inne zabezpieczenie. Koniecznie ustaw limit czasu nadawania (TOT) w radiu.",
 };

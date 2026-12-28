@@ -401,7 +401,7 @@ export default {
   txAllow: "Zenden via EasyRIG toestaan",
   txN: "EasyRIG zendt alleen zolang er geluid van de microfoon in de browser aankomt. Valt de verbinding weg, dan schakelt het na ongeveer een seconde naar ontvangst.",
   txSwr: "Stop vanaf SWR",
-  txTime: "Maximale zendtijd (seconden)",
+  txTime: "Maximale zendtijd (minuten, 0 = geen limiet)",
   txPower: "Maximaal vermogen (%)",
   txSwrN: "Na een stop blijft zenden geblokkeerd tot iemand bevestigt.",
   txBands: "Zenden toegestaan op",
@@ -417,7 +417,7 @@ export default {
   e_tx_band: "Op deze frequentie mag niet worden gezonden.",
   e_tx_antenna: "De antenne beweegt of is ingetrokken.",
   e_tx_swr: "De SWR moet tussen 1,5 en 5 liggen.",
-  e_tx_seconds: "De zendtijd moet tussen 10 en 900 seconden liggen.",
+  e_tx_seconds: "De zendtijd moet 0 zijn of tussen 0,5 en 60 minuten liggen.",
   e_tx_power: "Het vermogen moet tussen 1 en 100 % liggen.",
   e_mic_denied: "De browser mag de microfoon niet gebruiken. Sta dit toe in de adresbalk.",
   e_mic_none: "Geen microfoon gevonden.",
@@ -888,4 +888,5 @@ export default {
   cwPadS: "Handsleutel",
   cwPadN: "← geeft punten, → strepen, samen om en om. Binnen een tekst verplaatsen ze nog steeds de cursor.",
   cwPadSN: "← of → is de sleutel: ingedrukt is toon. Binnen een tekst verplaatsen ze nog steeds de cursor.",
+  txEndless: "Zonder limiet blijft de zender aan tot iemand hem uitschakelt of een andere beveiliging ingrijpt. Stel beslist de zendtijdbegrenzing (TOT) op de radio in.",
 };

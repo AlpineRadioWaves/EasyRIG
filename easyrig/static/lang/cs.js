@@ -401,7 +401,7 @@ export default {
   txAllow: "Povolit vysílání přes EasyRIG",
   txN: "EasyRIG vysílá jen tehdy, když z mikrofonu v prohlížeči přichází zvuk. Při přerušení spojení přejde asi po sekundě na příjem.",
   txSwr: "Zastavit od SWR",
-  txTime: "Nejdelší doba (sekundy)",
+  txTime: "Nejdelší doba (minuty, 0 = bez omezení)",
   txPower: "Nejvyšší výkon (%)",
   txSwrN: "Po zastavení zůstane vysílání zablokované, dokud to někdo nepotvrdí.",
   txBands: "Vysílání povoleno na",
@@ -417,7 +417,7 @@ export default {
   e_tx_band: "Na tomto kmitočtu se nesmí vysílat.",
   e_tx_antenna: "Anténa se pohybuje nebo je zasunutá.",
   e_tx_swr: "SWR musí být mezi 1,5 a 5.",
-  e_tx_seconds: "Doba musí být mezi 10 a 900 sekundami.",
+  e_tx_seconds: "Doba musí být 0 nebo mezi 0,5 a 60 minutami.",
   e_tx_power: "Výkon musí být mezi 1 a 100 %.",
   e_mic_denied: "Prohlížeč nesmí používat mikrofon. Povolte to v adresním řádku.",
   e_mic_none: "Nenalezen žádný mikrofon.",
@@ -888,4 +888,5 @@ export default {
   cwPadS: "Ruční klíč",
   cwPadN: "← dává tečky, → čárky, obě zároveň střídavě. Uvnitř textu dál posouvají kurzor.",
   cwPadSN: "← nebo → je klíč: stisknuto je tón. Uvnitř textu dál posouvají kurzor.",
+  txEndless: "Bez omezení zůstane vysílač zapnutý, dokud ho někdo nevypne nebo nezasáhne jiná ochrana. Rozhodně nastav omezení doby vysílání (TOT) na radiostanici.",
 };

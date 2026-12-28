@@ -146,6 +146,8 @@ function goodbye(why) {
   turn = null;
   draw();
 }
+/** What is left of the time for transmitting; null: there is no limit. */
+const txLeft = () => (tx.left === null ? "∞" : `${Math.floor(tx.left / 60)}:${String(tx.left % 60).padStart(2, "0")}`);
 const minutes = (seconds) => `${Math.ceil(seconds / 60)} min`;
 /** Why somebody cannot use the station right now. */
 const refusal = (e) => {
@@ -751,8 +753,8 @@ function transmitBar() {
     key.textContent = mine ? t("txOn") : t("txKey");
     key.classList.toggle("on", mine);
     press(key, mic.wanted);
-    left.textContent = tx.on ? `${Math.floor(tx.left / 60)}:${String(tx.left % 60).padStart(2, "0")}` : "";
-    left.classList.toggle("soon", tx.on && tx.left < 15);
+    left.textContent = tx.on ? txLeft() : "";
+    left.classList.toggle("soon", tx.on && tx.left !== null && tx.left < 15);
     halt.classList.toggle("away", !tx.on || mic.wanted);
     alarm.hidden = !tx.stop;
     if (tx.stop) reason.textContent = t("stop_" + tx.stop.why) + (tx.stop.swr ? ` SWR ${tx.stop.swr.toLocaleString(lang, { maximumFractionDigits: 1 })}` : "");
@@ -903,7 +905,7 @@ function stationPage() {
 }
 
 function morsePage() {
-  const page = cwPage({ h, t, api, fail, store, rig, tx, cw, me, press, knob, command, powerKnob, draft: () => draft, mine: () => logNow().call || me.station.call || "", live: (f) => live.push(f), update, options, field, here: () => tab === "cw" && me.login,
+  const page = cwPage({ h, t, api, fail, store, rig, tx, cw, me, press, knob, command, powerKnob, txLeft, draft: () => draft, mine: () => logNow().call || me.station.call || "", live: (f) => live.push(f), update, options, field, here: () => tab === "cw" && me.login,
     note: () => (messageOf === "cw" ? message : ""), goSettings: () => { tab = "settings"; setting = "tx"; draw(); } });
   return [h("main", null, rigPanel(null, null, page.knobs), h("div.cwpair", null, receivePanel(), page.panel), logPanels()), side()];
 }
@@ -1934,7 +1936,7 @@ function settingsPage() {
       ["rotor", "Rotor", () => (rotor.enabled ? rotor.name || t("st_unset") : t("none")), h("div.stack", null, rotorCard(s), targetsCard())],
       ["ant", t("antenna"), () => (antenna.enabled ? antenna.name : t("none")), antennaCard(s)],
       ["snd", t("tSnd"), () => [me.sim ? t("sim") : (s.sounds.find((d) => d.id === s.audio.device) || {}).name || t("st_unset"), sdr.enabled && sdr.name].filter(Boolean).join(", "), h("div.stack", null, soundCard(s), sdrCard(s))],
-      ["tx", t("tTx"), () => (tx.enabled ? `SWR ${tx.swr.toLocaleString(lang, { minimumFractionDigits: 1 })}, ${tx.seconds} s` : t("txIsOff")), h("div.stack", null, txCard(s), keyerCard(s))],
+      ["tx", t("tTx"), () => (tx.enabled ? `SWR ${tx.swr.toLocaleString(lang, { minimumFractionDigits: 1 })}, ${tx.seconds ? (tx.seconds / 60).toLocaleString(lang, { maximumFractionDigits: 1 }) : "∞"} min` : t("txIsOff")), h("div.stack", null, txCard(s), keyerCard(s))],
       ["third", "Third Party Integration", accounts, h("div.stack", null, thirdPartyCard(s, "own"), s.club_services && s.club.call && thirdPartyCard(s, "club"))],
       ["wl", "Winlink", () => s.winlink.call || t("st_unset"), winlinkCard(kit, s)],
       ["modems", "Modems", () => [s.modems.telnet.enabled && "Telnet", s.modems.pactor.enabled && "PACTOR", s.modems.varahf.enabled && "VARA HF", s.modems.varafm.enabled && "VARA FM", s.modems.packet.enabled && "Packet"].filter(Boolean).join(", ") || t("none"), h("div.stack", null, modemCards(kit, s), formsCard(kit))],
@@ -2220,18 +2222,20 @@ function soundCard(s) {
 
 function txCard(s) {
   const c = s.tx, tick = (value) => h("input", { type: "checkbox", checked: value }), on = tick(c.enabled), limits = tick(c.limits);
-  const number = (value, min, max, step = 1) => h("input.i", { type: "number", value, min, max, step, required: true }), swr = number(c.swr, 1.5, 5, 0.1), seconds = number(c.seconds, 10, 900), power = number(c.power, 1, 100);
+  const number = (value, min, max, step = 1) => h("input.i", { type: "number", value, min, max, step, required: true }), swr = number(c.swr, 1.5, 5, 0.1), time = number(Math.round(c.seconds / 6) / 10, 0, 60, "any"), endless = h("p.warn", null, t("txEndless")), power = number(c.power, 1, 100);
+  time.addEventListener("input", () => update());
   const bands = BANDS.map(([name]) => [name, tick(c.bands.includes(name))]), region = h("p"), warn = h("p.warn");
   live.push(() => {
+    endless.hidden = time.value === "" || Number(time.value) !== 0;
     region.textContent = s.station.iaru ? `${t("iaru")}: ${s.station.iaru} (${t("ir" + s.station.iaru)})` : t("e_tx_region");
     region.className = s.station.iaru ? "" : "warn";
     warn.textContent = rig.status === "online" && rig.caps && !rig.caps.meters.includes("SWR") ? t("txNoSwr") : "";
     warn.hidden = !warn.textContent;
   });
   return card(t("tTx"), t("save"), async () => {
-    s.tx = await api("PUT", "tx", { enabled: on.checked, swr: swr.value, seconds: seconds.value, power: power.value, limits: limits.checked, bands: bands.filter(([, b]) => b.checked).map(([name]) => name) });
+    s.tx = await api("PUT", "tx", { enabled: on.checked, swr: swr.value, seconds: time.value === "" ? "" : Math.round(Number(time.value) * 60), power: power.value, limits: limits.checked, bands: bands.filter(([, b]) => b.checked).map(([name]) => name) });
   }, h("label.row", null, on, t("txAllow")), h("p", null, t("txN")), warn,
-  h("div.fields", null, field(t("txSwr"), swr), field(t("txTime"), seconds), field(t("txPower"), power)), h("p", null, t("txSwrN")),
+  h("div.fields", null, field(t("txSwr"), swr), field(t("txTime"), time), field(t("txPower"), power)), endless, h("p", null, t("txSwrN")),
   h("h2", null, t("txBands")), h("div.row.ticks", null, bands.map(([name, b]) => h("label.row", null, b, name))), h("p", null, t("txBandsN")),
   h("label.row", null, limits, t("txLimits")), region, h("p", null, t("txLimitsN")), h("h2", null, "Yaesu FTDX10, FTDX101"), h("p", null, t("txFtdx10")));
 }

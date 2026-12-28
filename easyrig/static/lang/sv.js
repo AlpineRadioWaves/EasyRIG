@@ -401,7 +401,7 @@ export default {
   txAllow: "Tillåt sändning via EasyRIG",
   txN: "EasyRIG sänder bara så länge ljud kommer från mikrofonen i webbläsaren. Bryts förbindelsen går det till mottagning efter ungefär en sekund.",
   txSwr: "Stopp från SWR",
-  txTime: "Längsta sändtid (sekunder)",
+  txTime: "Längsta sändtid (minuter, 0 = ingen gräns)",
   txPower: "Högsta effekt (%)",
   txSwrN: "Efter ett stopp är sändning spärrad tills någon bekräftar.",
   txBands: "Sändning tillåten på",
@@ -417,7 +417,7 @@ export default {
   e_tx_band: "Sändning är inte tillåten på denna frekvens.",
   e_tx_antenna: "Antennen rör sig eller är indragen.",
   e_tx_swr: "SWR måste vara mellan 1,5 och 5.",
-  e_tx_seconds: "Sändtiden måste vara mellan 10 och 900 sekunder.",
+  e_tx_seconds: "Sändtiden måste vara 0 eller mellan 0,5 och 60 minuter.",
   e_tx_power: "Effekten måste vara mellan 1 och 100 %.",
   e_mic_denied: "Webbläsaren får inte använda mikrofonen. Tillåt det i adressfältet.",
   e_mic_none: "Ingen mikrofon hittades.",
@@ -888,4 +888,5 @@ export default {
   cwPadS: "Handpump",
   cwPadN: "← ger korta, → långa, båda tillsammans växelvis. Inne i en text flyttar de fortfarande markören.",
   cwPadSN: "← eller → är nyckeln: nedtryckt ger ton. Inne i en text flyttar de fortfarande markören.",
+  txEndless: "Utan gräns är sändaren på tills någon stänger av den eller ett annat skydd löser ut. Ställ absolut in sändtidsbegränsningen (TOT) på radion.",
 };

@@ -401,7 +401,7 @@ export default {
   txAllow: "Consenti la trasmissione tramite EasyRIG",
   txN: "EasyRIG trasmette solo finché arriva audio dal microfono nel browser. Se la connessione cade, passa in ricezione dopo circa un secondo.",
   txSwr: "Arresto da SWR",
-  txTime: "Durata massima (secondi)",
+  txTime: "Durata massima (minuti, 0 = nessun limite)",
   txPower: "Potenza massima (%)",
   txSwrN: "Dopo un arresto la trasmissione resta bloccata finché qualcuno conferma.",
   txBands: "Trasmissione consentita su",
@@ -417,7 +417,7 @@ export default {
   e_tx_band: "Su questa frequenza non è consentito trasmettere.",
   e_tx_antenna: "L’antenna si muove o è ritratta.",
   e_tx_swr: "L’SWR deve essere tra 1,5 e 5.",
-  e_tx_seconds: "La durata deve essere tra 10 e 900 secondi.",
+  e_tx_seconds: "La durata deve essere 0 o tra 0,5 e 60 minuti.",
   e_tx_power: "La potenza deve essere tra 1 e 100 %.",
   e_mic_denied: "Il browser non può usare il microfono. Consentilo nella barra degli indirizzi.",
   e_mic_none: "Nessun microfono trovato.",
@@ -888,4 +888,5 @@ export default {
   cwPadS: "Tasto verticale",
   cwPadN: "← dà i punti, → le linee, insieme si alternano. All’interno di un testo muovono ancora il cursore.",
   cwPadSN: "← o → è il tasto: premuto c’è il tono. All’interno di un testo muovono ancora il cursore.",
+  txEndless: "Senza limite il trasmettitore resta acceso finché qualcuno lo spegne o interviene un’altra protezione. Imposta assolutamente il limite di tempo (TOT) sulla radio.",
 };

@@ -401,7 +401,7 @@ export default {
   txAllow: "Adás engedélyezése az EasyRIG-en keresztül",
   txN: "Az EasyRIG csak addig ad, amíg a böngésző mikrofonjából hang érkezik. Ha megszakad a kapcsolat, körülbelül egy másodperc múlva vételre vált.",
   txSwr: "Leállítás ettől az SWR-től",
-  txTime: "Leghosszabb idő (másodperc)",
+  txTime: "Leghosszabb idő (perc, 0 = nincs korlát)",
   txPower: "Legnagyobb teljesítmény (%)",
   txSwrN: "Leállítás után az adás zárolva marad, amíg valaki meg nem erősíti.",
   txBands: "Adás engedélyezve ezeken",
@@ -417,7 +417,7 @@ export default {
   e_tx_band: "Ezen a frekvencián nem szabad adni.",
   e_tx_antenna: "Az antenna mozog, vagy be van húzva.",
   e_tx_swr: "Az SWR 1,5 és 5 között lehet.",
-  e_tx_seconds: "Az idő 10 és 900 másodperc között lehet.",
+  e_tx_seconds: "Az idő 0 vagy 0,5 és 60 perc között lehet.",
   e_tx_power: "A teljesítmény 1 és 100 % között lehet.",
   e_mic_denied: "A böngésző nem használhatja a mikrofont. Engedélyezze a címsorban.",
   e_mic_none: "Nem található mikrofon.",
@@ -888,4 +888,5 @@ export default {
   cwPadS: "Kézi billentyű",
   cwPadN: "← pontokat, → vonásokat ad, együtt váltakozva. Szövegen belül továbbra is a kurzort mozgatják.",
   cwPadSN: "← vagy → a billentyű: lenyomva szól a hang. Szövegen belül továbbra is a kurzort mozgatják.",
+  txEndless: "Korlát nélkül az adó bekapcsolva marad, amíg valaki ki nem kapcsolja vagy más védelem közbe nem lép. Mindenképp állítsd be az adásidő-korlátot (TOT) a rádión.",
 };

@@ -401,7 +401,7 @@ export default {
   txAllow: "Allow transmitting through EasyRIG",
   txN: "EasyRIG only transmits while audio arrives from the microphone in the browser. If the connection breaks, it switches to receive after about one second.",
   txSwr: "Stop from SWR",
-  txTime: "Maximum time (seconds)",
+  txTime: "Maximum time (minutes, 0 = no limit)",
   txPower: "Maximum power (%)",
   txSwrN: "After a stop transmitting stays locked until somebody confirms.",
   txBands: "Transmitting allowed on",
@@ -417,7 +417,7 @@ export default {
   e_tx_band: "Transmitting is not allowed on this frequency.",
   e_tx_antenna: "The antenna is moving or retracted.",
   e_tx_swr: "The SWR has to be between 1.5 and 5.",
-  e_tx_seconds: "The time has to be between 10 and 900 seconds.",
+  e_tx_seconds: "The time has to be 0 or between 0.5 and 60 minutes.",
   e_tx_power: "The power has to be between 1 and 100 %.",
   e_mic_denied: "The browser may not use the microphone. Please allow it in the address bar.",
   e_mic_none: "No microphone found.",
@@ -888,4 +888,5 @@ export default {
   cwPadS: "Straight key",
   cwPadN: "← gives dits, → dahs, both together alternate. Inside of a text they still move the cursor.",
   cwPadSN: "← or → is the key: held is tone. Inside of a text they still move the cursor.",
+  txEndless: "Without a limit the transmitter stays on until somebody switches it off or another protection reacts. Be sure to set the time-out timer (TOT) at the radio.",
 };

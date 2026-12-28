@@ -209,7 +209,7 @@ export function cwPage(ctx) {
     const only = practising(), forced = only && store.get("cwtrain") !== "1", other = !["CW", "CWR"].includes(rig.mode);
     train.checked = only;
     train.disabled = forced;
-    state.textContent = p ? t("cwTrain") : cw.on ? `${t("cwOn")}${cw.user !== me.user ? " " + cw.user : ""} ${Math.floor(tx.left / 60)}:${String(tx.left % 60).padStart(2, "0")}` : "";
+    state.textContent = p ? t("cwTrain") : cw.on ? `${t("cwOn")}${cw.user !== me.user ? " " + cw.user : ""} ${ctx.txLeft()}` : "";
     state.className = cw.on ? "warn" : "quiet";
     hint.hidden = !(forced || (!only && (cw.status !== "online" || other)));
     hintText.textContent = forced ? t(tx.enabled ? "cwNoKey" : "txIsOff") : !only && cw.status !== "online" ? word(cw.status) : t("e_cw_mode");

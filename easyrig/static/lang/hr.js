@@ -401,7 +401,7 @@ export default {
   txAllow: "Dopusti odašiljanje putem EasyRIG-a",
   txN: "EasyRIG odašilje samo dok iz mikrofona u pregledniku stiže zvuk. Ako se veza prekine, nakon otprilike sekunde prelazi na prijem.",
   txSwr: "Zaustavi od SWR-a",
-  txTime: "Najdulje vrijeme (sekunde)",
+  txTime: "Najdulje vrijeme (minute, 0 = bez ograničenja)",
   txPower: "Najveća snaga (%)",
   txSwrN: "Nakon zaustavljanja odašiljanje ostaje zaključano dok netko ne potvrdi.",
   txBands: "Odašiljanje dopušteno na",
@@ -417,7 +417,7 @@ export default {
   e_tx_band: "Na ovoj frekvenciji nije dopušteno odašiljati.",
   e_tx_antenna: "Antena se pomiče ili je uvučena.",
   e_tx_swr: "SWR mora biti između 1,5 i 5.",
-  e_tx_seconds: "Vrijeme mora biti između 10 i 900 sekundi.",
+  e_tx_seconds: "Vrijeme mora biti 0 ili između 0,5 i 60 minuta.",
   e_tx_power: "Snaga mora biti između 1 i 100 %.",
   e_mic_denied: "Preglednik ne smije koristiti mikrofon. Dopustite to u adresnoj traci.",
   e_mic_none: "Nije pronađen mikrofon.",
@@ -888,4 +888,5 @@ export default {
   cwPadS: "Ručno tipkalo",
   cwPadN: "← daje točke, → crte, obje zajedno naizmjence. Unutar teksta i dalje pomiču pokazivač.",
   cwPadSN: "← ili → je tipkalo: pritisnuto je ton. Unutar teksta i dalje pomiču pokazivač.",
+  txEndless: "Bez ograničenja odašiljač ostaje uključen dok ga netko ne isključi ili ne reagira druga zaštita. Svakako postavi ograničenje vremena odašiljanja (TOT) na uređaju.",
 };

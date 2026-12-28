@@ -226,7 +226,8 @@ class SmallTest(Folder):
     def test_transmit_settings(self):
         good = {"enabled": True, "swr": "2,5", "seconds": 60, "power": 50, "bands": ["20 m", "x"], "limits": True}
         self.assertEqual(tx.check_settings(good), {**good, "swr": 2.5, "bands": ["20 m"]})
-        for key, value in (("swr", 1), ("swr", 9), ("seconds", 5), ("seconds", 9999), ("power", 0), ("power", 200)):
+        self.assertEqual(tx.check_settings({**good, "seconds": "0"})["seconds"], 0)  # no limit, but only if it is written
+        for key, value in (("swr", 1), ("swr", 9), ("seconds", 5), ("seconds", 9999), ("seconds", ""), ("seconds", None), ("seconds", -1), ("power", 0), ("power", 200)):
             with self.assertRaises(ValueError) as caught:
                 tx.check_settings({**good, key: value})
             self.assertEqual(str(caught.exception), "tx_" + key)
@@ -3056,8 +3057,10 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
             await press()
             await wait(lambda: state["stop"] and state["stop"]["why"] == "time")
             await self.server.tx.acknowledge()
-            self.server.config["tx"]["seconds"] = 60
+            self.server.config["tx"]["seconds"] = 0  # no limit, all other protections stay
             await press()
+            await asyncio.sleep(1)
+            self.assertEqual((state["on"], state["left"]), (True, None))
             speaking.cancel()
             await ws.close()  # page closed
             await wait(lambda: not state["on"] and not self.server.rig._link.ptt, 0.8)

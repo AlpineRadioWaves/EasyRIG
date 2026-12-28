@@ -401,7 +401,7 @@ export default {
   txAllow: "Autoriser l’émission par EasyRIG",
   txN: "EasyRIG n’émet que tant que le son du micro arrive du navigateur. Si la liaison est coupée, il repasse en réception après environ une seconde.",
   txSwr: "Arrêt à partir du ROS",
-  txTime: "Durée maximale (secondes)",
+  txTime: "Durée maximale (minutes, 0 = sans limite)",
   txPower: "Puissance maximale (%)",
   txSwrN: "Après un arrêt, l’émission reste bloquée jusqu’à confirmation.",
   txBands: "Émission autorisée sur",
@@ -417,7 +417,7 @@ export default {
   e_tx_band: "Émission interdite sur cette fréquence.",
   e_tx_antenna: "L’antenne bouge ou est rentrée.",
   e_tx_swr: "Le ROS doit être entre 1,5 et 5.",
-  e_tx_seconds: "La durée doit être entre 10 et 900 secondes.",
+  e_tx_seconds: "La durée doit être 0 ou entre 0,5 et 60 minutes.",
   e_tx_power: "La puissance doit être entre 1 et 100 %.",
   e_mic_denied: "Le navigateur n’a pas accès au micro. Autorisez-le dans la barre d’adresse.",
   e_mic_none: "Aucun micro trouvé.",
@@ -888,4 +888,5 @@ export default {
   cwPadS: "Pioche",
   cwPadN: "← donne les points, → les traits, les deux ensemble en alternance. Dans un texte, elles déplacent toujours le curseur.",
   cwPadSN: "← ou → sert de manipulateur : appuyé, il y a du son. Dans un texte, elles déplacent toujours le curseur.",
+  txEndless: "Sans limite, l’émetteur reste actif jusqu’à ce que quelqu’un l’arrête ou qu’une autre protection réagisse. Réglez impérativement la limite de durée (TOT) sur l’appareil.",
 };

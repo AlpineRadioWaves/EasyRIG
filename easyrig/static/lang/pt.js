@@ -401,7 +401,7 @@ export default {
   txAllow: "Permitir emitir com o EasyRIG",
   txN: "O EasyRIG só emite enquanto chega áudio do microfone do navegador. Se a ligação cair, passa a receção após cerca de um segundo.",
   txSwr: "Parar a partir de ROE",
-  txTime: "Tempo máximo (segundos)",
+  txTime: "Tempo máximo (minutos, 0 = sem limite)",
   txPower: "Potência máxima (%)",
   txSwrN: "Após uma paragem, a emissão fica bloqueada até alguém confirmar.",
   txBands: "Emissão permitida em",
@@ -417,7 +417,7 @@ export default {
   e_tx_band: "Não é permitido emitir nesta frequência.",
   e_tx_antenna: "A antena está a mover-se ou recolhida.",
   e_tx_swr: "A ROE deve estar entre 1,5 e 5.",
-  e_tx_seconds: "O tempo deve estar entre 10 e 900 segundos.",
+  e_tx_seconds: "O tempo deve ser 0 ou estar entre 0,5 e 60 minutos.",
   e_tx_power: "A potência deve estar entre 1 e 100 %.",
   e_mic_denied: "O navegador não pode usar o microfone. Permita-o na barra de endereço.",
   e_mic_none: "Nenhum microfone encontrado.",
@@ -888,4 +888,5 @@ export default {
   cwPadS: "Chave vertical",
   cwPadN: "← dá pontos, → traços, as duas juntas alternam. Dentro de um texto continuam a mover o cursor.",
   cwPadSN: "← ou → é a chave: premida há som. Dentro de um texto continuam a mover o cursor.",
+  txEndless: "Sem limite, o emissor fica ligado até alguém o desligar ou outra proteção atuar. Define sem falta o limite de tempo (TOT) no rádio.",
 };

@@ -401,7 +401,7 @@ export default {
   txAllow: "Permitir transmitir con EasyRIG",
   txN: "EasyRIG solo transmite mientras llega audio del micrófono del navegador. Si se corta la conexión, pasa a recepción tras un segundo aproximadamente.",
   txSwr: "Parar desde ROE",
-  txTime: "Tiempo máximo (segundos)",
+  txTime: "Tiempo máximo (minutos, 0 = sin límite)",
   txPower: "Potencia máxima (%)",
   txSwrN: "Tras una parada, la transmisión queda bloqueada hasta que alguien confirme.",
   txBands: "Transmisión permitida en",
@@ -417,7 +417,7 @@ export default {
   e_tx_band: "No se permite transmitir en esta frecuencia.",
   e_tx_antenna: "La antena se está moviendo o está recogida.",
   e_tx_swr: "La ROE debe estar entre 1,5 y 5.",
-  e_tx_seconds: "El tiempo debe estar entre 10 y 900 segundos.",
+  e_tx_seconds: "El tiempo debe ser 0 o estar entre 0,5 y 60 minutos.",
   e_tx_power: "La potencia debe estar entre 1 y 100 %.",
   e_mic_denied: "El navegador no puede usar el micrófono. Permítalo en la barra de direcciones.",
   e_mic_none: "No se ha encontrado ningún micrófono.",
@@ -888,4 +888,5 @@ export default {
   cwPadS: "Manipulador vertical",
   cwPadN: "← da puntos, → rayas, las dos juntas alternan. Dentro de un texto siguen moviendo el cursor.",
   cwPadSN: "← o → es el manipulador: pulsada suena. Dentro de un texto siguen moviendo el cursor.",
+  txEndless: "Sin límite, el transmisor sigue activo hasta que alguien lo apague o actúe otra protección. Ajusta sin falta el límite de tiempo (TOT) en la radio.",
 };

@@ -1,5 +1,65 @@
 [
   {
+    "version": "0.33.1",
+    "date": "2026-12-28",
+    "notes": {
+      "de": [
+        "Längste Sendezeit in Minuten statt Sekunden, 0 = keine Begrenzung"
+      ],
+      "en": [
+        "Maximum transmit time in minutes instead of seconds, 0 = no limit"
+      ],
+      "fr": [
+        "Durée maximale d’émission en minutes au lieu de secondes, 0 = sans limite"
+      ],
+      "es": [
+        "Tiempo máximo de transmisión en minutos en lugar de segundos, 0 = sin límite"
+      ],
+      "pt": [
+        "Tempo máximo de emissão em minutos em vez de segundos, 0 = sem limite"
+      ],
+      "it": [
+        "Durata massima di trasmissione in minuti invece che in secondi, 0 = nessun limite"
+      ],
+      "nl": [
+        "Maximale zendtijd in minuten in plaats van seconden, 0 = geen limiet"
+      ],
+      "da": [
+        "Maksimal sendetid i minutter i stedet for sekunder, 0 = ingen grænse"
+      ],
+      "sv": [
+        "Längsta sändtid i minuter i stället för sekunder, 0 = ingen gräns"
+      ],
+      "nb": [
+        "Lengste sendetid i minutter i stedet for sekunder, 0 = ingen grense"
+      ],
+      "cs": [
+        "Nejdelší doba vysílání v minutách místo sekund, 0 = bez omezení"
+      ],
+      "pl": [
+        "Maksymalny czas nadawania w minutach zamiast sekund, 0 = bez limitu"
+      ],
+      "hr": [
+        "Najdulje vrijeme odašiljanja u minutama umjesto sekundama, 0 = bez ograničenja"
+      ],
+      "hu": [
+        "Leghosszabb adásidő percben másodperc helyett, 0 = nincs korlát"
+      ],
+      "ru": [
+        "Максимальное время передачи в минутах вместо секунд, 0 = без ограничения"
+      ],
+      "zh": [
+        "最长发射时间改为以分钟为单位，0 = 不限制"
+      ],
+      "ja": [
+        "最大送信時間を秒ではなく分で指定、0 = 制限なし"
+      ],
+      "ko": [
+        "최대 송신 시간을 초 대신 분으로 설정, 0 = 제한 없음"
+      ]
+    }
+  },
+  {
     "version": "0.33.0",
     "date": "2026-12-28",
     "notes": {
