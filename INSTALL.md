@@ -65,7 +65,7 @@ Transmitting is locked at first. The very first time, connect a **dummy load** a
 1. Under **My station** choose your IARU region.
 2. Set the time-out timer (TOT) at the radio itself. It still works if the computer fails.
 3. Under **Transmit and safety** allow transmitting, set *Maximum power* to 10 % and switch on only the bands you have an antenna for.
-4. On the page **PHONE** turn on the microphone, hold **TRANSMIT** or the space bar and watch power, ALC and SWR.
+4. On the page **PHONE** turn on the microphone, hold **TRANSMIT** or the up arrow key and watch power, ALC and SWR.
 5. Pull the network cable of your PC while transmitting: the radio has to switch to receive after about one second.
 
 **Yaesu FTDX10:** in SSB EasyRIG switches the audio source by itself while transmitting. Set the level in the radio menu under RADIO SETTING, MODE SSB, RPORT GAIN, so that the ALC only moves a little.
@@ -273,7 +273,7 @@ Senden ist zunächst gesperrt. Beim allerersten Mal eine **Dummyload** anschlie�
 1. Unter **Meine Station** die IARU-Region wählen.
 2. Am Funkgerät selbst die Sendezeitbegrenzung (TOT) einstellen. Sie wirkt auch, wenn der Computer ausfällt.
 3. Unter **Senden und Schutz** das Senden erlauben, *Höchste Sendeleistung* auf 10 % stellen und nur Bänder einschalten, für die eine Antenne da ist.
-4. Auf der Seite **PHONIE** das Mikrofon einschalten, **SENDEN** oder die Leertaste gedrückt halten und Leistung, ALC und SWR beobachten.
+4. Auf der Seite **PHONIE** das Mikrofon einschalten, **SENDEN** oder die Pfeiltaste nach oben gedrückt halten und Leistung, ALC und SWR beobachten.
 5. Während des Sendens das Netzwerkkabel am PC ziehen: Das Gerät muss nach etwa einer Sekunde auf Empfang gehen.
 
 **Yaesu FTDX10:** In SSB schaltet EasyRIG die Tonquelle beim Senden selbst um. Den Pegel stellst du im Menü des Geräts unter RADIO SETTING, MODE SSB, RPORT GAIN so ein, dass die ALC nur leicht ausschlägt.

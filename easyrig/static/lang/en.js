@@ -881,5 +881,5 @@ export default {
   e_imp_new: "The file comes from a newer version. Please update EasyRIG first.",
   thLight: "Light theme",
   thDark: "Dark theme",
-  txSpace: "Hold, also with the space bar",
+  txUp: "Hold, also with the up arrow key",
 };

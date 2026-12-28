@@ -881,5 +881,5 @@ export default {
   e_imp_new: "该文件来自更新的版本。请先更新 EasyRIG。",
   thLight: "浅色主题",
   thDark: "深色主题",
-  txSpace: "按住，也可用空格键",
+  txUp: "按住，也可用向上箭头键",
 };

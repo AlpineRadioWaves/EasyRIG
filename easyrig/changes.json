@@ -1,5 +1,83 @@
 [
   {
+    "version": "0.32.2",
+    "date": "2026-12-28",
+    "notes": {
+      "de": [
+        "PTT ist jetzt die Pfeiltaste nach oben statt der Leertaste: halten sendet, sobald das Mikrofon eingeschaltet ist",
+        "Die Pfeiltasten verstellen die Frequenz nicht mehr"
+      ],
+      "en": [
+        "The PTT is now the up arrow key instead of the space bar: hold it to transmit once the microphone is on",
+        "The arrow keys no longer change the frequency"
+      ],
+      "fr": [
+        "Le PTT est maintenant la flèche vers le haut au lieu de la barre d’espace : la maintenir pour émettre, micro activé",
+        "Les flèches ne changent plus la fréquence"
+      ],
+      "es": [
+        "El PTT es ahora la flecha hacia arriba en lugar de la barra espaciadora: mantenerla para transmitir con el micrófono activado",
+        "Las flechas ya no cambian la frecuencia"
+      ],
+      "pt": [
+        "O PTT é agora a seta para cima em vez da barra de espaço: manter premida para emitir com o microfone ligado",
+        "As setas já não alteram a frequência"
+      ],
+      "it": [
+        "Il PTT è ora la freccia su invece della barra spaziatrice: tenerla premuta per trasmettere a microfono acceso",
+        "Le frecce non cambiano più la frequenza"
+      ],
+      "nl": [
+        "PTT is nu pijl omhoog in plaats van de spatiebalk: ingedrukt houden zendt, zodra de microfoon aan staat",
+        "De pijltjestoetsen veranderen de frequentie niet meer"
+      ],
+      "da": [
+        "PTT er nu pil op i stedet for mellemrumstasten: hold nede for at sende, når mikrofonen er tændt",
+        "Piletasterne ændrer ikke længere frekvensen"
+      ],
+      "sv": [
+        "PTT är nu uppåtpilen i stället för mellanslag: håll nedtryckt för att sända när mikrofonen är på",
+        "Piltangenterna ändrar inte längre frekvensen"
+      ],
+      "nb": [
+        "PTT er nå pil opp i stedet for mellomromstasten: hold inne for å sende når mikrofonen er på",
+        "Piltastene endrer ikke lenger frekvensen"
+      ],
+      "cs": [
+        "PTT je nyní šipka nahoru místo mezerníku: podržením se vysílá, je-li mikrofon zapnutý",
+        "Šipky už nemění frekvenci"
+      ],
+      "pl": [
+        "PTT to teraz strzałka w górę zamiast spacji: przytrzymanie nadaje, gdy mikrofon jest włączony",
+        "Strzałki nie zmieniają już częstotliwości"
+      ],
+      "hr": [
+        "PTT je sada strelica gore umjesto razmaknice: držanje odašilje kad je mikrofon uključen",
+        "Strelice više ne mijenjaju frekvenciju"
+      ],
+      "hu": [
+        "A PTT mostantól a felfelé nyíl a szóköz helyett: nyomva tartva ad, ha a mikrofon be van kapcsolva",
+        "A nyilak már nem változtatják a frekvenciát"
+      ],
+      "ru": [
+        "PTT теперь стрелка вверх вместо пробела: удержание включает передачу при включённом микрофоне",
+        "Стрелки больше не меняют частоту"
+      ],
+      "zh": [
+        "PTT 现改为向上箭头键，不再使用空格键：麦克风开启后按住即发射",
+        "箭头键不再改变频率"
+      ],
+      "ja": [
+        "PTT はスペースキーから上矢印キーに変更：マイクがオンのとき押し続けると送信",
+        "矢印キーで周波数は変わらなくなりました"
+      ],
+      "ko": [
+        "PTT가 스페이스바 대신 위쪽 화살표 키로 변경: 마이크가 켜져 있을 때 길게 누르면 송신",
+        "화살표 키로 더 이상 주파수가 바뀌지 않음"
+      ]
+    }
+  },
+  {
     "version": "0.32.1",
     "date": "2026-12-28",
     "notes": {

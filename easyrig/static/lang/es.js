@@ -881,5 +881,5 @@ export default {
   e_imp_new: "El archivo procede de una versión más nueva. Actualiza primero EasyRIG.",
   thLight: "Tema claro",
   thDark: "Tema oscuro",
-  txSpace: "Mantener pulsado, también con la barra espaciadora",
+  txUp: "Mantener pulsado, también con la flecha hacia arriba",
 };

@@ -881,5 +881,5 @@ export default {
   e_imp_new: "Datoteka je iz novije verzije. Najprije ažuriraj EasyRIG.",
   thLight: "Svijetla tema",
   thDark: "Tamna tema",
-  txSpace: "Držati pritisnuto, i razmaknicom",
+  txUp: "Držati pritisnuto, i strelicom gore",
 };

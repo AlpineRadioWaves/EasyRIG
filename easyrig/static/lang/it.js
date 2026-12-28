@@ -881,5 +881,5 @@ export default {
   e_imp_new: "Il file proviene da una versione più recente. Aggiorna prima EasyRIG.",
   thLight: "Tema chiaro",
   thDark: "Tema scuro",
-  txSpace: "Tenere premuto, anche con la barra spaziatrice",
+  txUp: "Tenere premuto, anche con la freccia su",
 };

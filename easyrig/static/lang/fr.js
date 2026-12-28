@@ -881,5 +881,5 @@ export default {
   e_imp_new: "Le fichier provient d’une version plus récente. Mettez d’abord EasyRIG à jour.",
   thLight: "Thème clair",
   thDark: "Thème sombre",
-  txSpace: "Maintenir enfoncé, aussi avec la barre d’espace",
+  txUp: "Maintenir enfoncé, aussi avec la flèche vers le haut",
 };

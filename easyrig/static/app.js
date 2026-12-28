@@ -547,7 +547,7 @@ function frequency(letter) {
   const active = () => used() || rig.split || rig.rx === "AB"; // in split A receives and B transmits, both are tuned directly
   const head = h("div.quiet", { onclick: () => { if (rig.rx === "AB" && !rig.split && !used()) command({ cmd: "vfo", value: letter }); } }), box = h("div.freq", { tabindex: 0, role: "spinbutton", "aria-label": t("enterF"), title: t("tuneH") });
   const edit = h("input.i", { type: "text", inputmode: "decimal", "aria-label": t("enterF"), placeholder: "kHz", hidden: true });
-  let shown = 0, step = 100;
+  let shown = 0;
   const paint = () => {
     const text = showFreq(shown).padStart(9, "0");
     let power = 10, lead = true;
@@ -580,15 +580,14 @@ function frequency(letter) {
     const size = Number(e.target.dataset?.step);
     if (!size) return;
     const r = e.target.getBoundingClientRect();
-    turn(e.clientY < r.top + r.height / 2 ? 1 : -1, step = size);
+    turn(e.clientY < r.top + r.height / 2 ? 1 : -1, size);
   });
   const open = (start) => { edit.hidden = false; box.hidden = true; edit.value = start; edit.focus(); };
   const shut = () => { edit.hidden = true; box.hidden = false; };
   box.addEventListener("keydown", (e) => {
     if (!active()) { if (e.key === "Enter") command({ cmd: "vfo", value: letter }); return; }
-    if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); turn(e.key === "ArrowUp" ? 1 : -1, step); }
-    else if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); step = Math.min(1e8, Math.max(10, e.key === "ArrowLeft" ? step * 10 : step / 10)); }
-    else if (/^[0-9]$/.test(e.key)) { e.preventDefault(); open(e.key); }
+    // No tuning with the arrows: up is the PTT.
+    if (/^[0-9]$/.test(e.key)) { e.preventDefault(); open(e.key); }
     else if (e.key === "Enter") open("");
   });
   edit.addEventListener("keydown", (e) => {
@@ -721,7 +720,7 @@ function vfos() {
 /** Microphone, transmit button, remaining time; after a stop the reason, which has to be confirmed. */
 function transmitBar() {
   const ready = h("button.b", { type: "button", onclick: () => (mic.on ? mic.stop() : mic.start()) });
-  const key = h("button.ptt", { type: "button", "aria-pressed": "false", title: t("txSpace"), "aria-keyshortcuts": "Space" }), latch = h("input", { type: "checkbox", checked: !!store.get("latch"), onchange: () => { mic.press(false); store.set("latch", latch.checked ? "1" : ""); update(); } });
+  const key = h("button.ptt", { type: "button", "aria-pressed": "false", title: t("txUp"), "aria-keyshortcuts": "ArrowUp" }), latch = h("input", { type: "checkbox", checked: !!store.get("latch"), onchange: () => { mic.press(false); store.set("latch", latch.checked ? "1" : ""); update(); } });
   const bar = h("div"), left = h("strong.time"), reason = h("p"), alarm = h("div.alarm", { role: "alert" }, reason, h("button.b.main", { type: "button", onclick: () => command({ dev: "tx", cmd: "ack" }) }, t("txAck")));
   const halt = h("button.b.halt", { type: "button", onclick: () => { mic.press(false); command({ dev: "tx", cmd: "stop" }); } }, t("txHalt"));
   const gain = h("input", { type: "range", min: 0, max: 1, step: 0.01, value: mic.gain, "aria-label": t("txMic"), oninput: () => { mic.setGain(Number(gain.value)); store.set("mic", gain.value); } });
@@ -764,31 +763,40 @@ window.addEventListener("blur", () => { if (!store.get("latch")) mic.press(false
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") mic.press(false); });
 
 /**
- * The space bar is the PTT wherever there is a transmit button, no matter what was clicked last. It only stays a space
- * inside of a text; an empty field, a callsign or a report needs none. It never moves a switch, those are for the mouse.
+ * Arrow up is the PTT wherever there is a transmit button and the microphone is on, no matter what was clicked last: it
+ * types nothing. It has to be held for a moment first, so that touching it does not transmit. Latched, any press ends it.
  */
-const TYPING = "textarea, input:not([type=checkbox], [type=radio], [type=range], [type=button], [type=file])";
-const inText = (el) => el.matches?.(TYPING) && (!document.querySelector(".ptt") || !!document.querySelector("dialog[open]")
-  || (el.value !== "" && (!el.closest(".entry") || ["name", "qth", "comment"].includes(el.dataset.key))));
-let spaceHeld = false;
-const isSpace = (e) => e.key === " " && !e.ctrlKey && !e.altKey && !e.metaKey;
+const HOLD = 200;
+let upTimer = 0, upSends = false;
+const upKey = () => (mic.on && !document.querySelector("dialog[open], .langs [aria-expanded=true]") && document.querySelector(".ptt")) || null;
+const upOver = () => {
+  clearTimeout(upTimer);
+  upTimer = 0;
+  if (upSends && !store.get("latch")) mic.press(false);
+  upSends = false;
+};
 document.addEventListener("keydown", (e) => {
-  if (!isSpace(e) || inText(e.target)) return;
-  const key = document.querySelector(".ptt"), open = document.querySelector("dialog[open], .langs [aria-expanded=true]");
-  if (!key || open) { if (e.target.matches?.("input[type=checkbox]")) e.preventDefault(); return; }
+  // The switches are for the mouse.
+  if (e.key === " " && e.target.matches?.("input[type=checkbox]")) e.preventDefault();
+  if (e.key === "Escape") { clearTimeout(upTimer); upTimer = 0; }
+  if (e.key !== "ArrowUp" || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || !(upKey() || upSends)) return;
   e.preventDefault();
   e.stopPropagation();
-  if (e.repeat || key.disabled) return;
-  spaceHeld = true;
-  mic.press(store.get("latch") ? !mic.wanted : true);
+  if (e.repeat || upTimer || upSends) return;
+  if (mic.wanted) { if (store.get("latch")) mic.press(false); return; }
+  upTimer = setTimeout(() => {
+    upTimer = 0;
+    const key = upKey();
+    if (!key || key.disabled) return;
+    upSends = true;
+    mic.press(true);
+  }, HOLD);
 }, true);
 document.addEventListener("keyup", (e) => {
-  if (e.key !== " ") return;
-  // A button is clicked when the key is released, so this has to be stopped as well.
-  if (spaceHeld || (!inText(e.target) && document.querySelector(".ptt") && !document.querySelector("dialog[open], .langs [aria-expanded=true]")) || e.target.matches?.("input[type=checkbox]")) e.preventDefault();
-  if (spaceHeld && !store.get("latch")) mic.press(false);
-  spaceHeld = false;
+  if (e.key === " " && e.target.matches?.("input[type=checkbox]")) e.preventDefault();
+  if (e.key === "ArrowUp") upOver();
 }, true);
+window.addEventListener("blur", upOver);
 
 /** Usual filter width per mode in Hz, for a click on "Filter"; the nearest one the radio has is taken. */
 const USUAL = { USB: 2400, LSB: 2400, CW: 500, CWR: 500, RTTY: 500, RTTYR: 500, PKTUSB: 3000, PKTLSB: 3000, AM: 9000, AMN: 6000, FM: 16000, FMN: 9000, PKTFM: 16000, PKTFMN: 9000 };

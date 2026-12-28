@@ -881,5 +881,5 @@ export default {
   e_imp_new: "O ficheiro vem de uma versão mais recente. Atualiza primeiro o EasyRIG.",
   thLight: "Tema claro",
   thDark: "Tema escuro",
-  txSpace: "Manter premido, também com a barra de espaço",
+  txUp: "Manter premido, também com a seta para cima",
 };

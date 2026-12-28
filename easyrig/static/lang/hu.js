@@ -881,5 +881,5 @@ export default {
   e_imp_new: "A fájl újabb verzióból származik. Először frissítsd az EasyRIG-et.",
   thLight: "Világos téma",
   thDark: "Sötét téma",
-  txSpace: "Nyomva tartani, szóközzel is",
+  txUp: "Nyomva tartani, a felfelé nyíllal is",
 };

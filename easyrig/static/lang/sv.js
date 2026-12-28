@@ -881,5 +881,5 @@ export default {
   e_imp_new: "Filen kommer från en nyare version. Uppdatera EasyRIG först.",
   thLight: "Ljust tema",
   thDark: "Mörkt tema",
-  txSpace: "Håll nedtryckt, även med mellanslag",
+  txUp: "Håll nedtryckt, även med uppåtpilen",
 };
