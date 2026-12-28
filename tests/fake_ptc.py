@@ -14,7 +14,8 @@ from fake_devices import Line
 class FakeModem(Line):
     BANNER = b"\r\nSCS PTC-IIpro\r\nBIOS: 1.60, Version: 4.0\r\nPACTOR-III LICENSE: OK\r\n"
 
-    def __init__(self, remote=None):
+    def __init__(self, remote=None, fresh=False):
+        self.fresh, self.deaf = fresh, False  # fresh: just switched on, the first character tells the baud rate
         self.host, self.buffer, self.commands, self.linked, self.waiting = False, b"", [], False, b""
         self.remote, self.peer, self.dd, self.last, self.reply, self.echo = remote, None, 0, None, b"", True
         super().__init__()
@@ -23,6 +24,13 @@ class FakeModem(Line):
         os.write(self.master, data)
 
     def got(self, data):
+        if self.fresh and data:
+            self.fresh, self.deaf = False, data[0] not in b"\r\x1b"
+            data = data[1:]
+            if not self.deaf:
+                threading.Timer(0.5, self.say, [self.BANNER + b"\r\ncmd: "]).start()
+        if self.deaf:
+            return
         self.buffer += data
         while self.buffer:
             if self.host:

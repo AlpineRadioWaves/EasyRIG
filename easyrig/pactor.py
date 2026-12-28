@@ -64,7 +64,8 @@ class Modem:
         self.width = 2 * self.half
 
     async def check(self):
-        if not await silence(self.conf["port"], self.conf["baud"]):
+        # The modem may just have been switched on: twice, because its greeting takes a moment.
+        if not (await silence(self.conf["port"], self.conf["baud"]) or await silence(self.conf["port"], self.conf["baud"])):
             raise NoDevice("silent")
 
     def pat(self, work):
@@ -76,7 +77,7 @@ class Modem:
 
     async def finish(self, calm):
         """Also after a normal end: Pat may have gone in the middle of something."""
-        quiet = await silence(self.conf["port"], self.conf["baud"]) or await silence(self.conf["port"], self.conf["baud"])
+        quiet = await silence(self.conf["port"], self.conf["baud"], True) or await silence(self.conf["port"], self.conf["baud"], True)
         forget(self.folder)
         return quiet
 
@@ -165,6 +166,24 @@ class Line:
         os.close(self.fd)
 
 
+def _wake(line, tries, most=1.0):
+    """ENTER until the prompt comes, like somebody at a terminal. True if it did.
+
+    After switching on, a modem with automatic baud rate waits for ENTER or ESC and measures them. Anything else as the
+    first character may make it settle on a wrong baud rate, and then it stays deaf until it is switched off and on.
+    """
+    said = b""
+    for _ in range(tries):
+        line.write(b"\r")
+        said = (said + line.read(0.4, most))[-400:]
+        if b"cmd:" in said:
+            line.read(0.2, 0.3)
+            return True
+    if said:
+        log.warning("no prompt, the modem said: %r", said[-120:])
+    return False
+
+
 def _standby(line):
     """From whatever the modem is doing to its prompt, at once and without a word to the other side."""
     # Nobody knows which of the two counters is next, and a wrong one is only answered with the old reply.
@@ -180,9 +199,13 @@ def _standby(line):
     return b"cmd:" in line.read(0.2, 0.8)
 
 
-def _silence(port, baud):
+def _silence(port, baud, awake):
     line = Line(port, baud)
     try:
+        if not awake and _wake(line, 2, 0.4):  # no hostmode; there may still be a connection
+            line.write(b"DD\r")
+            if b"cmd:" in line.read(0.2, 0.8):
+                return True
         return _standby(line) or _standby(line)
     finally:
         line.close()
@@ -190,7 +213,9 @@ def _silence(port, baud):
 
 def _probe(port, baud):
     """Find the modem at this port. Nothing is transmitted."""
-    for speed in dict.fromkeys([baud, *BAUDS]):
+    speeds = list(dict.fromkeys([baud, *BAUDS]))
+    # First only ENTER, at all baud rates. Then the harder way, in case a program has left the modem in hostmode.
+    for speed, rouse in [(s, lambda line, s=s: _wake(line, 4 if s == baud else 2)) for s in speeds] + [(s, _standby) for s in speeds]:
         try:
             line = Line(port, speed)
         except NoDevice as err:
@@ -198,7 +223,7 @@ def _probe(port, baud):
                 continue  # this adapter cannot do that baud rate
             raise
         try:
-            if not _standby(line):
+            if not rouse(line):
                 continue
             line.write(b"VERsion\r")
             text = line.read(0.4, 2)
@@ -215,10 +240,10 @@ async def probe(port, baud):
     return await asyncio.get_running_loop().run_in_executor(None, _probe, port, baud)
 
 
-async def silence(port, baud):
-    """True if the modem has answered with its prompt."""
+async def silence(port, baud, awake=False):
+    """True if the modem has answered with its prompt. awake: it was just working, and now every moment counts."""
     try:
-        return await asyncio.get_running_loop().run_in_executor(None, _silence, port, baud)
+        return await asyncio.get_running_loop().run_in_executor(None, _silence, port, baud, awake)
     except (NoDevice, OSError) as err:
         log.error("the modem cannot be silenced: %s", err)
         return False

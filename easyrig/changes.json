@@ -1,5 +1,65 @@
 [
   {
+    "version": "0.39.1",
+    "date": "2026-12-28",
+    "notes": {
+      "de": [
+        "Behoben: PACTOR-Modems mit automatischer Baudrate antworteten nach dem Einschalten nicht"
+      ],
+      "en": [
+        "Fixed: PACTOR modems with automatic baud rate did not answer after being switched on"
+      ],
+      "fr": [
+        "Corrigé : les modems PACTOR à débit automatique ne répondaient pas après la mise sous tension"
+      ],
+      "es": [
+        "Corregido: los módems PACTOR con velocidad automática no respondían tras encenderlos"
+      ],
+      "pt": [
+        "Corrigido: os modems PACTOR com velocidade automática não respondiam depois de ligados"
+      ],
+      "it": [
+        "Corretto: i modem PACTOR con velocità automatica non rispondevano dopo l’accensione"
+      ],
+      "nl": [
+        "Opgelost: PACTOR-modems met automatische baudrate antwoordden niet na het inschakelen"
+      ],
+      "da": [
+        "Rettet: PACTOR-modemer med automatisk baudrate svarede ikke, når de lige var tændt"
+      ],
+      "sv": [
+        "Åtgärdat: PACTOR-modem med automatisk baudhastighet svarade inte efter påslagning"
+      ],
+      "nb": [
+        "Rettet: PACTOR-modemer med automatisk baudrate svarte ikke etter at de ble slått på"
+      ],
+      "cs": [
+        "Opraveno: modemy PACTOR s automatickou rychlostí po zapnutí neodpovídaly"
+      ],
+      "pl": [
+        "Naprawiono: modemy PACTOR z automatyczną prędkością nie odpowiadały po włączeniu"
+      ],
+      "hr": [
+        "Ispravljeno: PACTOR modemi s automatskom brzinom nisu odgovarali nakon uključivanja"
+      ],
+      "hu": [
+        "Javítva: az automatikus sebességű PACTOR modemek bekapcsolás után nem válaszoltak"
+      ],
+      "ru": [
+        "Исправлено: модемы PACTOR с автоматической скоростью не отвечали после включения"
+      ],
+      "zh": [
+        "已修复：自动波特率的 PACTOR 调制解调器开机后无响应"
+      ],
+      "ja": [
+        "修正：ボーレート自動検出の PACTOR モデムが電源投入後に応答しない問題"
+      ],
+      "ko": [
+        "수정: 자동 보레이트 PACTOR 모뎀이 전원을 켠 뒤 응답하지 않던 문제"
+      ]
+    }
+  },
+  {
     "version": "0.39.0",
     "date": "2026-12-28",
     "notes": {

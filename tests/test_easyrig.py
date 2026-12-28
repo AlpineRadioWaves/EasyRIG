@@ -1100,6 +1100,20 @@ class PactorTest(unittest.IsolatedAsyncioTestCase):
             await pactor.probe("/dev/ttyNOTHING", 9600)
         self.assertEqual(str(caught.exception), "cable")
 
+    async def test_automatic_baud_rate(self):
+        """Just switched on: the first thing the modem hears has to be ENTER, or it takes a wrong baud rate and stays silent."""
+        for ask in (lambda port: pactor.probe(port, 115200), lambda port: pactor.silence(port, 115200)):
+            modem = FakeModem(fresh=True)
+            self.addCleanup(modem.close)
+            self.assertTrue(await ask(modem.port))
+            self.assertFalse(modem.deaf)
+
+    async def test_modem_left_in_hostmode(self):
+        modem = self.modem()
+        modem.host = True
+        self.assertEqual((await pactor.probe(modem.port, 115200))["name"], "SCS PTC-IIpro")
+        self.assertFalse(modem.host)
+
     async def test_after_a_crash(self):
         """The modem was left in the middle of a connection, in hostmode."""
         modem, folder = self.modem(), Path(tempfile.mkdtemp())
