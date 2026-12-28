@@ -382,7 +382,7 @@ export default {
   txLatch: "zadrži",
   txMicOn: "Uključi mikrofon",
   txMicOff: "Isključi mikrofon",
-  txMic: "Razina mikrofona",
+  txMic: "Razina mikrofona računala",
   txAck: "Potvrdi",
   txHalt: "Zaustavi odašiljanje",
   stop_swr: "Odašiljanje zaustavljeno: SWR je previsok.",

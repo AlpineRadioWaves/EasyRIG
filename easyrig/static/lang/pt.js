@@ -382,7 +382,7 @@ export default {
   txLatch: "fixar",
   txMicOn: "Ligar microfone",
   txMicOff: "Desligar microfone",
-  txMic: "Nível do microfone",
+  txMic: "Nível do microfone do computador",
   txAck: "Confirmar",
   txHalt: "Parar emissão",
   stop_swr: "Emissão parada: ROE demasiado alta.",

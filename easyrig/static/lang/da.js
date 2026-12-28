@@ -382,7 +382,7 @@ export default {
   txLatch: "fasthold",
   txMicOn: "Slå mikrofon til",
   txMicOff: "Slå mikrofon fra",
-  txMic: "Mikrofonniveau",
+  txMic: "Computerens mikrofonniveau",
   txAck: "Bekræft",
   txHalt: "Stop sending",
   stop_swr: "Sending stoppet: SWR for højt.",

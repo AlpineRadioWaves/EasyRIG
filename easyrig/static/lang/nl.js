@@ -382,7 +382,7 @@ export default {
   txLatch: "vastzetten",
   txMicOn: "Microfoon inschakelen",
   txMicOff: "Microfoon uitschakelen",
-  txMic: "Microfoonniveau",
+  txMic: "Microfoonniveau van de computer",
   txAck: "Bevestigen",
   txHalt: "Zenden stoppen",
   stop_swr: "Zenden gestopt: SWR te hoog.",

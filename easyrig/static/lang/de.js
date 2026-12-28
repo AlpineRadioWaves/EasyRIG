@@ -382,7 +382,7 @@ export default {
   txLatch: "einrasten",
   txMicOn: "Mikrofon einschalten",
   txMicOff: "Mikrofon ausschalten",
-  txMic: "Mikrofonpegel",
+  txMic: "Mikrofonpegel am Computer",
   txAck: "Quittieren",
   txHalt: "Senden stoppen",
   stop_swr: "Senden gestoppt: SWR zu hoch.",

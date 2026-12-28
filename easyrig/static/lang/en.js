@@ -382,7 +382,7 @@ export default {
   txLatch: "latch",
   txMicOn: "Turn on microphone",
   txMicOff: "Turn off microphone",
-  txMic: "Microphone level",
+  txMic: "Computer microphone level",
   txAck: "Confirm",
   txHalt: "Stop transmitting",
   stop_swr: "Transmission stopped: SWR too high.",

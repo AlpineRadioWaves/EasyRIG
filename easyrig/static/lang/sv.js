@@ -382,7 +382,7 @@ export default {
   txLatch: "lås",
   txMicOn: "Slå på mikrofonen",
   txMicOff: "Stäng av mikrofonen",
-  txMic: "Mikrofonnivå",
+  txMic: "Datorns mikrofonnivå",
   txAck: "Bekräfta",
   txHalt: "Stoppa sändning",
   stop_swr: "Sändning stoppad: för högt SWR.",

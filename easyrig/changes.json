@@ -1,5 +1,65 @@
 [
   {
+    "version": "0.43.1",
+    "date": "2026-12-28",
+    "notes": {
+      "de": [
+        "Der Regler für das Mikrofon im Browser heißt jetzt „Mikrofonpegel am Computer“, damit man ihn nicht mit dem Mic-Gain des Transceivers verwechselt"
+      ],
+      "en": [
+        "The slider for the microphone in the browser is now called “Computer microphone level”, so it is not mistaken for the mic gain of the radio"
+      ],
+      "fr": [
+        "Le curseur du micro dans le navigateur s’appelle désormais « Niveau du micro de l’ordinateur », pour ne pas le confondre avec le gain micro de l’appareil"
+      ],
+      "es": [
+        "El control del micrófono en el navegador se llama ahora «Nivel del micrófono del ordenador», para no confundirlo con la ganancia de micrófono del equipo"
+      ],
+      "pt": [
+        "O controlo do microfone no navegador chama-se agora “Nível do microfone do computador”, para não ser confundido com o ganho de microfone do rádio"
+      ],
+      "it": [
+        "Il cursore del microfono nel browser ora si chiama «Livello microfono del computer», per non confonderlo con il guadagno microfono della radio"
+      ],
+      "nl": [
+        "De schuif voor de microfoon in de browser heet nu ‘Microfoonniveau van de computer’, zodat hij niet wordt verward met de microfoonversterking van de set"
+      ],
+      "da": [
+        "Skyderen for mikrofonen i browseren hedder nu „Computerens mikrofonniveau“, så den ikke forveksles med radioens mikrofonforstærkning"
+      ],
+      "sv": [
+        "Reglaget för mikrofonen i webbläsaren heter nu ”Datorns mikrofonnivå”, så att det inte förväxlas med radions mikrofonförstärkning"
+      ],
+      "nb": [
+        "Glidebryteren for mikrofonen i nettleseren heter nå «Datamaskinens mikrofonnivå», så den ikke forveksles med radioens mikrofonforsterkning"
+      ],
+      "cs": [
+        "Regulátor mikrofonu v prohlížeči se teď jmenuje „Úroveň mikrofonu počítače“, aby se nepletl se ziskem mikrofonu rádia"
+      ],
+      "pl": [
+        "Suwak mikrofonu w przeglądarce nazywa się teraz „Poziom mikrofonu komputera”, aby nie mylić go ze wzmocnieniem mikrofonu radia"
+      ],
+      "hr": [
+        "Klizač za mikrofon u pregledniku sada se zove „Razina mikrofona računala“, da ga se ne zamijeni s pojačanjem mikrofona uređaja"
+      ],
+      "hu": [
+        "A böngésző mikrofonjának csúszkája mostantól „Számítógép mikrofonszintje”, hogy ne legyen összetéveszthető a rádió mikrofonerősítésével"
+      ],
+      "ru": [
+        "Регулятор микрофона в браузере теперь называется «Уровень микрофона компьютера», чтобы не путать его с усилением микрофона трансивера"
+      ],
+      "zh": [
+        "浏览器麦克风滑块现名为“电脑麦克风电平”，避免与电台的麦克风增益混淆"
+      ],
+      "ja": [
+        "ブラウザーのマイク用スライダーの名称を「パソコンのマイクレベル」に変更。無線機のマイクゲインと混同しないようにしました"
+      ],
+      "ko": [
+        "브라우저 마이크 슬라이더의 이름이 이제 ‘컴퓨터 마이크 레벨’입니다. 무전기의 마이크 게인과 혼동하지 않도록 했습니다"
+      ]
+    }
+  },
+  {
     "version": "0.43.0",
     "date": "2026-12-28",
     "notes": {

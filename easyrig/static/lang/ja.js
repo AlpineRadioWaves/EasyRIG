@@ -382,7 +382,7 @@ export default {
   txLatch: "ロック",
   txMicOn: "マイクをオン",
   txMicOff: "マイクをオフ",
-  txMic: "マイクレベル",
+  txMic: "パソコンのマイクレベル",
   txAck: "確認",
   txHalt: "送信を停止",
   stop_swr: "送信停止：SWR が高すぎます。",

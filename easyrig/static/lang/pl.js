@@ -382,7 +382,7 @@ export default {
   txLatch: "blokada",
   txMicOn: "Włącz mikrofon",
   txMicOff: "Wyłącz mikrofon",
-  txMic: "Poziom mikrofonu",
+  txMic: "Poziom mikrofonu komputera",
   txAck: "Potwierdź",
   txHalt: "Zatrzymaj nadawanie",
   stop_swr: "Nadawanie zatrzymane: SWR zbyt wysoki.",

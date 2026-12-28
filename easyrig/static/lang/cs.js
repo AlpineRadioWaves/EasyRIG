@@ -382,7 +382,7 @@ export default {
   txLatch: "zajistit",
   txMicOn: "Zapnout mikrofon",
   txMicOff: "Vypnout mikrofon",
-  txMic: "Úroveň mikrofonu",
+  txMic: "Úroveň mikrofonu počítače",
   txAck: "Potvrdit",
   txHalt: "Zastavit vysílání",
   stop_swr: "Vysílání zastaveno: příliš vysoké SWR.",

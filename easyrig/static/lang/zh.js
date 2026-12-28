@@ -382,7 +382,7 @@ export default {
   txLatch: "锁定",
   txMicOn: "打开麦克风",
   txMicOff: "关闭麦克风",
-  txMic: "麦克风电平",
+  txMic: "电脑麦克风电平",
   txAck: "确认",
   txHalt: "停止发射",
   stop_swr: "发射已停止：驻波比过高。",

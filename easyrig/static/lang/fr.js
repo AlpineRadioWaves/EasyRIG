@@ -382,7 +382,7 @@ export default {
   txLatch: "verrouiller",
   txMicOn: "Activer le micro",
   txMicOff: "Couper le micro",
-  txMic: "Niveau du micro",
+  txMic: "Niveau du micro de l’ordinateur",
   txAck: "Confirmer",
   txHalt: "Arrêter l’émission",
   stop_swr: "Émission arrêtée : ROS trop élevé.",

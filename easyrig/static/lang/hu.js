@@ -382,7 +382,7 @@ export default {
   txLatch: "rögzítés",
   txMicOn: "Mikrofon bekapcsolása",
   txMicOff: "Mikrofon kikapcsolása",
-  txMic: "Mikrofonszint",
+  txMic: "Számítógép mikrofonszintje",
   txAck: "Megerősítés",
   txHalt: "Adás leállítása",
   stop_swr: "Az adás leállt: túl magas SWR.",

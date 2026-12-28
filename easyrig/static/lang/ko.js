@@ -382,7 +382,7 @@ export default {
   txLatch: "고정",
   txMicOn: "마이크 켜기",
   txMicOff: "마이크 끄기",
-  txMic: "마이크 레벨",
+  txMic: "컴퓨터 마이크 레벨",
   txAck: "확인",
   txHalt: "송신 중지",
   stop_swr: "송신 중지됨: SWR이 너무 높습니다.",
