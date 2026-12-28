@@ -1000,4 +1000,5 @@ export default {
   e_dx_wait: "Attendez quelques secondes avant le prochain spot.",
   e_rem_url: "Indiquez une adresse commençant par https://.",
   e_find_net: "Ce rotor n’est pas sur un port USB. Indiquez son adresse dans le réseau.",
+  antFreq: "Fréquence de l’antenne",
 };

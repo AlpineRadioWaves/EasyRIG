@@ -1000,4 +1000,5 @@ export default {
   e_dx_wait: "다음 스폿까지 몇 초 기다리세요.",
   e_rem_url: "https://로 시작하는 주소를 입력하세요.",
   e_find_net: "이 로테이터는 USB 포트에 있지 않습니다. 네트워크 주소를 입력하세요.",
+  antFreq: "안테나 주파수",
 };

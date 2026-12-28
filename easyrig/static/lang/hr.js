@@ -1000,4 +1000,5 @@ export default {
   e_dx_wait: "Pričekaj nekoliko sekundi do sljedećeg spota.",
   e_rem_url: "Upiši adresu koja počinje s https://.",
   e_find_net: "Ovaj rotor nije na USB priključku. Upiši njegovu mrežnu adresu.",
+  antFreq: "Frekvencija antene",
 };

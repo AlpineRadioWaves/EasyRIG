@@ -1000,4 +1000,5 @@ export default {
   e_dx_wait: "Vänta några sekunder till nästa spot.",
   e_rem_url: "Ange en adress som börjar med https://.",
   e_find_net: "Denna rotor sitter inte på en USB-port. Ange dess nätverksadress.",
+  antFreq: "Antennens frekvens",
 };

@@ -1000,4 +1000,5 @@ export default {
   e_dx_wait: "Vent noen sekunder til neste spot.",
   e_rem_url: "Skriv inn en adresse som begynner med https://.",
   e_find_net: "Denne rotoren sitter ikke på en USB-port. Skriv inn nettverksadressen.",
+  antFreq: "Antennens frekvens",
 };

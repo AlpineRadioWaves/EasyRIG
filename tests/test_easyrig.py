@@ -3037,6 +3037,40 @@ class DeviceTest(unittest.IsolatedAsyncioTestCase):
         for bad in ({"cmd": "dir", "value": 7}, {"cmd": "x"}, {"cmd": "dir"}):
             self.assertEqual(await antenna.command(bad), "invalid")
 
+    async def test_beam_retracted(self):
+        """The old controller goes on telling the last frequency; the elements are in nevertheless."""
+        antenna, fake, radio = await self.beam()
+        guard = types.SimpleNamespace(antenna=antenna, rig=types.SimpleNamespace(tx_freq=lambda: radio.state["freq"]))
+        radio.state["freq"] = 14200000
+        await self.until(lambda: antenna.state["note"] == "")
+        self.assertEqual(tx.Transmitter._antenna(guard), "")
+        self.assertEqual(await antenna.command({"cmd": "retract"}), "")
+        await self.until(lambda: not antenna.state["moving"])
+        self.assertEqual((fake.khz, antenna.state["khz"], self.config["antenna"]["retracted"]), (14200, 0, 14200))
+        self.assertEqual(tx.Transmitter._antenna(guard), "tx_antenna")  # no transmitting into it
+        fake.heard.clear()
+        radio.state["freq"] = 21200000  # following must not move them out again
+        await self.until(lambda: antenna.state["note"] == "retracted")
+        await asyncio.sleep(2)
+        self.assertEqual((fake.heard, antenna.state["khz"]), ([], 0))
+        await antenna.restart()
+        await self.until(lambda: antenna.state["status"] == "online")
+        self.assertEqual(antenna.state["khz"], 0)  # still known after a restart
+        radio.state["freq"] = 14200000
+        self.assertEqual(await antenna.command({"cmd": "tune"}), "")  # the same frequency as before
+        self.assertEqual((antenna.state["khz"], self.config["antenna"]["retracted"]), (14200, 0))
+        # Moved out at the controller: on another band, or on the same one, which only the motors tell.
+        self.assertEqual(await antenna.command({"cmd": "retract"}), "")
+        fake.khz = 21200
+        await self.until(lambda: antenna.state["khz"] == 21200)
+        await self.until(lambda: not antenna.state["moving"])
+        self.assertEqual(await antenna.command({"cmd": "retract"}), "")
+        await self.until(lambda: antenna._away["done"])
+        self.assertEqual(antenna.state["khz"], 0)
+        fake.since = time.monotonic()
+        await self.until(lambda: antenna.state["khz"] == 21200)
+        self.assertEqual(self.config["antenna"]["retracted"], 0)
+
     async def test_beam_offset(self):
         antenna, fake, radio = await self.beam()
         radio.state["freq"] = 14100000

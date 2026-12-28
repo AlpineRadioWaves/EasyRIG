@@ -767,3 +767,6 @@ table.credits { min-width: 0; }
 .light .rel.poor { color: #b3261e; }
 .light .gateline { border-color: #d5dade; }
 .spotbox { width: min(520px, calc(100vw - 24px)); }
+.antfreq { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.antfreq small { font-size: 14px; color: var(--quiet); }
+.antfreq.moves { color: var(--accent); }

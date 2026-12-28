@@ -1,5 +1,83 @@
 [
   {
+    "version": "0.42.1",
+    "date": "2026-12-28",
+    "notes": {
+      "de": [
+        "Antennen-Panel: Frequenz der Antenne groß im Panel",
+        "Behoben: Nach dem Einfahren hielt EasyRIG die Antenne für ausgefahren, wenn der Controller weiter die alte Frequenz meldet"
+      ],
+      "en": [
+        "Antenna panel: large display of the antenna’s frequency",
+        "Fixed: after retracting, EasyRIG took the antenna for extended if the controller goes on telling the old frequency"
+      ],
+      "fr": [
+        "Panneau de l’antenne : fréquence de l’antenne en grand",
+        "Corrigé : après la rentrée des éléments, EasyRIG croyait l’antenne sortie si le contrôleur indiquait encore l’ancienne fréquence"
+      ],
+      "es": [
+        "Panel de la antena: frecuencia de la antena en grande",
+        "Corregido: tras recoger los elementos, EasyRIG creía la antena extendida si el controlador seguía dando la frecuencia anterior"
+      ],
+      "pt": [
+        "Painel da antena: frequência da antena em grande",
+        "Corrigido: após recolher os elementos, o EasyRIG julgava a antena estendida se o controlador continuasse a indicar a frequência anterior"
+      ],
+      "it": [
+        "Pannello dell’antenna: frequenza dell’antenna in grande",
+        "Corretto: dopo aver ritirato gli elementi, EasyRIG credeva l’antenna estesa se il controller indicava ancora la vecchia frequenza"
+      ],
+      "nl": [
+        "Antennepaneel: frequentie van de antenne groot weergegeven",
+        "Opgelost: na het intrekken dacht EasyRIG dat de antenne uitgeschoven was als de controller de oude frequentie bleef melden"
+      ],
+      "da": [
+        "Antennepanel: antennens frekvens vises stort",
+        "Rettet: efter indtrækning troede EasyRIG, at antennen var ude, når controlleren stadig meldte den gamle frekvens"
+      ],
+      "sv": [
+        "Antennpanel: antennens frekvens visas stort",
+        "Rättat: efter indragning trodde EasyRIG att antennen var ute om styrenheten fortsatte att ange den gamla frekvensen"
+      ],
+      "nb": [
+        "Antennepanel: antennens frekvens vises stort",
+        "Rettet: etter inntrekking trodde EasyRIG at antennen var ute når kontrolleren fortsatt meldte den gamle frekvensen"
+      ],
+      "cs": [
+        "Panel antény: velké zobrazení frekvence antény",
+        "Opraveno: po zatažení prvků považoval EasyRIG anténu za vysunutou, pokud řídicí jednotka dál hlásila starou frekvenci"
+      ],
+      "pl": [
+        "Panel anteny: duże wskazanie częstotliwości anteny",
+        "Poprawiono: po wsunięciu elementów EasyRIG uważał antenę za wysuniętą, gdy sterownik nadal podawał starą częstotliwość"
+      ],
+      "hr": [
+        "Panel antene: velik prikaz frekvencije antene",
+        "Ispravljeno: nakon uvlačenja EasyRIG je antenu smatrao izvučenom ako je upravljač i dalje javljao staru frekvenciju"
+      ],
+      "hu": [
+        "Antennapanel: az antenna frekvenciája nagy kijelzéssel",
+        "Javítva: behúzás után az EasyRIG kitoltnak hitte az antennát, ha a vezérlő továbbra is a régi frekvenciát jelezte"
+      ],
+      "ru": [
+        "Панель антенны: крупный показ частоты антенны",
+        "Исправлено: после втягивания элементов EasyRIG считал антенну выдвинутой, если контроллер продолжал сообщать старую частоту"
+      ],
+      "zh": [
+        "天线面板：大字显示天线频率",
+        "已修复：收回振子后，如果控制器仍报告旧频率，EasyRIG 会误认为天线仍处于伸出状态"
+      ],
+      "ja": [
+        "アンテナパネル：アンテナの周波数を大きく表示",
+        "修正：エレメント格納後もコントローラーが前の周波数を返す場合、EasyRIG がアンテナを展開中と判断していました"
+      ],
+      "ko": [
+        "안테나 패널: 안테나 주파수를 크게 표시",
+        "수정: 엘리먼트를 접은 뒤에도 컨트롤러가 이전 주파수를 알리면 EasyRIG가 안테나를 펼친 것으로 판단하던 문제"
+      ]
+    }
+  },
+  {
     "version": "0.42.0",
     "date": "2026-12-28",
     "notes": {

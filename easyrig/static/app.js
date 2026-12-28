@@ -1150,7 +1150,7 @@ function rotorPanel() {
 }
 
 function antennaPanel() {
-  const at = h("span"), info = h("p"), off = h("p"), bar = h("div"), track = h("div.track", null, bar);
+  const at = h("span.big.antfreq", { role: "status", "aria-label": t("antFreq"), title: t("antFreq") }), info = h("p"), off = h("p"), bar = h("div"), track = h("div.track", null, bar);
   bar.className = "fill";
   const send = (cmd, value) => command({ dev: "antenna", cmd, value });
   const sides = [["Normal", 0], ["180°", 1], ["Bi", 2], ["3/4 \u03bb", 3]].map(([name, value]) => {
@@ -1174,8 +1174,9 @@ function antennaPanel() {
     body.hidden = !online;
     off.hidden = online;
     if (!online) { off.textContent = reasonOf(antenna); at.textContent = ""; return; }
-    at.textContent = antenna.khz ? (antenna.khz / 1000).toFixed(3) + " MHz" : t("a_retracted");
-    const word = antenna.moving ? "moving" : antenna.note;
+    at.replaceChildren(antenna.khz ? (antenna.khz / 1000).toFixed(3) : "--.---", h("small", null, " MHz"));
+    at.classList.toggle("moves", antenna.moving);
+    const word = antenna.moving ? "moving" : antenna.khz ? antenna.note : "retracted";
     info.textContent = word ? t("a_" + word) + (antenna.moving && antenna.progress !== null ? ` (${antenna.progress} %)` : "") : "\u00a0";
     info.classList.toggle("warn", antenna.moving);
     track.hidden = !antenna.moving || antenna.progress === null;

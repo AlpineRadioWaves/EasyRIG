@@ -75,7 +75,7 @@ class FakeUltrabeam(Line):
             if com == 1:
                 out = struct.pack("<BBBHBBBBBB", 32, 1, 0, self.khz, 0, self.dir, 0, 0, 7 if time.monotonic() - self.since < 0.5 else 0, 14)
             elif com == 2:
-                self.khz, self.since = 0, time.monotonic()
+                self.since = time.monotonic()  # it goes on telling the last frequency
             elif com == 3:
                 self.khz, self.since = d[0] | d[1] << 8, time.monotonic()
                 self.dir = d[2]

@@ -1000,4 +1000,5 @@ export default {
   e_dx_wait: "Várj néhány másodpercet a következő spotig.",
   e_rem_url: "Adj meg egy https:// kezdetű címet.",
   e_find_net: "Ez a forgató nem USB-porton van. Add meg a hálózati címét.",
+  antFreq: "Az antenna frekvenciája",
 };

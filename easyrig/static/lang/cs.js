@@ -1000,4 +1000,5 @@ export default {
   e_dx_wait: "Počkejte prosím pár sekund do dalšího spotu.",
   e_rem_url: "Zadejte prosím adresu začínající https://.",
   e_find_net: "Tento rotátor není na USB portu. Zadejte prosím jeho síťovou adresu.",
+  antFreq: "Frekvence antény",
 };

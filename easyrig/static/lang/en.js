@@ -1000,4 +1000,5 @@ export default {
   e_dx_wait: "Please wait a few seconds before the next spot.",
   e_rem_url: "Please enter an address that begins with https://.",
   e_find_net: "This rotator is not at a USB port. Please enter its address in the network.",
+  antFreq: "Frequency of the antenna",
 };

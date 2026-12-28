@@ -151,7 +151,7 @@ class SimPort:
             if com == 1:
                 out = struct.pack("<BBBHBBBBBBB", 32, 1, 0, self.khz, 0, self.dir, 0, 0, 7 if t < self.TIME else 0, self.low // 1000, 54)
             elif com == 2:
-                self.khz, self.since = 0, time.monotonic()
+                self.since = time.monotonic()  # the frequency stays, as with the old controller
             elif com == 3 and len(d) in (2, 3):
                 khz = d[0] | d[1] << 8
                 if self.low <= khz <= 54000:
@@ -187,6 +187,10 @@ class Ultrabeam:
         self._hold, self._base, self._done = True, None, None  # move only after the radio changed its frequency
         self._shift = 0  # by hand since the antenna last followed the radio
         self._goal = 0
+        # Many controllers go on telling the last frequency after retracting, so we have to remember it ourselves, also over a restart.
+        self._raw, self._away = 0, None
+        if not self._sir and conf.get("retracted"):
+            self._away = {"khz": conf["retracted"], "since": time.monotonic(), "wait": 10, "done": False}
         self._seen = (0, 0.0)
         self._free = self._pause = self._gone = 0.0
         self.changed.set()
@@ -300,6 +304,27 @@ class Ultrabeam:
         if a < b:
             self._put("range", [a, b])
 
+    def _retracted(self, khz):
+        """khz: what the controller tells while the elements are in; 0: they are out again."""
+        self._away = {"khz": khz, "since": time.monotonic(), "wait": 10, "done": False} if khz else None
+        if self.config["antenna"].get("retracted", 0) != khz:
+            self.config["antenna"]["retracted"] = khz
+            self.config.save()
+
+    def _still_in(self, khz, moving):
+        """Until the frequency changes, or the motors start once more: then somebody has moved them out at the controller."""
+        away, now = self._away, time.monotonic()
+        if not away:
+            return False
+        if khz != away["khz"] or moving and away["done"]:
+            self._retracted(0)
+            return False
+        if moving:
+            away["since"], away["wait"] = now, 4  # short breaks on the way do not count
+        elif now - away["since"] > away["wait"]:
+            away["done"] = True
+        return True
+
     async def _read(self):
         if self._sir:
             return await self._ask_steppir()
@@ -311,7 +336,8 @@ class Ultrabeam:
         self._put("model", "Ultrabeam RCU-06" if self._new else "Ultrabeam")
         if self._new:
             self._limits(d[10], d[11])
-        self._put("khz", d[3] | d[4] << 8)
+        self._raw = d[3] | d[4] << 8
+        self._put("khz", 0 if self._still_in(self._raw, d[9] != 0) else self._raw)
         self._put("dir", d[6] & 15)
         self._put("moving", d[9] != 0 or self._pending)
         progress = None
@@ -470,7 +496,15 @@ class Ultrabeam:
     async def _move_ultrabeam(self, khz, direction):
         com, dat = (3, struct.pack("<HB", khz, direction)) if khz else (2, b"")
         got = await self.request(com, dat, SLOW if self._new else (1, 1), True)
-        return "ant_offline" if got is None else "ant_refused" if got[0] else ""
+        if got is None:
+            return "ant_offline"
+        if got[0]:
+            return "ant_refused"
+        if khz:
+            self._retracted(0)
+        elif not self._away:
+            self._retracted(self._raw)
+        return ""
 
     async def _move_steppir(self, khz, direction):
         if not khz:

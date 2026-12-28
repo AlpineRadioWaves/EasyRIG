@@ -1000,4 +1000,5 @@ export default {
   e_dx_wait: "请等几秒再发送下一个 Spot。",
   e_rem_url: "请输入以 https:// 开头的地址。",
   e_find_net: "此旋转器不在 USB 端口上。请填写其网络地址。",
+  antFreq: "天线频率",
 };

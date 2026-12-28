@@ -1000,4 +1000,5 @@ export default {
   e_dx_wait: "Wacht een paar seconden tot de volgende spot.",
   e_rem_url: "Vul een adres in dat met https:// begint.",
   e_find_net: "Deze rotor zit niet op een USB-poort. Vul het netwerkadres in.",
+  antFreq: "Frequentie van de antenne",
 };
