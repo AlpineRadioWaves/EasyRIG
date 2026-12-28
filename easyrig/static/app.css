@@ -117,8 +117,8 @@ input[type=checkbox]:disabled { opacity: .5; cursor: default; }
 .mini .dialring { width: 44px; height: 44px; }
 .mini .dialring path { stroke-width: 9; }
 .mini .dialring text { font-size: 27px; }
-.filterset { flex: 1 1 400px; min-width: 0; display: flex; gap: 12px; }
-.filterset canvas { flex: 1; width: 0; min-width: 0; height: 110px; background: var(--ground); border: 1px solid var(--line); border-radius: 6px; touch-action: pan-y; }
+.filterset { flex: 0 1 auto; min-width: 0; display: flex; gap: 12px; }
+.filterset canvas { flex: 0 1 210px; width: 210px; min-width: 100px; height: 110px; background: var(--ground); border: 1px solid var(--line); border-radius: 6px; touch-action: pan-y; }
 .fieldset { width: 188px; display: grid; gap: 5px; }
 .knob.field { position: relative; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 10px; border: 1px solid var(--line); border-radius: 6px; white-space: nowrap; font-size: 14px; cursor: ns-resize; }
 .field > strong { margin-left: auto; }
@@ -127,11 +127,11 @@ input[type=checkbox]:disabled { opacity: .5; cursor: default; }
 .reset { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--accent); font-size: 17px; line-height: 1; cursor: pointer; visibility: hidden; }
 .changed .reset { visibility: visible; }
 .reset:hover { background: var(--raised); }
-@container (min-width: 1100px) {
-  .zonein { flex-wrap: nowrap; }
-  .ringset + .ringset, .ringset + .filterset { border-left: 1px solid var(--line); padding-left: 16px; }
-}
-@container (max-width: 440px) { .filterset { flex-direction: column; } .filterset canvas { flex: none; width: 100%; } .fieldset { width: 100%; } .field { min-height: 36px; } }
+/* The filter belongs to receiving. With enough room everything stands in one row, the filter at the end. */
+@container (min-width: 760px) { .ringset ~ .ringset, .ringset + .filterset { border-left: 1px solid var(--line); padding-left: 16px; } }
+@container (min-width: 760px) and (max-width: 1129px) { .ringset ~ .ringset { border-left: 0; padding-left: 0; } }
+@container (min-width: 1130px) { .zonein { flex-wrap: nowrap; } .filterset { order: 3; } }
+@container (max-width: 440px) { .filterset { width: 100%; } .filterset canvas { flex: 1 1 0; width: 0; } }
 .slimmeter { flex: 1 1 260px; max-width: 460px; }
 .slimmeter .track { height: 11px; }
 .slimmeter .sscale { height: 14px; }
@@ -309,14 +309,26 @@ dialog::backdrop { background: rgba(0, 0, 0, .6); }
 .band ~ .row .i.slim { margin-left: 0; }
 dialog .entry.first { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 700px) { dialog .entry.first { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.send { display: grid; grid-template-columns: 1fr minmax(180px, 260px); gap: 8px 20px; align-items: center; padding-top: 10px; border-top: 1px solid #30363c; }
+/* Always there, in the lower right corner; on narrow screens along the lower edge. */
+.panel.send { position: fixed; z-index: 9; right: 24px; bottom: 16px; width: 380px; gap: 6px; padding: 10px 16px 12px; border: 1px solid var(--field-line); box-shadow: 0 6px 20px rgba(0, 0, 0, .35); }
+.send .time { margin-left: auto; }
+html { scroll-padding-bottom: calc(var(--send, 0px) + 12px); }
+.page { padding-bottom: var(--send, 0px); }
+@media (min-width: 1080px) {
+  .page:has(> aside) { flex-wrap: nowrap; padding-bottom: 0; }
+  /* Clock, rotator and antenna stay above it and scroll by themselves if the window is low. */
+  #app:has(> .send) aside { flex: none; width: 380px; position: sticky; top: calc(var(--head, 70px) + 16px); align-self: flex-start; max-height: calc(100vh - var(--head, 70px) - 32px - var(--send, 0px)); overflow-y: auto; scrollbar-width: thin; }
+  aside > * { flex: none; }
+}
+@media (max-width: 1079px) { .panel.send { left: 0; right: 0; bottom: 0; width: auto; border-width: 1px 0 0; border-radius: 10px 10px 0 0; padding: 8px 12px max(8px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 20px; align-items: center; } }
+@media (max-width: 620px) { .panel.send { grid-template-columns: 1fr; } }
 .ptt { min-width: 150px; height: 44px; padding: 0 18px; border: 2px solid var(--bad); border-radius: 6px; background: none; color: var(--bad-text); font-weight: 700; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .ptt:disabled { opacity: .4; cursor: default; }
 .ptt.on { background: var(--bad); color: #15181b; }
-.miclevel .track { height: 6px; }
+.knob.miclevel .track { height: 8px; min-height: 0; margin-top: 2px; }
+.miclevel input[type=range] { height: 24px; display: block; }
 .alarm { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 14px; border: 2px solid var(--bad); border-radius: 6px; }
 .alarm p { color: var(--bad-text); font-weight: 700; }
-@media (max-width: 700px) { .send { grid-template-columns: 1fr; } }
 .ticks { gap: 8px 18px; }
 .funnel { position: relative; display: inline-flex; align-items: center; gap: 6px; }
 .badge { min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: var(--ground); font-size: 12px; font-weight: 700; text-align: center; }
@@ -735,7 +747,7 @@ html.light {
 .light input[type=range] { accent-color: #b85c00; }
 .light .good { color: #1f7a41; }
 .light .scale, .light .sscale { color: #56616a; }
-.light .zone, .light .send, .light th, .light td { border-color: #d9dee2; }
+.light .zone, .light th, .light td { border-color: #d9dee2; }
 .light .banner, .light .edge.over { background: #ffdcd7; }
 .light .busy, .light .edge { background: #fff0d2; }
 .light .log-lines, .light .cwtalk { background: #f4f6f8; }

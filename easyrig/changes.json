@@ -1,5 +1,83 @@
 [
   {
+    "version": "0.46.0",
+    "date": "2026-12-28",
+    "notes": {
+      "de": [
+        "SENDEN und „Mikrofonpegel am Computer“ sind jetzt ein eigenes Panel rechts unten, das in jedem Tab sichtbar und bedienbar bleibt",
+        "Filterkurve viel schmäler, sie steht jetzt neben den Reglern für den Empfang"
+      ],
+      "en": [
+        "TRANSMIT and “Computer microphone level” are now a panel of their own in the lower right corner, visible and usable on every page",
+        "Filter curve much narrower, now beside the controls for receiving"
+      ],
+      "fr": [
+        "ÉMISSION et « Niveau du micro de l’ordinateur » forment un panneau à part en bas à droite, visible et utilisable dans chaque onglet",
+        "Courbe du filtre bien plus étroite, à côté des réglages de réception"
+      ],
+      "es": [
+        "TRANSMITIR y «Nivel del micrófono del ordenador» son ahora un panel propio abajo a la derecha, visible y utilizable en cada pestaña",
+        "Curva del filtro mucho más estrecha, junto a los mandos de recepción"
+      ],
+      "pt": [
+        "EMITIR e “Nível do microfone do computador” são agora um painel próprio em baixo à direita, visível e utilizável em todos os separadores",
+        "Curva do filtro muito mais estreita, ao lado dos controlos de receção"
+      ],
+      "it": [
+        "TRASMETTI e «Livello microfono del computer» sono ora un pannello a parte in basso a destra, visibile e utilizzabile in ogni scheda",
+        "Curva del filtro molto più stretta, accanto ai comandi di ricezione"
+      ],
+      "nl": [
+        "ZENDEN en ‘Microfoonniveau van de computer’ zijn nu een eigen paneel rechtsonder, zichtbaar en bedienbaar op elk tabblad",
+        "Filtercurve veel smaller, nu naast de regelaars voor ontvangst"
+      ],
+      "da": [
+        "SEND og »Computerens mikrofonniveau« er nu et eget panel nederst til højre, synligt og betjeneligt på alle faner",
+        "Filterkurven er meget smallere og står nu ved siden af modtagelsens knapper"
+      ],
+      "sv": [
+        "SÄND och ”Datorns mikrofonnivå” är nu en egen panel nere till höger, synlig och användbar på varje flik",
+        "Filterkurvan är mycket smalare och står nu bredvid mottagningens reglage"
+      ],
+      "nb": [
+        "SEND og «Datamaskinens mikrofonnivå» er nå et eget panel nede til høyre, synlig og brukbart på alle faner",
+        "Filterkurven er mye smalere og står nå ved siden av mottakets knapper"
+      ],
+      "cs": [
+        "VYSÍLAT a „Úroveň mikrofonu počítače“ jsou nyní samostatný panel vpravo dole, viditelný a ovladatelný na každé záložce",
+        "Křivka filtru je mnohem užší a stojí vedle ovladačů příjmu"
+      ],
+      "pl": [
+        "NADAWANIE i „Poziom mikrofonu komputera” to teraz osobny panel w prawym dolnym rogu, widoczny i dostępny na każdej karcie",
+        "Krzywa filtra jest znacznie węższa, obok pokręteł odbioru"
+      ],
+      "hr": [
+        "ODAŠILJANJE i „Razina mikrofona računala“ sada su zasebna ploča dolje desno, vidljiva i upotrebljiva na svakoj kartici",
+        "Krivulja filtra mnogo je uža i stoji pokraj regulatora prijama"
+      ],
+      "hu": [
+        "Az ADÁS és a „Számítógép mikrofonszintje” mostantól külön panel a jobb alsó sarokban, minden lapon látható és kezelhető",
+        "A szűrőgörbe sokkal keskenyebb, a vételi szabályzók mellett áll"
+      ],
+      "ru": [
+        "ПЕРЕДАЧА и «Уровень микрофона компьютера» теперь отдельная панель справа внизу, видимая и доступная на каждой вкладке",
+        "Кривая фильтра намного уже, теперь рядом с регуляторами приёма"
+      ],
+      "zh": [
+        "发射与“电脑麦克风电平”现为右下角的独立面板，在每个标签页都可见可用",
+        "滤波器曲线窄了许多，现位于接收旋钮旁"
+      ],
+      "ja": [
+        "送信と「パソコンのマイクレベル」を右下の独立パネルに。どのタブでも表示され操作できます",
+        "フィルター曲線を大幅に狭くし、受信つまみの横に配置"
+      ],
+      "ko": [
+        "송신과 ‘컴퓨터 마이크 레벨’이 오른쪽 아래의 별도 패널로 옮겨져 모든 탭에서 보이고 조작할 수 있습니다",
+        "필터 곡선을 훨씬 좁게 하여 수신 노브 옆에 배치"
+      ]
+    }
+  },
+  {
     "version": "0.45.0",
     "date": "2026-12-28",
     "notes": {

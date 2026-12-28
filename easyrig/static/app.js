@@ -100,7 +100,7 @@ receiver.silent = store.get("silent") === "yes";
 const listen = () => { if (me.login && !receiver.on && !receiver.silent) receiver.start().catch(() => receiver.stop()); };
 for (const kind of ["click", "keydown"]) document.addEventListener(kind, (e) => { if (!e.target.closest?.(".sound")) listen(); }, true);
 const spectrum = new Spectrum();
-const mic = new Microphone(() => update(), (word) => say(fail(word)));
+const mic = new Microphone(() => update(), (word) => say(fail(word), "mic"));
 mic.gain = Number(store.get("mic", 0.5));
 
 const VOICE = ["USB", "LSB", "AM", "AMN", "FM", "FMN"];
@@ -387,7 +387,8 @@ function draw() {
       h("nav", { hidden: tab === "guide" }, tabs().map(([id, name]) => h("button", { type: "button", "aria-current": tab === id ? "page" : null, onclick: () => { if (tab !== id) suitMode(id); tab = id; draw(); } }, name))),
       h("div.status", null, me.sim && h("span.tag", null, t("sim")), status, h("span.who", { title: `${t("inAs")} ${me.user}` }, h("span", null, `${t("inAs")} `), h("strong", null, me.user)), time, soundButton(), themeButton(), picker, out));
   app.replaceChildren(top, lost,
-    h("div.page", null, ...pages[tab]()));
+    h("div.page", null, ...pages[tab]()), ...(tx.enabled && tab !== "guide" ? [transmitPanel()] : []));
+  if (!app.querySelector(".send")) document.documentElement.style.setProperty("--send", "0px");
   topRow.disconnect();
   topRow.observe(top);
   const now = top.querySelector("[aria-current]"), row = now?.parentNode;
@@ -635,7 +636,7 @@ function edgeNote() {
 }
 
 /** In FT8 it folds to one line and the page then uses the height of the window. */
-function slimRig(onBand, open, bar) {
+function slimRig(onBand, open) {
   const at = h("strong.slimf"), what = h("span.quiet"), level = h("strong"), note = h("p.error.note", { role: "status" }), meter = rig.caps.smeter && slimMeter();
   const pick = h("select.i.slim", { "aria-label": t("band"), onchange: () => (onBand || ((value) => command({ cmd: "band", value })))(pick.value) }, options(rig.caps.bands.map((b) => [b, b]), rig.band));
   live.push(() => {
@@ -649,7 +650,7 @@ function slimRig(onBand, open, bar) {
     note.textContent = messageOf === "rig" ? message : "";
     note.hidden = !note.textContent;
   });
-  return h("section.panel.tight", { "aria-label": "Transceiver" }, h("div.row.apart", null, h("div.row.slimrow", null, at, what, pick), meter, h("div.row.slimrow", null, level, volumeKnob("mini"), powerKnob("mini"), open)), edgeNote(), bar, note);
+  return h("section.panel.tight", { "aria-label": "Transceiver" }, h("div.row.apart", null, h("div.row.slimrow", null, at, what, pick), meter, h("div.row.slimrow", null, level, volumeKnob("mini"), powerKnob("mini"), open)), edgeNote(), note);
 }
 
 function rigPanel(onBand, fold, own) {
@@ -662,7 +663,7 @@ function rigPanel(onBand, fold, own) {
   fold ||= "fold." + tab; // each page remembers it for itself
   const folded = store.get(fold, fold === "wlfold" ? "1" : "") === "1"; // the page for mail needs its height
   const flip = h("button.b.small.flip", { type: "button", "aria-expanded": String(!folded), onclick: () => { store.set(fold, folded ? "" : "1"); draw(); app.querySelector(".flip")?.focus(); } }, `${t(folded ? "unfold" : "fold")} ${folded ? "▾" : "▴"}`);
-  if (folded) return slimRig(onBand, flip, tx.enabled && !onBand && !own && fold !== "wlfold" && transmitBar());
+  if (folded) return slimRig(onBand, flip);
   const caps = rig.caps, note = h("p.error.note", { role: "status" });
   live.push(() => { note.textContent = messageOf === "rig" ? message : ""; note.hidden = !note.textContent; });
   return h("section.panel.tight", { "aria-label": "Transceiver" },
@@ -672,7 +673,7 @@ function rigPanel(onBand, fold, own) {
       live.push(() => press(b, rig.band === name));
       return b;
     })), modes(), vfos(), flip))),
-    controls(own), tx.enabled && !onBand && !own && transmitBar(), note);
+    controls(own), note);
 }
 
 /** One VFO. Both have their fixed place; the one in use is highlighted and can be tuned, a click on the other switches to it, the mouse wheel tunes both. */
@@ -871,8 +872,11 @@ function vfos() {
   })());
 }
 
-/** Microphone, transmit button, remaining time; after a stop the reason, which has to be confirmed. */
-function transmitBar() {
+/** How much room the panel for transmitting takes at the bottom. */
+const sendRoom = new ResizeObserver(([{ target }]) => document.documentElement.style.setProperty("--send", target.isConnected ? target.offsetHeight + 16 + "px" : "0px"));
+
+/** Microphone, transmit button, remaining time; after a stop the reason, which has to be confirmed. On every page in the lower right corner. */
+function transmitPanel() {
   const ready = h("input", { type: "checkbox", "aria-label": t("txMicOn"), onchange: () => { if (ready.checked) mic.start(); else mic.stop(); } });
   const key = h("button.ptt", { type: "button", "aria-pressed": "false", title: t("txUp"), "aria-keyshortcuts": "ArrowUp" }), latch = h("input", { type: "checkbox", checked: !!store.get("latch"), onchange: () => { mic.press(false); store.set("latch", latch.checked ? "1" : ""); update(); } });
   const bar = h("div"), left = h("strong.time"), reason = h("p"), alarm = h("div.alarm", { role: "alert" }, reason, h("button.b.main", { type: "button", onclick: () => command({ dev: "tx", cmd: "ack" }) }, t("txAck")));
@@ -895,19 +899,27 @@ function transmitBar() {
     bar.style.width = Math.max(0, Math.min(100, (mic.level + 50) * 2)) + "%";
     bar.style.background = mic.level > -2 ? "var(--bad)" : "var(--good)";
   }, 80);
-  const box = h("div.send", null, h("div.row", null, key, h("label.row", null, latch, t("txLatch")), left, halt),
-    h("div.knob.miclevel", null, h("div", null, h("label", { title: t("txMicOn") }, ready, t("txMic"))), gain, h("div.track", null, bar)), alarm);
+  const note = h("p.error", { role: "status" }), stay = h("label.row", null, latch, t("txLatch"));
+  const box = h("section.panel.send", { "aria-label": t("txG") }, h("div.row", null, key, stay, left, halt),
+    h("div.knob.miclevel", null, h("div", null, h("label", { title: t("txMicOn") }, ready, t("txMic"))), gain, h("div.track", null, bar)), alarm, note);
+  sendRoom.disconnect();
+  sendRoom.observe(box);
   live.push(() => {
     ready.checked = mic.on;
     const mine = mic.wanted && tx.on;
-    key.disabled = !mic.on || !!tx.stop || (tx.on && !mic.wanted);
+    const fits = VOICE.includes(sending().mode);
+    key.disabled = !mic.on || !!tx.stop || (tx.on && !mic.wanted) || rig.status !== "online" || !fits;
+    key.title = t(rig.status === "online" && !fits ? "e_tx_mode" : "txUp");
+    note.textContent = messageOf === "mic" ? message : "";
+    note.hidden = !note.textContent;
     key.textContent = mine ? t("txOn") : t("txKey");
     key.classList.toggle("on", mine);
     press(key, mic.wanted);
     left.textContent = tx.on ? txLeft() : "";
     left.classList.toggle("soon", tx.on && tx.left !== null && tx.left < 15);
-    halt.classList.toggle("away", !tx.on || mic.wanted);
-    alarm.hidden = !tx.stop;
+    halt.hidden = !tx.on || mic.wanted; // something else transmits, for example FT8
+    stay.hidden = !halt.hidden;
+    alarm.hidden = !tx.stop || ["cw", "digital", "psk", "rtty"].includes(tab); // these pages have their own
     if (tx.stop) reason.textContent = t("stop_" + tx.stop.why) + (tx.stop.swr ? ` SWR ${tx.stop.swr.toLocaleString(lang, { maximumFractionDigits: 1 })}` : "");
   });
   return box;
@@ -921,7 +933,9 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") mic.press(
  */
 const HOLD = 200;
 let upTimer = 0, upSends = false;
-const upKey = () => (mic.on && !document.querySelector("dialog[open], .langs [aria-expanded=true]") && document.querySelector(".ptt")) || null;
+// In a text of several lines the arrow moves the cursor, and in the settings and in the mail also in fields and lists.
+const inText = () => { const at = document.activeElement; return !!at && (at.matches("textarea, iframe, [contenteditable]") || (["settings", "winlink"].includes(tab) && at.matches("input:not([type=checkbox]), select"))); };
+const upKey = () => (mic.on && rig.status === "online" && VOICE.includes(sending().mode) && !inText() && !document.querySelector("dialog[open], .langs [aria-expanded=true]") && document.querySelector(".ptt")) || null;
 const upOver = () => {
   clearTimeout(upTimer);
   upTimer = 0;
@@ -961,8 +975,8 @@ function controls(own) {
   const make = (...names) => names.map((name) => all[name]?.()).filter(Boolean);
   const filter = make("width", "IF", "NOTCHF");
   return h("div.zone", null, h("div.zonein", null, group(t("rxG"), [volumeKnob(), ...make("RF", "NR", "NB")]),
-    group(t("txG"), own ? own(all) : [...make("MICGAIN", "COMP"), powerKnob()].filter(Boolean)),
-    filter.length > 0 && h("div.filterset", null, filterCurve(filter), h("div.fieldset", null, filter))));
+    filter.length > 0 && h("div.filterset", null, filterCurve(filter), h("div.fieldset", null, filter)),
+    group(t("txG"), own ? own(all) : [...make("MICGAIN", "COMP"), powerKnob()].filter(Boolean))));
 }
 
 /** Name -> control, in the usual order; only what this radio has. */
@@ -1093,7 +1107,7 @@ function ringFace(slider, small) {
 function filterCurve(fields) {
   const part = (label) => fields.find((f) => f.slider.getAttribute("aria-label") === label)?.slider;
   const width = part(t("flt")), shift = part("Shift"), notch = part("Notch");
-  const canvas = h("canvas", { role: "img", "aria-label": t("flt"), title: t("curveN") }), sound = new Float32Array(512), bars = new Float32Array(96);
+  const canvas = h("canvas", { role: "img", "aria-label": t("flt"), title: t("curveN") }), sound = new Float32Array(512), bars = new Float32Array(56);
   let held = null, top = 4000;
   const shape = () => {
     const steps = rig.caps.widths[rig.mode] || [], w = (width && hold("width").active() && steps[width.value]) || rig.width || 0;
@@ -1138,7 +1152,7 @@ function filterCurve(fields) {
     c.fillStyle = color("--heard");
     c.fillRect(X(now.low), H - 7 * scale, X(now.high) - X(now.low), 4 * scale);
   };
-  const place = (e) => { const box = canvas.getBoundingClientRect(); return [(e.clientX - box.left) / box.width * top, 12 / box.width * top]; };
+  const place = (e) => { const box = canvas.getBoundingClientRect(); return [(e.clientX - box.left) / box.width * top, 9 / box.width * top]; };
   /** What lies under the pointer. */
   const under = (e) => {
     const now = shape(), [f, near] = place(e);
