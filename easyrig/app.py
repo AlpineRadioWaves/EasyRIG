@@ -23,7 +23,7 @@ from .lookup import SERVICES, Lookup
 from .origin import Origins
 from .logbook import Logbook, LogError
 from .mailbox import MailError
-from . import club, cluster, cw, export, forms, restore, rtty, mail, packet, pactor, pat, rotor, sdr, tx, ultrabeam, winlink
+from . import club, cluster, cw, export, finder, forms, restore, rtty, mail, packet, pactor, pat, rotor, sdr, tx, ultrabeam, winlink
 from .rig import Rig, check_settings
 from .tasks import end
 from .system import System, characters, size
@@ -37,7 +37,7 @@ STATIC = Path(__file__).parent / "static"
 OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset", "/api/busy"}
 # All that the users of a club station may do, everything else is for the administrator.
 FOR_USERS = re.compile(r"GET (/ws|/ws/audio|/ws/spectrum|/ws/mic|/api/(spots|lines|worked|weather|xota|settings|rtty|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|gateways/\w+|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
-                       r"|POST /api/(log|log/import|log/\d+/send|password|winlink/\w+)|PUT /api/(operator|targets|services|cw|rtty|log/\d+)|DELETE /api/log/\d+")
+                       r"|POST /api/(guided|log|log/import|log/\d+/send|password|winlink/\w+)|PUT /api/(operator|targets|services|cw|rtty|log/\d+)|DELETE /api/log/\d+")
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; connect-src 'self' wss:; img-src 'self' data:; "
                                "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
@@ -111,6 +111,7 @@ class Server:
         self.club_book = None  # the same for the club station as a whole
         self.codes, self.mails, self._mailing = mail.Codes(), auth.Throttle(), set()
         self.sockets, self.models, self._tasks = {}, [], []
+        self._finding = False
         self._gateways = {}  # modem -> (when, stations, for which locator)
         self.updater, self.system, self.origins = Updater(self._restart), System(), Origins()
         self.done, self.restart = asyncio.Event(), False
@@ -169,6 +170,8 @@ class Server:
         r.add_get("/api/worked", self.get_worked)
         r.add_get("/api/spots", self.get_spots)
         r.add_get("/api/models", self.get_models)
+        r.add_post("/api/rig/find", self.find_rig)
+        r.add_post("/api/guided", self.guided)
         r.add_get("/api/models/{id:\\d+}", self.get_model)
         r.add_get("/api/log", self.get_log)
         r.add_post("/api/log", self.add_log)
@@ -673,6 +676,7 @@ class Server:
             answer["why"] = refused
         elif user:
             answer.update(station=(self if user == auth.ADMIN else self.members[user]).config["station"], user=user, admin=admin,
+                          guide=not (self if user == auth.ADMIN else self.members[user]).config["guided"],
                           targets=(self if user == auth.ADMIN else self.members[user]).config["targets"])
             own = answer["station"]["call"]
             answer["logs"] = [{"id": b, "call": own if b == "own" else self.config["club"]["call"]} for b in self._logs(user)]
@@ -778,20 +782,28 @@ class Server:
 
     # -- settings ---------------------------------------------------------
 
+    def _operator(self, mine, request):
+        return {**mine.config["station"], "email": (club.find_user(self.config, request["user"]) or {}).get("email", "")}
+
     async def settings(self, request):
         mine = self._mine(request)
         services = {**mine.lookup.info(), **mine.uploader.info()}
         if not club.is_admin(self.config, request["user"]):
-            return web.json_response({"operator": mine.config["station"], "services": services, "winlink": self._account(mine)})
+            return web.json_response({"operator": self._operator(mine, request), "services": services, "winlink": self._account(mine)})
         info = await self._hash(self.certs.info)
         return web.json_response({
-            "operator": None if mine is self else mine.config["station"], "station": self.config["station"], "rig": self.config["rig"], "rotor": self.config["rotor"], "antenna": self.config["antenna"], "rotors": self.rotors, "audio": self.config["audio"], "sdr": self.config["sdr"], "tx": self.config["tx"], "keyer": self.config["keyer"], "cluster": self._cluster_info(), "system": self.system.info(), "remote": self._remote(request), "services": services,
+            "operator": None if mine is self else self._operator(mine, request), "station": self.config["station"], "rig": self.config["rig"], "rotor": self.config["rotor"], "antenna": self.config["antenna"], "rotors": self.rotors, "audio": self.config["audio"], "sdr": self.config["sdr"], "tx": self.config["tx"], "keyer": self.config["keyer"], "cluster": self._cluster_info(), "system": self.system.info(), "remote": self._remote(request), "services": services,
             "ports": serial_ports(self.sim), "sounds": await audio.list_devices(self.sim), "tls": info, "club": self._club(), "mail": self._mail(), "modems": self.config["modems"], "pactor_models": [{"id": k, "name": n, "level": l, "baud": b} for k, (n, l, b) in pactor.MODELS.items()], "winlink": self._account(mine), "direwolf": bool(packet.program()),
             "club_services": {**self.club_book.lookup.info(), **self.club_book.uploader.info()} if self.club_book else None})
 
     async def put_operator(self, request):
-        """Call and name of a user; the place of the station is up to the administrator."""
+        """Call, name and mail address of a user; the place of the station is up to the administrator."""
         data, mine = await request.json(), self._mine(request)
+        email, entry = data.get("email"), club.find_user(self.config, request["user"])
+        if email is not None:
+            email = str(email).strip()
+            if email and not mail.is_address(email):
+                return problem("email")
         call = str(data.get("call", "")).strip().upper()
         if call and not re.fullmatch(r"[A-Z0-9/]{3,20}", call):
             return problem("call")
@@ -799,7 +811,49 @@ class Server:
             return problem("invalid")
         mine.config["station"] = {**mine.config.data["station"], "call": call, "name": station_details(data)["name"]}
         mine.config.save()
-        return web.json_response(mine.config["station"])
+        if email is not None and entry and entry.get("email", "") != email:
+            entry["email"] = email
+            self.config.save()
+            self.codes.drop(entry["name"])
+        return web.json_response({**mine.config["station"], "email": (entry or {}).get("email", "")})
+
+    async def guided(self, request):
+        """The assistant is finished, put off, or shall come again."""
+        mine = self._mine(request)
+        mine.config["guided"] = (await request.json()).get("done") is not False
+        mine.config.save()
+        return web.json_response({})
+
+    async def find_rig(self, request):
+        """Look on which port the chosen radio answers. The connection to the present one rests meanwhile."""
+        data = await request.json()
+        try:
+            conf = check_settings({**data, "port": "", "baud": 0}, self.models)
+        except (ValueError, TypeError) as err:
+            return problem(str(err) if str(err) in ("model", "civ") else "invalid")
+        if self._finding:
+            return problem("find_busy", 409)
+        if self.tx.state["on"] or self.tx.lent() or self.rig.state["ptt"]:
+            return problem("transmitting", 409)
+        ports = serial_ports(self.sim)
+        if self.sim:
+            await asyncio.sleep(1.5)
+            return web.json_response({"port": ports[0]["id"], "name": ports[0]["name"], "baud": 38400, "freq": self.rig.state["freq"]})
+        others = [self.config[k]["port"] for k in ("rotor", "antenna") if self.config[k]["enabled"]] + [self.config["keyer"]["port"]]
+        others += [self.config["modems"]["pactor"]["port"]] if self.config["modems"]["pactor"]["enabled"] else []
+        if not finder.order(ports, conf["name"], others):
+            return problem("find_ports", 404)
+        self._finding = True
+        try:
+            caps = await hamlib.model_caps(conf["model"])
+            await self.rig.stop()
+            found = await finder.find(conf["model"], conf["name"], ports, others, conf["civ"], caps["slow"], caps["baud"])
+        except NoDevice as err:
+            return problem("find_" + str(err), 500)
+        finally:
+            self._finding = False
+            await self.rig.restart()
+        return web.json_response(found) if found else problem("find_none", 404)
 
     async def put_targets(self, request):
         """The buttons in the rotator panel, everybody has his own."""

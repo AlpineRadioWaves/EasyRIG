@@ -35,10 +35,10 @@ The first installation takes several minutes, because Hamlib is built. At the en
 
 ### 4. Connect your devices
 
-Plug everything in by USB, switch it on and open the settings:
+Plug everything in by USB and switch it on **before** the first login. An assistant then guides you through these steps. You can skip each of them, and start the assistant again in the settings under **My station**. Everything is also found in the settings:
 
 1. **My station:** callsign, locator and IARU region. The rating of the bands under Propagation needs the locator, the warning at the band limits the region.
-2. **Transceiver:** manufacturer, model, port and baud rate, then **Save and connect**.
+2. **Transceiver:** choose manufacturer and model and press **Find port**. EasyRIG asks the free USB ports one after the other, which can take up to two minutes. Unplug any interface that keys the PTT through a serial port first. If nothing is found, choose port and baud rate yourself and press **Save and connect**.
 3. **Rotor** and **Antenna:** only if you have them. For the cable of the antenna see [Ultrabeam and SteppIR](#ultrabeam-and-steppir).
 4. **Audio and spectrum:** choose the sound card, and an external SDR if you have one.
 
@@ -255,10 +255,10 @@ Die erste Installation dauert einige Minuten, weil Hamlib gebaut wird. Am Ende z
 
 ### 4. Geräte verbinden
 
-Alles per USB anstecken, einschalten und die Einstellungen öffnen:
+Alles **vor** der ersten Anmeldung per USB anstecken und einschalten. Ein Assistent führt dann durch die folgenden Schritte. Jeder lässt sich überspringen, und in den Einstellungen unter **Meine Station** kannst du den Assistenten neu starten. Alles steht auch in den Einstellungen:
 
 1. **Meine Station:** Rufzeichen, Locator und IARU-Region. Die Bewertung der Bänder unter Funkwetter braucht den Locator, die Warnung an den Bandgrenzen die Region.
-2. **Transceiver:** Hersteller, Modell, Anschluss und Baudrate, dann **Speichern und verbinden**.
+2. **Transceiver:** Hersteller und Modell wählen und auf **Anschluss suchen** klicken. EasyRIG fragt nacheinander die freien USB-Anschlüsse ab, das kann bis zu zwei Minuten dauern. Ein Interface, das die PTT über einen seriellen Anschluss tastet, vorher abstecken. Wird nichts gefunden, Anschluss und Baudrate selbst wählen und auf **Speichern und verbinden** klicken.
 3. **Rotor** und **Antenne:** nur, wenn vorhanden. Zum Kabel der Antenne siehe [Ultrabeam und SteppIR](#ultrabeam-und-steppir).
 4. **Audio und Spektrum:** die Soundkarte wählen, und ein externes SDR, falls du eines hast.
 

@@ -39,7 +39,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, bands, club, cluster, cw, device, export, forms, ft, ftx, hamlib, keyer, lookup, mail, mailbox, origin, packet, pactor, pat, restore, rig, rotor, rtty, baudot, sdr, sdr_worker, steppir, tx, ultrabeam, update, upload, vara, weather, winlink, xota
+from easyrig import audio, auth, bands, club, cluster, cw, device, export, finder, forms, ft, ftx, hamlib, keyer, lookup, mail, mailbox, origin, packet, pactor, pat, restore, rig, rotor, rtty, baudot, sdr, sdr_worker, steppir, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import app as server
 from easyrig.app import Server
 from easyrig.bands import band_of
@@ -741,6 +741,18 @@ class ExportTest(Folder):
         self.assertNotIn("SECRET code", json.dumps(whole))
         self.assertEqual(json.dumps(main.data), before)
         self.assertFalse(club.folder(main, "eva").exists())
+
+
+class GuidedTest(Folder):
+    def test_only_new_stations(self):
+        """Who has used EasyRIG before does not get the assistant."""
+        self.assertFalse(Config(self.dir)["guided"])
+        self.assertFalse(Config(self.dir)["guided"])  # saved with the code, but nobody has logged in yet
+        path = Path(self.dir) / "config.json"
+        path.write_text(json.dumps({"auth": {"hash": "x"}, "station": {"call": "OE4XYZ"}}))
+        self.assertTrue(Config(self.dir)["guided"])
+        path.write_text(json.dumps({"station": {"call": "OE1ABC"}}))
+        self.assertTrue(Config(self.dir, setup=False)["guided"])
 
 
 class RestoreTest(Folder):
@@ -2789,6 +2801,38 @@ class DeviceTest(unittest.IsolatedAsyncioTestCase):
             ultrabeam.check_settings({"enabled": True, "ctl": "x", "port": "/dev/ttyUSB0", "range": "80", "step": 50}, False)
 
 
+class FinderTest(unittest.IsolatedAsyncioTestCase):
+    """The port of the transceiver."""
+
+    def test_order(self):
+        def port(name):
+            return {"id": "/dev/serial/by-id/" + name, "name": name}
+        cp = "usb-Silicon_Labs_CP2105_Dual_USB_to_UART_Bridge_Controller_01-if0%d-port0"
+        ports = [port("usb-Prolific_PL2303"), port(cp % 1), port(cp % 0), {"id": "/dev/ttyAMA10", "name": "ttyAMA10"}, port("usb-FTDI_FT232R")]
+        # The second port of the CP2105 keys the transmitter in many Yaesu radios: never touched.
+        self.assertEqual([p["name"] for p in finder.order(ports, "FTDX-10")], [cp % 0, "usb-FTDI_FT232R", "usb-Prolific_PL2303"])
+        self.assertEqual([p["name"] for p in finder.order(ports, "FTDX-10", [ports[4]["id"], ""])], [cp % 0, "usb-Prolific_PL2303"])
+        icom = port("usb-Silicon_Labs_CP2102_USB_to_UART_IC-7300_03001234")
+        self.assertEqual(finder.order([ports[2], icom], "IC-7300")[0], icom)
+        self.assertTrue(finder.risky({"id": "/dev/simulation1", "name": "CP2105 Standard COM Port"}))
+
+    def test_speeds(self):
+        self.assertEqual(finder.speeds(4800, 38400), [38400, 9600, 19200, 4800])
+        self.assertEqual(finder.speeds(300, 1200), [1200])
+
+    @unittest.skipUnless(hamlib.tool("rigctl"), "Hamlib is missing")
+    async def test_find(self):
+        radio, (master, silent) = FakeRadio(), pty.openpty()
+        ports = [{"id": os.ttyname(silent), "name": "CP2105 if00"}, {"id": radio.port, "name": "FT232R"}, {"id": "/dev/gone", "name": "USB"}]
+        found = await finder.find(1042, "FTDX-10", ports, low=4800, high=38400)
+        self.assertEqual((found["port"], found["baud"], found["freq"]), (radio.port, 38400, 14205000))
+        self.assertFalse([x for x in radio.heard if x.startswith("TX") and x != "TX"])
+        with mock.patch.object(finder, "LIMIT", 0):
+            self.assertIsNone(await finder.find(1042, "FTDX-10", ports[:1], low=4800, high=38400))
+        os.close(master)
+        os.close(silent)
+
+
 class EndTest(unittest.IsolatedAsyncioTestCase):
     async def test_swallowed_cancel(self):
         async def stubborn():
@@ -3026,7 +3070,16 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         for method, path in (("PUT", "/api/rig"), ("PUT", "/api/rotor"), ("PUT", "/api/antenna"), ("PUT", "/api/audio"), ("GET", "/api/sdr"), ("PUT", "/api/sdr"), ("PUT", "/api/tx"), ("PUT", "/api/cluster"), ("PUT", "/api/modems"), ("POST", "/api/modems/probe"), ("POST", "/api/system/reboot"), ("POST", "/api/system/upgrade"), ("POST", "/api/export"), ("POST", "/api/import"), ("PUT", "/api/remote"), ("GET", "/api/system"), ("GET", "/ws/terminal"), ("PUT", "/api/station"), ("PUT", "/api/club"), ("POST", "/api/users"),
                              ("DELETE", "/api/users?name=Eva"), ("POST", "/api/club/end"), ("PUT", "/api/mail"), ("GET", "/api/models"), ("POST", "/api/update/install"), ("POST", "/api/update/check")):
             self.assertEqual(await self.call(one, method, path, {}), (403, {"error": "admin"}), path)
+        self.assertEqual((await self.call(one, "POST", "/api/rig/find", {}))[0], 403)
         self.assertEqual(set((await self.call(one, "GET", "/api/settings"))[1]), {"operator", "services", "winlink"})
+        # The assistant comes for each of them until it is finished; the mail address is his own business.
+        self.assertTrue(me["guide"])
+        self.assertEqual((await self.call(one, "PUT", "/api/operator", {"call": "OE1ABC", "name": "Max", "email": "no address"}))[1], {"error": "email"})
+        self.assertEqual((await self.call(one, "PUT", "/api/operator", {"call": "OE1ABC", "name": "Max", "email": "max@example.org"}))[1]["email"], "max@example.org")
+        self.assertEqual((await self.call(admin, "GET", "/api/settings"))[1]["club"]["users"][1]["email"], "max@example.org")
+        self.assertEqual((await self.call(one, "PUT", "/api/operator", {"call": "OE1ABC", "name": "Max"}))[1]["email"], "max@example.org")
+        self.assertEqual((await self.call(one, "POST", "/api/guided", {"done": True}))[0], 200)
+        self.assertFalse((await self.call(one, "GET", "/api/me"))[1]["guide"])
         # The place stays that of the station.
         self.assertEqual((await self.call(one, "PUT", "/api/operator", {"call": "OE1ABC/P", "name": "Max", "locator": "AA00"}))[1]["locator"], "JN87")
         self.assertEqual(self.server.config["station"]["call"], "OE4XYZ")

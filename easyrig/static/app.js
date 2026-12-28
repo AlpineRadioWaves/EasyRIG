@@ -5,6 +5,7 @@ import { Spectrum } from "/static/spectrum.js";
 import { Microphone } from "/static/mic.js";
 import { LAND, BORDERS } from "/static/world.js";
 import { cwPage } from "/static/cw.js";
+import { guidePage } from "/static/guide.js";
 import { rttyPage } from "/static/rtty.js";
 import { winlinkPage, winlinkCard, modemCards, formsCard } from "/static/winlink.js";
 
@@ -198,7 +199,7 @@ function connect() {
     if (data.spots) { spots = [...data.spots.reverse(), ...spots].slice(0, 1000); newSpots?.(); }
     receiver.mute(!!tx.on);
     const key = [rig.status, JSON.stringify(rig.caps), rotor.enabled, antenna.enabled, antenna.name, sdr.enabled, tx.enabled, cluster.enabled].join();
-    if (key !== capsKey) { capsKey = key; if (tab !== "settings" && tab !== "about") draw(); }
+    if (key !== capsKey) { capsKey = key; if (!["settings", "about", "guide"].includes(tab)) draw(); }
     update();
   };
   ws.onclose = async () => {
@@ -312,7 +313,8 @@ function draw() {
   spectrum.wanted = false;
   setTimeout(() => { if (watched && !spectrum.wanted) spectrum.close(); });
   if (!me.login) { receiver.on && receiver.stop(); app.replaceChildren(...gate()); return; }
-  const pages = { station: stationPage, cw: morsePage, digital: digitalPage, rtty: rttyTab, cluster: clusterPage, log: logPage, weather: weatherPage, xota: xotaPage, winlink: mailPage, settings: settingsPage, about: aboutPage };
+  if (me.guide && tab !== "guide") { tab = "guide"; guide = { step: 0 }; }
+  const pages = { station: stationPage, cw: morsePage, digital: digitalPage, rtty: rttyTab, cluster: clusterPage, log: logPage, weather: weatherPage, xota: xotaPage, winlink: mailPage, settings: settingsPage, about: aboutPage, guide: assistant };
   const status = h("span");
   live.push(() => { status.textContent = `${rig.name || "Transceiver"} ${t("st_" + (rig.status || "connecting"))}`; });
   const picker = languagePicker();
@@ -328,14 +330,14 @@ function draw() {
   const lost = h("div.banner", { role: "alert" }, t("lost"));
   live.push(() => { lost.hidden = connected; });
   const top = h("header", null, h("div.brand", null, "Easy", h("span", null, "RIG")),
-      h("nav", null, tabs().map(([id, name]) => h("button", { type: "button", "aria-current": tab === id ? "page" : null, onclick: () => { tab = id; draw(); } }, name))),
+      h("nav", { hidden: tab === "guide" }, tabs().map(([id, name]) => h("button", { type: "button", "aria-current": tab === id ? "page" : null, onclick: () => { tab = id; draw(); } }, name))),
       h("div.status", null, me.sim && h("span.tag", null, t("sim")), status, h("span.who", null, `${t("inAs")} `, h("strong", null, me.user)), time, themeButton(), picker, out));
   app.replaceChildren(top, lost,
     h("div.page", null, ...pages[tab]()));
   topRow.disconnect();
   topRow.observe(top);
-  const now = top.querySelector("[aria-current]"), row = now.parentNode;
-  row.scrollLeft = now.offsetLeft - row.offsetLeft - (row.clientWidth - now.offsetWidth) / 2;
+  const now = top.querySelector("[aria-current]"), row = now?.parentNode;
+  if (now) row.scrollLeft = now.offsetLeft - row.offsetLeft - (row.clientWidth - now.offsetWidth) / 2;
   update();
 }
 
@@ -1942,13 +1944,13 @@ function settingsPage() {
     const accounts = () => Object.keys(SERVICES).filter((k) => (k in { qrz: 1, hamqth: 1 } ? s.services[k].stored : s.services[k].ready)).map((k) => SERVICES[k]).join(", ") || t("st_unset");
     // A user of a club station only has what is his own.
     const pages = !me.admin ? [
-      ["me", t("sMe"), () => s.operator.call, operatorCard(s)],
+      ["me", t("sMe"), () => s.operator.call, h("div.stack", null, operatorCard(s), againCard())],
       ...(rotor.enabled ? [["rotor", "Rotor", () => t("tgT"), targetsCard()]] : []),
       ["third", "Third Party Integration", accounts, thirdPartyCard(s, me.logs.some((l) => l.id === "own") ? "own" : "ask")],
       ["wl", "Winlink", () => s.winlink.call || t("st_unset"), winlinkCard(kit, s)],
       ["acc", t("pw"), () => me.user, passwordCard()],
     ] : [
-      ["me", t("myStation"), () => s.station.call, h("div.stack", null, s.operator && operatorCard(s), stationCard(s))],
+      ["me", t("myStation"), () => s.station.call, h("div.stack", null, s.operator && operatorCard(s), stationCard(s), againCard())],
       ["rig", "Transceiver", () => rig.name || t("st_unset"), rigCard(s, models)],
       ["rotor", "Rotor", () => (rotor.enabled ? rotor.name || t("st_unset") : t("none")), h("div.stack", null, rotorCard(s), targetsCard())],
       ["ant", t("antenna"), () => (antenna.enabled ? antenna.name : t("none")), antennaCard(s)],
@@ -1961,7 +1963,7 @@ function settingsPage() {
       ["club", t("users"), () => (s.club.on ? String(s.club.users.length) : t("none")), clubCards(s)],
       ["remote", t("remT"), () => t(s.remote.enabled ? "remYes" : "remNo"), remoteCard(s)],
       ["acc", t("access"), () => location.hostname, h("div.stack", null, accessCard(s), passwordCard())],
-      ["sys", "SYSTEM", () => s.system.name, systemCards(s.system)],
+      ["sys", "SYSTEM", () => s.system.name, systemCards(s)],
     ];
     // All pages stay in place and only one is visible, so nothing typed is lost when changing tabs.
     const show = (id) => {
@@ -1985,14 +1987,58 @@ function settingsPage() {
   return [h("div.setup", null, side, body)];
 }
 
+/** Starts the assistant once more. */
+const againCard = () => h("section.panel", null, h("h2", null, t("gT")), h("p", null, t("gAgainN")), h("div", null, h("button.b", { type: "button", onclick: () => { guide = { step: 0 }; tab = "guide"; draw(); } }, t("gAgain"))));
+
+let guide = { step: 0 };
+function assistant() {
+  const place = h("main");
+  const finish = async (where) => {
+    try { await api("POST", "guided", { done: true }); } catch { /* it comes again next time */ }
+    spectrum.close();
+    me.guide = false;
+    tab = where ? "settings" : "station";
+    setting = where || "me";
+    draw();
+  };
+  Promise.all([api("GET", "settings"), me.admin ? api("GET", "models") : null]).then(([s, models]) => {
+    const kit = { h, t, api, card, field, visible, live, me, options, fail, portPicker }, own = !me.admin || !!s.operator; // the built-in administrator sets up the station, everybody else only his own things
+    const third = { name: "Third Party Integration", text: t("gThird"), cards: [thirdPartyCard(s, me.logs.some((l) => l.id === "own") ? "own" : "ask")], keep: true };
+    const line = (name, value) => { const now = h("span"); live.push(() => { const v = value(); now.textContent = v || t("st_unset"); now.className = v && v !== t("none") ? "good" : "quiet"; }); return h("div.row.apart", null, h("strong", null, name), now); };
+    const link = (where, name) => h("div", null, h("button.b", { type: "button", onclick: () => finish(where) }, name));
+    const steps = own ? [
+      { name: t("sMe"), title: `${t("gHi")}, ${me.user}`, text: t("gHiU"), cards: [operatorCard(s)] },
+      third,
+      { name: "Winlink", text: t("gThird"), cards: [winlinkCard(kit, s)] },
+      { name: t("rtDone"), text: t("gDoneN"), cards: [h("div.stack.close", null, line(t("callsign"), () => me.station.call), line("Third Party Integration", () => Object.keys(SERVICES).filter((k) => (k in { qrz: 1, hamqth: 1 } ? s.services[k].stored : s.services[k].ready)).map((k) => SERVICES[k]).join(", ")), line("Winlink", () => s.winlink.password && s.winlink.call))] },
+    ] : [
+      { name: t("myStation"), title: t("gHiE"), text: t("gHiN"), cards: [stationCard(s)] },
+      { name: "Transceiver", text: t("gRig"), cards: [rigCard(s, models)], keep: true },
+      { name: "Rotor", text: t("gOnly"), cards: [rotorCard(s)], keep: true },
+      { name: t("antenna"), text: t("gOnly"), cards: [antennaCard(s)], keep: true },
+      { name: t("tSnd"), text: t("gSnd"), cards: [soundCard(s), sdrCard(s)], choice: { question: t("gSpec"), yes: "SDR", no: t("gAudio"), more: h("button.b", { type: "button", disabled: true, title: t("gScu") }, "SCU-LAN10") },
+        shown() { setting = "snd"; this.cards[1].shown(); }, gone: () => spectrum.close() },
+      { name: t("rtDone"), text: t("gDoneN"), cards: [h("div.stack.close", null, line(t("callsign"), () => me.station.call), line("Transceiver", () => rig.status === "online" && rig.name), line("Rotor", () => (rotor.enabled ? rotor.name : t("none"))),
+        line(t("antenna"), () => (antenna.enabled ? antenna.name : t("none"))), line(t("sound"), () => (me.sim ? t("sim") : (s.sounds.find((d) => d.id === s.audio.device) || {}).name))),
+      h("div.stack.close", null, h("p.warn", null, t("gTx")), link("tx", t("tTx")))] },
+    ];
+    place.replaceChildren(guidePage(kit, steps, guide, finish));
+    update();
+  }).catch((err) => { place.replaceChildren(h("section.panel", null, h("p.error", null, fail(err.message)), h("div", null, h("button.b", { type: "button", onclick: () => finish() }, t("gLater"))))); });
+  return [place];
+}
+
 /** A card whose button saves and says how it went. */
 function card(title, label, action, ...content) {
   const note = h("p.note", { role: "status" });
-  return h("form.panel", { onsubmit: async (e) => {
-    e.preventDefault();
-    try { note.textContent = (await action()) || t("saved"); note.className = "note good"; }
-    catch (err) { note.textContent = fail(err.message); note.className = "note error"; }
-  } }, typeof title === "string" ? h("h1", null, title) : title, content, h("div.row", null, h("button.b.main", { type: "submit" }, label)), note);
+  const save = async () => {
+    try { note.textContent = (await action()) || t("saved"); note.className = "note good"; form.dirty = false; return true; }
+    catch (err) { note.textContent = fail(err.message); note.className = "note error"; return false; }
+  };
+  const touched = () => { form.dirty = true; };
+  const form = h("form.panel", { onsubmit: (e) => { e.preventDefault(); save(); }, oninput: touched, onchange: touched }, typeof title === "string" ? h("h1", null, title) : title, content, h("div.row", null, h("button.b.main", { type: "submit" }, label)), note);
+  form.save = save; // for the assistant, which also asks whether something was changed
+  return form;
 }
 
 const COUNTRIES = "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW".split(" ");
@@ -2021,6 +2067,18 @@ function stationCard(s) {
     timezone: h("select.i", null, options([["", t("tzAuto")], ...[...new Set(extra)].map((z) => [z, z]), ...zones.map((z) => [z, z])], v.timezone)),
     units: h("select.i", null, options([["km", t("km")], ["mi", t("mi")]], v.units)),
   };
+  f.call.addEventListener("change", async () => { // the callsign tells most of the rest
+    if (f.country.value || f.itu.value || f.cq.value || !f.call.value.trim()) return;
+    try {
+      const { country: c } = await api("GET", "call?call=" + encodeURIComponent(f.call.value.trim().toUpperCase()));
+      if (!c || f.country.value) return;
+      if (COUNTRIES.includes(c.code)) f.country.value = c.code;
+      f.itu.value = c.itu || "";
+      f.cq.value = c.cq || "";
+      const region = { EU: 1, AF: 1, NA: 2, SA: 2 }[c.cont]; // elsewhere the borders run through the continents
+      if (region && !f.iaru.value) f.iaru.value = region;
+    } catch { /* he can choose himself */ }
+  });
   const where = h("p");
   const place = () => {
     const c = coordinates(f.locator.value.trim()), show = (n, plus, minus) => `${Math.abs(n).toLocaleString(lang, { minimumFractionDigits: c.digits, maximumFractionDigits: c.digits })}° ${n < 0 ? minus : plus}`;
@@ -2043,13 +2101,14 @@ function stationCard(s) {
 /** The same for a user of a club station: the place belongs to the station, call and name are his own. */
 function operatorCard(s) {
   const text = (value, attrs) => h("input.i", { value: value ?? "", maxlength: 60, autocomplete: "off", ...attrs });
-  const f = { call: text(s.operator.call, { autocapitalize: "characters", maxlength: 20 }), name: text(s.operator.name) };
+  const f = { call: text(s.operator.call, { autocapitalize: "characters", maxlength: 20 }), name: text(s.operator.name), email: text(s.operator.email, { type: "email" }) };
   return card(t("sMe"), t("save"), async () => {
-    me.station = s.operator = await api("PUT", "operator", { call: f.call.value, name: f.name.value });
+    me.station = s.operator = await api("PUT", "operator", { call: f.call.value, name: f.name.value, email: f.email.value });
     f.call.value = s.operator.call;
     f.name.value = s.operator.name;
+    f.email.value = s.operator.email;
     update();
-  }, h("div.fields", null, field(t("callsign"), f.call), field(t("name"), f.name)));
+  }, h("div.fields", null, field(t("callsign"), f.call), field(t("name"), f.name), field(t("tpMail"), f.email)), h("p", null, t("gMail")));
 }
 
 function clubCards(s) {
@@ -2077,7 +2136,7 @@ function clubCards(s) {
   };
   const show = (club) => {
     s.club = club;
-    people.hidden = now.hidden = post.hidden = !club.on;
+    people.hidden = now.hidden = !club.on;
     list.replaceChildren(...club.users.map((user) => h("div.row.apart", null,
       h("div", null, h("strong", null, user.name), user.admin && h("span.tag.boss", null, "Admin"), h("div.quiet", null, [t({ own: "lOwn", both: "lBoth", club: "lClub" }[user.log]), `${t("acT")}: ${t(places[user.access])}`, user.email].filter(Boolean).join(", "))), h("div.row", null,
         h("button.b.small", { type: "button", "aria-label": `${t("edit")}: ${user.name}`, onclick: () => { edit(user); email.focus(); } }, t("edit")),
@@ -2092,7 +2151,7 @@ function clubCards(s) {
     show(await api("POST", "users", { name: name.value, email: email.value, log: books.value, access: place.value, admin: boss.checked, password: one.value }));
     edit();
   }, list, h("div.fields", null, field(t("tpUser"), name), field(t("tpMail"), email), field(t("logbook"), books), field(t("acT"), place)), h("p", null, t("usrN")), h("p", null, t("acN")), h("label.row", null, boss, t("usrBoss")),
-  h("div.fields", null, field(t("pwNew"), visible(one)), field(t("pwAgain"), visible(two))), h("p", null, t("usrKeep")));
+  h("div.fields", null, field(t("pwNew"), visible(one)), field(t("pwAgain"), visible(two))), h("p", null, t("usrKeep")), h("p", null, t("mailW")));
   people.querySelector("[type=submit]").after(h("button.b", { type: "button", onclick: () => edit() }, t("clear")));
   edit();
 
@@ -2104,17 +2163,6 @@ function clubCards(s) {
   });
   const now = h("section.panel", null, h("h2", null, t("nowOn")), who, h("div", null, stop));
 
-  const m = s.mail, host = text(m.host, { placeholder: "smtp.example.org" }), port = h("input.i", { type: "number", value: m.port, min: 1, max: 65535 });
-  const security = h("select.i", { onchange: () => { port.value = security.value === "tls" ? 465 : 587; } }, options([["tls", "SSL/TLS"], ["starttls", "STARTTLS"]], m.security));
-  const login = text(m.user), secret = h("input.i", { type: "password", autocomplete: "new-password", placeholder: m.stored ? t("tpKept") : "" }), sender = text(m.sender, { type: "email" });
-  const post = card(h("h2", null, t("mailT")), t("mailTest"), async () => {
-    s.mail = await api("PUT", "mail", { host: host.value, port: port.value, security: security.value, user: login.value, password: secret.value, sender: sender.value, lang });
-    secret.value = "";
-    secret.placeholder = s.mail.stored ? t("tpKept") : "";
-    return s.mail.host ? `${t("mailOk")} ${s.mail.sender}` : t("saved");
-  }, h("p", null, t("mailN")), h("div.fields", null, field(t("mailHost"), host), field(t("mailSec"), security), field("Port", port)),
-  h("div.fields", null, field(t("tpUser"), login), field(t("pw"), visible(secret)), field(t("mailFrom"), sender)));
-
   const main = card(t("users"), t("save"), async () => {
     const before = s.club, club = await api("PUT", "club", { on: on.checked, minutes: limit.value, pause: pause.value, call: call.value });
     call.value = club.call;
@@ -2123,7 +2171,22 @@ function clubCards(s) {
     if (club.on !== before.on || club.call !== before.call) { me = await api("GET", "me"); draw(); }
   }, h("label.row", null, on, t("clubOn")), rest);
   show(c);
-  return h("div.stack", null, main, now, people, post);
+  return h("div.stack", null, main, now, people);
+}
+
+/** The mail server, for forgotten passwords. */
+function mailCard(s) {
+  const text = (value, attrs) => h("input.i", { value: value || "", maxlength: 200, autocomplete: "off", autocapitalize: "none", spellcheck: "false", ...attrs });
+  const m = s.mail, host = text(m.host, { placeholder: "smtp.example.org" }), port = h("input.i", { type: "number", value: m.port, min: 1, max: 65535 });
+  const security = h("select.i", { onchange: () => { port.value = security.value === "tls" ? 465 : 587; } }, options([["tls", "SSL/TLS"], ["starttls", "STARTTLS"]], m.security));
+  const login = text(m.user), secret = h("input.i", { type: "password", autocomplete: "new-password", placeholder: m.stored ? t("tpKept") : "" }), sender = text(m.sender, { type: "email" });
+  return card(h("h2", null, t("mailT")), t("mailTest"), async () => {
+    s.mail = await api("PUT", "mail", { host: host.value, port: port.value, security: security.value, user: login.value, password: secret.value, sender: sender.value, lang });
+    secret.value = "";
+    secret.placeholder = s.mail.stored ? t("tpKept") : "";
+    return s.mail.host ? `${t("mailOk")} ${s.mail.sender}` : t("saved");
+  }, h("p", null, t("mailN")), h("div.fields", null, field(t("mailHost"), host), field(t("mailSec"), security), field("Port", port)),
+  h("div.fields", null, field(t("tpUser"), login), field(t("pw"), visible(secret)), field(t("mailFrom"), sender)));
 }
 
 /** The direction buttons, for every user of his own. */
@@ -2149,7 +2212,8 @@ function portPicker(ports, current) {
   const address = h("input.i", { value: free ? current : "", placeholder: "/dev/ttyUSB0, 192.168.1.20:4532", autocomplete: "off" }), other = field(t("addr"), address);
   const pick = h("select.i", { onchange: () => { other.hidden = pick.value !== "?"; } }, options([["", t("choose")], ...ports.map((p) => [p.id, p.name]), ["?", t("other")]], free ? "?" : current));
   other.hidden = !free;
-  return { box: [field(t("port"), pick), other], value: () => (pick.value === "?" ? address.value.trim() : pick.value) };
+  return { box: [field(t("port"), pick), other], value: () => (pick.value === "?" ? address.value.trim() : pick.value),
+    set: (id, name) => { if (![...pick.options].some((o) => o.value === id)) pick.append(h("option", { value: id }, name)); pick.value = id; other.hidden = true; } };
 }
 const stateLine = (device, name) => {
   const status = h("p");
@@ -2171,7 +2235,7 @@ function rotorCard(s) {
     h("div.fields", null, field(t("stopAt") + " (°)", stop), field(t("offs") + " (°)", offset), field(t("beam") + " (°)", beam)), h("p", null, t("rotStopN")));
   return card("Rotor", t("saveCon"), async () => {
     s.rotor = await api("PUT", "rotor", { enabled: on.checked, model: Number(model.value), port: port.value(), baud: Number(baud.value), stop: stop.value, offset: offset.value, beam: beam.value });
-  }, h("p", null, t("showN")), h("label.row", null, on, t("hasRotor")), rest, stateLine(rotor, () => rotor.name));
+  }, h("p.again", null, t("showN")), h("label.row.ask", null, on, t("hasRotor")), rest, stateLine(rotor, () => rotor.name));
 }
 
 function antennaCard(s) {
@@ -2184,7 +2248,7 @@ function antennaCard(s) {
   const rest = h("div.stack.close", { hidden: !c.enabled }, h("div.fields", null, field(t("antCtl"), maker), field(t("antT"), range), field(t("step"), step)), h("div.fields", null, port.box), hint, upright, me.sim && h("p", null, `${t("antSim")} ${t("simP")}`), h("p", null, t("antN")));
   return card(t("antenna"), t("saveCon"), async () => {
     s.antenna = await api("PUT", "antenna", { enabled: on.checked, ctl: maker.value, vert: vertical.checked, range: range.value, step: Number(step.value), port: port.value() });
-  }, h("p", null, t("showN")), h("label.row", null, on, t("hasUb")), rest, stateLine(antenna, () => antenna.model));
+  }, h("p.again", null, t("showN")), h("label.row.ask", null, on, t("hasUb")), rest, stateLine(antenna, () => antenna.model));
 }
 
 function rigCard(s, models) {
@@ -2209,10 +2273,27 @@ function rigCard(s, models) {
   };
   const port = portPicker(s.ports, s.rig.port);
   if (now.id) fill(now.id);
-  return card("Transceiver", t("saveCon"), async () => {
-    await api("PUT", "rig", { model: Number(model.value), port: port.value(), baud: Number(baud.value) || 0, civ: icom() ? civ.value : "" });
-  }, h("p", null, `${models.length} ${t("models")}`), h("div.two", null, field(t("maker"), maker), field(t("model"), model)), port.box, h("p", null, t("portN")), h("div.two", null, field(t("baud"), baud), civBox), me.sim && h("p", null, `${t("simN")} ${t("simP")}`), status,
-  h("div", null, h("button.b", { type: "button", onclick: () => draw() }, t("refresh"))));
+  const found = h("p", { role: "status", hidden: true });
+  const search = h("button.b", { type: "button", onclick: async () => {
+    search.disabled = true;
+    found.hidden = false;
+    found.className = "";
+    found.textContent = t("fndRun");
+    try {
+      const f = await api("POST", "rig/find", { model: Number(model.value), civ: icom() ? civ.value : "" });
+      port.set(f.port, f.name);
+      if (![...baud.options].some((o) => o.value === String(f.baud))) baud.append(h("option", { value: f.baud }, f.baud));
+      baud.value = f.baud;
+      if (await box.save()) { found.className = "good"; found.textContent = `✓ ${t("fndOk")} ${f.name}, ${f.baud} Baud, ${(f.freq / 1000).toLocaleString(lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kHz`; }
+    } catch (err) { found.className = "error"; found.textContent = fail(err.message); }
+    search.disabled = false;
+  } }, t("fnd"));
+  const box = card("Transceiver", t("saveCon"), async () => {
+    s.rig = await api("PUT", "rig", { model: Number(model.value), port: port.value(), baud: Number(baud.value) || 0, civ: icom() ? civ.value : "" });
+  }, h("p", null, `${models.length} ${t("models")}`), h("div.two", null, field(t("maker"), maker), field(t("model"), model)), h("div.row", null, search, found), h("p.quiet", null, t("fndN")), port.box, h("p", null, t("portN")), h("div.two", null, field(t("baud"), baud), civBox), me.sim && h("p", null, `${t("simN")} ${t("simP")}`), status,
+  h("div.again", null, h("button.b", { type: "button", onclick: () => draw() }, t("refresh"))));
+  box.ready = () => !!port.value(); // without a port there is nothing to connect
+  return box;
 }
 
 function soundCard(s) {
@@ -2234,7 +2315,9 @@ function soundCard(s) {
   const missing = s.audio.device && !s.sounds.some((d) => d.id === s.audio.device) ? [[s.audio.device, s.audio.device]] : [];
   const guess = s.audio.device || (s.sounds.find((d) => /codec/i.test(d.name)) || {}).id || "";
   const pick = h("select.i", null, options([["", t("choose")], ...missing, ...s.sounds.map((d) => [d.id, d.name])], guess));
-  return card(t("sound"), t("save"), async () => { await api("PUT", "audio", { device: pick.value }); s.audio.device = pick.value; update(); }, field(t("sound"), pick), me.sim ? h("p", null, `${t("simA")} ${t("simP")}`) : [h("p", null, t("soundN")), h("p", null, t("rigNote"))], meter);
+  const box = card(t("sound"), t("save"), async () => { await api("PUT", "audio", { device: pick.value }); s.audio.device = pick.value; update(); }, field(t("sound"), pick), me.sim ? h("p", null, `${t("simA")} ${t("simP")}`) : [h("p", null, t("soundN")), h("p", null, t("rigNote"))], meter);
+  box.dirty = guess !== s.audio.device;
+  return box;
 }
 
 function txCard(s) {
@@ -2342,7 +2425,7 @@ function sdrCard(s) {
     s.sdr = Object.assign(c, await api("PUT", "sdr", { enabled: on.checked, device: net ? "rtl_tcp=" + address.value.trim() : pick.value, name: net ? "rtl_tcp " + address.value.trim() : chosen?.textContent || "",
       tap: tap.value, offset: offset.value, if_freq: middle.value, flip: flip.checked, direct: direct.checked, gain: auto.checked ? -1 : Number(gain.value), antenna: port.value || c.antenna }));
     show();
-  }, h("label.row", null, on, t("sdrOn")), rest);
+  }, h("label.row.ask", null, on, t("sdrOn")), rest);
   // A small picture right here shows whether everything is right.
   const show = () => {
     preview.replaceChildren();
@@ -2525,7 +2608,8 @@ function packageCard() {
 }
 
 /** The computer: load, updates, restart, power off, terminal. */
-function systemCards(system) {
+function systemCards(s) {
+  const system = s.system;
   const note = h("p.note", { role: "status" });
   const ask = (action, key) => h("button.b", { type: "button", onclick: async () => {
     if (!confirm(t(key + "Q"))) return;
@@ -2533,9 +2617,9 @@ function systemCards(system) {
     catch (err) { note.className = "note error"; note.textContent = fail(err.message); }
   } }, t(key));
   const head = h("section.panel", null, h("h1", null, "SYSTEM"), h("p", null, system.name), !system.installed && h("p", null, t("sysMac")));
-  if (!system.installed) return h("div.stack", null, head, updateCard(), exportCard(), importCard()); // the rest needs what install.sh sets up
+  if (!system.installed) return h("div.stack", null, head, updateCard(), mailCard(s), exportCard(), importCard()); // the rest needs what install.sh sets up
   const packages = packageCard();
-  return h("div.stack", null, head, loadCard(packages.show), h("div.cols", null, updateCard(), packages.box), h("div.cols", null, exportCard(), importCard()),
+  return h("div.stack", null, head, loadCard(packages.show), h("div.cols", null, updateCard(), packages.box), mailCard(s), h("div.cols", null, exportCard(), importCard()),
     h("section.panel", null, h("h2", null, t("sysPower")), h("div.row", null, ask("reboot", "sysBoot"), ask("poweroff", "sysOff")), h("p", null, t("sysOffN")), note),
     h("section.panel", null, h("h2", null, "Terminal"), h("p", null, t("sysTermN")), system.terminal ? null : h("p.warn", null, t("e_sys_no")),
       h("div", null, h("a.b" + (system.terminal ? ".main" : ""), { href: "/terminal#" + lang, target: "_blank", rel: "noopener" }, t("sysTerm")))));

@@ -195,6 +195,28 @@ table.short th, table.short td { padding: 6px 8px; }
 td:first-child { white-space: nowrap; }
 
 .stack.close { gap: 10px; }
+.guide { display: grid; grid-template-columns: 230px minmax(0, 1fr); padding: 0 !important; overflow: hidden; width: min(1120px, 100%); margin: 0 auto; box-sizing: border-box; gap: 0 !important; }
+.guide ol { list-style: none; margin: 0; padding: 20px 10px; background: var(--raised); display: flex; flex-direction: column; gap: 4px; }
+.guide li button { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 8px; border-radius: 6px; cursor: pointer; color: var(--quiet); }
+.guide li button:focus-visible { outline: 2px solid var(--accent); }
+.guide li i { flex: none; width: 26px; height: 26px; display: grid; place-items: center; box-sizing: border-box; border: 1px solid var(--field-line); border-radius: 50%; font-style: normal; font-size: 13px; }
+.guide li.now button { color: var(--text); font-weight: 700; }
+.guide li.now i { background: #ffae42; border-color: #ffae42; color: #15191d; }
+.guide li.done i { background: #237a45; border-color: #237a45; color: #fff; }
+.gstep { min-width: 0; min-height: 480px; padding: 24px 28px; display: flex; flex-direction: column; gap: 16px; }
+.gstep h1 { outline: 0; }
+.gstep .panel { padding: 0; background: none; box-shadow: none; border: 0; }
+.gstep form + form { border-top: 1px solid var(--line); padding-top: 16px; border-radius: 0; }
+.gstep .again { display: none; }
+.gfoot { margin-top: auto; padding-top: 16px; display: flex; flex-wrap: wrap; gap: 8px; }
+.gfoot span { flex: 1; }
+.asks { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; }
+@media (max-width: 860px) {
+  .guide { grid-template-columns: minmax(0, 1fr); }
+  .guide ol { flex-direction: row; padding: 8px; justify-content: space-between; }
+  .guide li:not(.now) button span { display: none; }
+  .gstep { padding: 16px; }
+}
 .dial { display: block; width: min(100%, 190px); margin: 0 auto; cursor: crosshair; }
 .ring { fill: var(--ground); stroke: var(--field-line); stroke-width: 1.5; }
 .mark { stroke: var(--field-line); stroke-width: 1.5; }

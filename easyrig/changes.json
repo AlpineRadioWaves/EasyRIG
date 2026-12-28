@@ -1,5 +1,101 @@
 [
   {
+    "version": "0.35.0",
+    "date": "2026-12-28",
+    "notes": {
+      "de": [
+        "Ein Assistent führt bei der ersten Anmeldung durch die Einrichtung, auch später zu starten unter „Meine Station“",
+        "Der Anschluss des Transceivers wird auf Knopfdruck gefunden",
+        "Der Mailserver (SMTP) steht jetzt unter SYSTEM"
+      ],
+      "en": [
+        "An assistant guides through the setup at the first login, it can be started again under “My station”",
+        "The port of the radio is found at the press of a button",
+        "The mail server (SMTP) is now under SYSTEM"
+      ],
+      "fr": [
+        "Un assistant guide la configuration à la première connexion, à relancer sous « Ma station »",
+        "Le port de l’appareil se trouve d’un simple clic",
+        "Le serveur de messagerie (SMTP) est maintenant sous SYSTEM"
+      ],
+      "es": [
+        "Un asistente guía la configuración en el primer inicio de sesión, se puede reiniciar en «Mi estación»",
+        "El puerto del equipo se encuentra pulsando un botón",
+        "El servidor de correo (SMTP) está ahora en SYSTEM"
+      ],
+      "pt": [
+        "Um assistente guia a configuração no primeiro início de sessão, pode ser reiniciado em «A minha estação»",
+        "A porta do rádio é encontrada com um botão",
+        "O servidor de e-mail (SMTP) está agora em SYSTEM"
+      ],
+      "it": [
+        "Un assistente guida nella configurazione al primo accesso, si riavvia sotto «La mia stazione»",
+        "La porta della radio si trova premendo un pulsante",
+        "Il server di posta (SMTP) è ora sotto SYSTEM"
+      ],
+      "nl": [
+        "Een assistent leidt bij de eerste aanmelding door de installatie, opnieuw te starten onder ‘Mijn station’",
+        "De poort van de transceiver wordt met één knop gevonden",
+        "De mailserver (SMTP) staat nu onder SYSTEM"
+      ],
+      "da": [
+        "En assistent fører gennem opsætningen ved første login og kan startes igen under »Min station«",
+        "Radioens port findes med et tryk på en knap",
+        "Mailserveren (SMTP) findes nu under SYSTEM"
+      ],
+      "sv": [
+        "En guide leder genom inställningarna vid första inloggningen och kan startas igen under ”Min station”",
+        "Radions port hittas med en knapptryckning",
+        "E-postservern (SMTP) finns nu under SYSTEM"
+      ],
+      "nb": [
+        "En veiviser leder gjennom oppsettet ved første innlogging og kan startes igjen under «Min stasjon»",
+        "Radioens port finnes med ett trykk",
+        "E-postserveren (SMTP) ligger nå under SYSTEM"
+      ],
+      "cs": [
+        "Při prvním přihlášení provede nastavením průvodce, znovu ho spustíte v části „Moje stanice“",
+        "Port zařízení se najde stiskem tlačítka",
+        "Poštovní server (SMTP) je nyní pod SYSTEM"
+      ],
+      "pl": [
+        "Przy pierwszym logowaniu asystent prowadzi przez konfigurację, można go uruchomić ponownie w „Moja stacja”",
+        "Port urządzenia znajduje się jednym przyciskiem",
+        "Serwer poczty (SMTP) jest teraz w SYSTEM"
+      ],
+      "hr": [
+        "Čarobnjak pri prvoj prijavi vodi kroz postavljanje, može se ponovno pokrenuti pod „Moja postaja”",
+        "Priključak uređaja pronalazi se pritiskom na gumb",
+        "Poslužitelj e-pošte (SMTP) sada je pod SYSTEM"
+      ],
+      "hu": [
+        "Az első bejelentkezéskor varázsló vezet végig a beállításon, a „Saját állomás” alatt újraindítható",
+        "A készülék portja egy gombnyomással megtalálható",
+        "A levelezőszerver (SMTP) most a SYSTEM alatt van"
+      ],
+      "ru": [
+        "При первом входе мастер проводит через настройку, его можно снова запустить в разделе «Моя станция»",
+        "Порт трансивера находится нажатием кнопки",
+        "Почтовый сервер (SMTP) теперь в разделе SYSTEM"
+      ],
+      "zh": [
+        "首次登录时由向导引导完成设置，也可在“我的电台”下重新启动",
+        "一键查找电台端口",
+        "邮件服务器 (SMTP) 现位于 SYSTEM 下"
+      ],
+      "ja": [
+        "初回ログイン時にアシスタントが設定を案内。「自局」から再開も可能",
+        "無線機のポートをボタン一つで検出",
+        "メールサーバー (SMTP) は SYSTEM に移動"
+      ],
+      "ko": [
+        "처음 로그인할 때 도우미가 설정을 안내하며 ‘내 무선국’에서 다시 시작할 수 있음",
+        "버튼 하나로 무전기 포트 찾기",
+        "메일 서버(SMTP)는 이제 SYSTEM에 있음"
+      ]
+    }
+  },
+  {
     "version": "0.34.0",
     "date": "2026-12-28",
     "notes": {

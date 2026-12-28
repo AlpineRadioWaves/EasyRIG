@@ -32,6 +32,7 @@ DEFAULTS = {
     "winlink": {"call": "", "password": "", "folders": [], "contacts": [], "stations": {}, "number": 1},
     "modems": {"telnet": {"enabled": True}, "pactor": {"enabled": False, "model": "", "port": "", "baud": 57600, "level": 3, "psk": 140, "fsk": 60}, "packet": {"enabled": False, "speed": 1200, "level": 25, "delay": 300}, "varahf": {"enabled": False, "drive": -10, "licence": False}, "varafm": {"enabled": False, "drive": -10, "licence": False}},
     "targets": [],
+    "guided": False,  # has the assistant been finished or put off?
     "auth": {},
     "remembered": {},
     "club": {"on": False, "minutes": 60, "pause": 15, "call": "", "users": []},
@@ -54,6 +55,8 @@ class Config:
                     self.data[key].update(value)
                 else:
                     self.data[key] = value
+            if "guided" not in stored:  # in use since before there was an assistant
+                self.data["guided"] = bool(stored.get("auth")) or not setup
         if setup and not self.data["auth"] and not self.data["setup_code"]:
             # Whoever sets the first password must know this code.
             self.data["setup_code"] = "%06d" % secrets.randbelow(1_000_000)

@@ -112,6 +112,7 @@ def parse_caps(text):
         "free": sorted(set(free)),
         "bands": bands,
         "baud": int(speed.group(2)) if speed else 0,
+        "slow": int(speed.group(1)) if speed else 0,
     }
 
 
