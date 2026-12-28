@@ -226,18 +226,34 @@ function tabs() {
     ["xota", "xOTA"], ["weather", t("wx")], ["log", t("logbook")], ["settings", t("settings")], ["about", "ABOUT"]];
 }
 
-let voice = null; // the mode for voice before CW, and its band
-/** Between PHONE and CW the radio changes, too. Only when somebody opens the page, and never while something transmits. */
+let spotAt = 0, spotPage = ""; // the frequency that was taken from a spot, and the page that suits it
+const PAGE_OF = { station: "phone", cw: "cw", digital: "ft", psk: "psk", rtty: "rtty" };
+/** The radio follows the page: mode and frequency. Only when somebody opens it, and never while something transmits. */
 function suitMode(id) {
-  const morse = ["CW", "CWR"].includes(rig.mode), has = (m) => rig.caps?.modes.includes(m);
-  if (rig.status !== "online" || rig.ptt || tx.on || cw.on || cw.sending) return;
-  if (id === "cw" && VOICE.includes(rig.mode) && has("CW")) {
-    voice = { mode: rig.mode, band: rig.band };
-    command({ cmd: "mode", value: "CW" });
-  } else if (id === "station" && morse) {
-    const usual = rig.freq < 1e7 && rig.band !== "60 m" ? "LSB" : "USB", mode = voice && voice.band === rig.band ? voice.mode : usual;
-    if (has(mode)) command({ cmd: "mode", value: mode });
-  }
+  if (!PAGE_OF[id] || rig.status !== "online" || rig.ptt || tx.on || cw.on || cw.sending) return;
+  command({ dev: "place", cmd: PAGE_OF[id], stay: id === spotPage && Math.abs(rig.freq - spotAt) < 20 });
+}
+const placeBand = (page) => (band) => command({ dev: "place", cmd: page, band });
+
+/** Silence without stopping what is received, or the first switching on; browsers only allow sound after a click. */
+function soundButton() {
+  const icon = (...paths) => g("svg", { viewBox: "0 0 24 24", width: 20, height: 20, fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, ...paths.map((d) => g("path", { d })));
+  const button = h("button.b.theme.sound", { type: "button", role: "switch", onclick: () => {
+    if (receiver.on) receiver.silence(!receiver.silent);
+    else receiver.start().catch(() => { receiver.stop(); say(fail("other")); });
+    update();
+  } });
+  let drawn = null;
+  live.push(() => {
+    const on = receiver.on && !receiver.silent;
+    if (on === drawn) return;
+    drawn = on;
+    button.title = t(on ? "sndOff" : "sndOn");
+    button.setAttribute("aria-label", t("sndName"));
+    button.setAttribute("aria-checked", String(on));
+    button.replaceChildren(icon("M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z", ...(on ? ["M15.5 9a4.2 4.2 0 0 1 0 6", "M18 6.5a8 8 0 0 1 0 11"] : ["M16 9.5l5 5M21 9.5l-5 5"])));
+  });
+  return button;
 }
 
 /** An own list, because the one of the system may open upwards. This one always opens downwards. */
@@ -349,7 +365,7 @@ function draw() {
   live.push(() => { lost.hidden = connected; });
   const top = h("header", null, h("div.brand", null, "Easy", h("span", null, "RIG")),
       h("nav", { hidden: tab === "guide" }, tabs().map(([id, name]) => h("button", { type: "button", "aria-current": tab === id ? "page" : null, onclick: () => { if (tab !== id) suitMode(id); tab = id; draw(); } }, name))),
-      h("div.status", null, me.sim && h("span.tag", null, t("sim")), status, h("span.who", null, `${t("inAs")} `, h("strong", null, me.user)), time, themeButton(), picker, out));
+      h("div.status", null, me.sim && h("span.tag", null, t("sim")), status, h("span.who", { title: `${t("inAs")} ${me.user}` }, h("span", null, `${t("inAs")} `), h("strong", null, me.user)), time, soundButton(), themeButton(), picker, out));
   app.replaceChildren(top, lost,
     h("div.page", null, ...pages[tab]()));
   topRow.disconnect();
@@ -931,7 +947,7 @@ function stationPage() {
 function morsePage() {
   const page = cwPage({ h, t, api, fail, store, rig, tx, cw, me, press, knob, command, powerKnob, txLeft, draft: () => draft, mine: () => logNow().call || me.station.call || "", live: (f) => live.push(f), update, options, field, here: () => tab === "cw" && me.login,
     note: () => (messageOf === "cw" ? message : ""), goSettings: () => { tab = "settings"; setting = "tx"; draw(); } });
-  return [h("main", null, rigPanel(null, null, page.knobs), h("div.cwpair", null, receivePanel(), page.panel), logPanels()), side()];
+  return [h("main", null, rigPanel(placeBand("cw"), null, page.knobs), h("div.cwpair", null, receivePanel(), page.panel), logPanels()), side()];
 }
 
 function audioView() {
@@ -1069,8 +1085,10 @@ function rotorPanel() {
   const turn = (deg) => command({ dev: "rotor", cmd: "turn", value: deg });
   dial.addEventListener("click", (e) => {
     const box = dial.getBoundingClientRect(), x = e.clientX - box.left - box.width / 2, y = e.clientY - box.top - box.height / 2;
-    input.value = (Math.round(Math.atan2(x, -y) * 180 / Math.PI) + 360) % 360;
-    input.focus();
+    if (Math.hypot(x, y) < box.width * 0.06) return; // the middle has no direction
+    const deg = (Math.round(Math.atan2(x, -y) * 180 / Math.PI) + 360) % 360;
+    input.value = "";
+    turn(deg);
   });
   const go = () => {
     const text = input.value.trim().replace("°", "").replace(",", "."), there = coordinates(text), deg = Number(text);
@@ -1082,9 +1100,14 @@ function rotorPanel() {
     h("div.places", null, targets(home).map(({ name, heading }) => h("button.b", { type: "button", title: heading + "°", onclick: () => turn(heading) }, name))),
     h("form.go", { onsubmit: (e) => { e.preventDefault(); go(); } }, field(t("degLoc"), input), h("button.b", { type: "submit" }, t("turn")),
       h("button.b.halt", { type: "button", onclick: () => command({ dev: "rotor", cmd: "stop" }) }, t("stop"))));
+  // Like the road sign; it is only there when a position has been set.
+  const park = h("button.park", { type: "button", hidden: true, onclick: () => turn(rotor.park) }, g("svg", { viewBox: "0 0 24 24", width: 26, height: 26, "aria-hidden": "true" },
+    g("rect", { x: 1, y: 1, width: 22, height: 22, rx: 4, fill: "#1c5fc4", stroke: "#fff", "stroke-width": 1.5 }), g("path", { d: "M9 18.5V6h4.2a3.7 3.7 0 0 1 0 7.4H9", fill: "none", stroke: "#fff", "stroke-width": 2.8 })));
   let drawn = "";
   live.push(() => {
     const online = rotor.status === "online";
+    park.hidden = !online || typeof rotor.park !== "number";
+    park.title = `${t("rotPark")}: ${rotor.park}°`;
     body.hidden = !online;
     off.hidden = online;
     if (!online) { off.textContent = reasonOf(rotor); at.textContent = ""; return; }
@@ -1099,7 +1122,7 @@ function rotorPanel() {
     aim.replaceChildren(...(rotor.target === null ? [] : [line(rotor.target, 0, 74, { class: "aim" })]));
     stop.replaceChildren(line(rotor.stop, 70, 82, { class: "end" }));
   });
-  return h("section.panel.tight", { "aria-label": "Rotor" }, h("div.row.apart", null, h("h2", null, "Rotor"), at), off, body, panelNote("rotor"));
+  return h("section.panel.tight", { "aria-label": "Rotor" }, h("div.row.apart", null, h("div.row", null, h("h2", null, "Rotor"), park), at), off, body, panelNote("rotor"));
 }
 
 function antennaPanel() {
@@ -1379,7 +1402,9 @@ const spotKhz = (s) => s.khz.toLocaleString(lang, { minimumFractionDigits: 1, ma
 /** Tune to a spot and prepare the log entry. */
 function takeSpot(s, more, note) {
   if (rig.status !== "online" || rig.ptt) { say(t(rig.ptt ? "e_transmitting" : "e_offline")); return; }
-  command({ cmd: "freq", value: Math.round(s.khz * 1000) });
+  spotAt = Math.round(s.khz * 1000);
+  spotPage = s.mode === "CW" ? "cw" : ["PHONE", "SSB", "AM", "FM"].includes(s.mode) ? "station" : s.mode === "RTTY" ? "rtty" : /^FT/.test(s.mode) ? "digital" : /PSK/.test(s.mode) ? "psk" : "";
+  command({ cmd: "freq", value: spotAt });
   const mode = spotMode(s);
   if (mode && mode !== rig.mode) command({ cmd: "mode", value: mode });
   draft = { call: s.call, ...more };
@@ -1898,7 +1923,7 @@ function talkTab(id, state, build, more) {
     here: () => tab === id && me.login, note: () => (messageOf === id ? message : ""), ...more });
   const aside = side();
   aside.append(levelPanel(() => state.on, () => state.sending, id === "psk"));
-  return [h("main", null, rigPanel(null, null, page.knobs), page.top, page.under, logPanels()), aside];
+  return [h("main", null, rigPanel(placeBand(id), null, page.knobs), page.top, page.under, logPanels()), aside];
 }
 const rttyTab = () => talkTab("rtty", rtty, rttyPage, { onText: (f) => { rttyText = f; } });
 const pskTab = () => talkTab("psk", psk, pskPage, { onText: (f) => { pskText = f; }, onNews: (f) => { pskNews = f; } });
@@ -2254,12 +2279,12 @@ function rotorCard(s) {
   const maker = h("select.i", { onchange: () => fill() }, options(makers.map((m) => [m, m]), now.maker));
   fill(now.id);
   const port = portPicker(s.ports, c.port), baud = h("select.i", null, options([[0, t("auto")], ...[600, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 460800].map((b) => [b, b])], c.baud));
-  const stop = number(c.stop, 0, 359), offset = number(c.offset, -180, 180), beam = number(c.beam, 10, 180);
+  const stop = number(c.stop, 0, 359), offset = number(c.offset, -180, 180), beam = number(c.beam, 10, 180), park = number(c.park ?? "", 0, 360);
   const rest = h("div.stack.close", { hidden: !c.enabled }, h("p", null, `${s.rotors.length} ${t("models")}`), h("div.fields", null, field(t("maker"), maker), field(t("proto"), model)),
     h("div.fields", null, port.box, field(t("baud"), baud)), h("p", null, t("rotNet")), me.sim && h("p", null, `${t("rotSim")} ${t("simP")}`),
-    h("div.fields", null, field(t("stopAt") + " (°)", stop), field(t("offs") + " (°)", offset), field(t("beam") + " (°)", beam)), h("p", null, t("rotStopN")));
+    h("div.fields", null, field(t("stopAt") + " (°)", stop), field(t("offs") + " (°)", offset), field(t("beam") + " (°)", beam), field(t("rotPark") + " (°)", park)), h("p", null, t("rotStopN")), h("p", null, t("rotParkN")));
   return card("Rotor", t("saveCon"), async () => {
-    s.rotor = await api("PUT", "rotor", { enabled: on.checked, model: Number(model.value), port: port.value(), baud: Number(baud.value), stop: stop.value, offset: offset.value, beam: beam.value });
+    s.rotor = await api("PUT", "rotor", { enabled: on.checked, model: Number(model.value), port: port.value(), baud: Number(baud.value), stop: stop.value, offset: offset.value, beam: beam.value, park: park.value });
   }, h("p.again", null, t("showN")), h("label.row.ask", null, on, t("hasRotor")), rest, stateLine(rotor, () => rotor.name));
 }
 
@@ -2409,9 +2434,10 @@ function sdrCard(s) {
     search.disabled = true;
     found.textContent = t("up_busy");
     try {
-      const { devices, error } = await api("GET", "sdr");
+      const { devices, error, hint } = await api("GET", "sdr");
       fill(devices);
-      found.textContent = error ? t("e_" + error) : devices.length ? "" : t("sdrNone");
+      found.className = hint ? "warn" : "";
+      found.textContent = error || hint ? t("e_" + (error || hint)) : devices.length ? "" : t("sdrNone");
     } catch (err) { found.textContent = fail(err.message); }
     search.disabled = false;
   };

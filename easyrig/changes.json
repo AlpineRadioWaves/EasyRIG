@@ -1,5 +1,137 @@
 [
   {
+    "version": "0.37.0",
+    "date": "2026-12-28",
+    "notes": {
+      "de": [
+        "Ein Klick in den Kompass dreht den Rotor sofort dorthin",
+        "PHONIE, CW, FT8 / FT4 / FT2, PSK und RTTY schalten beim Öffnen auf die passende Betriebsart und Frequenz des Bandes",
+        "Schalter zum Stummschalten rechts oben",
+        "Parkposition für den Rotor mit eigenem Schild P im Rotor-Panel",
+        "Behoben: Das Terminal beendete sich auf neuen Systemen sofort, und Linux belegte den SDRplay RSP1"
+      ],
+      "en": [
+        "A click in the compass turns the rotator there at once",
+        "PHONE, CW, FT8 / FT4 / FT2, PSK and RTTY change to the suitable mode and frequency of the band when opened",
+        "Switch to mute the sound at the top right",
+        "Parking position for the rotator with its own sign P in the rotator panel",
+        "Fixed: the terminal ended at once on new systems, and Linux occupied the SDRplay RSP1"
+      ],
+      "fr": [
+        "Un clic dans la boussole y tourne aussitôt le rotor",
+        "PHONIE, CW, FT8 / FT4 / FT2, PSK et RTTY passent à l’ouverture au mode et à la fréquence qui conviennent",
+        "Bouton pour couper le son en haut à droite",
+        "Position de repos du rotor avec son panneau P",
+        "Corrigé : le terminal se fermait aussitôt sur les systèmes récents, et Linux occupait le SDRplay RSP1"
+      ],
+      "es": [
+        "Un clic en la brújula gira el rotor allí de inmediato",
+        "FONÍA, CW, FT8 / FT4 / FT2, PSK y RTTY cambian al abrirse al modo y la frecuencia adecuados de la banda",
+        "Interruptor para silenciar arriba a la derecha",
+        "Posición de reposo del rotor con su propia señal P",
+        "Corregido: el terminal se cerraba enseguida en sistemas nuevos y Linux ocupaba el SDRplay RSP1"
+      ],
+      "pt": [
+        "Um clique na bússola roda logo o rotor para lá",
+        "FONIA, CW, FT8 / FT4 / FT2, PSK e RTTY mudam ao abrir para o modo e a frequência adequados da banda",
+        "Interruptor para silenciar em cima à direita",
+        "Posição de repouso do rotor com o seu próprio sinal P",
+        "Corrigido: o terminal fechava logo em sistemas novos e o Linux ocupava o SDRplay RSP1"
+      ],
+      "it": [
+        "Un clic nella bussola vi gira subito il rotore",
+        "FONIA, CW, FT8 / FT4 / FT2, PSK e RTTY passano all’apertura al modo e alla frequenza adatti della banda",
+        "Interruttore per disattivare l’audio in alto a destra",
+        "Posizione di parcheggio del rotore con il cartello P",
+        "Corretto: il terminale si chiudeva subito sui sistemi nuovi e Linux occupava l’SDRplay RSP1"
+      ],
+      "nl": [
+        "Een klik in het kompas draait de rotor er meteen heen",
+        "FONIE, CW, FT8 / FT4 / FT2, PSK en RTTY gaan bij het openen naar de passende mode en frequentie van de band",
+        "Schakelaar om het geluid te dempen rechtsboven",
+        "Parkeerstand voor de rotor met een eigen bord P",
+        "Opgelost: de terminal stopte meteen op nieuwe systemen en Linux hield de SDRplay RSP1 bezet"
+      ],
+      "da": [
+        "Et klik i kompasset drejer straks rotoren derhen",
+        "FONI, CW, FT8 / FT4 / FT2, PSK og RTTY skifter ved åbning til båndets passende mode og frekvens",
+        "Kontakt til at slå lyden fra øverst til højre",
+        "Parkeringsposition til rotoren med sit eget skilt P",
+        "Rettet: terminalen sluttede straks på nye systemer, og Linux optog SDRplay RSP1"
+      ],
+      "sv": [
+        "Ett klick i kompassen vrider rotorn dit direkt",
+        "FONI, CW, FT8 / FT4 / FT2, PSK och RTTY växlar vid öppning till bandets passande trafiksätt och frekvens",
+        "Knapp för att stänga av ljudet uppe till höger",
+        "Parkeringsläge för rotorn med en egen skylt P",
+        "Åtgärdat: terminalen avslutades genast på nya system, och Linux upptog SDRplay RSP1"
+      ],
+      "nb": [
+        "Et klikk i kompasset dreier rotoren dit med en gang",
+        "FONI, CW, FT8 / FT4 / FT2, PSK og RTTY bytter ved åpning til båndets passende modus og frekvens",
+        "Bryter for å dempe lyden øverst til høyre",
+        "Parkeringsposisjon for rotoren med eget skilt P",
+        "Rettet: terminalen avsluttet med en gang på nye systemer, og Linux opptok SDRplay RSP1"
+      ],
+      "cs": [
+        "Kliknutí do kompasu tam hned otočí rotátor",
+        "FONE, CW, FT8 / FT4 / FT2, PSK a RTTY při otevření přejdou na vhodný provoz a kmitočet pásma",
+        "Vypínač zvuku vpravo nahoře",
+        "Parkovací poloha rotátoru s vlastní značkou P",
+        "Opraveno: terminál se na nových systémech hned ukončil a Linux obsazoval SDRplay RSP1"
+      ],
+      "pl": [
+        "Kliknięcie w kompas od razu obraca tam rotor",
+        "FONIA, CW, FT8 / FT4 / FT2, PSK i RTTY po otwarciu przechodzą na właściwą emisję i częstotliwość pasma",
+        "Przełącznik wyciszenia w prawym górnym rogu",
+        "Pozycja parkowania rotora z własnym znakiem P",
+        "Naprawiono: terminal na nowych systemach od razu się kończył, a Linux zajmował SDRplay RSP1"
+      ],
+      "hr": [
+        "Klik na kompas odmah okreće rotator onamo",
+        "FONIJA, CW, FT8 / FT4 / FT2, PSK i RTTY pri otvaranju prelaze na prikladnu vrstu rada i frekvenciju opsega",
+        "Prekidač za isključenje zvuka gore desno",
+        "Parkirni položaj rotatora s vlastitim znakom P",
+        "Ispravljeno: terminal se na novim sustavima odmah zatvarao, a Linux je zauzimao SDRplay RSP1"
+      ],
+      "hu": [
+        "Az iránytűre kattintva a forgató azonnal odafordul",
+        "A FÓNIA, CW, FT8 / FT4 / FT2, PSK és RTTY megnyitáskor a sáv megfelelő üzemmódjára és frekvenciájára vált",
+        "Némító kapcsoló jobbra fent",
+        "Parkolóállás a forgatóhoz saját P táblával",
+        "Javítva: a terminál az új rendszereken azonnal bezárult, és a Linux lefoglalta az SDRplay RSP1-et"
+      ],
+      "ru": [
+        "Щелчок по компасу сразу поворачивает антенну туда",
+        "ТЕЛЕФОНИЯ, CW, FT8 / FT4 / FT2, PSK и RTTY при открытии включают подходящий вид связи и частоту диапазона",
+        "Выключатель звука справа вверху",
+        "Парковочное положение поворотного устройства со своим знаком P",
+        "Исправлено: терминал сразу закрывался в новых системах, а Linux занимал SDRplay RSP1"
+      ],
+      "zh": [
+        "点击罗盘立即将天线转到该方向",
+        "打开话音、CW、FT8 / FT4 / FT2、PSK 和 RTTY 时自动切换到该波段合适的模式和频率",
+        "右上角新增静音开关",
+        "旋转器停放位置，面板中有专用的 P 标志",
+        "已修复：终端在新系统上立即结束；Linux 占用 SDRplay RSP1"
+      ],
+      "ja": [
+        "コンパスをクリックするとすぐにその方向へ回転",
+        "電話、CW、FT8 / FT4 / FT2、PSK、RTTY を開くと、そのバンドに合ったモードと周波数に切り替え",
+        "右上にミュートスイッチを追加",
+        "ローテーターのパーキング位置と専用の P 標識",
+        "修正：新しいシステムでターミナルがすぐ終了する問題、Linux が SDRplay RSP1 を占有する問題"
+      ],
+      "ko": [
+        "나침반을 클릭하면 바로 그 방향으로 회전",
+        "전화, CW, FT8 / FT4 / FT2, PSK, RTTY를 열면 밴드에 맞는 모드와 주파수로 전환",
+        "오른쪽 위에 음소거 스위치 추가",
+        "로테이터 주차 위치와 전용 P 표지판",
+        "수정: 새 시스템에서 터미널이 바로 종료되던 문제, Linux가 SDRplay RSP1을 점유하던 문제"
+      ]
+    }
+  },
+  {
     "version": "0.36.1",
     "date": "2026-12-28",
     "notes": {

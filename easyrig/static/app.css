@@ -136,6 +136,7 @@ header nav button { text-transform: uppercase; }
 #app > header { column-gap: 14px; }
 #app > header nav button { padding: 0 8px; }
 #app > header .status { column-gap: 12px; }
+@media (max-width: 1950px) { .who span { display: none; } }
 .setup { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 16px; align-items: stretch; }
 .setup .side { flex: 1 1 230px; flex-wrap: nowrap; flex-direction: column; padding: 10px; gap: 2px; }
 .setup .side button { min-height: 52px; padding: 6px 14px; display: flex; flex-direction: column; justify-content: center; text-align: left; color: var(--text); }
@@ -227,6 +228,9 @@ td:first-child { white-space: nowrap; }
 .aim { stroke: var(--blue); stroke-width: 2.5; stroke-dasharray: 5 5; }
 .end { stroke: var(--bad); stroke-width: 4; }
 .hub { fill: var(--text); }
+.park { display: block; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 5px; background: none; line-height: 0; cursor: pointer; }
+.park:hover { filter: brightness(1.2); }
+.park[hidden] { display: none; }
 .places { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .places .b { padding: 0 6px; }
 .go { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; align-items: end; }

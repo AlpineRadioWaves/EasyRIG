@@ -39,7 +39,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, bands, club, cluster, cw, device, export, finder, forms, ft, ftx, hamlib, keyer, lookup, mail, mailbox, origin, packet, pactor, pat, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sdr, sdr_worker, steppir, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
+from easyrig import audio, auth, bands, club, cluster, cw, device, export, finder, forms, ft, ftx, hamlib, keyer, lookup, mail, mailbox, origin, packet, pactor, pat, places, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sdr, sdr_worker, steppir, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import app as server
 from easyrig.app import Server
 from easyrig.bands import band_of
@@ -1943,6 +1943,67 @@ class RttyTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((one.rig.state["mode"], one.rig.state["freq"]), ("PKTLSB", 14087125))
 
 
+class PlacesTest(unittest.IsolatedAsyncioTestCase):
+    """Every page of a mode brings the radio where it belongs."""
+
+    def test_tables(self):
+        for region in (1, 2, 3):
+            for band, *_ in bands.BANDS:
+                for page, mode in (("phone", ""), ("cw", ""), ("ft", "FT8"), ("ft", "FT4"), ("ft", "FT2"), ("psk", "BPSK31"), ("psk", "QPSK63"), ("rtty", "")):
+                    there = places.place(page, band, region, mode)
+                    if not there:
+                        continue
+                    self.assertLessEqual(there[1], there[0])
+                    self.assertLessEqual(there[0], there[2])
+                    # Inside what amateurs may use there, with the whole signal.
+                    radio = {"phone": "USB" if bands.BY_NAME[band][4] == "USB" else "LSB", "cw": "CW", "rtty": "PKTLSB"}.get(page, "PKTUSB")
+                    if band in bands.TX_LIMITS[region]:
+                        self.assertEqual(bands.tx_band(there[0], radio, 2700 if radio != "CW" else 150, region), band, (region, band, page, mode))
+        self.assertEqual([places.place("ft", "20 m", 1, m)[0] for m in ("FT8", "FT4", "FT2")], [14074000, 14080000, 14084000])
+        self.assertEqual([places.place("psk", "20 m", 1, m)[0] for m in ("BPSK31", "BPSK63")], [14070000, 14072000])
+        self.assertEqual([places.place("psk", "40 m", r, "BPSK31")[0] for r in (1, 2)], [7040000, 7070000])
+        self.assertIsNone(places.place("phone", "30 m"))
+
+    async def test_suit(self):
+        radio = FakeRig()
+        radio.caps["modes"] += ["CW", "PKTLSB", "AM"]
+
+        async def go(page, mode="", **more):
+            self.assertEqual(await places.suit(radio, page, 1, mode, **more), "")
+            return radio.state["freq"], radio.state["mode"]
+        radio.state.update(freq=14195000, mode="USB", band="20 m")
+        self.assertEqual(await go("phone"), (14195000, "USB"))  # already there
+        self.assertEqual(await go("cw"), (14035000, "CW"))
+        self.assertEqual(await go("phone"), (14240000, "USB"))
+        self.assertEqual(await go("ft", "FT4"), (14080000, "PKTUSB"))
+        self.assertEqual(await go("psk", "BPSK31"), (14070000, "PKTUSB"))
+        self.assertEqual(await go("rtty"), (14090000, "PKTLSB"))
+        radio.state.update(freq=14010000, mode="CW")
+        self.assertEqual(await go("cw", stay=True), (14010000, "CW"))  # a spot was chosen just before
+        radio.state.update(freq=14090000, mode="PKTUSB")
+        self.assertEqual(await go("ft", "FT8", stay=True), (14090000, "PKTUSB"))  # an expedition
+        radio.state.update(freq=14075200)
+        self.assertEqual(await go("ft", "FT8", stay=True), (14074000, "PKTUSB"))  # the frequency of the signal, not of the radio
+        radio.state.update(freq=7074000, band="40 m")
+        self.assertEqual(await go("phone"), (7130000, "LSB"))
+        radio.state.update(freq=10115000, band="30 m", mode="CW")
+        self.assertEqual(await go("phone"), (10115000, "CW"))  # there is no voice
+
+    def test_sdrplay(self):
+        """What is told when the receiver is there but its driver is not."""
+        with tempfile.TemporaryDirectory() as folder:
+            usb, library = Path(folder) / "usb" / "1-1", Path(folder) / "lib"
+            usb.mkdir(parents=True)
+            library.mkdir()
+            hint = lambda found: sdr_worker.sdrplay_hint(found, usb.parent, (library,))  # noqa: E731
+            self.assertEqual(hint([]), "")
+            (usb / "idVendor").write_text("1df7\n")
+            self.assertEqual(hint([{"id": "driver=rtlsdr,serial=1"}]), "sdr_driver")
+            (library / "libsdrplay_api.so.3.15").touch()
+            self.assertEqual(hint([]), "sdr_busy")
+            self.assertEqual(hint([{"id": "driver=sdrplay,serial=1"}]), "")
+
+
 class PskTest(RttyTest):
     """One tone that turns its phase. What it has in common with RTTY is tested the same way."""
 
@@ -2894,6 +2955,11 @@ class DeviceTest(unittest.IsolatedAsyncioTestCase):
         rotors = hamlib.devices()["rotors"]
         good = rotor.check_settings({"enabled": True, "model": 601, "port": "/dev/ttyUSB1", "stop": "180", "beam": 60}, rotors, False)
         self.assertEqual((good["name"], good["stop"]), ("GS-232A", 180))
+        self.assertIsNone(good["park"])
+        for park, kept in (("", None), ("0", 0), ("90", 90), (360, 0)):
+            self.assertEqual(rotor.check_settings({"enabled": True, "model": 601, "port": "/dev/ttyUSB1", "beam": 60, "park": park}, rotors, False)["park"], kept)
+        with self.assertRaises(ValueError):
+            rotor.check_settings({"enabled": True, "model": 601, "port": "/dev/ttyUSB1", "beam": 60, "park": 400}, rotors, False)
         for bad in ({"model": 1}, {"model": 601, "port": ""}, {"model": 601, "port": "/etc/x", "beam": 60}, {"model": 601, "port": "/dev/x", "beam": 0}):
             with self.assertRaises(ValueError):
                 rotor.check_settings({"enabled": True, **bad}, rotors, False)
@@ -3645,6 +3711,28 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("<TIME_ON:6>" + time.strftime("%H%M%S", time.gmtime(began)), text)
         async with self.http.get(self.base + "/api/worked") as r:
             self.assertEqual(await r.json(), {"countries": ["Spain"], "calls": ["EA4QZT 20 m FT2"], "places": {"Spain": ["20 m", "DIGI"]}})
+
+    def test_terminal_hangs_up(self):
+        """The login of Debian 13 closes the line at its start and opens it again; that is not the end."""
+        script = ("import os,time; n=os.ttyname(0); [os.close(f) for f in (0,1,2)]; time.sleep(0.6); f=os.open(n,os.O_RDWR); os.dup2(f,1);"
+                  "os.write(1,b'login: '); os.write(1,b'<'+os.read(0,20)+b'>')")
+        page, link = socket.socketpair()
+        self.addCleanup(page.close)
+        page.settimeout(10)
+        proc = subprocess.Popen([sys.executable, "-I", str(Path(easyrig.__file__).parent / "terminal.py"), sys.executable, "-c", script], stdin=link)
+        link.close()
+        page.sendall(b"s" + struct.pack(">HHH", 4, 80, 24))
+        time.sleep(0.3)
+        page.sendall(b"d" + struct.pack(">H", 4) + b"abc\r")  # typed too early, but not lost
+        seen = b""
+        while True:
+            data = page.recv(999)
+            if not data:
+                break
+            seen += data
+        self.assertIn(b"login: ", seen)
+        self.assertIn(b"<abc", seen)
+        self.assertEqual(proc.wait(10), 0)
 
     async def test_system(self):
         """Restart, power off and terminal: only on an installed station and only for administrators."""

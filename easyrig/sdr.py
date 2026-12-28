@@ -214,7 +214,8 @@ class Sdr:
             line = await stream.readline()
             if not line:
                 return
-            log.debug("sdr: %s", line.decode(errors="replace").strip())
+            text = line.decode(errors="replace").strip()
+            log.log(logging.WARNING if text.startswith("cannot open") else logging.DEBUG, "sdr: %s", text)
 
     def _span(self):
         return min(self.state["spans"], key=lambda s: abs(s - self.state["span"]))

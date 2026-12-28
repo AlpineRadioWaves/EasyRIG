@@ -56,6 +56,7 @@ export class Receiver {
   async start() {
     if (this.on) return;
     this.on = true;
+    this.silent = false;
     this.error = "";
     this.onChange();
     this.context = new AudioContext({ sampleRate: RATE, latencyHint: "interactive" });
@@ -113,7 +114,12 @@ export class Receiver {
 
   setVolume(value) {
     this.volume = value;
-    if (this.gain) this.gain.gain.value = this.muted ? 0 : value * value * 2;
+    if (this.gain) this.gain.gain.value = this.muted || this.silent ? 0 : value * value * 2;
+  }
+  /** Switched off at the loudspeaker; the picture of the sound goes on. */
+  silence(on) {
+    this.silent = on;
+    this.setVolume(this.volume);
   }
   /** Silent while transmitting, so that nothing gets back into the microphone. */
   mute(on) {

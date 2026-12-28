@@ -141,6 +141,16 @@ build_soapy() {
     ldconfig && mkdir -p $BASE/soapy && echo "$2" >"$BASE/soapy/$3"
 }
 
+# Linux has a driver of its own for the first RSP1 and takes it before that of SDRplay can: it is found, but does not open.
+free_sdrplay() {
+  local module loaded=no
+  printf 'blacklist sdr_msi3101\nblacklist msi001\nblacklist msi2500\n' >/etc/modprobe.d/easyrig-sdrplay.conf
+  for module in msi2500 msi001 sdr_msi3101; do
+    if grep -q "^$module " /proc/modules; then loaded=yes; modprobe -r $module 2>/dev/null || true; fi
+  done
+  if [ $loaded = yes ]; then systemctl try-restart sdrplay 2>/dev/null || true; fi
+}
+
 # SDRplay only gives its driver to those who accept its licence, so its own installer has to ask.
 install_sdrplay() {
   [ -d $BASE/app ] || die "Bitte zuerst EasyRIG installieren." "Please install EasyRIG first."
@@ -156,6 +166,7 @@ install_sdrplay() {
   chmod +x "$TMP/$SDRPLAY_API"
   "$TMP/$SDRPLAY_API" </dev/tty || die "Der Treiber von SDRplay wurde nicht installiert." "The driver of SDRplay was not installed."
   step install "SDRplay mit EasyRIG verbinden" "Connecting SDRplay to EasyRIG"
+  free_sdrplay
   build_soapy SoapySDRPlay3 $SOAPY_SDRPLAY sdrplay || { tail -n 25 "$TMP/output"; die "Das ist fehlgeschlagen, siehe oben." "That failed, see above."; }
   systemctl restart easyrig
   say "Fertig. Das SDR lässt sich jetzt unter Einstellungen, Audio und Spektrum auswählen." \
@@ -499,7 +510,7 @@ reset_password() {
 
 uninstall() {
   systemctl disable --now easyrig-update.path easyrig-power@reboot.path easyrig-power@poweroff.path easyrig-system@refresh.path easyrig-system@upgrade.path easyrig-terminal.socket easyrig 2>/dev/null || true
-  rm -rf $BASE $UNIT $UPDATER.path $UPDATER.service "${POWER}.path" "${POWER}.service" "${TASK}.path" "${TASK}.service" $TERMINAL.socket "$TERMINAL@.service" $RULES $STATE
+  rm -rf $BASE $UNIT $UPDATER.path $UPDATER.service "${POWER}.path" "${POWER}.service" "${TASK}.path" "${TASK}.service" $TERMINAL.socket "$TERMINAL@.service" $RULES $STATE /etc/modprobe.d/easyrig-sdrplay.conf
   systemctl daemon-reload
   if [ "$1" = yes ]; then
     rm -rf $DATA $CONF $TOKEN
@@ -568,6 +579,7 @@ main() {
   install_packages
   mkdir -p $BASE
   install_sdr
+  if [ -f $BASE/soapy/sdrplay ]; then free_sdrplay; fi
   install_wsjtx
   install_direwolf
   install_pat

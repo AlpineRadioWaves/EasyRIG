@@ -25,22 +25,33 @@ def send(fd, data):
         data = data[os.write(fd, data):]
 
 
+def ended(pid):
+    """Whether the program is gone; it stays to be collected below."""
+    return os.waitid(os.P_PID, pid, os.WEXITED | os.WNOHANG | os.WNOWAIT) is not None
+
+
 def main(link, command):
     pid, master = pty.fork()
     if not pid:
         env = {"TERM": "xterm-256color", "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "LANG": os.environ.get("LANG", "C.UTF-8")}
         os.execve(command[0], command, env)
-    waiting = b""
+    waiting, hung = b"", 0
     try:
         while True:
             ready = select.select([link, master], [], [])[0]
             if master in ready:
                 try:
                     data = os.read(master, 16384)
-                except OSError:  # the session has ended
+                except OSError:
                     data = b""
                 if not data:
-                    break
+                    # The login of newer systems (util-linux, Debian 13) hangs up the line once and opens it again.
+                    hung += 1
+                    if ended(pid) or hung > 200:
+                        break
+                    time.sleep(0.05)
+                    continue  # what is typed meanwhile waits
+                hung = 0
                 send(link, data)
             if link in ready:
                 data = os.read(link, 16384)

@@ -39,7 +39,7 @@ Plug everything in by USB and switch it on **before** the first login. An assist
 
 1. **My station:** callsign, locator and IARU region. The rating of the bands under Propagation needs the locator, the warning at the band limits the region.
 2. **Transceiver:** choose manufacturer and model and press **Find port**. EasyRIG asks the free USB ports one after the other, which can take up to two minutes. Unplug any interface that keys the PTT through a serial port first. If nothing is found, choose port and baud rate yourself and press **Save and connect**.
-3. **Rotor** and **Antenna:** only if you have them. For the cable of the antenna see [Ultrabeam and SteppIR](#ultrabeam-and-steppir).
+3. **Rotor** and **Antenna:** only if you have them. With a parking position the rotator panel shows a sign P that turns there. For the cable of the antenna see [Ultrabeam and SteppIR](#ultrabeam-and-steppir).
 4. **Audio and spectrum:** choose the sound card, and an external SDR if you have one.
 
 **Yaesu FTDX10:** one USB cable is enough. Take the "Enhanced COM Port" (usually the entry with `if00`), the baud rate set as CAT RATE in the radio, and "USB Audio CODEC" as sound card.
@@ -80,7 +80,7 @@ EasyRIG keys the radio like a morse key, through the line DTR or RTS of a serial
 
 1. **Yaesu FTDX10, FTDX101:** no other cable is needed, the USB cable has a second port. In the CW menu of the radio set **PC KEYING** to DTR.
 2. In the settings under **Transmit and safety**, at **CW keying**, choose the "Standard COM Port" (usually the entry with `if01`) and the same line. If the radio is in CW, press **Connect keying** on the page **CW**; EasyRIG briefly changes to another mode for that.
-3. Open the page **CW**; coming from **PHONE** the radio changes to CW by itself, otherwise choose the mode CW. Type a text and press **Send**. Then test **Stop (ESC)** and closing the browser while transmitting: the radio has to switch to receive.
+3. Open the page **CW**, the radio changes to CW by itself. Type a text and press **Send**. Then test **Stop (ESC)** and closing the browser while transmitting: the radio has to switch to receive.
 
 **Keying by hand:** on the page **CW** choose at **Keys ← →** *Paddle* (iambic A or B) or *Straight key*. You hear the sidetone at once, the radio follows a little later (a buffer of 0.05 seconds in your own network and 0.15 from outside, more on a bad connection), so that the network does not spoil your rhythm. Try it with **Practice** first. If the connection breaks while the key is down, the key comes up after less than half a second.
 
@@ -91,7 +91,7 @@ When the port is opened the radio may send a short pulse in CW, so EasyRIG only 
 PSK31 and its relatives also go through the sound card, no other cable is needed. You find them mostly around 14.070, 7.040 or 3.580 MHz (dial frequency, data mode of the upper sideband).
 
 1. In the settings under **Transmit and safety** set *Highest power with PSK*, at most 50 %, better less.
-2. On the page **PSK** press **Switch to DATA-U** and **Monitor**. After some seconds *All signals* lists everybody who is heard; a click on a line tunes to it. PSK31 is called BPSK31 here, that is the usual one.
+2. Open the page **PSK**, the radio changes to DATA-U and to the PSK frequency of the band by itself. Press **Monitor**. After some seconds *All signals* lists everybody who is heard; a click on a line tunes to it. PSK31 is called BPSK31 here, that is the usual one.
 3. With the **dummy load** connected press **F1** and reduce the level at **Transmit** on the right until the ALC does **not move at all**. With too much level PSK gets wide and disturbs others. Switch the compressor of the radio off for data modes. Then test **Stop (ESC)** and closing the browser while transmitting.
 
 #### RTTY
@@ -99,7 +99,7 @@ PSK31 and its relatives also go through the sound card, no other cable is needed
 EasyRIG sends RTTY as two tones through the sound card, like FT8, so it needs no other cable:
 
 1. In the settings under **Transmit and safety** set *Highest power with RTTY*. RTTY is full power all the time while it sends; 50 % is a good value for most radios. EasyRIG reduces the power before it sends and sets the old value afterwards.
-2. On the page **RTTY** press **Switch to DATA-L** and **Monitor**, then click on a signal in the waterfall. The tuning cross shows two lines at right angles when it fits. If only nonsense appears although it fits, try **Reverse**, then another shift.
+2. Open the page **RTTY**, the radio changes to DATA-L and to the RTTY range of the band by itself. Press **Monitor**, then click on a signal in the waterfall. The tuning cross shows two lines at right angles when it fits. If only nonsense appears although it fits, try **Reverse**, then another shift.
 3. With the **dummy load** connected press **F8** and set the level at **Transmit** on the right so that the ALC only just begins to move. Then test **Stop (ESC)** and closing the browser while transmitting: the radio has to switch to receive.
 
 In DATA-L the real frequency (mark) is lower than the one on the display by the value next to *Mark*, usually 2125 Hz.
@@ -267,7 +267,7 @@ Alles **vor** der ersten Anmeldung per USB anstecken und einschalten. Ein Assist
 
 1. **Meine Station:** Rufzeichen, Locator und IARU-Region. Die Bewertung der Bänder unter Funkwetter braucht den Locator, die Warnung an den Bandgrenzen die Region.
 2. **Transceiver:** Hersteller und Modell wählen und auf **Anschluss suchen** klicken. EasyRIG fragt nacheinander die freien USB-Anschlüsse ab, das kann bis zu zwei Minuten dauern. Ein Interface, das die PTT über einen seriellen Anschluss tastet, vorher abstecken. Wird nichts gefunden, Anschluss und Baudrate selbst wählen und auf **Speichern und verbinden** klicken.
-3. **Rotor** und **Antenne:** nur, wenn vorhanden. Zum Kabel der Antenne siehe [Ultrabeam und SteppIR](#ultrabeam-und-steppir).
+3. **Rotor** und **Antenne:** nur, wenn vorhanden. Mit einer Parkposition zeigt das Rotor-Panel ein Schild P, das dorthin dreht. Zum Kabel der Antenne siehe [Ultrabeam und SteppIR](#ultrabeam-und-steppir).
 4. **Audio und Spektrum:** die Soundkarte wählen, und ein externes SDR, falls du eines hast.
 
 **Yaesu FTDX10:** Ein USB-Kabel genügt. Den „Enhanced COM Port“ nehmen (meist der Eintrag mit `if00`), dazu die Baudrate, die im Gerät als CAT RATE eingestellt ist, und als Soundkarte „USB Audio CODEC“.
@@ -308,7 +308,7 @@ EasyRIG tastet das Funkgerät wie eine Morsetaste, über die Leitung DTR oder RT
 
 1. **Yaesu FTDX10, FTDX101:** Ein weiteres Kabel ist nicht nötig, das USB-Kabel hat einen zweiten Anschluss. Im CW-Menü des Geräts **PC KEYING** auf DTR stellen.
 2. In den Einstellungen unter **Senden und Schutz** bei **CW-Tastung** den „Standard COM Port“ wählen (meist der Eintrag mit `if01`) und dieselbe Leitung. Steht das Gerät auf CW, auf der Seite **CW** auf **Tastung verbinden** klicken; EasyRIG stellt dafür kurz auf eine andere Betriebsart um.
-3. Die Seite **CW** öffnen; von **PHONIE** aus schaltet das Gerät selbst auf CW, sonst die Betriebsart CW wählen. Einen Text eingeben und auf **Senden** klicken. Danach **Stopp (ESC)** testen und während des Sendens den Browser schließen: Das Gerät muss auf Empfang gehen.
+3. Die Seite **CW** öffnen, das Gerät schaltet selbst auf CW. Einen Text eingeben und auf **Senden** klicken. Danach **Stopp (ESC)** testen und während des Sendens den Browser schließen: Das Gerät muss auf Empfang gehen.
 
 **Von Hand geben:** Auf der Seite **CW** bei **Tasten ← →** *Paddle* (Iambic A oder B) oder *Handtaste* wählen. Den Mithörton hörst du sofort, das Funkgerät folgt etwas später (ein Puffer von 0,05 Sekunden im eigenen Netz und 0,15 von außen, bei schlechter Verbindung mehr), damit das Netz deinen Rhythmus nicht verzerrt. Zuerst mit **Üben** ausprobieren. Bricht die Verbindung bei gedrückter Taste ab, geht die Taste in weniger als einer halben Sekunde hoch.
 
@@ -319,7 +319,7 @@ Beim Öffnen des Anschlusses kann das Gerät in CW einen kurzen Impuls senden, d
 PSK31 und seine Verwandten gehen ebenfalls über die Soundkarte, ein weiteres Kabel ist nicht nötig. Zu finden sind sie vor allem bei 14.070, 7.040 und 3.580 MHz (Anzeige des Geräts, Data-Betrieb im oberen Seitenband).
 
 1. In den Einstellungen unter **Senden und Schutz** die *Höchste Sendeleistung bei PSK* festlegen, höchstens 50 %, besser weniger.
-2. Auf der Seite **PSK** auf **Auf DATA-U stellen** und **Monitor** klicken. Nach einigen Sekunden stehen unter *Alle Signale* alle, die zu hören sind; ein Klick auf eine Zeile stellt darauf ein. PSK31 heißt hier BPSK31, das ist die übliche Art.
+2. Die Seite **PSK** öffnen, das Gerät schaltet selbst auf DATA-U und auf die PSK-Frequenz des Bandes. Auf **Monitor** klicken. Nach einigen Sekunden stehen unter *Alle Signale* alle, die zu hören sind; ein Klick auf eine Zeile stellt darauf ein. PSK31 heißt hier BPSK31, das ist die übliche Art.
 3. Mit angeschlossener **Dummyload** auf **F1** drücken und rechts den Pegel bei **Senden** so weit zurücknehmen, dass sich die ALC **gar nicht bewegt**. Mit zu viel Pegel wird PSK breit und stört andere. Den Kompressor am Gerät für Data-Betrieb ausschalten. Danach **Stopp (ESC)** testen und während des Sendens den Browser schließen.
 
 #### RTTY
@@ -327,7 +327,7 @@ PSK31 und seine Verwandten gehen ebenfalls über die Soundkarte, ein weiteres Ka
 EasyRIG sendet RTTY mit zwei Tönen über die Soundkarte, wie FT8. Ein weiteres Kabel ist also nicht nötig:
 
 1. In den Einstellungen unter **Senden und Schutz** die *Höchste Sendeleistung bei RTTY* festlegen. Bei RTTY sendet das Gerät ununterbrochen mit voller Leistung; 50 % passen für die meisten Geräte. EasyRIG senkt die Leistung vor dem Senden und stellt danach den alten Wert wieder ein.
-2. Auf der Seite **RTTY** auf **Auf DATA-L stellen** und **Monitor** klicken, dann im Wasserfall auf ein Signal. Passt es, zeigt das Abstimmkreuz zwei Linien im rechten Winkel. Kommt trotzdem nur Unsinn, zuerst **Reverse** und dann eine andere Shift versuchen.
+2. Die Seite **RTTY** öffnen, das Gerät schaltet selbst auf DATA-L und in den RTTY-Bereich des Bandes. Auf **Monitor** klicken, dann im Wasserfall auf ein Signal. Passt es, zeigt das Abstimmkreuz zwei Linien im rechten Winkel. Kommt trotzdem nur Unsinn, zuerst **Reverse** und dann eine andere Shift versuchen.
 3. Mit angeschlossener **Dummyload** auf **F8** drücken und rechts den Pegel bei **Senden** so einstellen, dass die ALC gerade erst ausschlägt. Danach **Stopp (ESC)** testen und während des Sendens den Browser schließen: Das Gerät muss auf Empfang gehen.
 
 In DATA-L liegt die wirkliche Frequenz (Mark) um den Wert neben *Mark* tiefer als die Anzeige, üblich sind 2125 Hz.

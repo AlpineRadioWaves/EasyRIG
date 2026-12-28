@@ -14,6 +14,7 @@ import queue
 import socket
 import struct
 import sys
+from pathlib import Path
 import threading
 import time
 
@@ -46,7 +47,7 @@ class Soapy:
         try:
             self.dev = SoapySDR.Device(self.info)
         except RuntimeError as err:
-            print(err, file=sys.stderr)
+            print("cannot open:", err, file=sys.stderr, flush=True)
             raise SdrError("sdr_open") from None
         self.antennas = list(self.dev.listAntennas(self.rx, 0))
         self.rate = pick_rate([(r.minimum(), r.maximum()) for r in self.dev.getSampleRateRange(self.rx, 0)])
@@ -179,7 +180,16 @@ def list_devices():
         if any("," in str(d[k]) for k in keys):
             continue
         found.append({"id": ",".join("%s=%s" % (k, d[k]) for k in keys), "name": (d.get("label") or d.get("product") or d["driver"])[:80]})
-    return {"devices": found}
+    return {"devices": found, "hint": sdrplay_hint(found)}
+
+
+def sdrplay_hint(found, usb="/sys/bus/usb/devices", libraries=("/usr/local/lib", "/usr/lib")):
+    """Why a receiver of SDRplay that is plugged in cannot be used: the driver of its maker is missing, or it does not answer."""
+    if any(d["id"].startswith("driver=sdrplay") for d in found):
+        return ""
+    if not any(p.read_text().strip() == "1df7" for p in Path(usb).glob("*/idVendor")):
+        return ""
+    return "sdr_busy" if any(any(Path(d).glob("libsdrplay_api.so*")) for d in libraries) else "sdr_driver"
 
 
 class Spectrum:

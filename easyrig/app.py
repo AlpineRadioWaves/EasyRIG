@@ -23,7 +23,7 @@ from .lookup import SERVICES, Lookup
 from .origin import Origins
 from .logbook import Logbook, LogError
 from .mailbox import MailError
-from . import club, cluster, cw, export, finder, forms, restore, psk, rtty, mail, packet, pactor, pat, rotor, sdr, tx, ultrabeam, winlink
+from . import club, cluster, cw, export, finder, forms, places, restore, psk, rtty, mail, packet, pactor, pat, rotor, sdr, tx, ultrabeam, winlink
 from .rig import Rig, check_settings
 from .tasks import end
 from .system import System, characters, size
@@ -835,6 +835,21 @@ class Server:
         mine.config.save()
         return web.json_response({})
 
+    async def _place(self, data):
+        """Somebody opened a page or chose a band there: to the frequency and the mode that belong to it."""
+        page, band = str(data.get("cmd")), str(data.get("band") or "")
+        if page not in ("phone", "cw", "ft", "psk", "rtty") or band and band not in (self.rig.caps or {}).get("bands", []):
+            return "invalid"
+        if self.rig.state["status"] != "online":
+            return ""
+        if self.tx.state["on"] or self.rig.state["ptt"]:
+            return "transmitting"
+        stay = data.get("stay") is True
+        if page == "rtty" and stay and self.rig.state["mode"] in ("RTTY", "RTTYR"):
+            return await self.rtty.command(None, "", {"cmd": "mode"})  # keeps the signal at its place
+        mode = self.ft.state["mode"] if page == "ft" else self.psk.state["mode"]
+        return await places.suit(self.rig, page, self.config["station"].get("iaru") or 1, mode, band, stay)
+
     async def find_rig(self, request):
         """Look on which port the chosen radio answers. The connection to the present one rests meanwhile."""
         data = await request.json()
@@ -1597,7 +1612,12 @@ class Server:
             elif data.get("dev") == "rtty":
                 error = await self.rtty.command(ws, request["user"], data)
             elif data.get("dev") == "psk":
+                before = self.psk.state["mode"]
                 error = await self.psk.command(ws, request["user"], data)
+                if not error and self.psk.state["mode"] != before:
+                    error = await self._place({"cmd": "psk"})  # the faster ones have their place a little higher
+            elif data.get("dev") == "place":
+                error = await self._place(data)
             elif data.get("dev") == "ft":
                 error = await self.ft.command(data, request["user"], *self._on_air(request["user"], data.get("log")))
             else:

@@ -57,7 +57,7 @@ class Rotor(Device):
         conf = self.config["rotor"]
         self._elevation, self._low, self._high = 0.0, 0.0, 360.0
         self.state = {"enabled": conf["enabled"], "status": status, "error": error, "name": (conf["maker"] + " " + conf["name"]).strip(),
-                      "az": None, "target": None, "moving": False, "stop": conf["stop"], "beam": conf["beam"]}
+                      "az": None, "target": None, "moving": False, "stop": conf["stop"], "beam": conf["beam"], "park": conf.get("park")}
         self._note()
 
     def _wanted(self):
@@ -171,4 +171,4 @@ def check_settings(raw, rotors, sim):
         raise ValueError("port")
     return {"enabled": enabled, "model": model if known else 0, "maker": known["maker"] if known else "", "name": known["name"] if known else "",
             "port": port, "baud": whole("baud", 0, 4_000_000), "stop": whole("stop", 0, 359), "offset": whole("offset", -180, 180),
-            "beam": whole("beam", 10, 180)}
+            "beam": whole("beam", 10, 180), "park": None if raw.get("park") in (None, "") else whole("park", 0, 360) % 360}
