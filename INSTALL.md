@@ -189,6 +189,8 @@ While a connection is running, Direwolf can also be reached from your network, o
 
 Administrators find all of this in the settings under **SYSTEM**. The updates of the operating system also work without the browser: `sudo bash /opt/easyrig/install.sh --system-refresh` looks for them, `--system-upgrade` installs them. After powering off, the computer can only be switched on again on site.
 
+**Save settings on this device** keeps the current settings under a name, for example “Home” and “At a friend’s”, and loads them again later. EasyRIG starts again then. Users, logbooks and Winlink messages stay unchanged.
+
 **Export settings** saves the settings of the station, the club and all users in one file. Passwords and keys are left out unless you switch them on and confirm with your own password; then the file contains the accounts of all users as readable text, so keep it safe. Logbooks, Winlink messages and the certificate are not in it.
 
 **Import settings** takes over such a file, for example after installing EasyRIG on another Raspberry Pi: set the first password there as usual, choose the file, check what is shown and confirm with your password. EasyRIG then restarts. Good to know:
@@ -424,6 +426,8 @@ Solange eine Verbindung läuft, ist Direwolf auch aus deinem Netzwerk erreichbar
 ### 10. SYSTEM: Auslastung, Updates, Neustart, Terminal
 
 Admins finden das alles in den Einstellungen unter **SYSTEM**. Die Updates des Betriebssystems gehen auch ohne Browser: `sudo bash /opt/easyrig/install.sh --system-refresh` sucht danach, `--system-upgrade` installiert sie. Nach dem Herunterfahren lässt sich der Computer nur vor Ort wieder einschalten.
+
+**Einstellungen auf diesem Gerät speichern** hält die aktuellen Einstellungen unter einem Namen fest, zum Beispiel „Zu Hause“ und „Bei einem Freund“, und lädt sie später wieder. Dabei startet EasyRIG neu. Benutzer, Logbücher und Winlink-Nachrichten bleiben unverändert.
 
 **Einstellungen exportieren** speichert die Einstellungen von Station, Klub und allen Benutzern in einer Datei. Passwörter und Schlüssel fehlen darin, außer du schaltest sie ein und bestätigst mit deinem eigenen Passwort; dann stehen die Zugangsdaten aller Benutzer lesbar in der Datei, also gut aufbewahren. Logbücher, Winlink-Nachrichten und das Zertifikat sind nicht enthalten.
 

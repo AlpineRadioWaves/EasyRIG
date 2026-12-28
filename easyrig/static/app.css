@@ -824,3 +824,8 @@ table.credits { min-width: 0; }
 .antfreq.moves { color: var(--accent); }
 .light .zone { --curve: #d1431f; --heard: #1f6fd1; }
 .light .dialring circle { fill: #e9ecef; }
+.sets { display: flex; flex-direction: column; }
+.setrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; padding: 10px 0; border-top: 1px solid var(--line); }
+.setrow:last-child { border-bottom: 1px solid var(--line); }
+.setrow .tag { margin-left: 8px; }
+.newset .i { flex: 1 1 220px; width: auto; }

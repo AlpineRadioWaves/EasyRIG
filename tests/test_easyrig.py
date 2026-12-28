@@ -40,7 +40,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, bands, club, cluster, cw, device, export, finder, forms, ft, ftx, hamlib, keyer, level, lookup, mail, mailbox, origin, packet, pactor, pat, places, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sdr, sdr_worker, steppir, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
+from easyrig import audio, auth, bands, club, cluster, cw, device, export, finder, forms, ft, ftx, hamlib, keyer, level, lookup, mail, mailbox, origin, packet, pactor, pat, places, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sdr, sdr_worker, sets, steppir, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import app as server
 from easyrig.app import Server
 from easyrig.bands import band_of
@@ -3539,6 +3539,49 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(auth.check_password(PASSWORD, now["auth"]))
         self.assertEqual((kept.stat().st_mode & 0o777, json.loads(kept.read_text("utf-8"))["station"]["cw"]["speed"]), (0o600, 33))
 
+    async def test_sets(self):
+        """One set for home, one for the station of a friend."""
+        await self.login()
+        c = self.server.config
+
+        def at(call, port, enabled, number):
+            c["station"] = {**c["station"], "call": call}
+            c["rig"] = {**c["rig"], "model": 1042, "maker": "Yaesu", "name": "FTDX10", "port": port}
+            c["audio"] = {"device": "plughw:CARD=" + call}
+            c["tx"] = {**c["tx"], "enabled": enabled}
+            c["winlink"] = {**c["winlink"], "number": number}
+            c["club"] = {**c["club"], "users": [{"name": "Eva", "email": "", "log": "own", "access": "both", "admin": False, **auth.hash_password(call)}]}
+            c.save()
+
+        at("OE1HOM", "/dev/ttyUSB0", True, 5)
+        status, home = await self.post("/api/sets", {"name": " Home  station "})
+        self.assertEqual((status, home["sets"][0]["name"], home["active"]), (200, "Home station", home["sets"][0]["id"]))
+        self.assertEqual({"id", "name", "saved", "call", "locator", "rig"}, set(home["sets"][0]))
+        which = home["active"]
+        self.assertEqual((self.dir / "sets" / (which + ".json")).stat().st_mode & 0o777, 0o600)
+        for wrong, word in (({"name": ""}, "set_name"), ({"name": "HOME station"}, "set_twice")):
+            self.assertEqual(await self.post("/api/sets", wrong), (400, {"error": word}))
+        at("OE2FRD", "/dev/ttyUSB7", False, 9)
+        status, both = await self.post("/api/sets", {"name": "Friend"})
+        self.assertEqual([s["call"] for s in both["sets"]], ["OE2FRD", "OE1HOM"])
+        for path in ("s00000000/load", "../config/load", "config/load"):
+            async with self.http.post(self.base + "/api/sets/" + path, json={}, headers=self.own) as r:
+                self.assertEqual(r.status, 404, path)
+        status, report = await self.post("/api/sets/%s/load" % which, {})
+        self.assertEqual((status, report["skipped"]), (200, []))
+        await asyncio.wait_for(asyncio.shield(self.task), 30)
+        now = Config(self.dir)
+        self.assertEqual((now["station"]["call"], now["rig"]["port"], now["audio"]["device"], now["tx"]["enabled"], now["winlink"]["number"], now["set"]), ("OE1HOM", "/dev/ttyUSB0", "plughw:CARD=OE1HOM", True, 9, which))
+        self.assertTrue(auth.check_password("OE2FRD", now["club"]["users"][0]))  # the login of today, not the one of the set
+        self.assertTrue(auth.check_password(PASSWORD, now["auth"]))
+        self.assertTrue(self.server.restart)
+        kept = sets.Sets(now)
+        self.assertEqual([(s["id"] == "before", s["call"]) for s in kept.list()["sets"]], [(False, "OE2FRD"), (False, "OE1HOM"), (True, "OE2FRD")])
+        kept.delete(which)
+        self.assertEqual((len(kept.list()["sets"]), now["set"]), (2, ""))
+        with self.assertRaises(KeyError):
+            kept.open("../config")
+
     async def test_setup_only_once(self):
         self.assertNotEqual((await self.post("/api/setup", {"code": "x", "password": PASSWORD}))[0], 200)
         await self.login()
@@ -3710,7 +3753,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.person("Admin", PASSWORD))[1], 200)
 
         # Nothing of the station's settings, not even to read.
-        for method, path in (("PUT", "/api/rig"), ("PUT", "/api/rotor"), ("PUT", "/api/antenna"), ("PUT", "/api/audio"), ("GET", "/api/sdr"), ("PUT", "/api/sdr"), ("PUT", "/api/tx"), ("PUT", "/api/cluster"), ("PUT", "/api/modems"), ("POST", "/api/modems/probe"), ("POST", "/api/system/reboot"), ("POST", "/api/system/upgrade"), ("POST", "/api/export"), ("POST", "/api/import"), ("PUT", "/api/remote"), ("GET", "/api/system"), ("GET", "/ws/terminal"), ("GET", "/ws/modem"), ("PUT", "/api/station"), ("PUT", "/api/club"), ("POST", "/api/users"),
+        for method, path in (("PUT", "/api/rig"), ("PUT", "/api/rotor"), ("PUT", "/api/antenna"), ("PUT", "/api/audio"), ("GET", "/api/sdr"), ("PUT", "/api/sdr"), ("PUT", "/api/tx"), ("PUT", "/api/cluster"), ("PUT", "/api/modems"), ("POST", "/api/modems/probe"), ("POST", "/api/system/reboot"), ("POST", "/api/system/upgrade"), ("POST", "/api/export"), ("POST", "/api/import"), ("GET", "/api/sets"), ("POST", "/api/sets"), ("POST", "/api/sets/s00000000/load"), ("DELETE", "/api/sets/s00000000"), ("PUT", "/api/remote"), ("GET", "/api/system"), ("GET", "/ws/terminal"), ("GET", "/ws/modem"), ("PUT", "/api/station"), ("PUT", "/api/club"), ("POST", "/api/users"),
                              ("DELETE", "/api/users?name=Eva"), ("POST", "/api/club/end"), ("PUT", "/api/mail"), ("GET", "/api/models"), ("POST", "/api/update/install"), ("POST", "/api/update/check")):
             self.assertEqual(await self.call(one, method, path, {}), (403, {"error": "admin"}), path)
         for which in ("rig", "rotor", "antenna"):

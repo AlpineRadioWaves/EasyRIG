@@ -1,5 +1,65 @@
 [
   {
+    "version": "0.45.0",
+    "date": "2026-12-28",
+    "notes": {
+      "de": [
+        "SYSTEM: Einstellungen auf diesem Gerät speichern. Speichert die aktuellen Einstellungen unter einem Namen und lädt sie später wieder, zum Beispiel „Zu Hause“ und „Bei einem Freund“."
+      ],
+      "en": [
+        "SYSTEM: Save settings on this device. Saves the current settings under a name and loads them again later, for example “Home” and “At a friend’s”."
+      ],
+      "fr": [
+        "SYSTEM: Enregistrer les réglages sur cet appareil. Enregistre les réglages actuels sous un nom et les recharge plus tard, par exemple « Maison » et « Chez un ami »."
+      ],
+      "es": [
+        "SYSTEM: Guardar los ajustes en este equipo. Guarda los ajustes actuales con un nombre y los vuelve a cargar más tarde, por ejemplo «En casa» y «Con un amigo»."
+      ],
+      "pt": [
+        "SYSTEM: Guardar as definições neste aparelho. Guarda as definições atuais com um nome e volta a carregá-las mais tarde, por exemplo “Em casa” e “Em casa de um amigo”."
+      ],
+      "it": [
+        "SYSTEM: Salvare le impostazioni su questo dispositivo. Salva le impostazioni attuali con un nome e le ricarica in seguito, per esempio «A casa» e «Da un amico»."
+      ],
+      "nl": [
+        "SYSTEM: Instellingen op dit apparaat opslaan. Slaat de huidige instellingen onder een naam op en laadt ze later weer, bijvoorbeeld ‘Thuis’ en ‘Bij een vriend’."
+      ],
+      "da": [
+        "SYSTEM: Gem indstillinger på denne enhed. Gemmer de aktuelle indstillinger under et navn og indlæser dem igen senere, for eksempel »Hjemme« og »Hos en ven«."
+      ],
+      "sv": [
+        "SYSTEM: Spara inställningar på den här enheten. Sparar de aktuella inställningarna under ett namn och laddar dem igen senare, till exempel ”Hemma” och ”Hos en vän”."
+      ],
+      "nb": [
+        "SYSTEM: Lagre innstillinger på denne enheten. Lagrer gjeldende innstillinger under et navn og laster dem inn igjen senere, for eksempel «Hjemme» og «Hos en venn»."
+      ],
+      "cs": [
+        "SYSTEM: Uložit nastavení na tomto zařízení. Uloží aktuální nastavení pod názvem a později je znovu načte, například „Doma“ a „U kamaráda“."
+      ],
+      "pl": [
+        "SYSTEM: Zapisz ustawienia na tym urządzeniu. Zapisuje bieżące ustawienia pod nazwą i później wczytuje je ponownie, na przykład „Dom” i „U kolegi”."
+      ],
+      "hr": [
+        "SYSTEM: Spremi postavke na ovom uređaju. Sprema trenutačne postavke pod imenom i kasnije ih ponovno učitava, na primjer „Kod kuće“ i „Kod prijatelja“."
+      ],
+      "hu": [
+        "SYSTEM: Beállítások mentése ezen az eszközön. Név alatt elmenti a jelenlegi beállításokat, és később újra betölti őket, például „Otthon” és „Egy barátnál”."
+      ],
+      "ru": [
+        "SYSTEM: Сохранить настройки на этом устройстве. Сохраняет текущие настройки под именем и позже загружает их снова, например «Дома» и «У друга»."
+      ],
+      "zh": [
+        "SYSTEM: 在本设备上保存设置. 以名称保存当前设置，之后可再次加载，例如“家里”和“朋友家”。"
+      ],
+      "ja": [
+        "SYSTEM: 設定をこの機器に保存. 現在の設定に名前を付けて保存し、後で読み込めます。例：「自宅」と「友人宅」。"
+      ],
+      "ko": [
+        "SYSTEM: 이 기기에 설정 저장. 현재 설정을 이름을 붙여 저장하고 나중에 다시 불러옵니다. 예: ‘집’과 ‘친구 집’."
+      ]
+    }
+  },
+  {
     "version": "0.44.0",
     "date": "2026-12-28",
     "notes": {

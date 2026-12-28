@@ -2933,9 +2933,9 @@ function systemCards(s) {
     catch (err) { note.className = "note error"; note.textContent = fail(err.message); }
   } }, t(key));
   const head = h("section.panel", null, h("h1", null, "SYSTEM"), h("p", null, system.name), !system.installed && h("p", null, t("sysMac")));
-  if (!system.installed) return h("div.stack", null, head, updateCard(), mailCard(s), exportCard(), importCard()); // the rest needs what install.sh sets up
+  if (!system.installed) return h("div.stack", null, head, updateCard(), mailCard(s), setsCard(), exportCard(), importCard()); // the rest needs what install.sh sets up
   const packages = packageCard();
-  return h("div.stack", null, head, loadCard(packages.show), h("div.cols", null, updateCard(), packages.box), mailCard(s), h("div.cols", null, exportCard(), importCard()),
+  return h("div.stack", null, head, loadCard(packages.show), h("div.cols", null, updateCard(), packages.box), mailCard(s), setsCard(), h("div.cols", null, exportCard(), importCard()),
     h("section.panel", null, h("h2", null, t("sysPower")), h("div.row", null, ask("reboot", "sysBoot"), ask("poweroff", "sysOff")), h("p", null, t("sysOffN")), note),
     h("section.panel", null, h("h2", null, "Terminal"), h("p", null, t("sysTermN")), system.terminal ? null : h("p.warn", null, t("e_sys_no")),
       h("div", null, h("a.b" + (system.terminal ? ".main" : ""), { href: "/terminal#" + lang, target: "_blank", rel: "noopener" }, t("sysTerm")))));
@@ -2959,9 +2959,41 @@ function exportCard() {
   }, h("p", null, t("exN")), h("p", null, t("exNot")), h("label.row", null, secrets, t("exP")), ask);
 }
 
+/** What restore.py names as not taken over. */
+const partNames = (skipped) => {
+  const names = { rig: "Transceiver", rotor: "Rotor", ant: t("antenna"), snd: t("tSnd"), tx: t("tTx"), cw: "CW", ft: "FT8", rtty: "RTTY", psk: "PSK", me: t("myStation"), third: "Third Party Integration", wl: "Winlink", modems: "Modems", dx: "DX-Cluster", club: t("users"), mail: t("mailT") };
+  return skipped.map((s) => names[s.part] + (s.user ? ` (${s.user === "club" ? t("clubCall") : s.user})` : "")).join(", ");
+};
+/** Everything may be different after a restart, so load the page again as soon as EasyRIG is back. */
+const comeBack = () => setTimeout(async function back() { try { await api("GET", "me"); location.reload(); } catch { setTimeout(back, 1500); } }, 5000);
+
+/** Sets of settings on this computer: one for home, one for the station of a friend. */
+function setsCard() {
+  const rows = h("div.sets"), note = h("p.note", { role: "status" }), name = h("input.i", { maxlength: 40, required: true, placeholder: t("stName") }), add = h("button.b.main", { type: "submit" }, t("stSave"));
+  const tell = (text, bad) => { note.textContent = text; note.className = bad ? "note error" : "note good"; };
+  let busy = false;
+  const act = async (work, done) => {
+    if (busy) return;
+    busy = true;
+    try { const answer = await work(); if (answer.sets) show(answer); tell(done(answer)); } catch (err) { tell(fail(err.message), true); }
+    busy = false;
+  };
+  const show = ({ sets, active }) => rows.replaceChildren(...(sets.length ? sets.map((s) => {
+    const last = s.id === "before", title = last ? t("stLast") : s.name;
+    return h("div.setrow", null, h("div", null, h("strong", null, title), s.id === active && h("span.tag", null, t("stNow")),
+      h("div.quiet", null, [s.call, s.locator, s.rig, new Date(s.saved * 1000).toLocaleString(lang, { dateStyle: "short", timeStyle: "short" })].filter(Boolean).join(", "))),
+      h("div.row", null, h("button.b.small.main", { type: "button", onclick: () => confirm(`${title}: ${t("stLoadQ")}`) && act(() => api("POST", `sets/${s.id}/load`), (r) => { comeBack(); return t("stDone") + (r.skipped.length ? ` ${t("imSkip")} ${partNames(r.skipped)}` : ""); }) }, t("stLoad")),
+        !last && h("button.b.small", { type: "button", title: t("stOverN"), onclick: () => confirm(`${title}: ${t("stOverQ")}`) && act(() => api("POST", "sets", { id: s.id }), () => t("stSaved")) }, t("stOver")),
+        icon("del", `${t("del")}: ${title}`, () => confirm(`${title}: ${t("stDelQ")}`) && act(() => api("DELETE", "sets/" + s.id), () => ""))));
+  }) : [h("p.quiet", null, t("stNone"))]));
+  const form = h("form.row.newset", { onsubmit: (e) => { e.preventDefault(); act(() => api("POST", "sets", { name: name.value }), () => { name.value = ""; return t("stSaved"); }); } }, name, add);
+  name.setAttribute("aria-label", t("stName"));
+  api("GET", "sets").then(show).catch((err) => tell(fail(err.message), true));
+  return h("section.panel", null, h("h2", null, t("stT")), h("p", null, t("stN")), h("p", null, t("stKeep")), rows, form, note);
+}
+
 /** Takes over a file from exportCard(): first shows what is in it, then asks for the password. */
 function importCard() {
-  const names = { rig: "Transceiver", rotor: "Rotor", ant: t("antenna"), snd: t("tSnd"), tx: t("tTx"), cw: "CW", ft: "FT8", rtty: "RTTY", psk: "PSK", me: t("myStation"), third: "Third Party Integration", wl: "Winlink", modems: "Modems", dx: "DX-Cluster", club: t("users"), mail: t("mailT") };
   const note = h("p.note", { role: "status" }), own = h("input.i", { type: "password", autocomplete: "current-password", required: true }), found = h("div.stack.close"), go = h("button.b.main", { type: "submit" }, t("imB"));
   const ask = h("form.stack.close", { hidden: true }, found, h("div.fields", null, field(t("exOwn"), visible(own))), h("div", null, go));
   let file = null;
@@ -2978,7 +3010,7 @@ function importCard() {
       const r = await api("POST", "import", { file });
       found.replaceChildren(h("p", null, h("strong", null, [r.call, `EasyRIG ${r.version}`, r.created && new Date(r.created).toLocaleString(lang)].filter(Boolean).join(", "))),
         h("p", null, t(r.passwords ? "imWith" : "imNone")), r.users.length ? h("p", null, `${t("users")}: ${r.users.join(", ")}`) : "", r.missing.length ? h("p.warn", null, `${t("imMiss")} ${r.missing.join(", ")}`) : "",
-        r.skipped.length ? h("p.warn", null, `${t("imSkip")} ${r.skipped.map((s) => names[s.part] + (s.user ? ` (${s.user === "club" ? t("clubCall") : s.user})` : "")).join(", ")}`) : "");
+        r.skipped.length ? h("p.warn", null, `${t("imSkip")} ${partNames(r.skipped)}`) : "");
       ask.hidden = false;
       own.focus();
     } catch (err) { tell(fail(err.message), true); }
@@ -2991,8 +3023,7 @@ function importCard() {
       own.value = "";
       ask.hidden = true;
       tell(t("imDone"));
-      // Everything may be different now, so load the page again as soon as EasyRIG is back.
-      setTimeout(async function back() { try { await api("GET", "me"); location.reload(); } catch { setTimeout(back, 1500); } }, 5000);
+      comeBack();
     } catch (err) { tell(fail(err.message), true); }
     go.disabled = false;
   });

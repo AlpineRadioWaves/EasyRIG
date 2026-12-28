@@ -23,7 +23,7 @@ from .lookup import SERVICES, Lookup
 from .origin import Origins
 from .logbook import Logbook, LogError
 from .mailbox import MailError
-from . import club, cluster, cw, export, finder, forms, places, reach, restore, psk, rtty, mail, packet, pactor, pat, rotor, sdr, tx, ultrabeam, vara, winlink
+from . import club, cluster, cw, export, finder, forms, places, reach, restore, psk, rtty, mail, packet, pactor, pat, rotor, sdr, sets, tx, ultrabeam, vara, winlink
 from .rig import Rig, check_settings
 from .tasks import end
 from .system import System, characters, size
@@ -118,6 +118,7 @@ class Server:
         self.updater, self.system, self.origins = Updater(self._restart), System(), Origins()
         self.done, self.restart = asyncio.Event(), False
         self.lookup, self.weather, self.sun = Lookup(self.config), Weather(self.config), Sun()
+        self.sets = sets.Sets(self.config)
         self.xota = Xota()
         self.forms = forms.Library(self.config.dir / "winlink" / "forms")
         self.uploader = self.winlink = None  # need the running loop
@@ -136,6 +137,10 @@ class Server:
         r.add_get(r"/api/sun/{wave:\w+}{film:(/film)?}", self.get_sun)
         r.add_get("/api/xota", self.get_xota)
         r.add_post("/api/export", self.export_settings)
+        r.add_get("/api/sets", self.get_sets)
+        r.add_post("/api/sets", self.save_set)
+        r.add_post(r"/api/sets/{id:\w+}/load", self.load_set)
+        r.add_delete(r"/api/sets/{id:\w+}", self.delete_set)
         r.add_post("/api/import", self.import_settings)
         r.add_get("/api/system", self.get_system)
         r.add_put("/api/remote", self.put_remote)
@@ -1247,6 +1252,58 @@ class Server:
         with open(os.open(before, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
             json.dump(export.collect(self.config, True), f, ensure_ascii=False, indent=2)
         restore.apply(found, self.config, self._stored)
+        asyncio.get_running_loop().call_later(1, self._restart)
+        return web.json_response(report)
+
+    async def get_sets(self, request):
+        return web.json_response(self.sets.list())
+
+    async def save_set(self, request):
+        data = await request.json()
+        try:
+            self.sets.save(data.get("name"), str(data.get("id") or ""))
+        except ValueError as err:
+            return problem(str(err))
+        except (StopIteration, KeyError):
+            raise web.HTTPNotFound()
+        return web.json_response(self.sets.list())
+
+    async def delete_set(self, request):
+        try:
+            self.sets.delete(request.match_info["id"])
+        except (KeyError, FileNotFoundError):
+            raise web.HTTPNotFound()
+        return web.json_response(self.sets.list())
+
+    async def load_set(self, request):
+        """Like an import, but from this computer: devices that are not plugged in yet are taken over, and transmitting is allowed or not as it was saved."""
+        which = request.match_info["id"]
+        try:
+            raw = self.sets.open(which)
+        except KeyError:
+            raise web.HTTPNotFound()
+        saved = raw.get("station") or {}
+        sounds = [d["id"] for d in await audio.list_devices(self.sim)] + [str((saved.get("audio") or {}).get("device") or "")]
+        try:
+            found, report = restore.plan(raw, self.config, request["user"], sim=self.sim, models=self.models, rotors=self.rotors, sounds=sounds, details=station_details, stored=lambda name: self._stored(name, True))
+        except ValueError as err:
+            return problem(str(err) if str(err).startswith("imp_") else "imp_file")
+        if any(w and w.busy() for w in [self.winlink, *(m.winlink for m in self.members.values())]):
+            return problem("wl_wait")
+        await self.tx.release()
+        station = found["station"]
+        if "tx" in station:
+            station["tx"]["enabled"] = (saved.get("tx") or {}).get("enabled") is True
+        if "winlink" in station:  # the numbers of messages must never be used twice
+            now = self.config["winlink"]
+            numbers = {p["id"]: p["number"] for p in (now, *now["others"])}
+            for p in (station["winlink"], *station["winlink"]["others"]):
+                p["number"] = max(p["number"], numbers.get(p["id"], 1))
+        self.sets.keep_last()
+        restore.apply(found, self.config, self._stored)
+        self.config["set"] = which if which != sets.LAST else ""
+        self.config.save()
+        log.warning("set %s loaded by %s", which, request["user"])
         asyncio.get_running_loop().call_later(1, self._restart)
         return web.json_response(report)
 

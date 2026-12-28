@@ -14,7 +14,7 @@ Remote control of an amateur radio station in the browser: a Raspberry Pi (or an
 | An assistant for the first setup, for the administrator and for each user; finds the port of the radio by itself (tested with a simulated FTDX10) | |
 | Dark and light theme, 18 languages, top row always in sight | |
 | Access from outside the local network can be switched off, for each user local, remote or both | |
-| Load, updates, restart, power off and a terminal for the computer, export and import of all settings, in the settings under SYSTEM | |
+| Load, updates, restart, power off and a terminal for the computer, sets of settings to save and load (home, at a friend’s), export and import of all settings, in the settings under SYSTEM | |
 | Both VFOs and split; at radios with a second receiver (FTDX101, IC-7610, TS-990S and others) they are called MAIN and SUB, can be switched on together and sound in stereo, MAIN left and SUB right | |
 | Telegraphy: typed text and texts on F1 to F8 with callsign, name and report from the log, sidetone and practice in the browser, the arrow keys as paddle or straight key; stop at once with ESC; keys the radio through RTS or DTR of a serial port | Decoding received CW, a real paddle |
 | PSK31, PSK63, PSK125, QPSK31 and QPSK63: a list of all signals in the passband, picture of the phase, AFC, texts on F1 to F8, sending while typing, own power limit; sent as tones in the data mode of the radio (tested against fldigi in both directions, not on the air yet) | |
