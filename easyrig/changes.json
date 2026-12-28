@@ -1,5 +1,101 @@
 [
   {
+    "version": "0.33.0",
+    "date": "2026-12-28",
+    "notes": {
+      "de": [
+        "CW: die Pfeiltasten links und rechts als Paddle (Iambic A oder B) oder als Handtaste, auch zum Üben",
+        "Anzeige beim Senden größer",
+        "Behoben: Der Schalter „Üben“ sprang zurück"
+      ],
+      "en": [
+        "CW: the left and right arrow keys as a paddle (iambic A or B) or as a straight key, also for practice",
+        "Larger display while transmitting",
+        "Fixed: the switch “Practice” jumped back"
+      ],
+      "fr": [
+        "CW : flèches gauche et droite comme manipulateur double (iambique A ou B) ou comme pioche, aussi pour s’exercer",
+        "Affichage plus grand à l’émission",
+        "Corrigé : l’interrupteur d’entraînement revenait en arrière"
+      ],
+      "es": [
+        "CW: las flechas izquierda y derecha como palas (yámbico A o B) o como manipulador vertical, también para practicar",
+        "Indicadores más grandes al transmitir",
+        "Corregido: el interruptor de práctica volvía atrás"
+      ],
+      "pt": [
+        "CW: as setas esquerda e direita como palhetas (iâmbico A ou B) ou como chave vertical, também para praticar",
+        "Indicadores maiores ao emitir",
+        "Corrigido: o interruptor de prática voltava atrás"
+      ],
+      "it": [
+        "CW: frecce sinistra e destra come paddle (iambico A o B) o come tasto verticale, anche per esercitarsi",
+        "Indicatori più grandi in trasmissione",
+        "Corretto: l’interruttore per esercitarsi tornava indietro"
+      ],
+      "nl": [
+        "CW: pijl links en rechts als paddle (iambisch A of B) of als handsleutel, ook om te oefenen",
+        "Grotere weergave bij het zenden",
+        "Opgelost: de schakelaar voor oefenen sprong terug"
+      ],
+      "da": [
+        "CW: venstre og højre piletast som paddle (iambisk A eller B) eller som håndnøgle, også til øvelse",
+        "Større visning ved sending",
+        "Rettet: kontakten til øvelse sprang tilbage"
+      ],
+      "sv": [
+        "CW: vänster- och högerpil som paddel (iambisk A eller B) eller som handpump, även för övning",
+        "Större visning vid sändning",
+        "Åtgärdat: reglaget för övning hoppade tillbaka"
+      ],
+      "nb": [
+        "CW: venstre og høyre piltast som paddle (iambisk A eller B) eller som håndnøkkel, også til øving",
+        "Større visning ved sending",
+        "Rettet: bryteren for øving hoppet tilbake"
+      ],
+      "cs": [
+        "CW: šipky vlevo a vpravo jako pastička (iambic A nebo B) nebo jako ruční klíč, i k procvičování",
+        "Větší zobrazení při vysílání",
+        "Opraveno: přepínač pro procvičování se vracel zpět"
+      ],
+      "pl": [
+        "CW: strzałki w lewo i w prawo jako manipulator (iambic A lub B) albo klucz sztorcowy, także do ćwiczeń",
+        "Większe wskaźniki przy nadawaniu",
+        "Naprawiono: przełącznik ćwiczeń wracał do poprzedniej pozycji"
+      ],
+      "hr": [
+        "CW: strelice lijevo i desno kao paddle (iambic A ili B) ili kao ručno tipkalo, i za vježbu",
+        "Veći prikaz pri odašiljanju",
+        "Ispravljeno: prekidač za vježbu vraćao se natrag"
+      ],
+      "hu": [
+        "CW: a bal és jobb nyíl karos billentyűként (iambic A vagy B) vagy kézi billentyűként, gyakorláshoz is",
+        "Nagyobb kijelzés adáskor",
+        "Javítva: a gyakorlás kapcsolója visszaugrott"
+      ],
+      "ru": [
+        "CW: стрелки влево и вправо как манипулятор (iambic A или B) или как вертикальный ключ, также для тренировки",
+        "Более крупные индикаторы при передаче",
+        "Исправлено: переключатель тренировки возвращался назад"
+      ],
+      "zh": [
+        "CW：左右箭头键可作为自动键桨（Iambic A 或 B）或手键，也可用于练习",
+        "发射时显示更大",
+        "已修复：练习开关会自动跳回"
+      ],
+      "ja": [
+        "CW：左右の矢印キーをパドル（アイアンビック A/B）または縦振り電鍵として使用可能、練習にも対応",
+        "送信時の表示を拡大",
+        "修正：練習スイッチが元に戻る問題"
+      ],
+      "ko": [
+        "CW: 좌우 화살표 키를 패들(Iambic A 또는 B)이나 수동 전건으로 사용, 연습도 가능",
+        "송신 중 표시 확대",
+        "수정: 연습 스위치가 되돌아가던 문제"
+      ]
+    }
+  },
+  {
     "version": "0.32.2",
     "date": "2026-12-28",
     "notes": {

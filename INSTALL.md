@@ -82,6 +82,8 @@ EasyRIG keys the radio like a morse key, through the line DTR or RTS of a serial
 2. In the settings under **Transmit and safety**, at **CW keying**, choose the "Standard COM Port" (usually the entry with `if01`) and the same line. If the radio is in CW, press **Connect keying** on the page **CW**; EasyRIG briefly changes to another mode for that.
 3. On the page **CW** choose the mode CW, type a text and press **Send**. Then test **Stop (ESC)** and closing the browser while transmitting: the radio has to switch to receive.
 
+**Keying by hand:** on the page **CW** choose at **Keys ← →** *Paddle* (iambic A or B) or *Straight key*. You hear the sidetone at once, the radio follows a little later (0.15 seconds, more on a bad connection), so that the network does not spoil your rhythm. Try it with **Practice** first. If the connection breaks while the key is down, the key comes up after about 0.4 seconds.
+
 When the port is opened the radio may send a short pulse in CW, so EasyRIG only opens it in other modes and keeps it open. BK-IN OFF at the radio does **not** prevent transmitting through USB; for practice without a signal use the switch **Practice**. Radios with only one USB port for CAT and keying (such as the IC-7300) are not supported for CW yet, unless they get a separate keying interface.
 
 ### 7. DX cluster
@@ -289,6 +291,8 @@ EasyRIG tastet das Funkgerät wie eine Morsetaste, über die Leitung DTR oder RT
 1. **Yaesu FTDX10, FTDX101:** Ein weiteres Kabel ist nicht nötig, das USB-Kabel hat einen zweiten Anschluss. Im CW-Menü des Geräts **PC KEYING** auf DTR stellen.
 2. In den Einstellungen unter **Senden und Schutz** bei **CW-Tastung** den „Standard COM Port“ wählen (meist der Eintrag mit `if01`) und dieselbe Leitung. Steht das Gerät auf CW, auf der Seite **CW** auf **Tastung verbinden** klicken; EasyRIG stellt dafür kurz auf eine andere Betriebsart um.
 3. Auf der Seite **CW** die Betriebsart CW wählen, einen Text eingeben und auf **Senden** klicken. Danach **Stopp (ESC)** testen und während des Sendens den Browser schließen: Das Gerät muss auf Empfang gehen.
+
+**Von Hand geben:** Auf der Seite **CW** bei **Tasten ← →** *Paddle* (Iambic A oder B) oder *Handtaste* wählen. Den Mithörton hörst du sofort, das Funkgerät folgt etwas später (0,15 Sekunden, bei schlechter Verbindung mehr), damit das Netz deinen Rhythmus nicht verzerrt. Zuerst mit **Üben** ausprobieren. Bricht die Verbindung bei gedrückter Taste ab, geht die Taste nach etwa 0,4 Sekunden hoch.
 
 Beim Öffnen des Anschlusses kann das Gerät in CW einen kurzen Impuls senden, deshalb öffnet EasyRIG ihn nur in anderen Betriebsarten und hält ihn dann offen. BK-IN OFF am Gerät verhindert das Senden über USB **nicht**; zum Üben ohne Signal gibt es den Schalter **Üben**. Geräte mit nur einem USB-Anschluss für CAT und Tastung (etwa der IC-7300) werden für CW noch nicht unterstützt, außer mit einem eigenen Interface für die Tastung.
 

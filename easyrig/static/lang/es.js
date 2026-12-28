@@ -882,4 +882,10 @@ export default {
   thLight: "Tema claro",
   thDark: "Tema oscuro",
   txUp: "Mantener pulsado, también con la flecha hacia arriba",
+  cwPad: "Teclas ← →",
+  cwPadOff: "Desactivado",
+  cwPadP: "Palas",
+  cwPadS: "Manipulador vertical",
+  cwPadN: "← da puntos, → rayas, las dos juntas alternan. Dentro de un texto siguen moviendo el cursor.",
+  cwPadSN: "← o → es el manipulador: pulsada suena. Dentro de un texto siguen moviendo el cursor.",
 };

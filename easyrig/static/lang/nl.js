@@ -882,4 +882,10 @@ export default {
   thLight: "Licht thema",
   thDark: "Donker thema",
   txUp: "Ingedrukt houden, ook met pijl omhoog",
+  cwPad: "Toetsen ← →",
+  cwPadOff: "Uit",
+  cwPadP: "Paddle",
+  cwPadS: "Handsleutel",
+  cwPadN: "← geeft punten, → strepen, samen om en om. Binnen een tekst verplaatsen ze nog steeds de cursor.",
+  cwPadSN: "← of → is de sleutel: ingedrukt is toon. Binnen een tekst verplaatsen ze nog steeds de cursor.",
 };

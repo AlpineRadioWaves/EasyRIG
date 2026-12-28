@@ -87,8 +87,8 @@ input[type=checkbox]:disabled { opacity: .5; cursor: default; }
 .scale { display: flex; justify-content: space-between; color: #aab1b7; }
 .big { font-size: 26px; }
 .tx { display: grid; grid-template-columns: 96px 1fr 60px; gap: 12px; align-items: center; }
-.meter .tx, .meter .keyed { font-size: 12px; line-height: 15px; }
-.meter .tx .track { height: 9px; }
+.meter .tx, .meter .keyed { line-height: 19px; }
+.meter .tx .track { height: 13px; }
 .tx strong { text-align: right; }
 .knobs { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 10px 16px; padding-top: 10px; border-top: 1px solid #30363c; }
 .knob > div { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 24px; white-space: nowrap; }
@@ -313,6 +313,8 @@ dialog .entry.first { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .cwkeys small { color: var(--quiet); font-size: 11px; }
 .cwkeys span { max-width: 100%; overflow-wrap: anywhere; }
 .cw input[type=range] { width: 90px; }
+.cwpad select { width: auto; height: 32px; }
+.cwpad p { flex: 1 0 100%; font-size: 13px; }
 .cwedit { width: min(760px, calc(100vw - 24px)) !important; }
 .cwrows { display: grid; grid-template-columns: auto minmax(0, 150px) minmax(0, 1fr); gap: 8px; align-items: center; }
 @media (max-width: 860px) { .cwpair { grid-template-columns: minmax(0, 1fr); } }

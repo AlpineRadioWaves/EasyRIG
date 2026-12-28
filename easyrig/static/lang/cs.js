@@ -882,4 +882,10 @@ export default {
   thLight: "Světlý vzhled",
   thDark: "Tmavý vzhled",
   txUp: "Podržet, také šipkou nahoru",
+  cwPad: "Klávesy ← →",
+  cwPadOff: "Vypnuto",
+  cwPadP: "Pastička",
+  cwPadS: "Ruční klíč",
+  cwPadN: "← dává tečky, → čárky, obě zároveň střídavě. Uvnitř textu dál posouvají kurzor.",
+  cwPadSN: "← nebo → je klíč: stisknuto je tón. Uvnitř textu dál posouvají kurzor.",
 };

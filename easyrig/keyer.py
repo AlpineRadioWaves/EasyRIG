@@ -7,6 +7,8 @@ come up whatever happens. It comes up when a character is over, when EasyRIG is 
 when EasyRIG is gone, and when this program ends, because then the system closes the port.
 
 It reads lines from the standard input: {"speed": 22}, {"add": "CQ"}, {"halt": 7} and {} as a sign of life.
+{"marks": [[12.31, 1], [12.37, 0]], "now": 12.4} is keyed by hand somewhere else: down and up in seconds of a clock there, and
+how late it is there. It is played with the same distances, but later, so that changing delays of the network do not matter.
 It answers "ready", "error WORD", "at N 7" when character N begins, "idle N 7" when all N are over, "lost 0 7" when it gave
 up, and "." as a sign of life. The last number is that of the latest halt, so that old answers can be told from new ones.
 """
@@ -30,6 +32,8 @@ CODES = {
 }
 TOKEN = re.compile(r"<[A-Z]{2,3}>|.", re.S)
 SILENCE = 1.5  # seconds without a sign of life from EasyRIG
+LATER, LATEST = 0.15, 0.6  # seconds that keying by hand is played later; more if the network needs it
+GRACE, HELD = 0.25, 10  # the key comes up when nothing is heard for so long while it is down, and in any case after ten seconds
 
 
 def tokens(text):
@@ -48,11 +52,14 @@ class Keyer:
         self.fd, self.bit, self.down = fd, bit, False
         self.queue, self.begun, self.dit, self.turn = [], 0, 1.2 / 20, 0
         self.heard, self.rest = time.monotonic(), b""
+        self.marks, self.offset, self.later, self.seen, self.since = [], None, LATER, 0, 0
 
     def say(self, text):
         os.write(1, text.encode() + b"\n")
 
     def press(self, down):
+        if down and not self.down:
+            self.since = time.monotonic()
         self.down = down
         if self.fd is not None:
             fcntl.ioctl(self.fd, termios.TIOCMBIS if down else termios.TIOCMBIC, struct.pack("i", self.bit))
@@ -61,6 +68,49 @@ class Keyer:
         if self.down:
             self.press(False)
         self.queue, self.begun = [], 0
+        self.marks, self.offset = [], None
+
+    def expect(self, marks, seen):
+        """Keyed by hand: when to play it here."""
+        now = time.monotonic()
+        if marks:
+            first = marks[0][0]
+            if self.offset is None or (first - self.seen > 0.6 and not self.marks and not self.down):
+                self.later = max(LATER, self.later * 0.9)
+                self.offset = now + self.later - first
+            late = now - first - self.offset
+            if late > 0:  # everything from here on a little later, the distances stay
+                self.offset += late + 0.02
+                self.later = min(LATEST, self.later + late + 0.02)
+            self.marks += marks
+            self.seen = marks[-1][0]
+        self.seen = max(self.seen, seen)
+
+    def play(self):
+        """Until the key is up and nothing more is known."""
+        turn = self.turn
+        self.say("at 0 %d" % turn)
+        while self.turn == turn and (self.marks or self.down):
+            now = time.monotonic()
+            if self.down and now - self.since > HELD:
+                self.halt()
+                self.say("lost 0 %d" % turn)
+                return
+            if self.marks:
+                at = self.marks[0][0] + self.offset
+                if at <= now:
+                    self.press(bool(self.marks.pop(0)[1]))
+                else:
+                    self.listen(min(at, now + 0.5))
+            else:
+                end = self.seen + self.offset + GRACE
+                if now >= end:
+                    self.halt()
+                    self.say("lost 0 %d" % turn)
+                    return
+                self.listen(min(end, now + 0.5), True)
+        if self.turn == turn:
+            self.say("idle 0 %d" % turn)
 
     def listen(self, until, waiting=False):
         """Wait and obey; waiting: only until there is something to do. False if everything was halted meanwhile."""
@@ -90,13 +140,19 @@ class Keyer:
                     self.turn, going = int(order["halt"]), False
                 if "add" in order:
                     self.queue += tokens(order["add"])
+                if "marks" in order:
+                    self.expect(order["marks"], order["now"])
             self.say(".")
-            if not going or (waiting and self.queue):
+            if not going or (waiting and (self.queue or self.marks)):
                 return False
 
     def run(self):
         at = time.monotonic()  # when the next element is due; counted on, so that small delays do not add up
         while True:
+            if self.marks:
+                self.play()
+                at = time.monotonic()
+                continue
             if not self.queue:
                 self.listen(time.monotonic() + 1, True)
                 at = time.monotonic()

@@ -1,5 +1,7 @@
 // The page CW: typing, texts on F1 to F8, sidetone and practice. The rhythm on the air is made by keyer.py.
 
+import { Hand } from "/static/key.js";
+
 const CODES = { A: ".-", B: "-...", C: "-.-.", D: "-..", E: ".", F: "..-.", G: "--.", H: "....", I: "..", J: ".---", K: "-.-", L: ".-..", M: "--", N: "-.", O: "---", P: ".--.", Q: "--.-", R: ".-.", S: "...", T: "-", U: "..-", V: "...-", W: ".--", X: "-..-", Y: "-.--", Z: "--..",
   0: "-----", 1: ".----", 2: "..---", 3: "...--", 4: "....-", 5: ".....", 6: "-....", 7: "--...", 8: "---..", 9: "----.",
   ".": ".-.-.-", ",": "--..--", "?": "..--..", "/": "-..-.", "=": "-...-", "+": ".-.-.", "-": "-....-", "@": ".--.-.", ":": "---...", "'": ".----.", "(": "-.--.", ")": "-.--.-", '"': ".-..-.", "!": "-.-.--" };
@@ -51,10 +53,19 @@ class Sidetone {
     this.gain.gain.setTargetAtTime(0, now, 0.002);
     this.end = 0;
   }
+  /** Keyed by hand: a tone from one moment to another on the clock of the page; without an end until quiet(). */
+  beep(from, to) {
+    const shift = this.context.currentTime - performance.now() / 1000, at = Math.max(this.context.currentTime, from + shift);
+    this.gain.gain.setTargetAtTime(this.volume, at, 0.0015);
+    if (to !== null) this.gain.gain.setTargetAtTime(0, Math.max(at, to + shift), 0.0015);
+  }
+  quiet() { if (this.context) this.gain.gain.setTargetAtTime(0, this.context.currentTime, 0.0015); }
 }
-const side = new Sidetone();
+const side = new Sidetone(), hand = new Hand(CODES);
 // Kept while the page is drawn anew.
 const keep = { typed: "", mine: false, played: 0, turn: 0, lines: [], own: null, practice: null };
+
+window.addEventListener("blur", () => hand.halt());
 
 export function cwPage(ctx) {
   const { h, t, api, fail, store, rig, tx, cw, me, press, knob, command, draft, live, update, options, field } = ctx;
@@ -82,6 +93,8 @@ export function cwPage(ctx) {
 
   // -- sending, or only practising
   const practice = (text) => {
+    if (keep.practice?.byHand) { if (keep.practice.text.trim()) keep.lines = [...keep.lines, { at: Date.now() / 1000, text: keep.practice.text.trim(), train: true }].slice(-20); keep.practice = null; }
+    hand.halt();
     const p = keep.practice ||= { text: "", sent: 0, queue: [] };
     p.queue.push(...((p.text ? " " : "") + text).match(TOKEN));
     p.text += (p.text ? " " : "") + text;
@@ -113,10 +126,37 @@ export function cwPage(ctx) {
     return true;
   };
   const halt = () => {
+    hand.halt();
     side.halt();
     if (keep.practice) { const p = keep.practice; clearTimeout(p.timer); keep.practice = null; if (p.sent) keep.lines = [...keep.lines, { at: Date.now() / 1000, text: p.text.slice(0, p.sent), train: true }].slice(-20); }
     command({ dev: "tx", cmd: "stop" });
     tell("");
+  };
+
+  // -- by hand, with the arrow keys
+  let training = 0, swallow = "";
+  const round = (at) => Math.round(at * 1e4) / 1e4;
+  const trained = (text) => {
+    const p = keep.practice ||= { text: "", sent: 0, queue: [], byHand: true };
+    p.text += text;
+    p.sent = p.text.length;
+    clearTimeout(training);
+    training = setTimeout(() => {
+      if (keep.practice !== p || p.timer) return;
+      if (p.text.trim()) keep.lines = [...keep.lines, { at: Date.now() / 1000, text: p.text.trim(), train: true }].slice(-20);
+      keep.practice = null;
+      update();
+    }, 3000);
+    update();
+  };
+  const key = (more) => send("key", { marks: [], now: round(performance.now() / 1000), speed: set.speed, hang: set.hang, ...more });
+  hand.out = {
+    dit: () => 1.2 / set.speed,
+    here: () => ctx.here(),
+    marks: (list) => { if (!practising()) { keep.mine = true; key({ marks: list.map(([at, down]) => [round(at), down]) }); } },
+    tone: (from, to) => { if (tone.checked || practising()) side.beep(from, to); },
+    quiet: () => side.quiet(),
+    text: (sign) => { if (practising()) trained(sign); else if (cw.on || sign !== " ") key({ text: sign }); },
   };
 
   // -- what the page shows
@@ -127,7 +167,11 @@ export function cwPage(ctx) {
   const form = h("form.cwsend", { onsubmit: (e) => { e.preventDefault(); if (go(input.value)) { input.value = keep.typed = ""; } input.focus(); } }, input, goes, h("button.b.halt", { type: "button", onclick: halt }, `${t("stop")} (ESC)`));
   const keys = h("div.cwkeys", null, USUAL.map((_, n) => h("button.b", { type: "button", onclick: () => go(textOf(n)) }, h("small", null, "F" + (n + 1)), h("span"))));
   const showKeys = () => [...keys.children].forEach((b, n) => { b.lastChild.textContent = nameOf(n); b.title = textOf(n); });
-  const train = h("input", { type: "checkbox", onchange: () => { halt(); store.set("cwtrain", train.checked ? "1" : ""); update(); } });
+  const how = h("select.i", { "aria-label": t("cwPad"), title: t("cwPadN"), onchange: () => { halt(); store.set("cwpad", how.value); hand.set(how.value); how.blur(); update(); } },
+    options([["off", t("cwPadOff")], ["b", t("cwPadP") + ", Iambic B"], ["a", t("cwPadP") + ", Iambic A"], ["s", t("cwPadS")]], store.get("cwpad", "off")));
+  if (hand.kind !== how.value) hand.set(how.value);
+  const padHint = h("p.quiet");
+  const train = h("input", { type: "checkbox", onchange: () => { store.set("cwtrain", train.checked ? "1" : ""); halt(); update(); } });
   const tone = h("input", { type: "checkbox", checked: store.get("cwtone", "1") === "1", onchange: () => { store.set("cwtone", tone.checked ? "1" : ""); if (!tone.checked) side.halt(); } });
   const loud = h("input", { type: "range", min: 0, max: 0.6, step: 0.01, value: side.volume = Number(store.get("cwloud", 0.3)), "aria-label": t("cwTone"), oninput: () => { side.volume = Number(loud.value); store.set("cwloud", loud.value); } });
   const state = h("span.quiet"), hint = h("div.row"), hintText = h("p.warn"), connect = h("button.b.small", { type: "button", onclick: () => { connect.disabled = true; setTimeout(() => { connect.disabled = false; }, 3000); send("connect"); } }, t("cwConnect"));
@@ -148,7 +192,7 @@ export function cwPage(ctx) {
     }
     // The sidetone follows what the station says has begun.
     if (cw.on && keep.mine && cw.user === me.user) {
-      const signs = cw.text.match(TOKEN) || [];
+      const signs = (!cw.hand && cw.text.match(TOKEN)) || []; // by hand it was heard already
       let at = 0;
       for (const sign of signs) {
         if (at >= cw.sent) break;
@@ -172,6 +216,8 @@ export function cwPage(ctx) {
     connect.hidden = forced || cw.status !== "wait";
     setup.hidden = !me.admin || !(forced || ["cable", "busy"].includes(cw.status));
     goes.textContent = t(only ? "cwTrain" : "cwSend");
+    padHint.hidden = hand.kind === "off";
+    padHint.textContent = t(hand.kind === "s" ? "cwPadSN" : "cwPadN");
   });
 
   // Function keys and ESC work on the whole page, but not in a window on top of it.
@@ -183,6 +229,26 @@ export function cwPage(ctx) {
     if (n) { e.preventDefault(); if (!e.repeat) go(textOf(n[1] - 1)); }
   };
   document.addEventListener("keydown", pressed);
+
+  // The arrows key, unless they are needed inside of a text. A touch while a text is sent only ends that text.
+  const typing = (el) => el.matches?.("textarea, input:not([type=checkbox], [type=radio], [type=range], [type=button], [type=file])") && el.value !== "";
+  const arrow = (e) => {
+    if (!talk.isConnected) { document.removeEventListener("keydown", arrow, true); document.removeEventListener("keyup", arrow, true); return; }
+    const which = { ArrowLeft: "l", ArrowRight: "r" }[e.key], at = e.timeStamp / 1000;
+    if (!which || hand.kind === "off") return;
+    if (e.type === "keyup") { if (swallow === which) swallow = ""; hand.lift(which, at); return; }
+    if (e.ctrlKey || e.altKey || e.metaKey || typing(e.target) || document.querySelector("dialog[open], .langs [aria-expanded=true]")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.repeat || swallow) return;
+    if ((cw.on && !cw.hand) || (keep.practice && !keep.practice.byHand)) { swallow = which; halt(); return; }
+    if (!practising() && !["CW", "CWR"].includes(rig.mode)) { tell("cw_mode"); return; }
+    if (wrong) tell("");
+    side.wake(pitch());
+    hand.press(which, at);
+  };
+  document.addEventListener("keydown", arrow, true);
+  document.addEventListener("keyup", arrow, true);
 
   function edit() {
     const rows = USUAL.map((usual, n) => [h("input.i", { maxlength: 14, value: set.texts[n]?.name || "", placeholder: NAMES[n] || t("cwF" + (n + 1)), "aria-label": `F${n + 1} ${t("name")}` }), h("input.i", { maxlength: 200, value: set.texts[n]?.text || "", placeholder: usual, spellcheck: "false", autocapitalize: "characters", "aria-label": `F${n + 1} Text` })]);
@@ -199,6 +265,7 @@ export function cwPage(ctx) {
   }
 
   const panel = h("section.panel.tight.cw", { "aria-label": "CW" }, h("div.row.apart", null, h("h2", null, "CW"), state), talk, locked, hint, error, form, keys,
+    h("div.row.cwpad", null, h("label.row", { title: t("cwPadN") }, t("cwPad"), how), padHint),
     h("div.row.apart", null, h("div.row", null, h("label.row", null, tone, t("cwTone")), loud), h("label.row", { title: t("cwTrainN") }, train, t("cwTrain")), h("button.b.small", { type: "button", onclick: edit }, t("cwTexts"))));
   showKeys();
   api("GET", "cw").then((found) => { Object.assign(set, found); showKeys(); update(); }).catch(() => {});

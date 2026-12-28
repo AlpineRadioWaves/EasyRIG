@@ -882,4 +882,10 @@ export default {
   thLight: "Svijetla tema",
   thDark: "Tamna tema",
   txUp: "Držati pritisnuto, i strelicom gore",
+  cwPad: "Tipke ← →",
+  cwPadOff: "Isključeno",
+  cwPadP: "Paddle",
+  cwPadS: "Ručno tipkalo",
+  cwPadN: "← daje točke, → crte, obje zajedno naizmjence. Unutar teksta i dalje pomiču pokazivač.",
+  cwPadSN: "← ili → je tipkalo: pritisnuto je ton. Unutar teksta i dalje pomiču pokazivač.",
 };

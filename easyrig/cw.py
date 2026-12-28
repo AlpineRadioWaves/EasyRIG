@@ -7,6 +7,8 @@ it holds the PTT meanwhile and watches SWR, band limits, time and antenna as wit
 import asyncio
 import json
 import logging
+import math
+import re
 import sys
 import time
 import unicodedata
@@ -22,6 +24,7 @@ MODES = ("CW", "CWR")
 SPEEDS, HANG = (5, 50), (50, 3000)  # words per minute; milliseconds before the radio goes back to receive
 LEAD = 0.08  # seconds from PTT to the first element, relays need some time
 LONGEST = 500  # characters that may wait
+KEYED = re.compile(r"(?:<[A-Z]{2}>|[A-Z0-9 .,?/=+@:'()\"!#-]){0,8}")  # what the page has made of keying by hand, # is no letter
 UMLAUTS = str.maketrans({"Ä": "AE", "Ö": "OE", "Ü": "UE", "ß": "SS", "’": "'", "–": "-", "„": '"', "“": '"', "”": '"', "\n": " ", "\t": " "})
 
 
@@ -56,6 +59,18 @@ def check_texts(raw):
     return {"texts": texts, "speed": within(raw.get("speed"), SPEEDS, 20), "hang": within(raw.get("hang"), HANG, 300)}
 
 
+def check_marks(msg, seen):
+    """([[seconds, 1 or 0], ...], how late it is there); down and up take turns and nothing lies far ahead."""
+    raw, now = msg.get("marks"), float(msg["now"])
+    if not isinstance(raw, list) or len(raw) > 20 or not math.isfinite(now) or now < 0:
+        raise ValueError("invalid")
+    marks = [[float(at), 1 if down else 0] for at, down in raw]
+    for (at, down), (before, was) in zip(marks, [seen, *marks]):
+        if not before <= at <= now + 1 or down == was:  # a dah at the slowest speed takes 0.72 seconds
+            raise ValueError("invalid")
+    return marks, now
+
+
 def check_settings(raw):
     port, line = valid_port(raw.get("port")), raw.get("line")
     if port and not port.startswith("/dev/"):
@@ -72,10 +87,12 @@ class Cw:
 
     def __init__(self, config, sim, rig, tx, changed):
         self.config, self.sim, self.rig, self.tx, self.changed = config, sim, rig, tx, changed
-        self.state = {"status": "unset", "on": False, "user": "", "text": "", "sent": 0, "speed": 20, "lines": []}
+        self.state = {"status": "unset", "on": False, "user": "", "text": "", "sent": 0, "speed": 20, "hand": False, "lines": []}
         self._proc = self._reader = self._task = self._who = self._ending = None
         self._lock, self._heard, self._ready, self._hang, self._turn, self._before = asyncio.Lock(), 0.0, False, 0.3, 0, 0
         self.level = 0.0
+        # Keying by hand: what waits for the PTT, whose that is, the last mark, how many messages, and until when nothing is taken.
+        self._waiting, self._starter, self._mark, self._count, self._deaf, self._closing = [], None, (0.0, 0), 0, 0.0, False
 
     def _put(self, **values):
         if any(self.state.get(k) != v for k, v in values.items()):
@@ -137,24 +154,35 @@ class Cw:
             self._heard = time.monotonic()
             if len(line) != 3 or int(line[2]) != self._turn or not self.state["on"]:
                 continue
-            if line[0] == "at":
+            if self.state["hand"] and line[0] in ("at", "idle"):
+                self.level = 1.0 if line[0] == "at" else 0.0
+                if line[0] == "idle":
+                    self._wind_up(self._count)
+            elif line[0] == "at":
                 self.level = 1.0
                 self._put(sent=self._before + int(line[1]) + 1)
             elif line[0] == "idle":
                 self.level = 0.0
                 self._before += int(line[1])
                 self._put(sent=self._before)
-                if self._ending:
-                    self._ending.cancel()
-                self._ending = asyncio.ensure_future(self._finish(self._before))
+                self._wind_up(self._before)
             else:
                 asyncio.ensure_future(self.tx.release(why="keyer"))
 
-    async def _finish(self, length):
+    def _wind_up(self, known):
+        if self._ending:
+            self._ending.cancel()
+        self._ending = asyncio.ensure_future(self._finish(known))
+
+    async def _finish(self, known):
         await asyncio.sleep(self._hang)
-        if self.state["on"] and len(self.state["text"]) == length:
+        if self.state["on"] and known == (self._count if self.state["hand"] else len(self.state["text"])):
             self._ending = None  # stop() must not cancel what calls it
-            await self.tx.release(self._who)
+            self._closing = True  # keying that comes now belongs to the next transmission
+            try:
+                await self.tx.release(self._who)
+            finally:
+                self._closing = False
 
     async def _run(self):
         """Keep the port open: opening it can key the radio for a moment."""
@@ -237,7 +265,7 @@ class Cw:
             s = self.state
             done = s["text"][:s["sent"]].strip()
             lines = [*s["lines"], {"at": int(time.time()), "user": s["user"], "text": done}][-20:] if done else s["lines"]
-            self._put(on=False, user="", text="", sent=0, lines=lines)
+            self._put(on=False, user="", text="", sent=0, hand=False, lines=lines)
 
     def put(self, data):
         pass
@@ -252,6 +280,8 @@ class Cw:
             return ""
         async with self._lock:
             speed = within(msg.get("speed"), SPEEDS, 20)
+            if self.state["on"] and self.state["hand"] and self._who is who:
+                await self.tx.release(who)  # a text ends keying by hand
             if self.state["on"]:
                 if self._who is not who:
                     return "transmitting"
@@ -277,10 +307,74 @@ class Cw:
             self._order(add=more)
             return ""
 
+    async def key(self, who, user, msg):
+        """Keyed by hand in the browser. The first of it has to wait for the PTT."""
+        if time.monotonic() < self._deaf:
+            self._deaf = time.monotonic() + 0.8  # refused: until he pauses
+            return ""
+        going = self.state["on"] and self._who is who and self.state["hand"] and not self._closing
+        busy = bool(self._waiting)
+        if busy and self._starter is not who or not busy and self.state["on"] and not going and not (self._closing and self._who is who):
+            return self._refuse("transmitting")
+        try:
+            marks, now = check_marks(msg, self._mark if going or busy else (0.0, 0))
+        except (ValueError, TypeError, KeyError):
+            return self._refuse("invalid") if going or busy else ""  # the rest of something that was stopped
+        text = str(msg.get("text") or "")
+        entry = (marks, now, text if KEYED.fullmatch(text) else "")
+        if marks:
+            self._mark = tuple(marks[-1])
+        if going and not busy:
+            self._feed(who, *entry)
+            return ""
+        if not busy and not marks:
+            return ""
+        self._waiting.append(entry)
+        if busy:
+            return ""
+        self._starter = who
+        word = "cw_port"
+        try:
+            async with self._lock:
+                if self.state["status"] == "online":
+                    word = await self.tx.press(who, user, cw=self)
+                if not word:
+                    speed = within(msg.get("speed"), SPEEDS, 20)
+                    self._who, self._before = who, 0
+                    # A pause between two words must not end the transmission.
+                    self._hang = max(within(msg.get("hang"), HANG, 300) / 1000, 8 * 1.2 / speed)
+                    self._put(on=True, user=user, text="", sent=0, speed=speed, hand=True)
+                    await asyncio.sleep(LEAD)
+                    if self.state["on"] and self._who is who:
+                        for entry in self._waiting:
+                            self._feed(who, *entry)
+        finally:
+            self._waiting, self._starter = [], None
+        return self._refuse(word) if word else ""
+
+    def _refuse(self, word):
+        self._deaf = time.monotonic() + 0.8
+        return word
+
+    def _feed(self, who, marks, now, text):
+        if marks:
+            self._count += 1  # a letter that was recognised does not make it longer
+        if marks and self._ending:
+            self._ending.cancel()
+            self._ending = None
+        self.tx.audio(who, b"")
+        if marks or now:
+            self._order(marks=marks, now=now)
+        if text:
+            whole = (self.state["text"] + text)[-LONGEST:]
+            self._put(text=whole, sent=len(whole))
+
     async def command(self, who, user, msg):
         kind = msg.get("cmd")
         if kind == "send":
             return await self.send(who, user, msg)
+        if kind == "key":
+            return await self.key(who, user, msg)
         if kind == "beat":
             self.tx.audio(who, b"")  # the page is still there
             return ""

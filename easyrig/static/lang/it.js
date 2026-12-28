@@ -882,4 +882,10 @@ export default {
   thLight: "Tema chiaro",
   thDark: "Tema scuro",
   txUp: "Tenere premuto, anche con la freccia su",
+  cwPad: "Tasti ← →",
+  cwPadOff: "Disattivato",
+  cwPadP: "Paddle",
+  cwPadS: "Tasto verticale",
+  cwPadN: "← dà i punti, → le linee, insieme si alternano. All’interno di un testo muovono ancora il cursore.",
+  cwPadSN: "← o → è il tasto: premuto c’è il tono. All’interno di un testo muovono ancora il cursore.",
 };

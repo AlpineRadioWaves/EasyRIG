@@ -882,4 +882,10 @@ export default {
   thLight: "Light theme",
   thDark: "Dark theme",
   txUp: "Hold, also with the up arrow key",
+  cwPad: "Keys ← →",
+  cwPadOff: "Off",
+  cwPadP: "Paddle",
+  cwPadS: "Straight key",
+  cwPadN: "← gives dits, → dahs, both together alternate. Inside of a text they still move the cursor.",
+  cwPadSN: "← or → is the key: held is tone. Inside of a text they still move the cursor.",
 };

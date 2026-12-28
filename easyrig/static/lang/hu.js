@@ -882,4 +882,10 @@ export default {
   thLight: "Világos téma",
   thDark: "Sötét téma",
   txUp: "Nyomva tartani, a felfelé nyíllal is",
+  cwPad: "← → gombok",
+  cwPadOff: "Ki",
+  cwPadP: "Karos billentyű",
+  cwPadS: "Kézi billentyű",
+  cwPadN: "← pontokat, → vonásokat ad, együtt váltakozva. Szövegen belül továbbra is a kurzort mozgatják.",
+  cwPadSN: "← vagy → a billentyű: lenyomva szól a hang. Szövegen belül továbbra is a kurzort mozgatják.",
 };

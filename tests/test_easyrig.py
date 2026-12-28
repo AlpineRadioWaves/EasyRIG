@@ -184,7 +184,7 @@ class SmallTest(Folder):
             for word in ("send_morse", "send_voice", "TUNE", "set_powerstat"):
                 self.assertNotIn(word, text, path.name)
             self.assertEqual("set_ptt" in text, path.name == "rig.py", path.name)
-            self.assertEqual("add=" in text or '"keyer.py"' in text, path.name == "cw.py", path.name)  # the key for telegraphy, and send() asks tx.py first
+            self.assertEqual("add=" in text or "marks=" in text or '"keyer.py"' in text, path.name == "cw.py", path.name)  # the key for telegraphy, and send() asks tx.py first
             if path.name not in ("tx.py", "rig.py"):
                 self.assertNotIn(".key(True", text, path.name)
 
@@ -1625,6 +1625,77 @@ class CwTest(unittest.IsolatedAsyncioTestCase):
         for text, word in (("a#b", "cw_char"), ("<A#>", "cw_char"), ("  ", ""), ("E" * 501, "cw_long")):
             self.assertEqual(await self.cw.send(self.me, "x", {"text": text}), word)
         self.assertFalse(self.rig.keyed)
+
+    async def test_by_hand(self):
+        await self.ready()
+        dit, t0 = 0.06, 100.0
+        async def play(marks, jitter=0.0, speed=20):
+            """As the page does it: each element is reported when it begins, through a network with changing delays."""
+            begun = time.monotonic()
+            for i, (down, up) in enumerate(marks):
+                await asyncio.sleep(max(0, begun + down + (jitter if i % 3 == 1 else 0) - time.monotonic()))
+                asyncio.ensure_future(self.cw.command(self.me, "x", {"cmd": "key", "marks": [[t0 + down, 1], [t0 + up, 0]], "now": t0 + down, "speed": speed, "hang": 50}))
+        units = [(0, 1), (2, 5), (6, 7), (8, 11), (18, 19), (20, 21)]  # C, a word gap, I
+        await play([(a * dit, b * dit) for a, b in units], 0.1)
+        await self.cw.command(self.me, "x", {"cmd": "key", "marks": [], "text": "C", "now": t0 + 1.3})
+        await self.cw.command(self.me, "x", {"cmd": "key", "marks": [], "text": "<script>", "now": t0 + 1.3})
+        self.assertTrue(self.cw.state["hand"])
+        await self.until(lambda: not self.cw.state["on"])
+        steps, off = self.key()
+        want = [b - a for pair in zip(units, units[1:] + [None]) for a, b in ((pair[0], (pair[0][1], pair[1][0])) if pair[1] else (pair[0],))]
+        for (length, down), units_, i in zip(steps[-len(want):], want, range(99)):
+            self.assertEqual(down, i % 2 == 0)
+            self.assertAlmostEqual(length, units_ * dit, delta=0.02)
+        self.assertTrue(off)
+        self.assertFalse(self.rig.keyed)
+        self.assertEqual((self.cw.state["lines"][-1]["text"], self.cw.state["hand"], self.rig.log.count(True), self.tx.state["stop"]), ("C", False, 1, None))
+
+        # At once again, while the last transmission ends, and nobody else gets between.
+        t0 = 200.0
+        await play([(0, dit)])
+        await self.until(lambda: self.cw.state["on"])
+        self.assertEqual(await self.cw.command(object(), "y", {"cmd": "key", "marks": [[1, 1]], "now": 1}), "transmitting")
+        self.cw._deaf = 0
+        await self.until(lambda: not self.cw.state["on"])
+
+    async def test_straight_key_comes_up(self):
+        await self.ready()
+
+        async def hold(seconds):
+            begun = time.monotonic()
+            await self.cw.command(self.me, "x", {"cmd": "key", "marks": [[5.0, 1]], "now": 5.0, "speed": 20})
+            while time.monotonic() - begun < seconds:
+                await asyncio.sleep(0.1)
+                await self.cw.command(self.me, "x", {"cmd": "key", "marks": [], "now": 5.0 + time.monotonic() - begun})
+        await hold(1.2)  # longer than the time without news that is allowed
+        self.assertFalse(self.key()[1])
+        gone = time.monotonic()  # the network is gone with the key down, although the other signs of life still come
+        await self.until(lambda: self.key()[1])
+        self.assertLess(time.monotonic() - gone, 0.8)
+        await self.until(lambda: not self.cw.state["on"])
+        self.assertEqual((self.rig.keyed, self.tx.state["stop"]["why"]), (False, "keyer"))
+        self.assertEqual(await self.cw.command(self.me, "x", {"cmd": "key", "marks": [[9.0, 1]], "now": 9.0}), "tx_locked")
+        self.assertEqual(await self.cw.command(self.me, "x", {"cmd": "key", "marks": [[9.1, 0]], "now": 9.1}), "")  # said once
+        await self.tx.acknowledge()
+        self.cw._deaf = 0
+        for bad in ({"marks": [[1, 0]], "now": 1}, {"marks": [[1, 1], [0.5, 0]], "now": 1}, {"marks": [[9, 1]], "now": 1}, {"marks": [["x", 1]], "now": 1}, {"marks": [[1, 1]]}, {"marks": 5, "now": 1}, {"marks": [[1, 1]], "now": float("nan")}):
+            await self.cw.command(self.me, "x", {"cmd": "key", **bad})
+            self.assertFalse(self.cw.state["on"], bad)
+        self.assertFalse(self.rig.keyed)
+        await hold(0.3)
+        await self.tx.command({"cmd": "stop"})
+        await self.until(lambda: self.key()[1], 0.3)
+        self.rig.state["mode"] = "USB"
+        self.assertEqual(await self.cw.command(self.me, "x", {"cmd": "key", "marks": [[9.0, 1]], "now": 9.0}), "cw_mode")
+        self.assertFalse(self.rig.keyed)
+
+    async def test_text_ends_hand(self):
+        await self.ready()
+        await self.cw.command(self.me, "x", {"cmd": "key", "marks": [[5.0, 1], [5.06, 0]], "now": 5.0, "speed": 20})
+        self.assertEqual(await self.cw.command(self.me, "x", {"cmd": "send", "text": "e", "speed": 40, "hang": 50}), "")
+        self.assertEqual((self.cw.state["hand"], self.cw.state["text"]), (False, "E"))
+        await self.until(lambda: not self.cw.state["on"])
+        self.assertIsNone(self.tx.state["stop"])
 
     async def test_key_comes_up_without_easyrig(self):
         await self.cw.close()

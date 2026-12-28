@@ -882,4 +882,10 @@ export default {
   thLight: "Tema claro",
   thDark: "Tema escuro",
   txUp: "Manter premido, também com a seta para cima",
+  cwPad: "Teclas ← →",
+  cwPadOff: "Desligado",
+  cwPadP: "Palhetas",
+  cwPadS: "Chave vertical",
+  cwPadN: "← dá pontos, → traços, as duas juntas alternam. Dentro de um texto continuam a mover o cursor.",
+  cwPadSN: "← ou → é a chave: premida há som. Dentro de um texto continuam a mover o cursor.",
 };

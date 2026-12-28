@@ -882,4 +882,10 @@ export default {
   thLight: "Ljust tema",
   thDark: "Mörkt tema",
   txUp: "Håll nedtryckt, även med uppåtpilen",
+  cwPad: "Tangenter ← →",
+  cwPadOff: "Av",
+  cwPadP: "Paddel",
+  cwPadS: "Handpump",
+  cwPadN: "← ger korta, → långa, båda tillsammans växelvis. Inne i en text flyttar de fortfarande markören.",
+  cwPadSN: "← eller → är nyckeln: nedtryckt ger ton. Inne i en text flyttar de fortfarande markören.",
 };

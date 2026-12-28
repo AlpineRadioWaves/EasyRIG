@@ -882,4 +882,10 @@ export default {
   thLight: "Jasny motyw",
   thDark: "Ciemny motyw",
   txUp: "Przytrzymać, także strzałką w górę",
+  cwPad: "Klawisze ← →",
+  cwPadOff: "Wyłączone",
+  cwPadP: "Manipulator dwudźwigniowy",
+  cwPadS: "Klucz sztorcowy",
+  cwPadN: "← daje kropki, → kreski, oba razem na przemian. Wewnątrz tekstu nadal przesuwają kursor.",
+  cwPadSN: "← lub → to klucz: wciśnięty daje ton. Wewnątrz tekstu nadal przesuwają kursor.",
 };

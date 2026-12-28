@@ -882,4 +882,10 @@ export default {
   thLight: "Lyst tema",
   thDark: "Mørkt tema",
   txUp: "Hold inne, også med pil opp",
+  cwPad: "Taster ← →",
+  cwPadOff: "Av",
+  cwPadP: "Paddle",
+  cwPadS: "Håndnøkkel",
+  cwPadN: "← gir prikker, → streker, begge sammen vekselvis. Inne i en tekst flytter de fortsatt markøren.",
+  cwPadSN: "← eller → er nøkkelen: nede er tone. Inne i en tekst flytter de fortsatt markøren.",
 };

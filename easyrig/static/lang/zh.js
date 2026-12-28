@@ -882,4 +882,10 @@ export default {
   thLight: "浅色主题",
   thDark: "深色主题",
   txUp: "按住，也可用向上箭头键",
+  cwPad: "按键 ← →",
+  cwPadOff: "关闭",
+  cwPadP: "自动键桨",
+  cwPadS: "手键",
+  cwPadN: "← 发点，→ 发划，同时按下则交替。在文本中仍用于移动光标。",
+  cwPadSN: "← 或 → 作为手键：按下即发音。在文本中仍用于移动光标。",
 };

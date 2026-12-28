@@ -882,4 +882,10 @@ export default {
   thLight: "Helle Darstellung",
   thDark: "Dunkle Darstellung",
   txUp: "Gedrückt halten, auch mit der Pfeiltaste nach oben",
+  cwPad: "Tasten ← →",
+  cwPadOff: "Aus",
+  cwPadP: "Paddle",
+  cwPadS: "Handtaste",
+  cwPadN: "← gibt Punkte, → Striche, beide zusammen abwechselnd. Innerhalb eines Textes bewegen sie weiter den Cursor.",
+  cwPadSN: "← oder → ist die Taste: gedrückt ist Ton. Innerhalb eines Textes bewegen sie weiter den Cursor.",
 };

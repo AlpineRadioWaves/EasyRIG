@@ -882,4 +882,10 @@ export default {
   thLight: "Thème clair",
   thDark: "Thème sombre",
   txUp: "Maintenir enfoncé, aussi avec la flèche vers le haut",
+  cwPad: "Touches ← →",
+  cwPadOff: "Désactivé",
+  cwPadP: "Manipulateur double",
+  cwPadS: "Pioche",
+  cwPadN: "← donne les points, → les traits, les deux ensemble en alternance. Dans un texte, elles déplacent toujours le curseur.",
+  cwPadSN: "← ou → sert de manipulateur : appuyé, il y a du son. Dans un texte, elles déplacent toujours le curseur.",
 };
