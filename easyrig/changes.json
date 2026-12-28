@@ -1,5 +1,65 @@
 [
   {
+    "version": "0.39.2",
+    "date": "2026-12-28",
+    "notes": {
+      "de": [
+        "FT8 / FT4 / FT2 und PSK stellen das Empfangsfilter auf mindestens 3 kHz, bei FTDX10 und FTDX101 auch das Roofing-Filter"
+      ],
+      "en": [
+        "FT8 / FT4 / FT2 and PSK open the receive filter to at least 3 kHz, with FTDX10 and FTDX101 the roofing filter as well"
+      ],
+      "fr": [
+        "FT8 / FT4 / FT2 et PSK ouvrent le filtre de réception à 3 kHz au moins, avec FTDX10 et FTDX101 aussi le roofing filter"
+      ],
+      "es": [
+        "FT8 / FT4 / FT2 y PSK abren el filtro de recepción a 3 kHz como mínimo, en FTDX10 y FTDX101 también el roofing filter"
+      ],
+      "pt": [
+        "FT8 / FT4 / FT2 e PSK abrem o filtro de receção para pelo menos 3 kHz, no FTDX10 e FTDX101 também o roofing filter"
+      ],
+      "it": [
+        "FT8 / FT4 / FT2 e PSK aprono il filtro di ricezione ad almeno 3 kHz, con FTDX10 e FTDX101 anche il roofing filter"
+      ],
+      "nl": [
+        "FT8 / FT4 / FT2 en PSK zetten het ontvangstfilter op minstens 3 kHz, bij FTDX10 en FTDX101 ook het roofingfilter"
+      ],
+      "da": [
+        "FT8 / FT4 / FT2 og PSK åbner modtagefilteret til mindst 3 kHz, på FTDX10 og FTDX101 også roofingfilteret"
+      ],
+      "sv": [
+        "FT8 / FT4 / FT2 och PSK öppnar mottagningsfiltret till minst 3 kHz, på FTDX10 och FTDX101 även roofingfiltret"
+      ],
+      "nb": [
+        "FT8 / FT4 / FT2 og PSK åpner mottaksfilteret til minst 3 kHz, på FTDX10 og FTDX101 også roofingfilteret"
+      ],
+      "cs": [
+        "FT8 / FT4 / FT2 a PSK nastaví přijímací filtr nejméně na 3 kHz, u FTDX10 a FTDX101 i roofing filtr"
+      ],
+      "pl": [
+        "FT8 / FT4 / FT2 i PSK ustawiają filtr odbiorczy na co najmniej 3 kHz, w FTDX10 i FTDX101 także filtr roofing"
+      ],
+      "hr": [
+        "FT8 / FT4 / FT2 i PSK otvaraju prijamni filtar na najmanje 3 kHz, kod FTDX10 i FTDX101 i roofing filtar"
+      ],
+      "hu": [
+        "Az FT8 / FT4 / FT2 és a PSK legalább 3 kHz-re nyitja a vételi szűrőt, FTDX10 és FTDX101 esetén a roofing szűrőt is"
+      ],
+      "ru": [
+        "FT8 / FT4 / FT2 и PSK открывают фильтр приёма не менее чем на 3 кГц, у FTDX10 и FTDX101 также руфинг-фильтр"
+      ],
+      "zh": [
+        "FT8 / FT4 / FT2 和 PSK 自动将接收滤波器设为至少 3 kHz，FTDX10 和 FTDX101 还包括顶端滤波器"
+      ],
+      "ja": [
+        "FT8 / FT4 / FT2 と PSK で受信フィルターを 3 kHz 以上に設定、FTDX10 と FTDX101 ではルーフィングフィルターも切替"
+      ],
+      "ko": [
+        "FT8 / FT4 / FT2 및 PSK에서 수신 필터를 3 kHz 이상으로 설정, FTDX10과 FTDX101은 루핑 필터도 전환"
+      ]
+    }
+  },
+  {
     "version": "0.39.1",
     "date": "2026-12-28",
     "notes": {

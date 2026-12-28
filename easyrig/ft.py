@@ -145,6 +145,8 @@ class Digital:
         wanted = next((m for m in ("PKTUSB", "USB") if m in modes), None)
         if not word and wanted and self.rig.state["mode"] != wanted:
             word = await self.rig.command({"cmd": "mode", "value": wanted})
+        if not word:
+            await self.rig.wide()
         return word
 
     async def _do_enable(self, value, user):

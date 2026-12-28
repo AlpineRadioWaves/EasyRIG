@@ -21,6 +21,7 @@ log = logging.getLogger("easyrig.rig")
 LEVELS = ("MICGAIN", "COMP", "RF", "RFPOWER", "IF", "NOTCHF", "CWPITCH")
 WHOLE = ("IF", "NOTCHF", "CWPITCH")
 FUNCS = ("COMP", "MN")
+WIDE = 3000  # Hz for FT8 and PSK
 FTDX10, FTDX101 = 1042, (1040, 1044)
 # Menu items of some Yaesus for SSB: transmit audio from the rear, and there from USB. With that the front
 # microphone is off, so both only change while EasyRIG transmits.
@@ -318,6 +319,23 @@ class Rig(Device):
         elif self._watched:
             before, self._watched = self._watched, None
             await self._set_receivers(before)
+
+    async def wide(self):
+        """FT8 and PSK need the whole 3 kHz: open the filter, and with the FTDX10 and FTDX101 the roofing filter as well.
+        A narrower one would hide most of the stations. Whoever wants it narrow can still set it afterwards."""
+        try:
+            steps = (self.caps or {}).get("widths", {}).get(self.state["mode"], [])
+            if steps and self.state["width"] < WIDE:
+                await self.command({"cmd": "width", "value": next((w for w in steps if w >= WIDE), steps[-1])})
+            model = self.config["rig"]["model"]
+            if self.sim or not self._link or model not in (FTDX10, *FTDX101):
+                return
+            item = "RF1" if model != FTDX10 and self.state["vfo"] == "B" else "RF0"  # main or sub
+            now = await self._get("send_cmd %s;" % item, "Reply") or ""
+            if now[:3] == item and now[3:4] in tuple("34589A"):  # below 3 kHz; the radio answers with 6 to A, older ones with 1 to 5
+                await self._link.ask("send_raw ; %s2;%s;" % (item, item))
+        except (RigError, OSError, AttributeError) as err:
+            log.warning("filter: %s", err)
 
     # -- transmitting: only for tx.py --------------------------------------
 

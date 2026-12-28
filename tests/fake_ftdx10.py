@@ -10,11 +10,11 @@ import tty
 START = {"ID": "0761", "FA": "014205000", "FB": "007074000", "MD0": "2", "MD1": "1", "VS": "0", "TX": "0", "SM0": "120", "AI": "0",
          "SH0": "018", "SH1": "018", "NA0": "0", "NA1": "0", "MG": "045", "PL": "035", "PR0": "2", "PR1": "1", "RG0": "255", "PC": "080",
          "IS0": "0+0000", "IS1": "0+0000", "BP00": "000", "BP01": "100", "PS": "1", "ST": "0", "FT": "0", "RM4": "000000", "RM3": "000000",
-         "RM5": "000000", "RM6": "000000", "EX030102": "0", "EX010113": "0", "EX010114": "0", "LK": "0", "KP": "30"}
+         "RM5": "000000", "RM6": "000000", "EX030102": "0", "EX010113": "0", "EX010114": "0", "LK": "0", "KP": "30", "RF0": "9"}
 
 
 # What is different at the big one; the second receiver is muted.
-FTDX101 = {"ID": "0681", "FR": "01", "EX010111": "0", "EX010112": "0"}
+FTDX101 = {"ID": "0681", "FR": "01", "EX010111": "0", "EX010112": "0", "RF1": "9"}
 
 
 class FakeRadio:
@@ -53,6 +53,8 @@ class FakeRadio:
             key = next((k for k in sorted(self.values, key=len, reverse=True) if line.startswith(k)), None)
             if key and re.fullmatch(r"[0-9A-H+-]+", line[len(key):]):
                 self.values[key] = line[len(key):]
+                if key in ("RF0", "RF1"):  # set with 1 to 5, answered with 6 to A
+                    self.values[key] = "6789A"[int(self.values[key]) - 1]
                 return
             reply = "?"
         os.write(self.master, reply.encode() + b";")

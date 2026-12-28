@@ -396,7 +396,7 @@ Simple mixer control 'Mic',0
 
     async def station(self, air, call, grid, sim=False):
         radio = mock.Mock(state={"band": "20 m", "freq": 14084000, "mode": "PKTUSB"}, caps={"modes": ["PKTUSB"]}, tx_freq=lambda: 14084000)
-        radio.command = mock.AsyncMock(return_value="")
+        radio.command, radio.wide = mock.AsyncMock(return_value=""), mock.AsyncMock()
         sound, folder = Station(air), tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, folder, True)
         one = ft.Digital(Config(folder), sim, radio, sound, sound, asyncio.Event(), lambda user: self.watched)
@@ -4187,6 +4187,14 @@ class HamlibTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(fake.values["FA"], "014074000")
             self.assertEqual(await radio.command({"cmd": "mode", "value": "PKTUSB"}), "")
             self.assertEqual(fake.values["MD0"], "C")
+            self.assertEqual(await radio.command({"cmd": "width", "value": 500}), "")
+            await radio.wide()  # filter and roofing filter
+            await radio._read_mode()
+            self.assertEqual((radio.state["width"], fake.values["RF0"]), (3000, "7"))
+            fake.values["RF0"] = "6"
+            self.assertEqual(await radio.command({"cmd": "width", "value": 3500}), "")
+            await radio.wide()
+            self.assertEqual((radio.state["width"], fake.values["RF0"]), (3500, "6"))  # wide enough already
             for value, code in ((False, "1"), (True, "2")):
                 self.assertEqual(await radio.command({"cmd": "func", "name": "COMP", "value": value}), "")
                 self.assertEqual((fake.values["PR0"], radio.state["funcs"]["COMP"]), (code, value))

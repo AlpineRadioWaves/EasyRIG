@@ -864,7 +864,10 @@ class Server:
         if page == "rtty" and stay and self.rig.state["mode"] in ("RTTY", "RTTYR"):
             return await self.rtty.command(None, "", {"cmd": "mode"})  # keeps the signal at its place
         mode = self.ft.state["mode"] if page == "ft" else self.psk.state["mode"]
-        return await places.suit(self.rig, page, self.config["station"].get("iaru") or 1, mode, band, stay)
+        word = await places.suit(self.rig, page, self.config["station"].get("iaru") or 1, mode, band, stay)
+        if not word and page in ("ft", "psk"):
+            await self.rig.wide()
+        return word
 
     async def find_rig(self, request):
         """Look on which port the chosen radio answers. The connection to the present one rests meanwhile."""
