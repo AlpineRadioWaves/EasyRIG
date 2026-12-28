@@ -3347,7 +3347,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.person("Admin", PASSWORD))[1], 200)
 
         # Nothing of the station's settings, not even to read.
-        for method, path in (("PUT", "/api/rig"), ("PUT", "/api/rotor"), ("PUT", "/api/antenna"), ("PUT", "/api/audio"), ("GET", "/api/sdr"), ("PUT", "/api/sdr"), ("PUT", "/api/tx"), ("PUT", "/api/cluster"), ("PUT", "/api/modems"), ("POST", "/api/modems/probe"), ("POST", "/api/system/reboot"), ("POST", "/api/system/upgrade"), ("POST", "/api/export"), ("POST", "/api/import"), ("PUT", "/api/remote"), ("GET", "/api/system"), ("GET", "/ws/terminal"), ("PUT", "/api/station"), ("PUT", "/api/club"), ("POST", "/api/users"),
+        for method, path in (("PUT", "/api/rig"), ("PUT", "/api/rotor"), ("PUT", "/api/antenna"), ("PUT", "/api/audio"), ("GET", "/api/sdr"), ("PUT", "/api/sdr"), ("PUT", "/api/tx"), ("PUT", "/api/cluster"), ("PUT", "/api/modems"), ("POST", "/api/modems/probe"), ("POST", "/api/system/reboot"), ("POST", "/api/system/upgrade"), ("POST", "/api/export"), ("POST", "/api/import"), ("PUT", "/api/remote"), ("GET", "/api/system"), ("GET", "/ws/terminal"), ("GET", "/ws/modem"), ("PUT", "/api/station"), ("PUT", "/api/club"), ("POST", "/api/users"),
                              ("DELETE", "/api/users?name=Eva"), ("POST", "/api/club/end"), ("PUT", "/api/mail"), ("GET", "/api/models"), ("POST", "/api/update/install"), ("POST", "/api/update/check")):
             self.assertEqual(await self.call(one, method, path, {}), (403, {"error": "admin"}), path)
         self.assertEqual((await self.call(one, "POST", "/api/rig/find", {}))[0], 403)
@@ -3823,6 +3823,43 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("<TIME_ON:6>" + time.strftime("%H%M%S", time.gmtime(began)), text)
         async with self.http.get(self.base + "/api/worked") as r:
             self.assertEqual(await r.json(), {"countries": ["Spain"], "calls": ["EA4QZT 20 m FT2"], "places": {"Spain": ["20 m", "DIGI"]}})
+
+    async def test_terminal_to_the_modem(self):
+        await self.login()
+        modem = FakeModem(fresh=True)
+        self.addCleanup(modem.close)
+        way = self.base + "/ws/modem?baud=115200&port="
+
+        async def until(ws, text):
+            seen = b""
+            while text not in seen:
+                msg = await ws.receive(timeout=5)
+                self.assertEqual(msg.type, aiohttp.WSMsgType.BINARY, (seen, msg))
+                seen += msg.data
+            return seen
+
+        for port, error in (("/dev/ttyNOTHING", "md_cable"), ("example.org:23", "md_cable"), ("/etc/passwd", "invalid")):
+            async with self.http.ws_connect(way + port, headers=self.own) as ws:
+                self.assertEqual((await ws.receive_json(timeout=5))["error"], error)
+        async with self.http.ws_connect(way + modem.port, headers=self.own) as ws:
+            self.assertEqual((await ws.receive_json(timeout=5))["baud"], 115200)
+            await ws.send_bytes(b"\r")
+            await until(ws, b"cmd: ")
+            self.assertFalse(modem.deaf)
+            await ws.send_bytes(b"ver\r")
+            await until(ws, b"SCS PTC-IIpro")
+        until_quiet = time.monotonic() + 5
+        while not modem.dd:  # the closed page silences it
+            self.assertLess(time.monotonic(), until_quiet)
+            await asyncio.sleep(0.05)
+        async with self.http.ws_connect(way + modem.port, headers=self.own) as ws:
+            await ws.receive_json(timeout=5)
+            self.server.rig._link.ptt, before = True, modem.dd  # the modem keys the radio
+            while (msg := await ws.receive(timeout=5)).type == aiohttp.WSMsgType.BINARY:
+                pass
+            self.assertEqual(json.loads(msg.data)["error"], "md_sent")
+            self.assertGreater(modem.dd, before)
+        self.server.rig._link.ptt = False
 
     async def test_pages_receive(self):
         """What a page shows is received without any button, and only that."""

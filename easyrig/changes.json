@@ -1,5 +1,65 @@
 [
   {
+    "version": "0.40.0",
+    "date": "2026-12-28",
+    "notes": {
+      "de": [
+        "Terminal zum PACTOR-Modem unter EINSTELLUNGEN > Modems"
+      ],
+      "en": [
+        "Terminal to the PACTOR modem in the settings under Modems"
+      ],
+      "fr": [
+        "Terminal vers le modem PACTOR dans les réglages, sous Modems"
+      ],
+      "es": [
+        "Terminal al módem PACTOR en los ajustes, en Modems"
+      ],
+      "pt": [
+        "Terminal para o modem PACTOR nas definições, em Modems"
+      ],
+      "it": [
+        "Terminale verso il modem PACTOR nelle impostazioni, in Modems"
+      ],
+      "nl": [
+        "Terminal naar het PACTOR-modem in de instellingen onder Modems"
+      ],
+      "da": [
+        "Terminal til PACTOR-modemet i indstillingerne under Modems"
+      ],
+      "sv": [
+        "Terminal till PACTOR-modemet i inställningarna under Modems"
+      ],
+      "nb": [
+        "Terminal til PACTOR-modemet i innstillingene under Modems"
+      ],
+      "cs": [
+        "Terminál k modemu PACTOR v nastavení v části Modems"
+      ],
+      "pl": [
+        "Terminal do modemu PACTOR w ustawieniach w części Modems"
+      ],
+      "hr": [
+        "Terminal prema PACTOR modemu u postavkama pod Modems"
+      ],
+      "hu": [
+        "Terminál a PACTOR modemhez a beállításokban, a Modems alatt"
+      ],
+      "ru": [
+        "Терминал модема PACTOR в настройках в разделе Modems"
+      ],
+      "zh": [
+        "设置的 Modems 中新增 PACTOR 调制解调器终端"
+      ],
+      "ja": [
+        "設定の Modems に PACTOR モデム用ターミナルを追加"
+      ],
+      "ko": [
+        "설정의 Modems에 PACTOR 모뎀 터미널 추가"
+      ]
+    }
+  },
+  {
     "version": "0.39.2",
     "date": "2026-12-28",
     "notes": {

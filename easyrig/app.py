@@ -139,6 +139,7 @@ class Server:
         r.add_put("/api/remote", self.put_remote)
         r.add_post("/api/system/{action}", self.power)
         r.add_get("/ws/terminal", self.ws_terminal)
+        r.add_get("/ws/modem", self.ws_modem)
         r.add_post("/api/setup", self.setup)
         r.add_post("/api/login", self.login)
         r.add_post("/api/logout", self.logout)
@@ -1194,6 +1195,60 @@ class Server:
         # The terminal emulator sets its colours with a style element of its own.
         return web.FileResponse(STATIC / "terminal.html", headers={
             "Content-Security-Policy": HEADERS["Content-Security-Policy"] + "; style-src 'self' 'unsafe-inline'"})
+
+    async def ws_modem(self, request):
+        """A terminal to the PACTOR modem, not to the computer. Only for administrators and only for trying:
+        as soon as the modem keys the radio it is stopped, because here none of the protections apply."""
+        ws = web.WebSocketResponse(heartbeat=5, max_msg_size=65536, compress=False)
+        await ws.prepare(request)
+        user, token, modem = request["user"], request["token"], None
+        try:
+            conf = winlink.check_modems({"pactor": {"port": request.query.get("port"), "baud": request.query.get("baud")}})["pactor"]
+            if not conf["port"].startswith("/dev/"):
+                raise NoDevice("cable")
+            if self.tx.lent() or self.tx.state["on"] or any(w and w.busy() for w in [self.winlink, *(m.winlink for m in self.members.values())]):
+                raise NoDevice("wait")
+            modem = pactor.Terminal(conf["port"], conf["baud"])
+        except (NoDevice, ValueError, TypeError) as err:
+            await ws.send_json({"error": {"wait": "wl_wait"}.get(str(err), "md_" + str(err)) if isinstance(err, NoDevice) else "invalid"})
+            await ws.close()
+            return ws
+        self._arrive(ws, request)
+        log.warning("terminal to the modem opened by %s from %s", user, request.remote)
+        await ws.send_json({"port": conf["port"].rsplit("/", 1)[-1], "baud": conf["baud"], "signals": modem.signals()})
+
+        async def show():
+            while True:
+                data = await modem.read()
+                if not data:
+                    await ws.send_json({"error": "r_cable"})
+                    break
+                await ws.send_bytes(data)
+            await ws.close()
+
+        async def guard():
+            while self.sessions.user(token) == user and club.is_admin(self.config, user):
+                if self.rig.state["ptt"] and not self.tx.state["on"]:
+                    await modem.write(b"\r\x1bDD\r")
+                    log.warning("the modem was transmitting, terminal closed")
+                    await ws.send_json({"error": "md_sent"})
+                    break
+                await asyncio.sleep(0.1)
+            await ws.close()
+
+        tasks = [asyncio.ensure_future(show()), asyncio.ensure_future(guard())]
+        try:
+            async for msg in ws:
+                if msg.type == WSMsgType.BINARY:
+                    await modem.write(msg.data)
+        except (ConnectionError, OSError, NoDevice):
+            pass
+        finally:
+            self.people.pop(ws, None)
+            await end(*tasks)
+            await modem.close()
+            log.warning("terminal to the modem closed (%s)", user)
+        return ws
 
     async def ws_terminal(self, request):
         ws = web.WebSocketResponse(heartbeat=15, max_msg_size=1024 * 1024, compress=False)

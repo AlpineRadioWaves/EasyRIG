@@ -20,11 +20,11 @@ import time
 from .device import NoDevice, check_port, valid_port
 
 log = logging.getLogger("easyrig.pactor")
-# name, highest level, usual baud rate; the PTC-II family and the DR-9400 find it out by themselves
+# name, highest level, usual baud rate; the PTC-II family finds it out by itself, the DR-9400 is at USB like a DR-7400
 MODELS = {
     "ptc2": ("PTC-II", 3, 57600), "ptc2e": ("PTC-IIe", 3, 57600), "ptc2ex": ("PTC-IIex", 3, 57600), "ptc2pro": ("PTC-IIpro", 3, 57600),
     "ptc2usb": ("PTC-IIusb", 3, 115200), "ptc3usb": ("PTC-IIIusb", 3, 115200),
-    "dr7400": ("P4dragon DR-7400", 4, 829440), "dr7800": ("P4dragon DR-7800", 4, 829440), "dr9400": ("PXdragon DR-9400", 4, 115200),
+    "dr7400": ("P4dragon DR-7400", 4, 829440), "dr7800": ("P4dragon DR-7800", 4, 829440), "dr9400": ("PXdragon DR-9400", 4, 829440),
 }
 BAUDS = (115200, 829440, 57600, 38400, 19200, 9600)
 CHANNEL = 31  # as Pat uses it
@@ -247,6 +247,54 @@ async def silence(port, baud, awake=False):
     except (NoDevice, OSError) as err:
         log.error("the modem cannot be silenced: %s", err)
         return False
+
+
+# -- a terminal for trying the modem -------------------------------------------
+
+
+class Terminal:
+    """The plain line to the modem for the web page: what is typed goes there, what it says comes back."""
+
+    def __init__(self, port, baud):
+        self.line, self._said = Line(port, baud), asyncio.Queue()
+        self._loop = asyncio.get_running_loop()
+        self._loop.add_reader(self.line.fd, self._ready)
+
+    def _ready(self):
+        try:
+            data = os.read(self.line.fd, 4096)
+        except BlockingIOError:
+            return
+        except OSError:
+            data = b""
+        if not data:
+            self._loop.remove_reader(self.line.fd)  # the cable has been pulled
+        self._said.put_nowait(data)
+
+    async def read(self):
+        """The next piece; empty when the modem is gone."""
+        return await self._said.get()
+
+    def signals(self):
+        """Which lines the modem holds up, for example {"CTS": True, "DSR": False}; empty if this port has none."""
+        try:
+            bits = struct.unpack("i", fcntl.ioctl(self.line.fd, termios.TIOCMGET, bytes(4)))[0]
+        except OSError:
+            return {}
+        return {name: bool(bits & bit) for name, bit in (("CTS", termios.TIOCM_CTS), ("DSR", termios.TIOCM_DSR))}
+
+    async def write(self, data):
+        await self._loop.run_in_executor(None, self.line.write, data)
+
+    async def close(self):
+        """Whatever has been started there ends: back to the prompt, off the air."""
+        self._loop.remove_reader(self.line.fd)
+        try:
+            await self.write(b"\r\x1bDD\r")
+            await asyncio.sleep(0.2)
+        except (NoDevice, OSError):
+            pass
+        self.line.close()
 
 
 # -- after a crash ------------------------------------------------------------

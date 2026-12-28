@@ -957,4 +957,7 @@ export default {
   crData: "Daten und Dienste",
   crBy: "Ein Projekt von",
   crMark: "Alle Namen und Marken gehören ihren Inhabern. Sie sind mit EasyRIG nicht verbunden.",
+  ptTerm: "Terminal zum Modem",
+  ptTermN: "ENTER drücken, dann meldet sich das Modem mit cmd: Nur zum Prüfen. Tastet das Modem den Sender, beendet EasyRIG es sofort.",
+  e_md_sent: "Das Modem hat den Sender getastet, deshalb hat EasyRIG es gestoppt. Verbindungen bitte auf der Seite WINLINK starten.",
 };

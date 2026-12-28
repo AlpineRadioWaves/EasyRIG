@@ -957,4 +957,7 @@ export default {
   crData: "Gegevens en diensten",
   crBy: "Een project van",
   crMark: "Alle namen en merken zijn van hun eigenaars, die niet met EasyRIG verbonden zijn.",
+  ptTerm: "Terminal naar het modem",
+  ptTermN: "Druk op ENTER, het modem antwoordt met cmd: Alleen om te controleren. Sleutelt het modem de zender, dan stopt EasyRIG het meteen.",
+  e_md_sent: "Het modem sleutelde de zender, daarom heeft EasyRIG het gestopt. Start verbindingen op de pagina WINLINK.",
 };

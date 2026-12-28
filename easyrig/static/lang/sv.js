@@ -957,4 +957,7 @@ export default {
   crData: "Data och tjänster",
   crBy: "Ett projekt av",
   crMark: "Alla namn och varumärken tillhör sina ägare, som inte är knutna till EasyRIG.",
+  ptTerm: "Terminal till modemet",
+  ptTermN: "Tryck ENTER så svarar modemet med cmd: Bara för kontroll. Om modemet nycklar sändaren stoppar EasyRIG det genast.",
+  e_md_sent: "Modemet nycklade sändaren, därför har EasyRIG stoppat det. Starta förbindelser på sidan WINLINK.",
 };

@@ -957,4 +957,7 @@ export default {
   crData: "Adatok és szolgáltatások",
   crBy: "Készítette",
   crMark: "Minden név és védjegy a tulajdonosáé, akik nem állnak kapcsolatban az EasyRIG-gel.",
+  ptTerm: "Terminál a modemhez",
+  ptTermN: "Nyomja meg az ENTER-t, a modem cmd: választ ad. Csak ellenőrzésre. Ha a modem bekapcsolja az adót, az EasyRIG azonnal leállítja.",
+  e_md_sent: "A modem bekapcsolta az adót, ezért az EasyRIG leállította. Kapcsolatot a WINLINK oldalon indítson.",
 };

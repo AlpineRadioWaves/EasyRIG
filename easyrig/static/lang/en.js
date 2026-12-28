@@ -957,4 +957,7 @@ export default {
   crData: "Data and services",
   crBy: "A project by",
   crMark: "All names and trademarks belong to their owners, who are not connected with EasyRIG.",
+  ptTerm: "Terminal to the modem",
+  ptTermN: "Press ENTER, the modem answers with cmd: Only for checking. If the modem keys the transmitter, EasyRIG stops it at once.",
+  e_md_sent: "The modem keyed the transmitter, so EasyRIG has stopped it. Please start connections on the page WINLINK.",
 };

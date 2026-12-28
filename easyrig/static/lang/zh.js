@@ -957,4 +957,7 @@ export default {
   crData: "数据和服务",
   crBy: "项目作者",
   crMark: "所有名称和商标归其所有者所有，与 EasyRIG 无关联。",
+  ptTerm: "调制解调器终端",
+  ptTermN: "按 ENTER，调制解调器会以 cmd: 应答。仅用于检查。若调制解调器启动发射，EasyRIG 会立即将其停止。",
+  e_md_sent: "调制解调器启动了发射，EasyRIG 已将其停止。请在 WINLINK 页面建立连接。",
 };

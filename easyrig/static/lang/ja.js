@@ -957,4 +957,7 @@ export default {
   crData: "データとサービス",
   crBy: "制作",
   crMark: "すべての名称と商標は各所有者に帰属し、EasyRIG とは関係ありません。",
+  ptTerm: "モデムのターミナル",
+  ptTermN: "ENTER を押すとモデムが cmd: と応答します。確認専用です。モデムが送信を始めると EasyRIG がすぐに停止します。",
+  e_md_sent: "モデムが送信を始めたため、EasyRIG が停止しました。接続は WINLINK ページから開始してください。",
 };

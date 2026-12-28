@@ -957,4 +957,7 @@ export default {
   crData: "데이터와 서비스",
   crBy: "제작",
   crMark: "모든 이름과 상표는 각 소유자의 것이며 EasyRIG와 관련이 없습니다.",
+  ptTerm: "모뎀 터미널",
+  ptTermN: "ENTER를 누르면 모뎀이 cmd: 로 응답합니다. 점검 전용입니다. 모뎀이 송신을 시작하면 EasyRIG가 즉시 중지합니다.",
+  e_md_sent: "모뎀이 송신을 시작하여 EasyRIG가 중지했습니다. 연결은 WINLINK 페이지에서 시작하세요.",
 };

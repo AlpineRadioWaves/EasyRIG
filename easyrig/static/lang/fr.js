@@ -957,4 +957,7 @@ export default {
   crData: "Données et services",
   crBy: "Un projet de",
   crMark: "Les noms et marques appartiennent à leurs propriétaires, qui ne sont pas liés à EasyRIG.",
+  ptTerm: "Terminal vers le modem",
+  ptTermN: "Appuyez sur ENTRÉE, le modem répond par cmd: Pour vérifier seulement. S’il passe en émission, EasyRIG l’arrête aussitôt.",
+  e_md_sent: "Le modem est passé en émission, EasyRIG l’a donc arrêté. Démarrez les connexions sur la page WINLINK.",
 };

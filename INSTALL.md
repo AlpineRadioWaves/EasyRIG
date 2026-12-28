@@ -158,7 +158,7 @@ For the modems of SCS: PTC-II, IIe, IIex, IIpro, IIusb, IIIusb, DR-7400, DR-7800
 
 1. Connect the modem to the computer, over USB or an RS-232 adapter, and with the cable of SCS to the transceiver. It has to key the transmitter over this cable (PTT). CAT stays with EasyRIG, not with the modem.
 2. FTDX10 and FTDX101: if the cable is in the jack RTTY/DATA, set **REAR SELECT** of the mode DATA to **DATA** in the menu of the radio. For FT8 over USB it has to be on **USB** again.
-3. In the settings under **Modems** choose model and port, then press **Check modem**. EasyRIG asks the modem for its name, finds the baud rate and transmits nothing. This also works in the simulation. Switch PACTOR on and save.
+3. In the settings under **Modems** choose model and port, then press **Check modem**. EasyRIG asks the modem for its name, finds the baud rate and transmits nothing. If it does not answer, **Terminal to the modem** shows what it says. This also works in the simulation. Switch PACTOR on and save.
 4. Under **Transmit and safety** allow transmitting and set the power. The limits for bands, SWR and antenna there count for PACTOR, too.
 5. On the page **WINLINK** choose PACTOR and the station to call. The list comes from Winlink and is sorted by distance; the frequency is the centre of the channel. Listen whether it is free, then **Connect**. EasyRIG tunes the radio 1.5 kHz lower in DATA-U and puts everything back afterwards.
 6. Set the levels for PSK and FSK under **Modems** so that the ALC only just begins to move.
@@ -386,7 +386,7 @@ Für die Modems von SCS: PTC-II, IIe, IIex, IIpro, IIusb, IIIusb, DR-7400, DR-78
 
 1. Das Modem über USB oder einen RS-232-Adapter an den Rechner und mit dem Kabel von SCS an den Transceiver anschließen. Über dieses Kabel muss es auch den Sender tasten (PTT). CAT bleibt bei EasyRIG, nicht beim Modem.
 2. FTDX10 und FTDX101: Steckt das Kabel in der Buchse RTTY/DATA, im Menü des Geräts bei der Betriebsart DATA **REAR SELECT** auf **DATA** stellen. Für FT8 über USB muss es wieder auf **USB** stehen.
-3. In den Einstellungen unter **Modems** Modell und Anschluss wählen, dann **Modem prüfen** drücken. EasyRIG fragt das Modem nach seinem Namen, findet die Baudrate und sendet nichts. Das geht auch in der Simulation. PACTOR einschalten und speichern.
+3. In den Einstellungen unter **Modems** Modell und Anschluss wählen, dann **Modem prüfen** drücken. EasyRIG fragt das Modem nach seinem Namen, findet die Baudrate und sendet nichts. Antwortet es nicht, zeigt **Terminal zum Modem**, was es sagt. Das geht auch in der Simulation. PACTOR einschalten und speichern.
 4. Unter **Senden und Schutz** das Senden erlauben und die Leistung einstellen. Die Grenzen für Bänder, SWR und Antenne gelten auch für PACTOR.
 5. Auf der Seite **WINLINK** PACTOR und die Gegenstation wählen. Die Liste kommt von Winlink und ist nach Entfernung sortiert, die Frequenz ist die Mitte des Kanals. Hören, ob er frei ist, dann **Verbinden**. EasyRIG stellt das Gerät 1,5 kHz tiefer auf DATA-U und danach alles wieder zurück.
 6. Die Pegel für PSK und FSK unter **Modems** so einstellen, dass die ALC gerade erst anfängt auszuschlagen.

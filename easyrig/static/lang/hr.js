@@ -957,4 +957,7 @@ export default {
   crData: "Podaci i usluge",
   crBy: "Projekt",
   crMark: "Svi nazivi i oznake pripadaju vlasnicima, koji nisu povezani s EasyRIG-om.",
+  ptTerm: "Terminal prema modemu",
+  ptTermN: "Pritisnite ENTER, modem odgovara s cmd: Samo za provjeru. Ako modem uključi odašiljač, EasyRIG ga odmah zaustavlja.",
+  e_md_sent: "Modem je uključio odašiljač, pa ga je EasyRIG zaustavio. Veze pokrećite na stranici WINLINK.",
 };

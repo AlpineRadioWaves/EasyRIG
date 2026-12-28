@@ -480,6 +480,10 @@ export function modemCards({ h, t, api, card, me, field, options, fail, portPick
     } catch (err) { found.replaceChildren(h("p.error", null, fail(err.message))); }
     check.disabled = false;
   } }, t("ptCheck"));
+  const terminal = h("button.b", { type: "button", onclick: () => {
+    if (!port.value()) { found.replaceChildren(h("p.error", null, fail("port"))); return; }
+    window.open(`/terminal#${document.documentElement.lang.slice(0, 2)}?${new URLSearchParams({ port: port.value(), baud: baud.value })}`, "_blank", "noopener");
+  } }, t("ptTerm"));
   const k = s.modems.packet, packet = tick(k.enabled), speed = h("select.i", null, options([[1200, t("pk1200")], [300, t("pk300")]], k.speed)), loud = h("input.i", { type: "number", min: 1, max: 100, value: k.level, required: true }), delay = h("input.i", { type: "number", min: 100, max: 1000, step: 10, value: k.delay, required: true });
   const a = s.modems.varahf, b = s.modems.varafm, hf = tick(a.enabled), fm = tick(b.enabled), licence = tick(a.licence || b.licence), decibel = (value) => h("input.i", { type: "number", min: -30, max: 0, value, required: true }), loudHf = decibel(a.drive), loudFm = decibel(b.drive);
   const part = (name, on, ...rest) => h("fieldset.modem", null, h("div.row.apart", null, h("label.row", null, on || h("input", { type: "checkbox", disabled: true }), h("strong", null, name)), h("span.quiet", null, on ? "" : t("soon"))), rest);
@@ -487,7 +491,7 @@ export function modemCards({ h, t, api, card, me, field, options, fail, portPick
     h("p", null, t("moN")), part(t("mo_telnet"), telnet, h("p", null, t("moTel")), me.sim && h("p", null, t("moSim"))),
     part("VARA HF", hf, h("div.fields", null, field(t("vaDrive"), loudHf)), h("p", null, t("vaN")), h("p", null, t("ptLvlN")), h("label.row", null, licence, t("vaLic")), h("p", null, t("vaLicN")), me.sim && h("p", null, t("vaSim"))),
     part("VARA FM", fm, h("div.fields", null, field(t("vaDrive"), loudFm))),
-    part("PACTOR", pactor, h("div.fields", null, field(t("model"), model), port.box, field(t("baud"), baud), field(t("ptLevel"), level), field(t("ptPsk"), psk), field(t("ptFsk"), fsk)), h("div.row", null, check), found,
+    part("PACTOR", pactor, h("div.fields", null, field(t("model"), model), port.box, field(t("baud"), baud), field(t("ptLevel"), level), field(t("ptPsk"), psk), field(t("ptFsk"), fsk)), h("div.row", null, check, terminal), found,
       h("p", null, t("ptN")), h("p", null, t("ptLvlN")), h("p", null, t("ptRear")), me.sim && h("p", null, t("ptSim"))),
     part(t("mo_packet"), packet, h("div.fields", null, field(t("pkSpeed"), speed), field(t("pkLevel"), loud), field(t("pkDelay"), delay)), !me.sim && !s.direwolf && h("p.warn", null, t("pkMissing")),
       h("p", null, t("pkN")), h("p", null, t("pkLvlN")), h("p", null, t("pkRear")), me.sim && h("p", null, t("pkSim"))));

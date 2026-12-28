@@ -957,4 +957,7 @@ export default {
   crData: "Dane i usługi",
   crBy: "Projekt",
   crMark: "Wszystkie nazwy i znaki należą do ich właścicieli, którzy nie są związani z EasyRIG.",
+  ptTerm: "Terminal do modemu",
+  ptTermN: "Naciśnij ENTER, modem odpowie cmd: Tylko do sprawdzenia. Jeśli modem włączy nadajnik, EasyRIG natychmiast go zatrzyma.",
+  e_md_sent: "Modem włączył nadajnik, dlatego EasyRIG go zatrzymał. Połączenia rozpoczynaj na stronie WINLINK.",
 };
