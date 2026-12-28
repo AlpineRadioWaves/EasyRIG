@@ -2353,6 +2353,23 @@ class XotaTest(unittest.IsolatedAsyncioTestCase):
                 pass  # handled by _load
 
 
+class NoiseTest(unittest.TestCase):
+    """DNR and noise blanker: only what the radio has, and in the steps it counts in."""
+
+    CAPS = {"modes": ["USB"], "widths": {}, "free": [], "bands": ["20 m"], "vfos": [], "copy": False, "both": False, "get": [],
+            "funcs": ["NB", "NR", "VOX"], "set": {"NR": {"min": 0.0, "max": 1.0, "step": 0.0666667}, "NB": {"min": 0.0, "max": 10.0, "step": 1.0}}}
+
+    def test_caps(self):
+        yaesu, icom = rig.web_caps(self.CAPS, 1042), rig.web_caps(self.CAPS, 3073)
+        self.assertEqual(yaesu["funcs"], ["NR", "NB"])
+        self.assertAlmostEqual(yaesu["levels"]["NR"]["min"], 1 / 15, 5)  # the FTDX10 knows no step 0
+        self.assertEqual((icom["levels"]["NR"]["min"], yaesu["levels"]["NB"]["max"]), (0, 10))
+        without = rig.web_caps({**self.CAPS, "funcs": [], "set": {}}, 1042)
+        self.assertEqual((without["funcs"], without["levels"]), ([], {}))
+        for step in range(1, 16):  # Hamlib makes the step from the level like this
+            self.assertEqual(int(float("%.3f" % (step / 15)) * 15 + 0.5), step)
+
+
 class SunTest(unittest.IsolatedAsyncioTestCase):
     async def test_pictures(self):
         asked, bad = [], []

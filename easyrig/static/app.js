@@ -360,7 +360,7 @@ function draw() {
   document.documentElement.lang = lang === "zh" ? "zh-Hans" : lang; // decides which form of a character is drawn
   receiver.canvas = null;
   newSpots = ftNew = rttyText = pskText = pskNews = receiver.tap = null;
-  setTimeout(() => receiver.watch(!!(receiver.tap || receiver.canvas) && !!me.login));
+  setTimeout(() => receiver.watch(!!(receiver.tap || receiver.canvas || document.querySelector(".filterset")) && !!me.login));
   if (mic.wanted && !store.get("latch")) mic.press(false);
   const watched = spectrum.wanted;
   spectrum.wanted = false;
@@ -636,7 +636,7 @@ function edgeNote() {
 
 /** In FT8 it folds to one line and the page then uses the height of the window. */
 function slimRig(onBand, open, bar) {
-  const at = h("strong.slimf"), what = h("span.quiet"), level = h("strong"), note = h("p.error.note", { role: "status" });
+  const at = h("strong.slimf"), what = h("span.quiet"), level = h("strong"), note = h("p.error.note", { role: "status" }), meter = rig.caps.smeter && slimMeter();
   const pick = h("select.i.slim", { "aria-label": t("band"), onchange: () => (onBand || ((value) => command({ cmd: "band", value })))(pick.value) }, options(rig.caps.bands.map((b) => [b, b]), rig.band));
   live.push(() => {
     const m = rig.meters || {}, watts = m.RFPOWER_METER_WATTS, out = m.RFPOWER_METER;
@@ -649,7 +649,7 @@ function slimRig(onBand, open, bar) {
     note.textContent = messageOf === "rig" ? message : "";
     note.hidden = !note.textContent;
   });
-  return h("section.panel.tight", { "aria-label": "Transceiver" }, h("div.row.apart", null, h("div.row.slimrow", null, at, what, pick), h("div.row.slimrow", null, level, open)), edgeNote(), bar, note);
+  return h("section.panel.tight", { "aria-label": "Transceiver" }, h("div.row.apart", null, h("div.row.slimrow", null, at, what, pick), meter, h("div.row.slimrow", null, level, volumeKnob("mini"), powerKnob("mini"), open)), edgeNote(), bar, note);
 }
 
 function rigPanel(onBand, fold, own) {
@@ -672,7 +672,7 @@ function rigPanel(onBand, fold, own) {
       live.push(() => press(b, rig.band === name));
       return b;
     })), modes(), vfos(), flip))),
-    own ? h("div.knobs.roomy", null, own(knobList())) : knobs(), tx.enabled && !onBand && !own && transmitBar(), note);
+    controls(own), tx.enabled && !onBand && !own && transmitBar(), note);
 }
 
 /** One VFO. Both have their fixed place; the one in use is highlighted and can be tuned, a click on the other switches to it, the mouse wheel tunes both. */
@@ -751,6 +751,26 @@ function frequency(letter) {
       ...(rig.split ? [" ", h("span.badge" + (rig.tx === letter ? ".sends" : ""), null, rig.tx === letter ? "TX" : "RX")] : []));
   });
   return el;
+}
+
+/** The S-meter of the folded panel, with the highest value of the last three seconds. */
+function slimMeter() {
+  const bar = h("div"), peak = h("div.peak");
+  bar.style.background = "var(--good)";
+  const scale = h("div.sscale", { "aria-hidden": true }, S_MARKS.map((x, i) => { const s = h("span" + (x[0] === "+" ? ".over" : ""), null, x); s.style.left = (i + 1) / 15.6 * 100 + "%"; return i % 2 ? null : s; }));
+  const box = h("div.slimmeter", { "aria-hidden": true }, h("div.strack", null, h("div.track", null, bar), peak), scale);
+  let top = null, since = 0;
+  live.push(() => {
+    const none = rig.ptt || rig.s === null || rig.s === undefined;
+    box.classList.toggle("away", none);
+    if (none) return;
+    const now = performance.now();
+    if (top === null || rig.s >= top || now - since > 3000) { top = rig.s; since = now; }
+    bar.style.width = smeterWidth(rig.s) + "%";
+    peak.style.left = smeterWidth(top) + "%";
+    peak.hidden = smeterWidth(top) <= 0;
+  });
+  return box;
 }
 
 // In dB relative to S9: six per S unit, above that steps of ten. The scale begins at S0, the marks at S1.
@@ -853,7 +873,7 @@ function vfos() {
 
 /** Microphone, transmit button, remaining time; after a stop the reason, which has to be confirmed. */
 function transmitBar() {
-  const ready = h("button.b", { type: "button", onclick: () => (mic.on ? mic.stop() : mic.start()) });
+  const ready = h("input", { type: "checkbox", "aria-label": t("txMicOn"), onchange: () => { if (ready.checked) mic.start(); else mic.stop(); } });
   const key = h("button.ptt", { type: "button", "aria-pressed": "false", title: t("txUp"), "aria-keyshortcuts": "ArrowUp" }), latch = h("input", { type: "checkbox", checked: !!store.get("latch"), onchange: () => { mic.press(false); store.set("latch", latch.checked ? "1" : ""); update(); } });
   const bar = h("div"), left = h("strong.time"), reason = h("p"), alarm = h("div.alarm", { role: "alert" }, reason, h("button.b.main", { type: "button", onclick: () => command({ dev: "tx", cmd: "ack" }) }, t("txAck")));
   const halt = h("button.b.halt", { type: "button", onclick: () => { mic.press(false); command({ dev: "tx", cmd: "stop" }); } }, t("txHalt"));
@@ -875,11 +895,10 @@ function transmitBar() {
     bar.style.width = Math.max(0, Math.min(100, (mic.level + 50) * 2)) + "%";
     bar.style.background = mic.level > -2 ? "var(--bad)" : "var(--good)";
   }, 80);
-  const box = h("div.send", null, h("div.row", null, ready, key, h("label.row", null, latch, t("txLatch")), left, halt),
-    h("div.knob.miclevel", null, h("div", null, h("span", null, t("txMic"))), gain, h("div.track", null, bar)), alarm);
+  const box = h("div.send", null, h("div.row", null, key, h("label.row", null, latch, t("txLatch")), left, halt),
+    h("div.knob.miclevel", null, h("div", null, h("label", { title: t("txMicOn") }, ready, t("txMic"))), gain, h("div.track", null, bar)), alarm);
   live.push(() => {
-    ready.textContent = t(mic.on ? "txMicOff" : "txMicOn");
-    ready.classList.toggle("main", !mic.on);
+    ready.checked = mic.on;
     const mine = mic.wanted && tx.on;
     key.disabled = !mic.on || !!tx.stop || (tx.on && !mic.wanted);
     key.textContent = mine ? t("txOn") : t("txKey");
@@ -936,103 +955,248 @@ window.addEventListener("blur", upOver);
 /** Usual filter width per mode in Hz, for a click on "Filter"; the nearest one the radio has is taken. */
 const USUAL = { USB: 2400, LSB: 2400, CW: 500, CWR: 500, RTTY: 500, RTTYR: 500, PKTUSB: 3000, PKTLSB: 3000, AM: 9000, AMN: 6000, FM: 16000, FMN: 9000, PKTFM: 16000, PKTFMN: 9000 };
 
-function knobs() {
-  const list = Object.entries(knobList()).filter(([name]) => name !== "CWPITCH").map(([, make]) => make()); // a control is only made where it is shown
-  return list.length ? h("div.knobs", null, list) : null;
+/** All controls of the radio: what concerns receiving, what concerns transmitting, and the filter. own: other ones for transmitting. */
+function controls(own) {
+  const all = knobList(), group = (name, list) => list.length > 0 && h("div.ringset", null, h("div.quiet", null, name), h("div.rings", null, list));
+  const make = (...names) => names.map((name) => all[name]?.()).filter(Boolean);
+  const filter = make("width", "IF", "NOTCHF");
+  return h("div.zone", null, h("div.zonein", null, group(t("rxG"), [volumeKnob(), ...make("RF", "NR", "NB")]),
+    group(t("txG"), own ? own(all) : [...make("MICGAIN", "COMP"), powerKnob()].filter(Boolean)),
+    filter.length > 0 && h("div.filterset", null, filterCurve(filter), h("div.fieldset", null, filter))));
 }
 
 /** Name -> control, in the usual order; only what this radio has. */
 function knobList() {
   const { levels, funcs, widths } = rig.caps, list = {};
   const percent = (v) => Math.round(v * 100) + " %", hertz = (v) => Math.round(v) + " Hz", voice = () => VOICE.includes(rig.mode);
-  const level = (name, label, text, usable, func, normal) => {
+  const level = (name, label, text, usable, func, normal, look) => {
     if (!levels[name]) return;
     const { min, max } = levels[name];
     let step = levels[name].step || (max - min) / 100;
     if (step < 1) step = (max - min) / Math.round((max - min) / step); // 0.003922 would end at 99.6 %, 1/255 reaches 100 %
     // Some radios report 1..3200 in steps of 10; the slider should still stop at 1000, not at 1001.
-    list[name] = () => knob({ name, label, min: step >= 1 ? Math.ceil(min / step) * step : min, max, step, func: funcs.includes(func) && func, usable, text, normal: normal === undefined ? null : () => normal,
+    list[name] = () => knob({ name, label, min: step >= 1 ? Math.ceil(min / step) * step : min, max, step, func: funcs.includes(func) && func, usable, text, look, normal: normal === undefined ? null : () => normal,
       read: () => rig.levels[name], write: (value) => ({ cmd: "level", name, value }) });
   };
   level("MICGAIN", t("mic"), percent, voice);
   level("COMP", t("comp"), percent, voice, "COMP");
   level("RF", t("rfg"), percent, () => true);
+  // The radios count these in a few steps.
+  const steps = (name) => { const { min = 0, max = 1, step = 0 } = levels[name] || {}; return (v) => (step > 0 && max / step <= 25 ? String(Math.round(v / step)) : percent((v - min) / (max - min))); };
+  for (const [name, label] of [["NR", "DNR"], ["NB", "NB"]]) {
+    level(name, label, steps(name), () => true, name);
+    if (!levels[name] && funcs.includes(name)) list[name] = () => soloSwitch(name, label);
+  }
   if (Object.keys(widths).length) {
     // The steps differ from mode to mode, the slider moves along the list.
-    const steps = () => widths[rig.mode] || [];
-    const closest = (width) => steps().reduce((best, w, i, all) => (Math.abs(w - width) < Math.abs(all[best] - width) ? i : best), 0);
-    list.width = () => knob({ name: "width", label: t("flt"), min: 0, max: () => Math.max(1, steps().length - 1), step: 1, usable: () => steps().length > 1,
-      text: (i) => (hold("width").active() ? steps()[i] ?? rig.width : rig.width) + " Hz", read: () => closest(rig.width), write: (i) => ({ cmd: "width", value: steps()[i] }),
+    const widthsNow = () => widths[rig.mode] || [];
+    const closest = (width) => widthsNow().reduce((best, w, i, all) => (Math.abs(w - width) < Math.abs(all[best] - width) ? i : best), 0);
+    list.width = () => knob({ name: "width", look: "field", label: t("flt"), min: 0, max: () => Math.max(1, widthsNow().length - 1), step: 1, usable: () => widthsNow().length > 1,
+      text: (i) => (hold("width").active() ? widthsNow()[i] ?? rig.width : rig.width) + " Hz", read: () => closest(rig.width), write: (i) => ({ cmd: "width", value: widthsNow()[i] }),
       normal: () => closest(USUAL[rig.mode] || 2400) });
   }
   const filter = () => !!widths[rig.mode];
-  level("IF", "Shift", (v) => (v > 0 ? "+" : "") + hertz(v), filter, "", 0);
-  level("NOTCHF", "Notch", hertz, filter, "MN", 1500);
+  level("IF", "Shift", (v) => (v > 0 ? "+" : "") + hertz(v), filter, "", 0, "field");
+  level("NOTCHF", "Notch", hertz, filter, "MN", 1000, "field");
   level("CWPITCH", t("cwPitch"), hertz, () => true, "", 600);
   return list;
 }
 
-function powerKnob() {
+function powerKnob(look) {
   const limits = rig.caps?.levels.RFPOWER;
-  return limits ? knob({ name: "RFPOWER", label: t("pwr"), min: limits.min, max: limits.max, step: 0.01, usable: () => true,
+  return limits ? knob({ name: "RFPOWER", look, label: t("pwr"), min: limits.min, max: limits.max, step: 0.01, usable: () => true,
     text: (v) => Math.round(v * 100) + " %", read: () => rig.levels.RFPOWER, write: (value) => ({ cmd: "level", name: "RFPOWER", value }) }) : null;
 }
 
-function knob({ name, label, min, max, step, func, usable, text, read, write, normal }) {
-  const slider = h("input", { type: "range", min, max: typeof max === "function" ? max() : max, step, "aria-label": label });
-  const value = h("strong"), wait = hold(name);
-  const show = () => { value.textContent = text(Number(slider.value)); slider.setAttribute("aria-valuetext", value.textContent); };
-  slider.addEventListener("input", () => { wait.send(() => write(Number(slider.value))); show(); });
+/** Loudness in this browser, not at the radio. */
+const volumeKnob = (look) => knob({ name: "volume", look, label: t("vol"), min: 0, max: 1, step: 0.01, usable: () => true, text: (v) => Math.round(v * 100) + " %",
+  read: () => receiver.volume, local: (v) => { receiver.setVolume(v); store.set("volume", String(v)); } });
+
+/** For what the radio can only switch on and off. */
+function soloSwitch(func, label) {
+  const check = h("input", { type: "checkbox", onchange: () => command({ cmd: "func", name: func, value: check.checked }) }), box = h("div.knob.ringed", null, h("div", null, h("label", null, check, label)));
+  live.push(() => { check.checked = !!rig.funcs[func]; check.disabled = !!rig.ptt; box.classList.toggle("off", !!rig.ptt); });
+  return box;
+}
+
+/**
+ * A control: a ring to take hold of ("mini": a small one), or a field beside the filter curve ("field"). Behind both there is
+ * a slider nobody sees. It keeps the value and does the work for the wheel, the keys and screen readers.
+ */
+function knob({ name, label, min, max, step, func, usable, text, read, write, local, normal, look = "ring" }) {
+  const slider = h("input.unseen", { type: "range", min, max: typeof max === "function" ? max() : max, step, "aria-label": label });
+  const value = look === "field" ? h("strong") : ringFace(slider, look === "mini"), wait = hold(name);
+  const show = () => { const now = text(Number(slider.value)); if (look === "field") value.textContent = now; else value.show(now); slider.setAttribute("aria-valuetext", now); };
+  slider.addEventListener("input", () => { if (local) local(Number(slider.value)); else wait.send(() => write(Number(slider.value))); show(); });
   const check = func && h("input", { type: "checkbox", onchange: (e) => command({ cmd: "func", name: func, value: e.target.checked }) });
-  // With a usual value the name is a button that sets it, also while the notch is off; the tick stays as it is.
-  const reset = normal && h("button.name", { type: "button", title: t("norm"), onclick: () => {
+  const reset = look === "field" && normal && h("button.reset", { type: "button", title: t("norm"), "aria-label": `${label}: ${t("norm")}`, onclick: () => {
     slider.value = normal();
     slider.dispatchEvent(new Event("input", { bubbles: true }));
-  } }, label);
-  const title = reset ? h("span.named", null, check, reset) : check ? h("label", null, check, label) : h("span", null, label);
-  if (check && reset) check.setAttribute("aria-label", label);
-  const box = h("div.knob", null, h("div", null, title, value), slider);
+    if (check?.checked) command({ cmd: "func", name: func, value: false });
+  } }, "↺");
+  const title = check ? h("label", null, check, label) : h("span", null, label);
+  const box = look === "field" ? h("div.knob.field", null, slider, title, value, reset) : h("div.knob.ringed" + (look === "mini" ? ".mini" : ""), null, h("div", null, title), h("div.ringbox", null, slider, value));
+  box.slider = slider;
   live.push(() => {
-    const ok = usable() && (!rig.ptt || (tx.on && ["MICGAIN", "COMP", "RFPOWER", "cwspeed"].includes(name)));
+    const ok = usable() && (!rig.ptt || local || (tx.on && ["MICGAIN", "COMP", "RFPOWER", "cwspeed"].includes(name)));
     box.classList.toggle("off", !ok);
     if (check) { check.checked = !!rig.funcs[func]; check.disabled = !ok; }
     slider.disabled = !ok || (check && !check.checked);
-    if (reset) reset.disabled = !ok;
+    box.classList.toggle("asleep", ok && slider.disabled);
     if (typeof max === "function") slider.max = max();
-    if (!wait.active() && read() !== undefined) { slider.value = read(); show(); }
+    if (!wait.active() && !value.held && read() !== undefined) { slider.value = read(); show(); }
+    if (reset) box.classList.toggle("changed", ok && (check ? check.checked : Number(slider.value) !== Number(normal())));
   });
   return box;
 }
 
-/** The mouse wheel moves the slider under the pointer, about one percent per notch. */
+/** The round face: an arc for the value and the number in the middle. Up or to the right is more. */
+function ringFace(slider, small) {
+  const at = (degrees, r = 43) => { const a = (degrees - 90) * Math.PI / 180; return `${(50 + r * Math.cos(a)).toFixed(2)} ${(50 + r * Math.sin(a)).toFixed(2)}`; };
+  const arc = (to) => `M${at(-135)}A43 43 0 ${to > 45 ? 1 : 0} 1 ${at(to)}`;
+  const fill = g("path", { class: "arc" }), mark = g("path", { class: "needle", d: "M50 20V28" }), number = g("text", { x: 50, y: small ? 59 : 57, "text-anchor": "middle" }), unit = g("text", { class: "unit", x: 50, y: 70, "text-anchor": "middle" });
+  const face = g("svg", { viewBox: "0 0 100 100", class: "dialring", "aria-hidden": "true" }, g("path", { class: "rail", d: arc(135) }), fill, g("circle", { cx: 50, cy: 50, r: 33 }), ...(small ? [] : [mark]), number, ...(small ? [] : [unit]));
+  face.show = (words) => {
+    const part = Math.max(0, Math.min(1, (slider.value - slider.min) / (slider.max - slider.min || 1))), to = -135 + 270 * part;
+    fill.setAttribute("d", part > 0.004 ? arc(to) : "");
+    mark.setAttribute("transform", `rotate(${to.toFixed(1)} 50 50)`);
+    const [figure, ...rest] = words.split(" "), named = rest.join(" ");
+    number.textContent = figure;
+    if (small) return;
+    number.setAttribute("y", named && named !== "%" ? 54 : 57);
+    if (named === "%") number.append(g("tspan", { class: "percent" }, " %"));
+    unit.textContent = named === "%" ? "" : named;
+  };
+  let from = null;
+  face.addEventListener("pointerdown", (e) => {
+    if (e.button || slider.disabled) return;
+    e.preventDefault();
+    slider.focus({ preventScroll: true });
+    face.setPointerCapture(e.pointerId);
+    from = [e.clientX - e.clientY, Number(slider.value)];
+    face.held = true;
+  });
+  face.addEventListener("pointermove", (e) => {
+    if (!from || slider.disabled) return;
+    const before = slider.value;
+    slider.value = from[1] + (e.clientX - e.clientY - from[0]) / 160 * (slider.max - slider.min);
+    if (slider.value !== before) slider.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  for (const what of ["pointerup", "pointercancel", "lostpointercapture"]) face.addEventListener(what, () => { from = null; face.held = false; });
+  return face;
+}
+
+/**
+ * What the filter lets through, over the sound that arrives. It is drawn from the settings, not measured. The edges change the width,
+ * the area between them the shift, the notch its frequency; all of it through the fields beside it.
+ */
+function filterCurve(fields) {
+  const part = (label) => fields.find((f) => f.slider.getAttribute("aria-label") === label)?.slider;
+  const width = part(t("flt")), shift = part("Shift"), notch = part("Notch");
+  const canvas = h("canvas", { role: "img", "aria-label": t("flt"), title: t("curveN") }), sound = new Float32Array(512), bars = new Float32Array(96);
+  let held = null, top = 4000;
+  const shape = () => {
+    const steps = rig.caps.widths[rig.mode] || [], w = (width && hold("width").active() && steps[width.value]) || rig.width || 0;
+    const flat = !/^(USB|LSB|CW|RTTY|PKTUSB|PKTLSB)/.test(rig.mode); // AM and FM: the sound begins at zero
+    const middle = /^CW/.test(rig.mode) ? rig.levels.CWPITCH || 600 : /^RTTY/.test(rig.mode) ? 2210 : 1500, moved = shift ? Number(shift.value) : 0;
+    const low = flat ? 0 : Math.max(0, middle + moved - w / 2), high = flat ? w / 2 : middle + moved + w / 2;
+    if (!held) top = [1600, 3200, 4000, 5000, 6500].find((f) => f >= high * 1.12) || 8000;
+    return { steps, flat, middle, moved, low, high, w, notch: notch && !notch.disabled ? Number(notch.value) : null };
+  };
+  const draw = () => {
+    const box = canvas.getBoundingClientRect(), scale = window.devicePixelRatio || 1, W = Math.round(box.width * scale), H = Math.round(box.height * scale);
+    if (!W || !H) return;
+    if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+    const now = shape(), c = canvas.getContext("2d"), look = getComputedStyle(canvas), color = (name) => look.getPropertyValue(name).trim(), X = (f) => f / top * W, base = H * 0.88, roof = H * 0.14;
+    c.clearRect(0, 0, W, H);
+    if (receiver.live && !rig.ptt) {
+      receiver.fft(receiver.last[0], sound);
+      const inside = Array.from(sound).filter((_, i) => i * 15.625 >= now.low && i * 15.625 <= now.high).sort((a, b) => a - b), floor = Math.max(-95, inside[inside.length >> 2] ?? -95);
+      for (let i = 0; i < bars.length; i++) {
+        let loud = -120;
+        for (let k = Math.floor(i * top / bars.length / 15.625); k <= (i + 1) * top / bars.length / 15.625 && k < sound.length; k++) loud = Math.max(loud, sound[k]);
+        const want = Math.max(0, Math.min(1, (loud - floor - 4) / 38));
+        bars[i] += (want - bars[i]) * (want > bars[i] ? 0.6 : 0.25);
+      }
+    } else bars.fill(0);
+    c.fillStyle = color("--quiet");
+    c.globalAlpha = 0.75;
+    bars.forEach((v, i) => c.fillRect((i + 0.15) * W / bars.length, base - v * (base - roof), W / bars.length * 0.7, v * (base - roof)));
+    c.globalAlpha = 1;
+    if (!now.w) return;
+    const slope = top * 0.035, dip = top * 0.018;
+    c.beginPath();
+    if (now.low > 0) { c.moveTo(X(Math.max(0, now.low - slope)), base); c.lineTo(X(now.low), roof); } else c.moveTo(0, roof);
+    if (now.notch !== null && now.notch > now.low && now.notch < now.high) { c.lineTo(X(Math.max(now.low, now.notch - dip)), roof); c.lineTo(X(now.notch), base - 2 * scale); c.lineTo(X(Math.min(now.high, now.notch + dip)), roof); }
+    c.lineTo(X(now.high), roof);
+    c.lineTo(X(now.high + slope), base);
+    c.lineTo(W, base);
+    c.strokeStyle = color("--curve");
+    c.lineWidth = 2.5 * scale;
+    c.lineJoin = "round";
+    c.stroke();
+    c.fillStyle = color("--heard");
+    c.fillRect(X(now.low), H - 7 * scale, X(now.high) - X(now.low), 4 * scale);
+  };
+  const place = (e) => { const box = canvas.getBoundingClientRect(); return [(e.clientX - box.left) / box.width * top, 12 / box.width * top]; };
+  /** What lies under the pointer. */
+  const under = (e) => {
+    const now = shape(), [f, near] = place(e);
+    if (now.notch !== null && now.notch > now.low && now.notch < now.high && Math.abs(f - now.notch) < near) return "notch";
+    if (width && !width.disabled && (Math.abs(f - now.high) < near || (!now.flat && Math.abs(f - now.low) < near))) return "width";
+    return shift && !shift.disabled && f > now.low && f < now.high ? "shift" : "";
+  };
+  const set = (slider, value) => { const before = slider.value; slider.value = value; if (slider.value !== before) { slider.dispatchEvent(new Event("input", { bubbles: true })); draw(); } };
+  canvas.addEventListener("pointerdown", (e) => {
+    const what = !e.button && under(e);
+    if (!what) return;
+    e.preventDefault();
+    canvas.setPointerCapture(e.pointerId);
+    held = { what, from: place(e)[0], shift: Number(shift?.value), notch: Number(notch?.value) };
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!held) { canvas.style.cursor = { notch: "ew-resize", width: "col-resize", shift: "grab" }[under(e)] || "default"; return; }
+    const [f] = place(e), now = shape();
+    if (held.what === "notch") set(notch, held.notch + f - held.from);
+    else if (held.what === "shift") set(shift, held.shift + f - held.from);
+    else {
+      const want = 2 * Math.abs(f - (now.flat ? 0 : now.middle + now.moved));
+      set(width, now.steps.reduce((best, w, i, all) => (Math.abs(w - want) < Math.abs(all[best] - want) ? i : best), 0));
+    }
+  });
+  for (const what of ["pointerup", "pointercancel", "lostpointercapture"]) canvas.addEventListener(what, () => { held = null; });
+  canvas.addEventListener("wheel", (e) => { const slider = under(e) === "notch" ? notch : width; if (slider) turnSlider(e, slider); }, { passive: false });
+  const timer = setInterval(() => { if (!canvas.isConnected) clearInterval(timer); else if (!document.hidden) draw(); }, 80);
+  return canvas;
+}
+
+/** The mouse wheel moves the control under the pointer, about one percent per notch. */
 let wheeled = 0;
-app.addEventListener("wheel", (e) => {
-  const slider = e.target.closest?.(".knob")?.querySelector("input[type=range]");
+function turnSlider(e, slider) {
   if (!slider || slider.disabled || !e.deltaY || e.ctrlKey) return; // Ctrl and wheel zooms the page
   e.preventDefault();
-  if (e.timeStamp - wheeled < 30) return; // a trackpad sends far more events than a wheel has notches
+  const step = Number(slider.step) || 1, few = (slider.max - slider.min) / step <= 25;
+  if (e.timeStamp - wheeled < (few ? 110 : 30)) return; // a trackpad sends far more events than a wheel has notches
   wheeled = e.timeStamp;
-  const step = Number(slider.step) || 1, notch = Math.max(1, Math.round((slider.max - slider.min) / 100 / step)) * step;
-  const before = slider.value;
+  const notch = Math.max(1, Math.round((slider.max - slider.min) / 100 / step)) * step, before = slider.value;
   slider.value = Number(before) + (upwards(e) ? notch : -notch);
   if (slider.value !== before) slider.dispatchEvent(new Event("input", { bubbles: true }));
-}, { passive: false });
+}
+app.addEventListener("wheel", (e) => turnSlider(e, e.target.closest?.(".knob")?.querySelector("input[type=range]")), { passive: false });
 
 // -- station ---------------------------------------------------------------
 
-/** Loudness and the spectrum or the sound below it. */
-function receivePanel(power) {
-  const volume = h("input", { type: "range", "aria-label": t("vol"), min: 0, max: 1, step: 0.01, value: receiver.volume,
-    oninput: (e) => { receiver.setVolume(Number(e.target.value)); store.set("volume", e.target.value); } });
+/** The spectrum or the sound. */
+function receivePanel() {
   const wide = sdr.enabled && store.get("view") !== "audio";
   const show = (view) => { store.set("view", view); draw(); };
   const heading = !sdr.enabled ? h("h2", null, t("wf")) : h("div.equal.views", { role: "group" }, [["sdr", t("spec")], ["audio", "Audio"]].map(([id, name]) =>
     h("button.b", { type: "button", "aria-pressed": String((id === "sdr") === wide), onclick: () => show(id) }, name)));
-  return h("section.panel.tight", null, h("div.row.controls", null, heading, h("div.knob.volume", null, h("div", null, t("vol")), volume), power), wide ? bandView() : audioView());
+  return h("section.panel.tight", null, h("div.row.controls", null, heading), wide ? bandView() : audioView());
 }
 
 function stationPage() {
-  return [h("main", null, rigPanel(), receivePanel(powerKnob()), logPanels()), side()];
+  return [h("main", null, rigPanel(), receivePanel(), logPanels()), side()];
 }
 
 function morsePage() {

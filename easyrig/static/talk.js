@@ -224,6 +224,6 @@ export function talkPage(ctx, spec) {
   if (state.sending && keep.mine) beat = setInterval(tick, 100);
 
   /** Microphone and compressor are of no use here. */
-  const knobs = (all) => [all.RF?.(), all.width?.(), all.NOTCHF?.(), ctx.powerKnob()].filter(Boolean);
+  const knobs = () => [ctx.powerKnob()].filter(Boolean); // what transmits here is made by the page, not by the microphone
   return { under, knobs, take };
 }

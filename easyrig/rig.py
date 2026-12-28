@@ -18,9 +18,9 @@ from .hamlib import RigError
 
 log = logging.getLogger("easyrig.rig")
 
-LEVELS = ("MICGAIN", "COMP", "RF", "RFPOWER", "IF", "NOTCHF", "CWPITCH")
+LEVELS = ("MICGAIN", "COMP", "RF", "RFPOWER", "IF", "NOTCHF", "CWPITCH", "NR", "NB")
 WHOLE = ("IF", "NOTCHF", "CWPITCH")
-FUNCS = ("COMP", "MN")
+FUNCS = ("COMP", "MN", "NR", "NB")
 WIDE = 3000  # Hz for FT8 and PSK
 FTDX10, FTDX101 = 1042, (1040, 1044)
 # Menu items of some Yaesus for SSB: transmit audio from the rear, and there from USB. With that the front
@@ -53,6 +53,8 @@ def web_caps(caps, model=0):
     for name, v in levels.items():
         if v["max"] <= v["min"] and name not in WHOLE:
             levels[name] = {"min": 0.0, "max": 1.0, "step": 0.01}  # Hamlib does not know the steps, but these always go from 0 to 1
+    if model // 1000 == 1 and 0 < levels.get("NR", {}).get("step", 0) < 0.1:
+        levels["NR"] = {**levels["NR"], "min": levels["NR"]["step"]}  # Yaesu counts from 1 to 15
     pair = caps["vfos"] if len(caps["vfos"]) == 2 else []
     return {
         "modes": caps["modes"], "bands": caps["bands"], "widths": widths,
@@ -79,7 +81,7 @@ class SimLink:
         self.a, self.b = caps["pair"] or ("VFOA", "VFOB")
         self.vfo, self.split, self.both = self.a, False, False
         self.data = {self.a: [freq, mode, self._width(mode)], self.b: [freq + 20000, mode, self._width(mode)]}
-        start = {"MICGAIN": 0.45, "COMP": 0.35, "RF": 1.0, "RFPOWER": 0.8, "IF": 0, "NOTCHF": 1000, "CWPITCH": 600}
+        start = {"MICGAIN": 0.45, "COMP": 0.35, "RF": 1.0, "RFPOWER": 0.8, "IF": 0, "NOTCHF": 1000, "CWPITCH": 600, "NR": 0.533, "NB": 5}
         self.level = {k: max(v["min"], min(v["max"], start[k])) for k, v in caps["levels"].items()}
         self.func = {f: int(f == "COMP") for f in caps["funcs"]}
         self.s, self.ptt, self.voice = -15.0, False, lambda: 0.0

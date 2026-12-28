@@ -90,23 +90,62 @@ input[type=checkbox]:disabled { opacity: .5; cursor: default; }
 .meter .tx, .meter .keyed { line-height: 19px; }
 .meter .tx .track { height: 13px; }
 .tx strong { text-align: right; }
-.knobs { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 10px 16px; padding-top: 10px; border-top: 1px solid #30363c; }
+.zone { container-type: inline-size; padding-top: 10px; border-top: 1px solid #30363c; --curve: #ff7a5c; --heard: #5b9dff; }
+.zonein { display: flex; flex-wrap: wrap; gap: 12px 16px; }
+.ringset > .quiet { font-size: 12px; height: 16px; }
+.rings { display: flex; flex-wrap: wrap; gap: 6px 10px; }
+.unseen { position: absolute; width: 1px !important; height: 1px !important; opacity: 0; pointer-events: none; }
+.ringed { min-width: 74px; }
+.ringed > div:first-child { justify-content: center; font-size: 13px; }
+.ringbox { position: relative; }
+.dialring { width: 70px; height: 70px; display: block; margin: 0 auto; border-radius: 50%; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.dialring:active { cursor: grabbing; }
+.dialring path { fill: none; stroke-width: 7; stroke-linecap: round; }
+.dialring .rail { stroke: var(--track); }
+.dialring .arc { stroke: var(--accent); }
+.dialring .needle { stroke: var(--accent); stroke-width: 4; }
+.dialring circle { fill: #343a41; stroke: var(--line); stroke-width: 1.5; }
+.dialring:hover circle { stroke: var(--accent); }
+.dialring text { fill: var(--text); font-size: 21px; font-weight: 700; }
+.dialring .percent { font-size: 12px; }
+.dialring .unit { font-size: 13px; font-weight: 400; }
+.off .dialring, .asleep .dialring { cursor: default; }
+.asleep .dialring, .asleep strong { opacity: .42; }
+.unseen:focus-visible + .dialring { outline: 2px solid var(--accent); outline-offset: 2px; }
+.field:has(.unseen:focus-visible) { outline: 2px solid var(--accent); }
+.mini { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.mini .dialring { width: 44px; height: 44px; }
+.mini .dialring path { stroke-width: 9; }
+.mini .dialring text { font-size: 27px; }
+.filterset { flex: 1 1 400px; min-width: 0; display: flex; gap: 12px; }
+.filterset canvas { flex: 1; width: 0; min-width: 0; height: 110px; background: var(--ground); border: 1px solid var(--line); border-radius: 6px; touch-action: pan-y; }
+.fieldset { width: 188px; display: grid; gap: 5px; }
+.knob.field { position: relative; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 10px; border: 1px solid var(--line); border-radius: 6px; white-space: nowrap; font-size: 14px; cursor: ns-resize; }
+.field > strong { margin-left: auto; }
+.field.changed { border-color: var(--accent); }
+.field.changed strong { color: var(--accent); }
+.reset { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--accent); font-size: 17px; line-height: 1; cursor: pointer; visibility: hidden; }
+.changed .reset { visibility: visible; }
+.reset:hover { background: var(--raised); }
+@container (min-width: 1100px) {
+  .zonein { flex-wrap: nowrap; }
+  .ringset + .ringset, .ringset + .filterset { border-left: 1px solid var(--line); padding-left: 16px; }
+}
+@container (max-width: 440px) { .filterset { flex-direction: column; } .filterset canvas { flex: none; width: 100%; } .fieldset { width: 100%; } .field { min-height: 36px; } }
+.slimmeter { flex: 1 1 260px; max-width: 460px; }
+.slimmeter .track { height: 11px; }
+.slimmeter .sscale { height: 14px; }
 .knob > div { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 24px; white-space: nowrap; }
 .knob label { display: flex; align-items: center; gap: 6px; }
 .knob.off { opacity: .45; }
 .knob input[type=checkbox] { width: 26px; height: 16px; }
 .knob input[type=checkbox]::before { width: 10px; height: 10px; }
 .knob input[type=checkbox]:checked::before { transform: translateX(10px); }
-.named { display: flex; align-items: center; gap: 6px; }
-.name { padding: 2px 0; border: 0; background: none; cursor: pointer; text-decoration: underline dotted var(--field-line); text-underline-offset: 4px; }
-.name:hover:enabled { color: var(--accent); }
-.name:disabled { cursor: default; }
 
 .fall { position: relative; height: 120px; }
 .fall canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; border-radius: 4px; background: #0b0d10; }
 .fall p { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; text-align: center; }
 .controls { gap: 12px 24px; }
-.controls .knob { flex: 1 1 150px; }
 
 .clock { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 14px 20px; }
 .clock strong { display: block; font-size: 30px; line-height: 1.2; font-weight: 400; font-variant-numeric: tabular-nums; }
@@ -328,13 +367,11 @@ dialog .entry.first { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .seconds { min-width: 74px; text-align: right; }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 16px; }
 .pair > section { min-width: 0; }
-.knobs.roomy { grid-template-columns: repeat(auto-fit, minmax(178px, 1fr)); }
 .cwpair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
 .cwpair > section { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .cwpair .fall, .cwpair .band { flex: 1; min-height: 200px; height: auto; }
 .cwpair .band { display: flex; flex-direction: column; }
 .cwpair .band canvas:nth-child(2) { flex: 1; height: 0; min-height: 130px; }
-.cwpair .controls .volume { flex: 1 1 120px; }
 .cwtalk { flex: 1; min-height: 128px; max-height: 220px; height: 128px; overflow-y: auto; padding: 10px 12px; border-radius: 4px; background: #0b0d10; color: var(--accent); font: 14px/1.55 ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; white-space: pre-wrap; }
 .cwtalk span { opacity: .45; }
 .cwtalk .train { color: var(--quiet); }
@@ -698,7 +735,7 @@ html.light {
 .light input[type=range] { accent-color: #b85c00; }
 .light .good { color: #1f7a41; }
 .light .scale, .light .sscale { color: #56616a; }
-.light .knobs, .light .send, .light th, .light td { border-color: #d9dee2; }
+.light .zone, .light .send, .light th, .light td { border-color: #d9dee2; }
 .light .banner, .light .edge.over { background: #ffdcd7; }
 .light .busy, .light .edge { background: #fff0d2; }
 .light .log-lines, .light .cwtalk { background: #f4f6f8; }
@@ -785,3 +822,5 @@ table.credits { min-width: 0; }
 .antfreq { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .antfreq small { font-size: 14px; color: var(--quiet); }
 .antfreq.moves { color: var(--accent); }
+.light .zone { --curve: #d1431f; --heard: #1f6fd1; }
+.light .dialring circle { fill: #e9ecef; }

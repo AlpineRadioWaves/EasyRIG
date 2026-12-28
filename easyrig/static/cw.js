@@ -255,7 +255,7 @@ export function cwPage(ctx) {
       const k = knob({ name, label, min: limits[0], max: limits[1], step: limits[2], usable: () => true, text: (v) => `${Math.round(v)} ${unit}`, read: () => set[key], write: (value) => { set[key] = value; save(); return { dev: "cw", cmd: more, value }; } });
       return k;
     };
-    return [own("cwspeed", t("cwSpeed"), [5, 50, 1], t("cwWpm"), "speed", "speed"), all.CWPITCH?.(), own("cwhang", t("cwHang"), [50, 2000, 50], "ms", "hang", "hang"), all.RF?.(), all.width?.(), all.NOTCHF?.(), ctx.powerKnob()].filter(Boolean);
+    return [own("cwspeed", t("cwSpeed"), [5, 50, 1], t("cwWpm"), "speed", "speed"), all.CWPITCH?.(), own("cwhang", t("cwHang"), [50, 2000, 50], "ms", "hang", "hang"), ctx.powerKnob()].filter(Boolean);
   };
   return { panel, knobs };
 }

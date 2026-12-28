@@ -1,5 +1,119 @@
 [
   {
+    "version": "0.44.0",
+    "date": "2026-12-28",
+    "notes": {
+      "de": [
+        "Neues Transceiver-Panel: Drehregler für Lautstärke, RF-Gain, Mic-Gain, Kompressor und Sendeleistung, mit der Maus anfassen oder das Scrollrad drehen",
+        "Neu: DNR und NB mit Schalter und Stärke, wenn das Gerät sie hat",
+        "Filter, Shift und Notch als Kurve über dem Empfangston: an den Flanken, der Fläche oder der Kerbe ziehen, ↺ setzt zurück",
+        "Mikrofon als Schalter beim Mikrofonpegel; eingeklappt zeigt das Panel S-Meter, Lautstärke und Sendeleistung"
+      ],
+      "en": [
+        "New transceiver panel: rotary controls for volume, RF gain, mic gain, compressor and transmit power, take hold of them with the mouse or turn the wheel",
+        "New: DNR and NB with switch and level, if the radio has them",
+        "Filter, shift and notch as a curve over the received sound: drag the edges, the area or the notch, ↺ resets",
+        "Microphone as a switch at the microphone level; folded, the panel shows S-meter, volume and transmit power"
+      ],
+      "fr": [
+        "Nouveau panneau du transceiver : boutons rotatifs pour volume, gain RF, gain micro, compresseur et puissance, à saisir à la souris ou à tourner avec la molette",
+        "Nouveau : DNR et NB avec interrupteur et niveau, si l’appareil les possède",
+        "Filtre, shift et notch sous forme de courbe sur le son reçu : tirer les flancs, la surface ou l’encoche, ↺ réinitialise",
+        "Micro par interrupteur près du niveau du micro ; replié, le panneau montre S-mètre, volume et puissance"
+      ],
+      "es": [
+        "Nuevo panel del transceptor: mandos giratorios para volumen, ganancia RF, ganancia de micrófono, compresor y potencia, se cogen con el ratón o se giran con la rueda",
+        "Nuevo: DNR y NB con interruptor y nivel, si el equipo los tiene",
+        "Filtro, shift y notch como curva sobre el sonido recibido: arrastrar los flancos, la superficie o la muesca, ↺ restablece",
+        "Micrófono como interruptor junto a su nivel; plegado, el panel muestra S-meter, volumen y potencia"
+      ],
+      "pt": [
+        "Novo painel do transcetor: botões rotativos para volume, ganho RF, ganho de microfone, compressor e potência, agarrar com o rato ou rodar com a roda",
+        "Novo: DNR e NB com interruptor e nível, se o rádio os tiver",
+        "Filtro, shift e notch como curva sobre o som recebido: arrastar os flancos, a área ou o entalhe, ↺ repõe",
+        "Microfone como interruptor junto ao nível; recolhido, o painel mostra S-meter, volume e potência"
+      ],
+      "it": [
+        "Nuovo pannello del ricetrasmettitore: manopole per volume, guadagno RF, guadagno microfono, compressore e potenza, da afferrare con il mouse o girare con la rotella",
+        "Nuovo: DNR e NB con interruttore e livello, se la radio li possiede",
+        "Filtro, shift e notch come curva sul suono ricevuto: trascinare i fianchi, l’area o la tacca, ↺ ripristina",
+        "Microfono come interruttore accanto al livello; ripiegato, il pannello mostra S-meter, volume e potenza"
+      ],
+      "nl": [
+        "Nieuw transceiverpaneel: draaiknoppen voor volume, RF-gain, mic-gain, compressor en zendvermogen, met de muis vastpakken of met het wiel draaien",
+        "Nieuw: DNR en NB met schakelaar en sterkte, als de set ze heeft",
+        "Filter, shift en notch als curve over het ontvangen geluid: sleep de flanken, het vlak of de inkeping, ↺ zet terug",
+        "Microfoon als schakelaar bij het microfoonniveau; ingeklapt toont het paneel S-meter, volume en zendvermogen"
+      ],
+      "da": [
+        "Nyt transceiverpanel: drejeknapper til lydstyrke, RF-gain, mic-gain, kompressor og sendeeffekt, tag fat med musen eller drej med hjulet",
+        "Nyt: DNR og NB med kontakt og styrke, hvis radioen har dem",
+        "Filter, shift og notch som kurve over den modtagne lyd: træk i kanterne, fladen eller hakket, ↺ nulstiller",
+        "Mikrofon som kontakt ved mikrofonniveauet; foldet viser panelet S-meter, lydstyrke og sendeeffekt"
+      ],
+      "sv": [
+        "Ny transceiverpanel: vridreglage för volym, RF-gain, mic-gain, kompressor och sändareffekt, ta tag med musen eller vrid med hjulet",
+        "Nytt: DNR och NB med brytare och styrka, om radion har dem",
+        "Filter, shift och notch som kurva över det mottagna ljudet: dra i kanterna, ytan eller hacket, ↺ återställer",
+        "Mikrofonen som brytare vid mikrofonnivån; hopfälld visar panelen S-meter, volym och sändareffekt"
+      ],
+      "nb": [
+        "Nytt transceiverpanel: dreieknapper for volum, RF-gain, mic-gain, kompressor og sendereffekt, ta tak med musen eller drei med hjulet",
+        "Nytt: DNR og NB med bryter og styrke, hvis radioen har dem",
+        "Filter, shift og notch som kurve over den mottatte lyden: dra i kantene, flaten eller hakket, ↺ tilbakestiller",
+        "Mikrofon som bryter ved mikrofonnivået; foldet viser panelet S-meter, volum og sendereffekt"
+      ],
+      "cs": [
+        "Nový panel transceiveru: otočné ovladače hlasitosti, RF zisku, zisku mikrofonu, kompresoru a výkonu, uchopte je myší nebo otáčejte kolečkem",
+        "Nové: DNR a NB s vypínačem a úrovní, pokud je rádio má",
+        "Filtr, shift a notch jako křivka přes přijímaný zvuk: táhněte za okraje, plochu nebo zářez, ↺ vrátí výchozí",
+        "Mikrofon jako vypínač u úrovně mikrofonu; sbalený panel ukazuje S-metr, hlasitost a výkon"
+      ],
+      "pl": [
+        "Nowy panel transceivera: pokrętła głośności, wzmocnienia RF, wzmocnienia mikrofonu, kompresora i mocy, można je chwycić myszą lub obracać kółkiem",
+        "Nowość: DNR i NB z przełącznikiem i poziomem, jeśli radio je ma",
+        "Filtr, shift i notch jako krzywa na tle odbieranego dźwięku: przeciągaj krawędzie, obszar lub wcięcie, ↺ przywraca",
+        "Mikrofon jako przełącznik przy poziomie mikrofonu; zwinięty panel pokazuje S-metr, głośność i moc"
+      ],
+      "hr": [
+        "Nova ploča primopredajnika: okretni regulatori za glasnoću, RF pojačanje, pojačanje mikrofona, kompresor i snagu, uhvatite ih mišem ili okrećite kotačićem",
+        "Novo: DNR i NB s prekidačem i jačinom, ako ih uređaj ima",
+        "Filtar, shift i notch kao krivulja preko primljenog zvuka: povlačite rubove, površinu ili urez, ↺ vraća",
+        "Mikrofon kao prekidač kod razine mikrofona; sklopljena ploča prikazuje S-metar, glasnoću i snagu"
+      ],
+      "hu": [
+        "Új rádiópanel: forgatógombok a hangerőhöz, RF-erősítéshez, mikrofonerősítéshez, kompresszorhoz és adóteljesítményhez, egérrel megfoghatók vagy görgővel forgathatók",
+        "Új: DNR és NB kapcsolóval és erősséggel, ha a rádió tudja",
+        "A szűrő, a shift és a notch görbeként a vett hang fölött: húzza a széleket, a területet vagy a bevágást, ↺ visszaállít",
+        "A mikrofon kapcsolóval a mikrofonszintnél; összecsukva a panel az S-mérőt, a hangerőt és az adóteljesítményt mutatja"
+      ],
+      "ru": [
+        "Новая панель трансивера: круглые регуляторы громкости, усиления ВЧ, усиления микрофона, компрессора и мощности, можно тянуть мышью или крутить колесом",
+        "Новое: DNR и NB с выключателем и уровнем, если они есть в аппарате",
+        "Фильтр, сдвиг и режектор в виде кривой поверх принимаемого звука: тяните края, область или вырез, ↺ сбрасывает",
+        "Микрофон включается выключателем у уровня микрофона; свёрнутая панель показывает S-метр, громкость и мощность"
+      ],
+      "zh": [
+        "全新电台面板：音量、RF 增益、麦克风增益、压缩器和发射功率采用旋钮，可用鼠标拖动或滚轮调节",
+        "新增：DNR 和 NB，带开关和强度（电台支持时）",
+        "滤波器、频移和陷波以曲线显示在接收声音上：拖动边缘、中间区域或凹口，↺ 复位",
+        "麦克风开关移到麦克风电平旁；折叠后面板显示 S 表、音量和发射功率"
+      ],
+      "ja": [
+        "トランシーバーパネルを一新：音量、RF ゲイン、マイクゲイン、コンプレッサー、送信出力をつまみに。マウスでつかむかホイールで回します",
+        "新機能：DNR と NB のスイッチと強さ（無線機が対応している場合）",
+        "フィルター、シフト、ノッチを受信音の上の曲線で表示：両端、中央、くぼみをドラッグ、↺ で元に戻す",
+        "マイクはマイクレベル横のスイッチに。折りたたむと S メーター、音量、送信出力を表示"
+      ],
+      "ko": [
+        "새 트랜시버 패널: 음량, RF 게인, 마이크 게인, 컴프레서, 송신 출력을 회전 노브로, 마우스로 잡거나 휠로 돌립니다",
+        "신규: DNR과 NB 스위치와 세기(무전기가 지원하는 경우)",
+        "필터, 시프트, 노치를 수신음 위의 곡선으로 표시: 가장자리, 가운데, 홈을 끌고 ↺로 초기화",
+        "마이크는 마이크 레벨 옆 스위치로, 접으면 패널에 S미터, 음량, 송신 출력 표시"
+      ]
+    }
+  },
+  {
     "version": "0.43.1",
     "date": "2026-12-28",
     "notes": {
