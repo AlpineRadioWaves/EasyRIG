@@ -251,6 +251,29 @@ install_voacap() {
   mv $BASE/voacap.new $BASE/voacap
 }
 
+# Reads the signal of a SuperFox. The source comes with EasyRIG, see superfox/README.md.
+install_superfox() {
+  local source=$HERE/superfox mark
+  [ -f "$source/build.sh" ] || return 0
+  mark=$(cat "$source"/* | sha256sum | cut -d' ' -f1)
+  [ "$(cat $BASE/superfox/.version 2>/dev/null || true)" = "$mark" ] && return
+  step packages "Decoder für SuperFox bauen" "Building the decoder for SuperFox"
+  rm -rf $BASE/superfox.new
+  if ! { apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends gfortran gcc libc6-dev libfftw3-dev </dev/null &&
+    bash "$source/build.sh" $BASE/superfox.new; } >"$TMP/output" 2>&1; then
+    tail -n 3 "$TMP/output"
+    rm -rf $BASE/superfox.new
+    say "Der Decoder für SuperFox ließ sich nicht bauen, SuperHound fehlt daher. Alles andere funktioniert trotzdem." \
+      "The decoder for SuperFox could not be built, so SuperHound is missing. Everything else works anyway."
+    return 0
+  fi
+  chown -R root:root $BASE/superfox.new
+  chmod -R u=rwX,go=rX $BASE/superfox.new
+  echo "$mark" >$BASE/superfox.new/.version
+  rm -rf $BASE/superfox
+  mv $BASE/superfox.new $BASE/superfox
+}
+
 install_app() {
   step install "EasyRIG installieren" "Installing EasyRIG"
   local here=$HERE
@@ -677,6 +700,7 @@ main() {
   install_xara
   at 60 64
   install_voacap
+  install_superfox
   at 64 88
   install_hamlib
   at 88 92

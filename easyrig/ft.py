@@ -15,6 +15,9 @@ import shutil
 import tempfile
 import time
 
+import aiohttp
+import yarl
+
 from . import files, ftx
 from .bands import band_of
 from .countries import country
@@ -32,6 +35,12 @@ KEEP = 400  # lines
 
 def base(call):
     return max(call.strip("<>").split("/"), key=len) if call else ""
+
+
+def pieces(text):
+    """A Fox answers two stations at once: "K1ABC RR73; W9XYZ <KH7Z> -08" are two messages."""
+    m = re.fullmatch(r"(\S+) RR73; (\S+) <([^<> ]+)> ([+-]\d\d)", text.strip())
+    return ["%s %s RR73" % (m[1], m[3]), "%s %s %s" % (m[2], m[3], m[4])] if m else [text]
 
 
 def understand(text):
@@ -75,7 +84,9 @@ class Digital:
         self.world = World() if sim else None
         self.state = {"possible": sim or ftx.available(), "on": False, "mode": "FT8", "call": "", "grid": "", "enabled": False, "sending": "", "tune": False,
                       "next": 6, "texts": [""] * 6, "his": "", "his_grid": "", "report": "", "got": "", "tx_hz": 1500, "rx_hz": 1500, "even": True,
-                      "hold": False, "auto": True, "first": False, "gain": 0.2, "capture": None, "ask": None, "note": "", "user": "", "late": None}
+                      "hold": False, "auto": True, "first": False, "gain": 0.2, "capture": None, "ask": None, "note": "", "user": "", "late": None,
+                      "role": "normal", "super": sim or bool(ftx.fox_decoder()), "sign": None}
+        self._fox_hz, self._tries, self._proof = 0, 0, None  # where the Fox has answered us; how often we have confirmed it
         saved = config["ft"]
         self.level = AutoLevel(config, rig, lambda levels: self._put(levels=levels))
         self.state.update(level_auto=bool(saved.get("level_auto", True)), levels=self.level.levels())
@@ -142,13 +153,27 @@ class Digital:
             on = self.state["on"]
             await self.receive(False)
             self._took = {}
-            self._put(mode=value)
+            self._put(mode=value, role="normal", sign=None)
             if self._tasks:  # it would first wait for the end of a period of the old mode
                 await end(self._tasks[0])
                 self._tasks[0] = asyncio.ensure_future(self._periods())
             if on:
                 await self.receive(True)
         return await self._go(self.rig.state["band"])
+
+    async def _do_role(self, value, user):
+        """normal, or somebody who works a DXpedition: hound, and super for one that sends SuperFox."""
+        s = self.state
+        if value not in ("normal", "hound", "super") or value != "normal" and s["mode"] != "FT8":
+            return "invalid"
+        if value == "super" and not s["super"]:
+            return "ft_super"
+        if value != s["role"]:
+            await self._halt()
+            self._forget()
+            self._put(role=value, sign=None, next=6 if value == "normal" else 1)
+            if self.world:
+                self.world.role = value
 
     async def _do_band(self, value, user):
         await self._halt()
@@ -197,6 +222,8 @@ class Digital:
         await self._halt()
 
     async def _do_cq(self, value, user):
+        if self.state["role"] != "normal":
+            return "ft_hound"  # there only the Fox calls CQ
         self._forget()
         self._put(next=6)
         return await self._go_on_air(user)
@@ -212,7 +239,8 @@ class Digital:
 
     async def _do_next(self, value, user):
         self._closing = False
-        self._put(next=int(value) if 1 <= int(value) <= 6 else 6)
+        number = int(value) if 1 <= int(value) <= 6 else 6
+        self._put(next=number if self.state["role"] == "normal" else 3 if number == 3 else 1)  # a Hound has nothing else to say
 
     async def _do_now(self, value, user):
         await self._do_next(value, user)
@@ -362,6 +390,7 @@ class Digital:
         if self.sim:
             await asyncio.sleep(0.1)
             found = self.world.heard(start, mode)
+            signed = ("3Y0QQ", "000000") if s["role"] == "super" and round(start / 15) % 2 == 0 else None
         else:
             per_second = ftx.WORK * mode.stretch
             # The buffer ends at self._end; a little later than that in truth, because sound cards deliver in pieces.
@@ -371,8 +400,20 @@ class Digital:
                 piece = array.array("h", bytes(-2 * first)) + piece
             piece = piece[:int(mode.slot * per_second)]
             progress = {1: 1, 2: 1, 3: 3, 4: 4, 5: 5}.get(s["next"], 0) if s["his"] else 0
+            signed = None
             try:
-                found = await ftx.decode(self._folder, piece, mode, early, depth, s["rx_hz"], s["call"], s["grid"], s["his"], s["his_grid"], progress)
+                fox = asyncio.ensure_future(ftx.decode_fox(self._folder, piece, start)) if s["role"] == "super" else None
+                try:
+                    found = await ftx.decode(self._folder, piece, mode, early, depth, s["rx_hz"], s["call"], s["grid"], s["his"], s["his_grid"], progress)
+                finally:
+                    more, signed = [], None
+                    if fox:
+                        got = (await asyncio.gather(fox, return_exceptions=True))[0]
+                        if isinstance(got, BaseException):
+                            log.warning("SuperFox: %s", got or "too slow")
+                        else:
+                            more, signed = got
+                found = more + found
             except (asyncio.TimeoutError, OSError) as err:
                 log.warning("decoder: %s", err or "too slow")
                 self._took[depth] = 99
@@ -380,12 +421,33 @@ class Digital:
             took = time.time() - begun
             self._took[depth] = took if depth not in self._took else 0.6 * self._took[depth] + 0.4 * took
         band = band_of(self.rig.state["freq"])
-        new = [self._line(start, g["text"], band, db=g["db"], dt=g["dt"], hz=g["hz"]) for g in found]
+        if signed:
+            self._check(*signed, start)
+        # The callsign of a Fox comes as a short code that only those can read who have heard it before.
+        fill = (lambda text: text.replace(" ... ", " %s " % s["his"])) if s["role"] != "normal" and s["his"] else lambda text: text
+        new = [self._line(start, fill(text), band, db=g["db"], dt=g["dt"], hz=g["hz"]) for g in found for text in pieces(g["text"])]
         if new:
             late = sorted(g["dt"] for g in found)[len(found) // 2]
             self._put(late=late)  # many stations far off: our own clock is wrong
         self._show(new)
         self._follow(new)
+
+    def _check(self, call, code, start):
+        """Is this SuperFox genuine? The Northern California DX Foundation gives out the signatures, its server knows them."""
+        if code == "000000":
+            self._put(sign={"call": call, "word": "none"})
+        elif not self._proof or self._proof.done():
+            self._proof = asyncio.ensure_future(self._prove(call, code, start))
+
+    async def _prove(self, call, code, start):
+        url, word = "https://www.9dx.cc/check/%s/%s/%s.text" % (call.replace("/", "%2F"), time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(start)), code), "unknown"
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=8), trust_env=True) as http, http.get(yarl.URL(url, encoded=True)) as answer:
+                text = (await answer.content.read(1024)).decode("ascii", "replace").strip() if answer.status == 200 else ""
+                word = "good" if text.endswith(" VERIFIED") else "bad" if text.endswith(" INVALID") else "unknown"
+        except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as err:
+            log.info("signature: %s", err)
+        self._put(sign={"call": call, "word": word})
 
     def _line(self, start, text, band, db=None, dt=None, hz=0, tx=False):
         what = understand(text)
@@ -420,6 +482,16 @@ class Digital:
                 texts[number - 1] = text
         self._put(texts=texts)
 
+    def _free(self):
+        """A place for a Hound: above the Fox, where nobody else has been heard calling in the last minutes."""
+        low, since, taken = 1000 if self.state["role"] == "hound" else 300, time.time() - 90, []
+        for line in self.lines:
+            if not line["tx"] and line["time"] / 1000 > since and (round(line["time"] / 15000) % 2 == 0) == self.state["even"]:
+                taken.append(line["hz"])
+        places = [hz for hz in range(low, 2701, 10)]
+        random.shuffle(places)
+        return max(places, key=lambda hz: min([60, *(abs(hz - t) for t in taken)]))
+
     def _take(self, line):
         """Work the station of this line."""
         s = self.state
@@ -427,7 +499,9 @@ class Digital:
             self._forget()
         number = int(line["time"] / 1000 / self.mode.slot + 0.01)
         self._put(his=line["de"], his_grid=line["grid"] or s["his_grid"], report="%+03d" % max(-30, min(30, line["db"] or 0)), rx_hz=line["hz"], even=number % 2 == 1,
-                  tx_hz=s["tx_hz"] if s["hold"] else line["hz"], note="")
+                  tx_hz=s["tx_hz"] if s["hold"] or s["role"] != "normal" else line["hz"], note="")
+        if s["role"] != "normal" and not (s["hold"] and s["tx_hz"] >= 1000):
+            self._put(tx_hz=self._free())
         self._closing = False
         if line["me"]:
             self._answer(line)
@@ -438,6 +512,16 @@ class Digital:
     def _answer(self, line):
         """What comes next after a message to us."""
         kind = line["kind"]
+        if self.state["role"] != "normal":
+            if kind == "report":
+                if self.state["next"] != 3:
+                    self._tries = 0
+                self._fox_hz = line["hz"]
+                self._put(next=3, got=line["report"])
+            elif kind == "rr73":
+                self._ask(self.state["user"])
+                self._put(enabled=False, next=1)
+            return
         if kind == "grid":
             self._put(next=2)
         elif kind == "report":
@@ -454,7 +538,7 @@ class Digital:
 
     def _follow(self, new):
         s = self.state
-        if not s["auto"]:
+        if not s["auto"] and s["role"] == "normal":
             return
         his = base(s["his"])
         ours = [line for line in new if line["me"]]
@@ -464,6 +548,8 @@ class Digital:
                 self._put(rx_hz=answer["hz"])
                 self._answer(answer)
                 self._write()
+        elif s["role"] != "normal":
+            return  # the Fox works others all the time
         elif s["enabled"] and s["next"] == 6 and s["first"] and ours:
             self._take(ours[0])
         elif s["enabled"] and s["next"] in (1, 2) and any(base(line["de"]) == his and line["to"] and not line["me"] for line in new):
@@ -569,8 +655,11 @@ class Digital:
         if not tones:
             self._put(enabled=False, note=word or "ft_text")
             return
-        samples = ftx.sound(tones, mode, s["tx_hz"])
-        which = s["next"]
+        which, hertz = s["next"], s["tx_hz"]
+        if s["role"] == "hound" and which == 3:  # on the frequency of the Fox; from the third time on beside it, others may be there, too
+            hertz = self._fox_hz if self._tries < 2 else self._fox_hz + (300 if self._fox_hz <= 600 else -300)
+            self._tries += 1
+        samples = ftx.sound(tones, mode, hertz)
         word = await self.sender.press(self, s["user"], data=True)
         if word:
             self._put(enabled=False, note=word)
@@ -578,7 +667,7 @@ class Digital:
         if not self._began and which < 6:
             self._began = start
         self._put(sending=text)
-        self._show([self._line(start, text, band_of(self.rig.tx_freq()), hz=s["tx_hz"], tx=True)])
+        self._show([self._line(start, text, band_of(self.rig.tx_freq()), hz=hertz, tx=True)])
         try:
             begin = start + mode.start
             lag = time.time() - begin
@@ -591,7 +680,7 @@ class Digital:
             await self.sender.release(self)
             self._put(sending="")
         if self.sim and whole:
-            self.world.told(text, start, mode, s["tx_hz"])
+            self.world.told(text, start, mode, hertz)
         if whole and s["next"] == which:
             self._sent(which)
 
@@ -685,10 +774,20 @@ class World:
 
     def __init__(self):
         self.rnd, self.mode, self.waiting, self.sounds = random.Random(), ftx.MODES["FT8"], {}, {}
+        self.role, self.fox = "normal", {"call": "3Y0QQ", "grid": "CD53", "hz": 512, "odd": 0, "db": -11}  # there is no such expedition
         self.stations = []
         for at, (prefix, grid) in enumerate(self.PLACES):
             letters = "Q" + "".join(self.rnd.choice("ABCDEFGHJKLMNPRSTUVWXYZ") for _ in range(2))
             self.stations.append({"call": prefix + letters, "grid": grid, "hz": 330 + at * 137 + self.rnd.randrange(60), "odd": at % 2, "db": self.rnd.randrange(-20, 6)})
+
+    def _fox(self, number):
+        """What the Fox sends: his answer to us, or to those who do not exist either."""
+        told = self.waiting.get((self.fox["call"], number))
+        if told:
+            return told
+        rnd = random.Random("fox %d" % number)
+        one, two = (rnd.choice([s for s in self.stations if s["odd"]])["call"] for _ in range(2))
+        return "CQ 3Y0QQ CD53" if rnd.random() < 0.6 or one == two else "%s RR73; %s <3Y0QQ> %+03d" % (one, two, rnd.randrange(-20, -4))
 
     def _say(self, station, number):
         """What this station sends in this period, always the same when asked again."""
@@ -705,6 +804,13 @@ class World:
         return "%s %s %s" % (other["call"], station["call"], (station["grid"], "%+03d" % other["db"], "R%+03d" % other["db"], "RR73")[step])
 
     def on_air(self, number):
+        if self.role != "normal":
+            if number % 2 == 0:
+                yield ({**self.fox, "hz": 750} if self.role == "super" else self.fox), self._fox(number)
+            for station in self.stations:
+                if number % 2 and station["odd"] and self.rnd.random() < 0.8:
+                    yield {**station, "hz": max(1010, station["hz"])}, "3Y0QQ %s %s" % (station["call"], station["grid"])
+            return
         for station in self.stations:
             if number % 2 == station["odd"]:
                 text = self._say(station, number)
@@ -720,6 +826,11 @@ class World:
         what, number = understand(text), round(start / mode.slot) + 1
         for key in [k for k in self.waiting if k[1] < number - 6]:
             del self.waiting[key]
+        if self.role != "normal":
+            if what["to"] == self.fox["call"] and random.random() < 0.6:  # not every call is heard in the crowd
+                other = random.choice([s for s in self.stations if s["odd"]])["call"]
+                self.waiting[(self.fox["call"], number)] = "%s RR73; %s <3Y0QQ> %+03d" % ((other, what["de"], random.randrange(-20, -4)) if what["kind"] == "grid" else (what["de"], other, -12))
+            return
         if what["kind"] == "cq":
             choice = [s for s in self.stations if s["odd"] == number % 2]
             station = random.choice(choice) if choice and random.random() < 0.7 else None

@@ -998,7 +998,7 @@ function vfos() {
 }
 
 /** How much room the panel for transmitting takes at the bottom. */
-const sendRoom = new ResizeObserver(([{ target }]) => document.documentElement.style.setProperty("--send", target.isConnected ? target.offsetHeight + 16 + "px" : "0px"));
+const sendRoom = new ResizeObserver(([{ target }]) => document.documentElement.style.setProperty("--send", target.isConnected && !target.hidden ? target.offsetHeight + 16 + "px" : "0px"));
 
 /** Microphone, transmit button, remaining time; after a stop the reason, which has to be confirmed. On every page in the lower right corner. */
 function transmitPanel() {
@@ -1030,10 +1030,11 @@ function transmitPanel() {
   sendRoom.disconnect();
   sendRoom.observe(box);
   live.push(() => {
+    box.hidden = tab === "settings" && !tx.on && !mic.wanted && !tx.stop; // in the way there, but whoever transmits has to be able to stop
     ready.checked = mic.on;
     const mine = mic.wanted && tx.on;
     const fits = VOICE.includes(sending().mode);
-    key.disabled = !mic.on || !!tx.stop || (tx.on && !mic.wanted) || rig.status !== "online" || !fits;
+    key.disabled = box.hidden || !mic.on || !!tx.stop || (tx.on && !mic.wanted) || rig.status !== "online" || !fits;
     key.title = t(rig.status === "online" && !fits ? "e_tx_mode" : "txUp");
     note.textContent = messageOf === "mic" ? message : "";
     note.hidden = !note.textContent;
@@ -1061,7 +1062,7 @@ let upTimer = 0, upSends = false;
 const inEq = () => !!document.activeElement?.matches?.(".eqwin input:not([type=checkbox]), .eqwin select");
 // In a text of several lines the arrow moves the cursor, and in the settings and in the mail also in fields and lists.
 const inText = () => { const at = document.activeElement; return !!at && (at.matches("textarea, iframe, [contenteditable]") || (["settings", "winlink"].includes(tab) && at.matches("input:not([type=checkbox]), select"))); };
-const upKey = () => (mic.on && !inEq() && rig.status === "online" && VOICE.includes(sending().mode) && !inText() && !document.querySelector("dialog[open], .langs [aria-expanded=true]") && document.querySelector(".ptt")) || null;
+const upKey = () => (mic.on && !inEq() && rig.status === "online" && VOICE.includes(sending().mode) && !inText() && !document.querySelector("dialog[open], .langs [aria-expanded=true]") && document.querySelector(".send:not([hidden]) .ptt")) || null;
 const upOver = () => {
   clearTimeout(upTimer);
   upTimer = 0;
@@ -2304,6 +2305,7 @@ const autoPossible = (kind) => !!kind && !!rig.caps?.meters?.includes("ALC");
 const txLevel = (kind) => (autoPossible(kind) && ft.level_auto ? ft.levels?.[`${rig.band} ${kind}`] ?? 0.1 : ft.gain);
 
 const DEEP = -40; // dB, the lowest level for sending
+let tooStrong = false; // the ALC of the radio moves although hardly anything is sent
 /** Both levels, below the UltraBeam: for FT8 and RTTY. */
 function levelPanel(listening, sending, kind) {
   const soft = ["psk", "sstv"].includes(kind);
@@ -2328,10 +2330,21 @@ function levelPanel(listening, sending, kind) {
   const note = h("p.hint", { role: "status" });
   const auto = h("input", { type: "checkbox", onchange: () => { if (!auto.checked) ftDo("gain", txLevel(kind)); ftDo("level_auto", auto.checked); } }), autoRow = h("label.row.autolevel", null, auto, "Auto-Level");
   live.push(() => { autoRow.hidden = !autoPossible(kind); auto.checked = !!ft.level_auto; });
+  // How strongly the radio itself amplifies the sound from USB. Too much of it cannot be made good here.
+  const data = () => !!rig.rear && !!rig.mode?.startsWith("PKT"), rearHold = hold("rear"), rearText = h("strong");
+  const rear = h("input", { type: "range", min: 0, max: 100, step: 1, "aria-label": "RPORT GAIN", oninput: () => { tooStrong = false; rearText.textContent = rear.value; rearHold.send(() => ({ cmd: "rear", value: Number(rear.value) })); } });
+  const rearRow = h("div.knob", null, h("div", null, h("span", null, "RPORT GAIN ", h("span.quiet", null, "(Transceiver)")), rearText), rear);
+  live.push(() => { rearRow.hidden = !data(); if (data() && !rearHold.active()) { rear.value = rig.rear.gain; rearText.textContent = rig.rear.gain; } });
   live.push(() => {
     const loud = soft && sending() && rig.meters?.ALC > 0.1;
+    if (sending() && rig.meters?.ALC !== undefined) {
+      if (rig.meters.ALC <= 0.03) tooStrong = false;
+      else if (Number(volume.value) <= -28) tooStrong = true;
+    }
+    const wrong = data() && !rig.rear.usb;
+    if (wrong || tooStrong) { note.textContent = t(wrong ? "lvMic" : "lvRear"); note.className = "hint warn"; } else {
     note.textContent = t(loud ? "tkAlc" : ft.level_auto && autoPossible(kind) ? "ftAutoN" : "ftLvlN");
-    note.className = loud ? "hint warn" : "hint";
+    note.className = loud ? "hint warn" : "hint"; }
     capture.hidden = ft.capture === null;
     const db = listening() ? receiver.peak : -100, a = (rig.meters?.ALC || 0) * 100;
     heard.style.width = Math.max(0, Math.min(100, (db + 60) / 0.6)) + "%";
@@ -2342,7 +2355,7 @@ function levelPanel(listening, sending, kind) {
     alcText.textContent = sending() ? `ALC ${Math.round(a)} %` : "";
   });
   return h("section.panel.tight", null, h("h2", null, t("ftLevels")), h("div.knob", null, h("div", null, h("span", null, t("ftSlotRx")), rxText), capture, h("div.track", null, heard)),
-    h("div.knob", null, h("div", null, h("span", null, t("ftTxL"), " ", dbText), alcText), h("div.finely", null, less, volume, louder), h("div.track", null, alc)), autoRow, note);
+    h("div.knob", null, h("div", null, h("span", null, t("ftTxL"), " ", dbText), alcText), h("div.finely", null, less, volume, louder), h("div.track", null, alc)), autoRow, rearRow, note);
 }
 
 function digitalPage() {
@@ -2352,6 +2365,24 @@ function digitalPage() {
 
   // Mode and how far the period has come.
   const modes = Object.keys(SLOT).map((m) => { const b = h("button.b", { type: "button", onclick: () => ftDo("mode", m) }, m); live.push(() => press(b, ft.mode === m)); return b; });
+  // Working a DXpedition. Only in FT8.
+  const roles = h("div.row.roles", { role: "group", "aria-label": "Fox / Hound" }, [["normal", t("fhNormal")], ["hound", "Hound"], ["super", "SuperHound"]].map(([value, name]) => {
+    const b = h("button.b", { type: "button", title: value === "super" && !ft.super ? t("e_ft_super") : null, onclick: () => ftDo("role", value) }, name);
+    live.push(() => { press(b, ft.role === value); b.disabled = value === "super" && !ft.super; });
+    return b;
+  }));
+  live.push(() => { roles.hidden = ft.mode !== "FT8"; });
+  const hunting = () => ft.mode === "FT8" && ft.role !== "normal" && !!ft.role;
+  const zone = (name, low, high) => { const z = h("div.foxzone." + name.toLowerCase(), null, h("b", null, name)); live.push(() => { const [a, b] = ft.role === "super" ? (name === "FOX" ? [750, 2262] : [0, 0]) : [low, high]; z.hidden = !hunting() || a === b; z.style.left = (a - LOW) / (HIGH - LOW) * 100 + "%"; z.style.width = (b - a) / (HIGH - LOW) * 100 + "%"; }); return z; };
+  const steps = h("div.steps"), signed = h("p.signed"), stepNow = () => (ft.ask && !ft.enabled ? 4 : ft.sending && ft.next === 3 ? 3 : ft.next === 3 ? 2 : ft.enabled ? 1 : 0);
+  live.push(() => {
+    steps.hidden = !hunting();
+    signed.hidden = !hunting() || !ft.sign;
+    if (ft.sign) { signed.textContent = `${ft.sign.call}: ${t("fhSign_" + ft.sign.word)}`; signed.className = "signed " + ({ good: "good", bad: "error" }[ft.sign.word] || "quiet"); }
+    if (steps.hidden) return;
+    const at = stepNow(), names = [t("fhCall"), t("fhAnswer"), t(ft.role === "super" ? "fhReport" : "fhReportF"), t("fhDone")];
+    steps.replaceChildren(...names.map((name, i) => h("span" + (i + 1 < at || at === 4 ? ".done" : i + 1 === at ? ".now" : ""), null, `${i + 1 < at || at === 4 ? "✓" : i + 1 === at ? "●" : "○"} ${name}`)));
+  });
   const what = h("span.quiet"), past = h("div"), seconds = h("strong.seconds");
   const canvas = h("canvas", { width: 1120, height: 120, role: "img", "aria-label": t("wf") }), hint = h("p"), marks = [["Rx", "rx_hz"], ["Tx", "tx_hz"]].map(([name, key]) => {
     const m = h("div.mark.of" + name, null, name);
@@ -2365,7 +2396,7 @@ function digitalPage() {
     const r = box.getBoundingClientRect(), hz = Math.round(LOW + (e.clientX - r.left) / r.width * (HIGH - LOW));
     if (!e.shiftKey) ftDo("rx_hz", hz);
     if (e.shiftKey || !ft.hold) ftDo("tx_hz", hz);
-  } }, canvas, marks, hint);
+  } }, canvas, zone("FOX", 200, 1000), zone("HOUNDS", 1000, 3000), marks, hint);
   const timer = setInterval(() => {
     if (!past.isConnected) { clearInterval(timer); return; }
     const slot = SLOT[ft.mode] || 15, now = Date.now() / 1000 % slot;
@@ -2404,7 +2435,7 @@ function digitalPage() {
   Promise.all([api("GET", "lines"), loadWorked()]).then(([lines]) => { ftLines = lines; if (all.body.isConnected) fill(); }).catch(() => {});
   const title = h("h2"), wait = h("p.waiting", { role: "status" });
   live.push(() => {
-    title.textContent = `${t("ftRx")} ${ft.rx_hz} Hz`;
+    title.textContent = hunting() && ft.his ? `Fox: ${ft.his}, ${ft.rx_hz} Hz` : `${t("ftRx")} ${ft.rx_hz} Hz`;
     wait.textContent = ft.enabled && ft.his && !ft.sending && ft.next < 6 ? `${t("ftWait")} ${ft.his} …` : "";
   });
 
@@ -2415,6 +2446,9 @@ function digitalPage() {
   const alarm = h("div.alarm", { role: "alert" }), reason = h("p");
   alarm.append(reason, button(t("txAck"), () => command({ dev: "tx", cmd: "ack" }), ".main"));
   live.push(() => { alarm.hidden = !tx.stop; if (tx.stop) reason.textContent = t("stop_" + tx.stop.why) + (tx.stop.swr ? ` SWR ${tx.stop.swr.toLocaleString(lang, { maximumFractionDigits: 1 })}` : ""); });
+
+  const hound = h("p.quiet");
+  live.push(() => { hound.hidden = !hunting(); hound.textContent = t("fhHint"); });
 
   // The station we work.
   const input = (key, attrs = {}) => {
@@ -2447,10 +2481,10 @@ function digitalPage() {
   const aside = side();
   aside.append(levelPanel(() => ft.on, () => ft.sending || ft.tune, "ft"));
   const page = h("main" + (rig.status === "online" && store.get("ftfold") === "1" ? ".compact" : ""), null, rigPanel((name) => ftDo("band", name), "ftfold"),
-    h("section.panel.tight", null, h("div.row.apart", null, h("div.row", null, modes), h("div.row.period", null, what, h("div.track", null, past), seconds)), box, h("div.scale", { "aria-hidden": true }, [200, 760, 1320, 1880, 2440, 3000].map((f) => h("span", null, f === HIGH ? f + " Hz" : f)))),
-    h("div.pair", null, h("section.panel.tight", null, h("div.row.apart", null, h("h2", null, t("ftBand")), h("label.row", null, onlyCq, t("ftCq"))), all.view), h("section.panel.tight", null, title, mine.view, wait)),
+    h("section.panel.tight", null, h("div.row.apart", null, h("div.row", null, modes, roles), h("div.row.period", null, what, h("div.track", null, past), seconds)), box, h("div.scale", { "aria-hidden": true }, [200, 760, 1320, 1880, 2440, 3000].map((f) => h("span", null, f === HIGH ? f + " Hz" : f)))),
+    h("div.pair", null, h("section.panel.tight", null, h("div.row.apart", null, h("h2", null, t("ftBand")), h("label.row", null, onlyCq, t("ftCq"))), all.view), h("section.panel.tight", null, title, mine.view, wait, steps, signed)),
     h("section.panel.tight", null, h("div.keys", null, go, halt, button(t("ftCall"), () => ftDo("cq")), tune, button(t("ftClear"), () => { ftFrom = ftLines.at(-1)?.id || 0; fill(); }), button(t("log"), () => ftDo("log", true))),
-      h("div.legend", null, legend, h("span", null, t("ftDbl"))), note, alarm),
+      h("div.legend", null, legend, h("span", null, t("ftDbl"))), hound, note, alarm),
     h("div.pair", null, h("section.panel.tight", null, h("div.row.apart", null, h("h2", null, t("ftWith")), about),
       h("div.two", null, field(t("callsign"), input("his", { maxlength: 12, class: "i strong", autocapitalize: "characters" })), field("Locator", input("his_grid", { maxlength: 6 })), field(t("ftReport"), input("report", { maxlength: 3 })), field(t("ftSlot"), slotPick),
         field("Tx Hz", number("tx_hz", 200, 2900)), field("Rx Hz", number("rx_hz", 200, 2900))), h("div.row", null, tick("auto"), tick("hold"), tick("first"))),

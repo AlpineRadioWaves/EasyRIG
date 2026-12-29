@@ -798,6 +798,113 @@ Simple mixer control 'Mic',0
         self.watched = True
         return one
 
+    def test_fox_messages(self):
+        self.assertEqual(ft.pieces("K1ABC RR73; W9XYZ <KH1/KH7Z> -08"), ["K1ABC KH1/KH7Z RR73", "W9XYZ KH1/KH7Z -08"])
+        self.assertEqual(ft.pieces("K1ABC RR73; W9XYZ <...> +02"), ["K1ABC ... RR73", "W9XYZ ... +02"])
+        for text in ("CQ K1ABC FN42", "TNX 73; GL"):
+            self.assertEqual(ft.pieces(text), [text])
+
+    async def test_hound(self):
+        """Working a Fox: call above 1000 Hz, the report on his frequency, nothing after his RR73."""
+        air = Air()
+        one = await self.station(air, "OE4JHW", "JN87", True)
+        s, sent = one.state, []
+
+        def hear(*texts, hz=512, db=-11, number=100):
+            fill = lambda text: text.replace(" ... ", " %s " % s["his"]) if s["his"] else text
+            lines = [one._line(number * 15, fill(t), "20 m", db=db, dt=0.1, hz=hz) for text in texts for t in ft.pieces(text)]
+            one._show(lines)
+            one._follow(lines)
+            return lines[0]["id"]
+
+        async def transmit():
+            with mock.patch.object(ftx, "sound", side_effect=lambda tones, mode, hz: sent.append(hz) or array.array("h", bytes(2))), mock.patch.object(one, "_play", mock.AsyncMock(return_value=True)):
+                await one._transmit(time.time())
+        try:
+            self.assertEqual(await one.do("role", "fox"), "invalid")
+            self.assertEqual(await one.do("role", "hound"), "")
+            self.assertEqual(await one.do("cq"), "ft_hound")
+            await one.do("auto", False)  # a Hound cannot do without
+            self.assertEqual(await one.do("pick", hear("CQ 3Y0QQ CD53")), "")
+            self.assertEqual((s["his"], s["next"], s["even"], s["rx_hz"], s["enabled"]), ("3Y0QQ", 1, False, 512, True))
+            self.assertGreaterEqual(s["tx_hz"], 1000)
+            await transmit()
+            hear("DL1QAB RR73; SP9QLN <...> -08")  # he works others, we go on
+            self.assertEqual((s["enabled"], s["next"], s["note"]), (True, 1, ""))
+            hear("DL1QAB RR73; OE4JHW <...> -14", hz=572)
+            self.assertEqual((s["next"], s["got"], s["texts"][2]), (3, "-14", "3Y0QQ OE4JHW R-11"))
+            for _ in range(3):
+                await transmit()
+            self.assertEqual(sent, [s["tx_hz"], 572, 572, 872])
+            self.assertIsNone(s["ask"])
+            hear("OE4JHW RR73; K9QPP <...> -02")
+            self.assertEqual((s["enabled"], s["next"], s["ask"]["call"], s["ask"]["locator"], s["ask"]["rst_rcvd"], s["ask"]["rst_sent"]), (False, 1, "3Y0QQ", "CD53", "-14", "-11"))
+            await one.do("next", 5)
+            self.assertEqual(s["next"], 1)
+
+            # SuperFox: the report stays where we have called.
+            await one.do("role", "super")
+            sent.clear()
+            await one.do("pick", hear("DL1QAB 3Y0QQ RR73", hz=750))
+            hear("OE4JHW 3Y0QQ -09", hz=750)
+            await transmit()
+            self.assertEqual(sent, [s["tx_hz"]])
+            await one.do("mode", "FT4")
+            self.assertEqual(s["role"], "normal")
+            self.assertEqual(await one.do("role", "hound"), "invalid")
+        finally:
+            await one.stop()
+
+    async def test_signature(self):
+        one = await self.station(Air(), "OE4JHW", "JN87", True)
+        asked, said = [], ["2026-12-29 3Y0QQ 123456 VERIFIED"]
+
+        class Answer:
+            status, content = 200, mock.Mock(read=mock.AsyncMock(side_effect=lambda n: said[0].encode()))
+            async def __aenter__(self):
+                return self
+            async def __aexit__(self, *_):
+                pass
+        try:
+            with mock.patch.object(aiohttp.ClientSession, "get", lambda self_, url: asked.append(str(url)) or Answer()):
+                for text, word in ((said[0], "good"), ("x INVALID", "bad"), ("sorry", "unknown")):
+                    said[0] = text
+                    one._check("VP2X/K1JT", "123456", 1798569000)
+                    await one._proof
+                    self.assertEqual(one.state["sign"], {"call": "VP2X/K1JT", "word": word})
+            self.assertEqual(asked[0], "https://www.9dx.cc/check/VP2X%2FK1JT/2026-12-29T18:30:00Z/123456.text")
+            one._check("3Y0QQ", "000000", 0)
+            self.assertEqual((one.state["sign"]["word"], len(asked)), ("none", 3))
+        finally:
+            await one.stop()
+
+    @unittest.skipUnless(shutil.which("gfortran") and Path("/usr/include/fftw3.f03").exists(), "needs gfortran and FFTW")
+    async def test_superfox(self):
+        """The real decoder and the test transmitter of WSJT-X."""
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        subprocess.run(["bash", str(Path(__file__).parent.parent / "superfox" / "build.sh"), str(folder / "bin"), "sim"], check=True, capture_output=True)
+        subprocess.run([str(folder / "bin" / "sfoxsim"), "750", "0.0", "MM", "K1JT", "5", "4", "1", "0", "1", "-12"], cwd=folder, check=True, capture_output=True)
+        samples = array.array("h", next(folder.glob("*.wav")).read_bytes()[44:])
+        with mock.patch.dict(os.environ, {"EASYRIG_SUPERFOX": str(folder / "bin")}):
+            found, signed = await ftx.decode_fox(folder, samples, 1798569000)
+            self.assertIn({"db": -12, "dt": 0.1, "hz": 750, "text": "W0AAA K1JT RR73"}, found)
+            self.assertIn("W5FFF K1JT -18", [f["text"] for f in found])
+            self.assertEqual((len(found), signed), (10, ("K1JT", "000000")))
+            self.assertEqual(await ftx.decode_fox(folder, samples[:5000], 1798569000), ([], None))
+
+    @unittest.skipUnless(ftx.available(), "needs WSJT-X")
+    async def test_fox_on_the_air(self):
+        """The double message of a Fox through coder and decoder of WSJT-X."""
+        mode, folder = ftx.MODES["FT8"], tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        tones, noise = await ftx.tones_of("K1ABC RR73; OE4JHW <3Y0QQ> -08", mode), random.Random(1)
+        samples = array.array("h", [int(noise.gauss(0, 400)) for _ in range(180000)])
+        for i, v in enumerate(ftx.sound(tones, mode, 512, ftx.WORK)):
+            samples[6000 + i] += int(v * 0.03)
+        found = await ftx.decode(folder, samples, mode, call="OE4JHW", his_call="3Y0QQ")
+        self.assertEqual([ft.pieces(f["text"]) for f in found], [["K1ABC 3Y0QQ RR73", "OE4JHW 3Y0QQ -08"]])
+
     @unittest.skipUnless(ftx.available(), "needs WSJT-X")
     async def test_two_stations(self):
         """Everything real except the radio waves: two stations work each other in FT2."""
@@ -5944,6 +6051,21 @@ class HamlibTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(await radio.command({"cmd": "freq", "vfo": "B", "value": 14210000}), "")
                 self.assertEqual((fake.values["FA"], fake.values["FB"], radio.tx_freq()), ("014205000", "014210000", 14210000))
                 self.assertEqual(await radio.command({"cmd": "vfo", "value": "B"}), "invalid")
+
+                # How the radio takes the sound for DATA. Something else at these places is left alone.
+                self.assertIsNone(radio.state["rear"])
+                self.assertEqual(await radio.command({"cmd": "rear", "value": 10}), "invalid")
+                fake.values.update(EX010413="0", EX010414="1", EX010415="050")
+                await radio._read_rear()
+                self.assertEqual(radio.state["rear"], {"gain": 50, "usb": False})
+                fake.values["EX010413"] = "1"
+                self.assertEqual(await radio.command({"cmd": "rear", "value": 10}), "")
+                self.assertEqual(fake.values["EX010415"], "010")
+                await radio._read_rear()
+                self.assertEqual(radio.state["rear"], {"gain": 10, "usb": True})
+                fake.values["EX010415"] = "1"
+                await radio._read_rear()
+                self.assertIsNone(radio.state["rear"])
 
                 self.assertEqual(await sender.press("me", "admin"), "")
                 self.assertEqual((fake.values["TX"], fake.values["EX010111"], fake.values["EX010112"], fake.values["EX010113"]), ("1", "1", "1", "0"))

@@ -1,5 +1,101 @@
 [
   {
+    "version": "0.55.0",
+    "date": "2026-12-29",
+    "notes": {
+      "de": [
+        "FT8: Hound und SuperHound, um DXpeditionen im Fox/Hound- und SuperFox-Betrieb zu arbeiten",
+        "Das Panel zum Senden ist in den Einstellungen ausgeblendet",
+        "FT8 und PSK: Hinweis, wenn das Funkgerät den Ton von USB zu stark verstärkt, bei FTDX10 und FTDX101 mit Regler für RPORT GAIN"
+      ],
+      "en": [
+        "FT8: Hound and SuperHound, to work DXpeditions in Fox/Hound and SuperFox mode",
+        "The panel for transmitting is hidden in the settings",
+        "FT8 and PSK: a hint if the radio amplifies the sound from USB too much, with a slider for RPORT GAIN on FTDX10 and FTDX101"
+      ],
+      "fr": [
+        "FT8 : Hound et SuperHound pour contacter les expéditions en mode Fox/Hound et SuperFox",
+        "Le panneau d’émission est masqué dans les réglages",
+        "FT8 et PSK : avertissement si la radio amplifie trop le son de l’USB, avec réglage de RPORT GAIN sur FTDX10 et FTDX101"
+      ],
+      "es": [
+        "FT8: Hound y SuperHound para trabajar expediciones en modo Fox/Hound y SuperFox",
+        "El panel de transmisión se oculta en los ajustes",
+        "FT8 y PSK: aviso si la radio amplifica demasiado el sonido del USB, con control de RPORT GAIN en FTDX10 y FTDX101"
+      ],
+      "pt": [
+        "FT8: Hound e SuperHound para trabalhar expedições em Fox/Hound e SuperFox",
+        "O painel de emissão fica oculto nas definições",
+        "FT8 e PSK: aviso quando o rádio amplifica demais o som do USB, com controle de RPORT GAIN no FTDX10 e FTDX101"
+      ],
+      "it": [
+        "FT8: Hound e SuperHound per lavorare spedizioni in Fox/Hound e SuperFox",
+        "Il pannello di trasmissione è nascosto nelle impostazioni",
+        "FT8 e PSK: avviso se la radio amplifica troppo l’audio USB, con cursore per RPORT GAIN su FTDX10 e FTDX101"
+      ],
+      "nl": [
+        "FT8: Hound en SuperHound om DXpedities in Fox/Hound en SuperFox te werken",
+        "Het zendpaneel is verborgen in de instellingen",
+        "FT8 en PSK: melding als de transceiver het geluid van USB te veel versterkt, met regelaar voor RPORT GAIN bij FTDX10 en FTDX101"
+      ],
+      "da": [
+        "FT8: Hound og SuperHound til DXpeditioner i Fox/Hound og SuperFox",
+        "Sendepanelet er skjult i indstillingerne",
+        "FT8 og PSK: besked, hvis radioen forstærker lyden fra USB for meget, med skyder til RPORT GAIN på FTDX10 og FTDX101"
+      ],
+      "sv": [
+        "FT8: Hound och SuperHound för DXpeditioner i Fox/Hound och SuperFox",
+        "Sändningspanelen är dold i inställningarna",
+        "FT8 och PSK: meddelande om radion förstärker ljudet från USB för mycket, med reglage för RPORT GAIN på FTDX10 och FTDX101"
+      ],
+      "nb": [
+        "FT8: Hound og SuperHound for DXpedisjoner i Fox/Hound og SuperFox",
+        "Sendepanelet er skjult i innstillingene",
+        "FT8 og PSK: varsel hvis radioen forsterker lyden fra USB for mye, med glidebryter for RPORT GAIN på FTDX10 og FTDX101"
+      ],
+      "cs": [
+        "FT8: Hound a SuperHound pro práci s expedicemi v režimu Fox/Hound a SuperFox",
+        "Panel vysílání je v nastavení skrytý",
+        "FT8 a PSK: upozornění, když rádio příliš zesiluje zvuk z USB, u FTDX10 a FTDX101 s posuvníkem RPORT GAIN"
+      ],
+      "pl": [
+        "FT8: Hound i SuperHound do pracy z ekspedycjami w trybie Fox/Hound i SuperFox",
+        "Panel nadawania jest ukryty w ustawieniach",
+        "FT8 i PSK: ostrzeżenie, gdy radio zbyt mocno wzmacnia dźwięk z USB, w FTDX10 i FTDX101 z suwakiem RPORT GAIN"
+      ],
+      "hr": [
+        "FT8: Hound i SuperHound za rad s ekspedicijama u načinu Fox/Hound i SuperFox",
+        "Ploča za odašiljanje skrivena je u postavkama",
+        "FT8 i PSK: upozorenje ako radio previše pojačava zvuk s USB-a, uz klizač za RPORT GAIN na FTDX10 i FTDX101"
+      ],
+      "hu": [
+        "FT8: Hound és SuperHound a Fox/Hound és SuperFox módú expedíciókhoz",
+        "Az adás panelje a beállításokban rejtve van",
+        "FT8 és PSK: figyelmeztetés, ha a rádió túlságosan erősíti az USB hangját, FTDX10 és FTDX101 esetén RPORT GAIN csúszkával"
+      ],
+      "ru": [
+        "FT8: Hound и SuperHound для работы с DX-экспедициями в режимах Fox/Hound и SuperFox",
+        "Панель передачи скрыта в настройках",
+        "FT8 и PSK: предупреждение, если трансивер слишком усиливает звук с USB, для FTDX10 и FTDX101 с регулятором RPORT GAIN"
+      ],
+      "zh": [
+        "FT8：Hound 和 SuperHound，用于通联 Fox/Hound 和 SuperFox 模式的远征台",
+        "设置页面中隐藏发射面板",
+        "FT8 和 PSK：电台对 USB 音频放大过多时给出提示，FTDX10 和 FTDX101 可直接调节 RPORT GAIN"
+      ],
+      "ja": [
+        "FT8：Fox/Hound と SuperFox のペディションと交信する Hound と SuperHound",
+        "設定画面では送信パネルを非表示",
+        "FT8 と PSK：無線機が USB 音声を増幅しすぎているときに通知。FTDX10 と FTDX101 では RPORT GAIN を調整可能"
+      ],
+      "ko": [
+        "FT8: Fox/Hound 및 SuperFox 페디션 교신용 Hound와 SuperHound",
+        "설정에서는 송신 패널을 숨김",
+        "FT8 및 PSK: 무전기가 USB 소리를 너무 크게 증폭하면 알림, FTDX10과 FTDX101은 RPORT GAIN 조절 가능"
+      ]
+    }
+  },
+  {
     "version": "0.54.0",
     "date": "2026-12-29",
     "notes": {

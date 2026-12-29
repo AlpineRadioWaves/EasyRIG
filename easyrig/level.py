@@ -9,7 +9,7 @@ import time
 
 LIMIT = 0.03  # more than this the ALC must not show
 FIRST = 0.1  # the level on a band that is not known yet
-LOWEST, HIGHEST = 0.02, 1.0
+LOWEST, HIGHEST = 0.01, 1.0  # -40 dB, as far as the slider goes
 BLIND = 0.5  # as far as it goes if the radio shows no power
 WAIT = 0.6  # seconds until a change has gone through the sound card and the radio
 STEP, SMALL = 1.12, 1.04  # 1 dB, and close to the end

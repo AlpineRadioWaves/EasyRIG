@@ -9,7 +9,7 @@ Remote control of an amateur radio station in the browser: a Raspberry Pi (or an
 | Works now | Planned |
 |---|---|
 | CAT control for all transceivers supported by Hamlib 4.7.2; the page only shows what the connected radio can do | |
-| FT8, FT4 and FT2 with automatic sequence as in WSJT-X, two windows, marks for new countries, asks before logging; Auto-Level keeps the ALC below 3 % (tested with simulated radios only) | |
+| FT8, FT4 and FT2 with automatic sequence as in WSJT-X, Hound and SuperHound for DXpeditions, two windows, marks for new countries, asks before logging; Auto-Level keeps the ALC below 3 % (tested with simulated radios only) | |
 | Ultrabeam (old controller and RCU-06) and SteppIR (SDA 100, SDA 2000): follows the transceiver, moves by hand in steps of 25, 50 and 100 kHz, offset for ice on the antenna | |
 | An assistant for the first setup, for the administrator and for each user; finds the port of the radio by itself (tested with a simulated FTDX10) | |
 | Dark and light theme, 18 languages, top row always in sight | |

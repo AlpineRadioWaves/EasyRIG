@@ -103,6 +103,7 @@ class Server:
         self.config, self.sim = Config(data_dir), sim
         self.https_port, self.http_port = https_port, http_port
         self.log, self.certs = Logbook(data_dir), Certificates(data_dir)
+        self._hunt = 0  # where we were as a Hound before another page
         self._rescued("", self.config, self.log)
         self._copying, self._copy_error = asyncio.Lock(), ""
         self.rig, self.audio = Rig(self.config, sim), audio.AudioHub(sim)
@@ -962,6 +963,17 @@ class Server:
         if self.tx.state["on"] or self.rig.state["ptt"]:
             return "transmitting"
         stay = data.get("stay") is True
+        if self.ft.state["role"] != "normal" and not band:  # DXpeditions are not on the usual frequency
+            there = self.rig.state["mode"].startswith("PKT")
+            if page != "ft" and there:
+                self._hunt = self.rig.state["freq"]
+            elif page == "ft" and there:
+                return ""
+            elif page == "ft" and self._hunt:
+                word = await self.rig.command({"cmd": "freq", "value": self._hunt}) or await self.rig.command({"cmd": "mode", "value": "PKTUSB"})
+                if not word:
+                    await self.rig.wide()
+                return word
         if page == "rtty" and stay and self.rig.state["mode"] in ("RTTY", "RTTYR"):
             return await self.rtty.command(None, "", {"cmd": "mode"})  # keeps the signal at its place
         mode = self.ft.state["mode"] if page == "ft" else self.psk.state["mode"]

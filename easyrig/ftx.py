@@ -11,10 +11,12 @@ import functools
 import itertools
 import math
 import operator
+import os
 import re
 import shutil
 import struct
 import sys
+import time
 from pathlib import Path
 
 RATE = 16000  # of the sound in EasyRIG
@@ -47,6 +49,12 @@ DIAL = {
 
 def available():
     return all(shutil.which(name) for name in ("jt9", "ft8code", "ft4code"))
+
+
+def fox_decoder():
+    """The program that reads SuperFox, built by install.sh; None if it is not there."""
+    path = Path(os.environ.get("EASYRIG_SUPERFOX", "/opt/easyrig/superfox")) / "sfrx"
+    return path if os.access(path, os.X_OK) else None
 
 
 # -- sending ----------------------------------------------------------------
@@ -174,3 +182,32 @@ async def decode(folder, samples, mode, early=0.0, depth=3, hertz=1500, call="",
         if got and got["text"] not in found:
             found[got["text"]] = got
     return sorted(found.values(), key=lambda g: g["hz"])
+
+
+async def decode_fox(folder, samples, start):
+    """The one wide signal of a SuperFox. Returns (messages, (callsign, signature) or None)."""
+    folder, size = Path(folder), 15 * WORK
+    path = folder / time.strftime("%y%m%d_%H%M%S.wav", time.gmtime(start))  # the program takes the time from the name
+    write_wav(path, array.array("h", samples[:size]) + array.array("h", bytes(2 * max(0, size - len(samples)))))
+    proc = await asyncio.create_subprocess_exec(str(fox_decoder()), "750", "100", str(path), cwd=str(folder), stdin=asyncio.subprocess.DEVNULL,
+                                                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+    try:
+        text = (await asyncio.wait_for(proc.communicate(), 10))[0].decode("ascii", "replace")
+    except (asyncio.TimeoutError, asyncio.CancelledError):
+        if proc.returncode is None:
+            proc.kill()
+            await proc.wait()
+        raise
+    finally:
+        path.unlink(missing_ok=True)
+    found, signed = {}, None
+    for line in text.splitlines():
+        got = parse_line(line, MODES["FT8"])
+        if not got:
+            continue
+        mark = re.fullmatch(r"\$VERIFY\$ ([A-Z0-9/]{2,13}) (\d{6})", got["text"])
+        if mark:
+            signed = mark.groups()
+        else:
+            found.setdefault(got["text"], got)
+    return list(found.values()), signed

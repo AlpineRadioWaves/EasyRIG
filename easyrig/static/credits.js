@@ -1,7 +1,7 @@
 // Where everything comes from: name, what EasyRIG uses it for, by whom, licence, address.
 export const PROGRAMS = [
   ["Hamlib", "CAT, Rotor", "Frank Singleton VK3FCS, Stephane Fillod F8CFE, The Hamlib Group", "LGPL 2.1 / GPL 2", "https://github.com/Hamlib/Hamlib"],
-  ["WSJT-X", "FT8, FT4, FT2", "Joe Taylor K1JT, WSJT Development Group", "GPL 3", "https://wsjt.sourceforge.io/"],
+  ["WSJT-X", "FT8, FT4, FT2, SuperFox", "Joe Taylor K1JT, Steve Franke K9AN, Nico Palermo IV3NWV, WSJT Development Group", "GPL 3", "https://wsjt.sourceforge.io/"],
   ["Pat", "Winlink", "Martin Hebnes Pedersen LA5NTA", "MIT", "https://getpat.io"],
   ["xara", "VARA HF, VARA FM", "x0rro", "MIT", "https://github.com/CowboyPilot/xara"],
   ["VOACAP, voacapl", "Winlink RMS", "NTIA/ITS, Greg Hand, Jim Watson M0DNS / HZ1JW", "Public domain, CC0", "https://github.com/jawatson/voacapl"],

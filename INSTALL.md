@@ -44,6 +44,14 @@ Plug everything in by USB and switch it on **before** the first login. An assist
 
 **Yaesu FTDX10:** one USB cable is enough. Take the "Enhanced COM Port" (usually the entry with `if00`), the baud rate set as CAT RATE in the radio, and "USB Audio CODEC" as sound card.
 
+**Yaesu FTDX101, menu of the radio (FUNC):**
+
+- OPERATION SETTING, GENERAL: CAT RATE **38400 bps** (as in EasyRIG), CAT TIME OUT TIMER **100 msec**, CAT RTS **ON**.
+- RADIO SETTING, MODE PSK/DATA: DATA MOD SOURCE **REAR**, REAR SELECT **USB**, RPORT GAIN **10** (**5** if the ALC still moves). Higher values overdrive the transmitter. EasyRIG shows this value on the page FT8 / FT4 / FT2 below the levels, where it can be changed, too.
+- RPTT SELECT stays on **DAKY** in all modes, because EasyRIG switches to transmit through CAT. With RTS or DTR the radio could transmit as soon as the port is opened.
+- MODE AM and MODE FM, if used: MOD SOURCE **REAR**, REAR SELECT **USB**. In SSB EasyRIG switches the source itself.
+- For the spectrum through the SCU-LAN10 nothing has to be set in the radio.
+
 #### Ultrabeam and SteppIR
 
 - **Ultrabeam, old controller:** normal 9-pin serial cable with all wires and a USB to RS-232 adapter, on the RS-232 socket for the radio or PC, not on the port for firmware upgrades. Adapter and cable must carry DTR (pin 4).
@@ -153,6 +161,8 @@ The **xOTA** page fetches BOTA, POTA, TOTA and WWFF from the internet by itself.
 5. A double click on a station starts the QSO. When it is complete, EasyRIG asks whether to log it.
 
 Transmitting ends by itself when nobody has the page open, after six minutes without any input, and when the other station answers somebody else.
+
+**DXpeditions:** with **Hound** you call a Fox, with **SuperHound** a SuperFox. First set the frequency the DXpedition has announced, then double-click the Fox in the window with the decoded messages. EasyRIG calls above 1000 Hz, sends the report on the frequency of the Fox (with a SuperFox it stays where it is), stops after his RR73 and asks whether the QSO shall go into the log. With a SuperFox EasyRIG shows whether his signature is genuine. This needs the internet.
 
 ### 9. Winlink
 
@@ -310,6 +320,14 @@ Alles **vor** der ersten Anmeldung per USB anstecken und einschalten. Ein Assist
 
 **Yaesu FTDX10:** Ein USB-Kabel genügt. Den „Enhanced COM Port“ nehmen (meist der Eintrag mit `if00`), dazu die Baudrate, die im Gerät als CAT RATE eingestellt ist, und als Soundkarte „USB Audio CODEC“.
 
+**Yaesu FTDX101, Menü des Geräts (FUNC):**
+
+- OPERATION SETTING, GENERAL: CAT RATE **38400 bps** (wie in EasyRIG), CAT TIME OUT TIMER **100 msec**, CAT RTS **ON**.
+- RADIO SETTING, MODE PSK/DATA: DATA MOD SOURCE **REAR**, REAR SELECT **USB**, RPORT GAIN **10** (**5**, falls die ALC noch ausschlägt). Höhere Werte übersteuern den Sender. EasyRIG zeigt diesen Wert auf der Seite FT8 / FT4 / FT2 unter den Pegeln, dort lässt er sich auch ändern.
+- RPTT SELECT bleibt in allen Betriebsarten auf **DAKY**, denn EasyRIG schaltet über CAT auf Senden. Mit RTS oder DTR könnte das Gerät schon beim Öffnen des Anschlusses senden.
+- MODE AM und MODE FM, falls verwendet: MOD SOURCE **REAR**, REAR SELECT **USB**. In SSB schaltet EasyRIG die Tonquelle selbst um.
+- Für das Spektrum über das SCU-LAN10 ist am Gerät nichts einzustellen.
+
 #### Ultrabeam und SteppIR
 
 - **Ultrabeam, alter Controller:** normales 9-poliges serielles Kabel mit allen Adern und USB-RS-232-Adapter, an der RS-232-Buchse für Funkgerät oder PC, nicht am Anschluss für Firmware-Upgrades. Adapter und Kabel müssen DTR (Pin 4) führen.
@@ -419,6 +437,8 @@ Die Seite **xOTA** holt BOTA, POTA, TOTA und WWFF selbst aus dem Internet. SOTA-
 5. Ein Doppelklick auf eine Station startet das QSO. Ist es fertig, fragt EasyRIG, ob es ins Log soll.
 
 Das Senden endet von selbst, wenn niemand mehr die Seite offen hat, nach sechs Minuten ohne Eingabe und wenn die Gegenstation jemand anderem antwortet.
+
+**DXpeditionen:** Mit **Hound** rufst du einen Fox, mit **SuperHound** einen SuperFox. Zuerst die Frequenz einstellen, die die DXpedition bekannt gibt, dann im Dekodierfenster auf den Fox doppelklicken. EasyRIG ruft über 1000 Hz, sendet den Rapport auf der Frequenz des Fox (beim SuperFox bleibt es, wo es ist), hört nach seinem RR73 auf und fragt, ob das QSO ins Log soll. Beim SuperFox zeigt EasyRIG, ob seine Signatur echt ist. Dafür ist Internet nötig.
 
 ### 9. Winlink
 
