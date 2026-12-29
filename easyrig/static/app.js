@@ -2302,7 +2302,7 @@ const loadWorked = async () => {
 
 /** Auto-Level finds the level for sending for FT8 and PSK, not for RTTY. */
 const autoPossible = (kind) => !!kind && !!rig.caps?.meters?.includes("ALC");
-const txLevel = (kind) => (autoPossible(kind) && ft.level_auto ? ft.levels?.[`${rig.band} ${kind}`] ?? 0.1 : ft.gain);
+const txLevel = (kind) => (autoPossible(kind) && ft.level_auto ? ft.levels?.[`${rig.band} ${kind}`] ?? 0.03 : ft.gain);
 
 const DEEP = -40; // dB, the lowest level for sending
 let tooStrong = false; // the ALC of the radio moves although hardly anything is sent

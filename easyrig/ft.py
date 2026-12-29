@@ -297,6 +297,8 @@ class Digital:
         await self._flag("first", bool(value))
 
     async def _do_level_auto(self, value, user):
+        if value and not self.state["level_auto"]:
+            self.level.adopt(self.state["gain"])
         await self._flag("level_auto", bool(value))
 
     async def _do_gain(self, value, user):

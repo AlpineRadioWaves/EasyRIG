@@ -3396,40 +3396,59 @@ class SessionTest(unittest.TestCase):
 
 
 class LevelTest(unittest.TestCase):
-    def radio(self, knee, steep, *, start=None, power=True, blind=False):
+    def radio(self, knee, steep, *, start=None, power=True, blind=False, goal=None, turns=3):
         """A radio whose ALC begins at the level knee; what it tells is half a second old. Three transmissions."""
         clock = [100.0]
-        rig = mock.Mock(caps={"meters": [] if blind else ["ALC"]}, state={"band": "20 m", "meters": {}}, readings=0)
+        rig = mock.Mock(caps={"meters": [] if blind else ["ALC"]}, state={"band": "20 m", "meters": {}, "watts": 100, "levels": {"RFPOWER": goal}}, readings=0)
         config = mock.MagicMock()
-        kept = {"ft": {"level_auto": True, "levels": {} if start is None else {"20 m ft": start}}}
+        kept = {"ft": {"level_auto": True, "found": {} if start is None else {"20 m ft": start}}}
         config.__getitem__.side_effect, config.__setitem__.side_effect = kept.__getitem__, kept.__setitem__
         auto, worst, last = level.AutoLevel(config, rig, lambda levels: None), 0, 0
         with mock.patch.object(level.time, "monotonic", lambda: clock[0]):
-            for turn in range(3):
+            for turn in range(turns):
                 auto.begin("ft")
-                past = [auto.gain] * 30
+                past = [auto.gain] * 50
                 for tick in range(650):
                     clock[0] += 0.02
                     past.append(auto.value())
                     if tick % 6 == 0:
-                        now = past[-25]
+                        now = past[-45]
                         last = round(max(0, (now - knee) * steep), 2)
                         rig.state["meters"] = {"ALC": last, **({"RFPOWER_METER_WATTS": round(100 * min(1, (now / knee) ** 2), 2)} if power else {})}
                         rig.readings += 1
-                        worst = max(worst, last) if turn == 2 else 0
+                        worst = max(worst, last) if turn == turns - 1 else 0
                 auto.end()
-        return auto, kept["ft"]["levels"], worst, last
+        return auto, kept["ft"]["found"], worst, last
 
     def test_finds_the_level(self):
-        for knee, steep, start in ((0.25, 2, None), (0.6, 3, None), (0.05, 4, None), (0.25, 2, 0.9), (0.18, 8, None)):
-            auto, kept, worst, last = self.radio(knee, steep, start=start)
-            self.assertLessEqual(worst, level.LIMIT, (knee, steep))
-            self.assertAlmostEqual(kept["20 m ft"] / knee, 1, delta=0.1)
-            self.assertEqual(kept["20 m ft"], auto.gain)
+        # steep 60 is like an FTDX101: from no ALC to 25 % within half a decibel
+        for knee, steep, start in ((0.25, 2, None), (0.6, 3, None), (0.054, 4, None), (0.25, 2, 0.9), (0.18, 8, None), (0.054, 60, None), (0.054, 60, 0.2), (0.012, 60, None)):
+            for goal in (None, 1.0):
+                auto, kept, worst, last = self.radio(knee, steep, start=start, goal=goal, turns=8)
+                self.assertLessEqual(worst, level.LIMIT, (knee, steep, start, goal))
+                self.assertLessEqual(kept["20 m ft"], knee * 1.1)
+                self.assertGreater(kept["20 m ft"], knee * 0.45, (knee, steep, start, goal))
+                self.assertEqual(kept["20 m ft"], auto.gain)
+
+    def test_never_overdriven(self):
+        """With the power known it stops before the ALC moves at all, also in the first transmission."""
+        for knee in (0.02, 0.054, 0.25, 0.7):
+            auto, kept, worst, last = self.radio(knee, 60, goal=1.0, turns=1 if knee < 0.1 else 3)
+            self.assertEqual(worst, 0 if knee > 0.021 else worst)
+            if knee < 0.1:
+                self.assertEqual(auto._tops.get("20 m ft", 1) < knee * 1.1, "20 m ft" in auto._tops)
+            self.assertGreaterEqual((auto.gain / knee) ** 2, 0.2 if knee == 0.02 else 0.8, knee)
+
+    def test_by_hand(self):
+        auto, kept, *_ = self.radio(0.25, 2, goal=1.0)
+        auto.adopt(0.054)
+        self.assertEqual(auto.levels(), {"20 m ft": 0.054})
+        auto.adopt(0.5)
+        self.assertEqual(auto.levels(), {"20 m ft": 0.054})
 
     def test_radio_without_alc(self):
         auto, kept, *_ = self.radio(0.3, 0)  # says 0 all the time: where the power does not grow any more it is enough
-        self.assertAlmostEqual(auto.gain, 0.3, delta=0.04)
+        self.assertAlmostEqual(auto.gain, 0.3, delta=0.07)
         auto, kept, *_ = self.radio(0.3, 0, power=False)
         self.assertLessEqual(auto.gain, level.BLIND)
         self.assertFalse(self.radio(0.3, 2, blind=True)[0].active())

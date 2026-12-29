@@ -6,92 +6,110 @@
       "de": [
         "FT8: Hound und SuperHound, um DXpeditionen im Fox/Hound- und SuperFox-Betrieb zu arbeiten",
         "Das Panel zum Senden ist in den Einstellungen ausgeblendet",
-        "FT8 und PSK: Hinweis, wenn das Funkgerät den Ton von USB zu stark verstärkt, bei FTDX10 und FTDX101 mit Regler für RPORT GAIN"
+        "FT8 und PSK: Hinweis, wenn das Funkgerät den Ton von USB zu stark verstärkt, bei FTDX10 und FTDX101 mit Regler für RPORT GAIN",
+        "Auto-Level beginnt jetzt leise, hört auf, sobald die eingestellte Leistung fast erreicht ist, und sucht die Grenze der ALC nicht mehr bei jeder Aussendung neu"
       ],
       "en": [
         "FT8: Hound and SuperHound, to work DXpeditions in Fox/Hound and SuperFox mode",
         "The panel for transmitting is hidden in the settings",
-        "FT8 and PSK: a hint if the radio amplifies the sound from USB too much, with a slider for RPORT GAIN on FTDX10 and FTDX101"
+        "FT8 and PSK: a hint if the radio amplifies the sound from USB too much, with a slider for RPORT GAIN on FTDX10 and FTDX101",
+        "Auto-Level now begins low, stops as soon as the set power is nearly reached, and no longer looks for the limit of the ALC in every transmission"
       ],
       "fr": [
         "FT8 : Hound et SuperHound pour contacter les expéditions en mode Fox/Hound et SuperFox",
         "Le panneau d’émission est masqué dans les réglages",
-        "FT8 et PSK : avertissement si la radio amplifie trop le son de l’USB, avec réglage de RPORT GAIN sur FTDX10 et FTDX101"
+        "FT8 et PSK : avertissement si la radio amplifie trop le son de l’USB, avec réglage de RPORT GAIN sur FTDX10 et FTDX101",
+        "Auto-Level commence désormais bas, s’arrête dès que la puissance réglée est presque atteinte et ne cherche plus la limite de l’ALC à chaque émission"
       ],
       "es": [
         "FT8: Hound y SuperHound para trabajar expediciones en modo Fox/Hound y SuperFox",
         "El panel de transmisión se oculta en los ajustes",
-        "FT8 y PSK: aviso si la radio amplifica demasiado el sonido del USB, con control de RPORT GAIN en FTDX10 y FTDX101"
+        "FT8 y PSK: aviso si la radio amplifica demasiado el sonido del USB, con control de RPORT GAIN en FTDX10 y FTDX101",
+        "Auto-Level empieza ahora bajo, se detiene al alcanzar casi la potencia ajustada y ya no busca el límite del ALC en cada transmisión"
       ],
       "pt": [
         "FT8: Hound e SuperHound para trabalhar expedições em Fox/Hound e SuperFox",
         "O painel de emissão fica oculto nas definições",
-        "FT8 e PSK: aviso quando o rádio amplifica demais o som do USB, com controle de RPORT GAIN no FTDX10 e FTDX101"
+        "FT8 e PSK: aviso quando o rádio amplifica demais o som do USB, com controle de RPORT GAIN no FTDX10 e FTDX101",
+        "O Auto-Level agora começa baixo, para quando a potência ajustada é quase atingida e já não procura o limite do ALC em cada transmissão"
       ],
       "it": [
         "FT8: Hound e SuperHound per lavorare spedizioni in Fox/Hound e SuperFox",
         "Il pannello di trasmissione è nascosto nelle impostazioni",
-        "FT8 e PSK: avviso se la radio amplifica troppo l’audio USB, con cursore per RPORT GAIN su FTDX10 e FTDX101"
+        "FT8 e PSK: avviso se la radio amplifica troppo l’audio USB, con cursore per RPORT GAIN su FTDX10 e FTDX101",
+        "Auto-Level ora parte basso, si ferma quando la potenza impostata è quasi raggiunta e non cerca più il limite dell’ALC a ogni trasmissione"
       ],
       "nl": [
         "FT8: Hound en SuperHound om DXpedities in Fox/Hound en SuperFox te werken",
         "Het zendpaneel is verborgen in de instellingen",
-        "FT8 en PSK: melding als de transceiver het geluid van USB te veel versterkt, met regelaar voor RPORT GAIN bij FTDX10 en FTDX101"
+        "FT8 en PSK: melding als de transceiver het geluid van USB te veel versterkt, met regelaar voor RPORT GAIN bij FTDX10 en FTDX101",
+        "Auto-Level begint nu zacht, stopt zodra het ingestelde vermogen bijna is bereikt en zoekt de grens van de ALC niet meer bij elke uitzending"
       ],
       "da": [
         "FT8: Hound og SuperHound til DXpeditioner i Fox/Hound og SuperFox",
         "Sendepanelet er skjult i indstillingerne",
-        "FT8 og PSK: besked, hvis radioen forstærker lyden fra USB for meget, med skyder til RPORT GAIN på FTDX10 og FTDX101"
+        "FT8 og PSK: besked, hvis radioen forstærker lyden fra USB for meget, med skyder til RPORT GAIN på FTDX10 og FTDX101",
+        "Auto-Level begynder nu lavt, stopper når den indstillede effekt næsten er nået, og leder ikke længere efter ALC-grænsen ved hver udsendelse"
       ],
       "sv": [
         "FT8: Hound och SuperHound för DXpeditioner i Fox/Hound och SuperFox",
         "Sändningspanelen är dold i inställningarna",
-        "FT8 och PSK: meddelande om radion förstärker ljudet från USB för mycket, med reglage för RPORT GAIN på FTDX10 och FTDX101"
+        "FT8 och PSK: meddelande om radion förstärker ljudet från USB för mycket, med reglage för RPORT GAIN på FTDX10 och FTDX101",
+        "Auto-Level börjar nu lågt, stannar när den inställda effekten nästan är nådd och letar inte längre efter ALC-gränsen vid varje sändning"
       ],
       "nb": [
         "FT8: Hound og SuperHound for DXpedisjoner i Fox/Hound og SuperFox",
         "Sendepanelet er skjult i innstillingene",
-        "FT8 og PSK: varsel hvis radioen forsterker lyden fra USB for mye, med glidebryter for RPORT GAIN på FTDX10 og FTDX101"
+        "FT8 og PSK: varsel hvis radioen forsterker lyden fra USB for mye, med glidebryter for RPORT GAIN på FTDX10 og FTDX101",
+        "Auto-Level begynner nå lavt, stopper når innstilt effekt nesten er nådd, og leter ikke lenger etter ALC-grensen ved hver sending"
       ],
       "cs": [
         "FT8: Hound a SuperHound pro práci s expedicemi v režimu Fox/Hound a SuperFox",
         "Panel vysílání je v nastavení skrytý",
-        "FT8 a PSK: upozornění, když rádio příliš zesiluje zvuk z USB, u FTDX10 a FTDX101 s posuvníkem RPORT GAIN"
+        "FT8 a PSK: upozornění, když rádio příliš zesiluje zvuk z USB, u FTDX10 a FTDX101 s posuvníkem RPORT GAIN",
+        "Auto-Level nyní začíná potichu, zastaví se, jakmile je nastavený výkon téměř dosažen, a nehledá mez ALC při každém vysílání znovu"
       ],
       "pl": [
         "FT8: Hound i SuperHound do pracy z ekspedycjami w trybie Fox/Hound i SuperFox",
         "Panel nadawania jest ukryty w ustawieniach",
-        "FT8 i PSK: ostrzeżenie, gdy radio zbyt mocno wzmacnia dźwięk z USB, w FTDX10 i FTDX101 z suwakiem RPORT GAIN"
+        "FT8 i PSK: ostrzeżenie, gdy radio zbyt mocno wzmacnia dźwięk z USB, w FTDX10 i FTDX101 z suwakiem RPORT GAIN",
+        "Auto-Level zaczyna teraz cicho, zatrzymuje się, gdy ustawiona moc jest prawie osiągnięta, i nie szuka granicy ALC przy każdym nadawaniu"
       ],
       "hr": [
         "FT8: Hound i SuperHound za rad s ekspedicijama u načinu Fox/Hound i SuperFox",
         "Ploča za odašiljanje skrivena je u postavkama",
-        "FT8 i PSK: upozorenje ako radio previše pojačava zvuk s USB-a, uz klizač za RPORT GAIN na FTDX10 i FTDX101"
+        "FT8 i PSK: upozorenje ako radio previše pojačava zvuk s USB-a, uz klizač za RPORT GAIN na FTDX10 i FTDX101",
+        "Auto-Level sada počinje tiho, staje čim je postavljena snaga gotovo dosegnuta i više ne traži granicu ALC-a pri svakom odašiljanju"
       ],
       "hu": [
         "FT8: Hound és SuperHound a Fox/Hound és SuperFox módú expedíciókhoz",
         "Az adás panelje a beállításokban rejtve van",
-        "FT8 és PSK: figyelmeztetés, ha a rádió túlságosan erősíti az USB hangját, FTDX10 és FTDX101 esetén RPORT GAIN csúszkával"
+        "FT8 és PSK: figyelmeztetés, ha a rádió túlságosan erősíti az USB hangját, FTDX10 és FTDX101 esetén RPORT GAIN csúszkával",
+        "Az Auto-Level most halkan kezd, megáll, amint a beállított teljesítmény majdnem megvan, és nem keresi minden adásnál újra az ALC határát"
       ],
       "ru": [
         "FT8: Hound и SuperHound для работы с DX-экспедициями в режимах Fox/Hound и SuperFox",
         "Панель передачи скрыта в настройках",
-        "FT8 и PSK: предупреждение, если трансивер слишком усиливает звук с USB, для FTDX10 и FTDX101 с регулятором RPORT GAIN"
+        "FT8 и PSK: предупреждение, если трансивер слишком усиливает звук с USB, для FTDX10 и FTDX101 с регулятором RPORT GAIN",
+        "Auto-Level теперь начинает тихо, останавливается, когда заданная мощность почти достигнута, и не ищет предел ALC при каждой передаче"
       ],
       "zh": [
         "FT8：Hound 和 SuperHound，用于通联 Fox/Hound 和 SuperFox 模式的远征台",
         "设置页面中隐藏发射面板",
-        "FT8 和 PSK：电台对 USB 音频放大过多时给出提示，FTDX10 和 FTDX101 可直接调节 RPORT GAIN"
+        "FT8 和 PSK：电台对 USB 音频放大过多时给出提示，FTDX10 和 FTDX101 可直接调节 RPORT GAIN",
+        "Auto-Level 现在从低电平开始，接近设定功率时即停止，不再每次发射都重新寻找 ALC 极限"
       ],
       "ja": [
         "FT8：Fox/Hound と SuperFox のペディションと交信する Hound と SuperHound",
         "設定画面では送信パネルを非表示",
-        "FT8 と PSK：無線機が USB 音声を増幅しすぎているときに通知。FTDX10 と FTDX101 では RPORT GAIN を調整可能"
+        "FT8 と PSK：無線機が USB 音声を増幅しすぎているときに通知。FTDX10 と FTDX101 では RPORT GAIN を調整可能",
+        "Auto-Level は低いレベルから始まり、設定した電力にほぼ達すると止まり、送信のたびに ALC の限界を探さなくなりました"
       ],
       "ko": [
         "FT8: Fox/Hound 및 SuperFox 페디션 교신용 Hound와 SuperHound",
         "설정에서는 송신 패널을 숨김",
-        "FT8 및 PSK: 무전기가 USB 소리를 너무 크게 증폭하면 알림, FTDX10과 FTDX101은 RPORT GAIN 조절 가능"
+        "FT8 및 PSK: 무전기가 USB 소리를 너무 크게 증폭하면 알림, FTDX10과 FTDX101은 RPORT GAIN 조절 가능",
+        "Auto-Level이 이제 낮게 시작해 설정한 출력에 거의 도달하면 멈추며, 송신할 때마다 ALC 한계를 다시 찾지 않습니다"
       ]
     }
   },
