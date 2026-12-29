@@ -57,6 +57,7 @@ RCU-06 and SteppIR were built from the published descriptions and only tested wi
 ### 5. Optional
 
 - **Remove the browser warning:** under **Access, HTTPS** choose **Download certificate** and import the file on your PC or phone as a trusted certificate authority.
+- **Yaesu SCU-LAN10** (FTDX10, FTDX101, FT-710) for the spectrum: ACC socket of the transceiver to the SCU-LAN10, the SCU-LAN10 to the network, the USB cable of the transceiver stays at the computer of EasyRIG. Then choose it under **Audio and spectrum** and enter address and login.
 - **SDRplay receiver:** its maker wants you to accept a licence, so this needs one extra step: `sudo bash /opt/easyrig/install.sh --sdrplay`
 - **Club station:** switch on several users under **Users**.
 
@@ -322,6 +323,7 @@ RCU-06 und SteppIR sind nach den veröffentlichten Beschreibungen gebaut und bis
 ### 5. Nach Bedarf
 
 - **Browserwarnung loswerden:** unter **Zugriff, HTTPS** auf **Zertifikat herunterladen** klicken und die Datei auf PC oder Handy als vertrauenswürdige Zertifizierungsstelle importieren.
+- **Yaesu SCU-LAN10** (FTDX10, FTDX101, FT-710) für das Spektrum: ACC-Buchse des Transceivers zum SCU-LAN10, das SCU-LAN10 ins Netzwerk, das USB-Kabel des Transceivers bleibt am Computer von EasyRIG. Dann unter **Audio und Spektrum** auswählen und Adresse und Zugangsdaten eintragen.
 - **SDRplay-Empfänger:** Der Hersteller will eine Lizenz bestätigt haben, deshalb ein eigener Schritt: `sudo bash /opt/easyrig/install.sh --sdrplay`
 - **Klubstation:** mehrere Benutzer unter **Benutzer** einschalten.
 

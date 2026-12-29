@@ -17,6 +17,7 @@ DEFAULTS = {
     "audio": {"device": ""},
     "sdr": {"enabled": False, "device": "", "name": "", "tap": "antenna", "offset": 0, "if_freq": 9000, "flip": False, "gain": -1, "antenna": "",
             "direct": True, "span": 50000, "fixed": False, "scope": True, "source": ""},  # source: see sdr.py, scope: is there a picture at all?
+    "sculan": {"host": "", "port": 50000, "user": "defaultuser", "password": ""},  # the network unit of Yaesu, for the spectrum
     "services": {"qrz": {"user": "", "password": ""}, "hamqth": {"user": "", "password": ""},
                  "wavelog": {"url": "", "key": "", "station": "", "stations": [], "auto": True, "stopped": ""},
                  "clublog": {"email": "", "password": "", "call": "", "key": "", "auto": True, "stopped": ""},

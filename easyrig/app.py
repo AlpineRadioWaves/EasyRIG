@@ -25,7 +25,7 @@ from .lotw import LotwError
 from .origin import Origins
 from .logbook import Logbook, LogError
 from .mailbox import MailError
-from . import awards, backup, camera, club, cluster, cw, drafts, eq, export, filters, finder, forms, places, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, rotor, sdr, sets, tx, ultrabeam, vara, winlink
+from . import awards, backup, camera, club, cluster, cw, drafts, eq, export, filters, finder, forms, places, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, rotor, sculan, sdr, sets, tx, ultrabeam, vara, winlink
 from .rig import Rig, check_settings
 from .tasks import end
 from .system import System, characters, size
@@ -893,7 +893,7 @@ class Server:
             return web.json_response({"operator": self._operator(mine, request), "services": services, "winlink": self._account(mine)})
         info = await self._hash(self.certs.info)
         return web.json_response({
-            "operator": None if mine is self else self._operator(mine, request), "station": self.config["station"], "rig": self.config["rig"], "rotor": self.config["rotor"], "antenna": self.config["antenna"], "rotors": self.rotors, "audio": self.config["audio"], "sdr": self.config["sdr"], "tx": self.config["tx"], "keyer": self.config["keyer"], "cluster": self._cluster_info(), "system": self.system.info(), "remote": self._remote(request), "services": services,
+            "operator": None if mine is self else self._operator(mine, request), "station": self.config["station"], "rig": self.config["rig"], "rotor": self.config["rotor"], "antenna": self.config["antenna"], "rotors": self.rotors, "audio": self.config["audio"], "sdr": self.config["sdr"], "sculan": self._sculan_info(), "tx": self.config["tx"], "keyer": self.config["keyer"], "cluster": self._cluster_info(), "system": self.system.info(), "remote": self._remote(request), "services": services,
             "ports": serial_ports(self.sim), "sounds": await audio.list_devices(self.sim), "tls": info, "club": self._club(), "mail": self._mail(), "modems": self.config["modems"], "pactor_models": [{"id": k, "name": n, "level": l, "baud": b} for k, (n, l, b) in pactor.MODELS.items()], "winlink": self._account(mine), "direwolf": bool(packet.program()),
             "club_services": {**self.club_book.lookup.info(), **self.club_book.uploader.info()} if self.club_book else None})
 
@@ -1122,9 +1122,14 @@ class Server:
 
     async def put_sdr(self, request):
         try:
-            conf = sdr.check_settings(await request.json(), self.config["sdr"])
-        except (ValueError, TypeError) as err:
+            data = await request.json()
+            unit = sculan.check_settings(data.get("lan") or {}, self.config["sculan"]) if "lan" in data else self.config["sculan"]
+            conf = sdr.check_settings(data, self.config["sdr"])
+            if conf["enabled"] and conf["source"] == "lan" and not unit["host"] and not self.sim:
+                raise ValueError("sdr_choose")
+        except (ValueError, TypeError, AttributeError) as err:
             return problem(str(err) if str(err) in ("sdr_choose", "sdr_address") else "invalid")
+        self.config["sculan"] = unit
         before = self.rig.wants_scope()
         self.config["sdr"] = conf
         self.config.save()
@@ -1133,7 +1138,11 @@ class Server:
             await self.tx.release()
             await self.rig.restart()
         await self.sdr.restart()
-        return web.json_response(conf)
+        return web.json_response({**conf, "lan": self._sculan_info()})
+
+    def _sculan_info(self):
+        c = self.config["sculan"]
+        return {**{k: v for k, v in c.items() if k != "password"}, "stored": bool(c["password"])}
 
     async def put_tx(self, request):
         try:

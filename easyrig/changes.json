@@ -1,5 +1,65 @@
 [
   {
+    "version": "0.54.0",
+    "date": "2026-12-29",
+    "notes": {
+      "de": [
+        "Spektrum über das SCU-LAN10 von Yaesu (FTDX10, FTDX101, FT-710), einzustellen unter Audio und Spektrum"
+      ],
+      "en": [
+        "Spectrum through the SCU-LAN10 of Yaesu (FTDX10, FTDX101, FT-710), to be set under audio and spectrum"
+      ],
+      "fr": [
+        "Spectre par le SCU-LAN10 de Yaesu (FTDX10, FTDX101, FT-710)"
+      ],
+      "es": [
+        "Espectro por el SCU-LAN10 de Yaesu (FTDX10, FTDX101, FT-710)"
+      ],
+      "pt": [
+        "Espectro pelo SCU-LAN10 da Yaesu (FTDX10, FTDX101, FT-710)"
+      ],
+      "it": [
+        "Spettro tramite lo SCU-LAN10 di Yaesu (FTDX10, FTDX101, FT-710)"
+      ],
+      "nl": [
+        "Spectrum via de SCU-LAN10 van Yaesu (FTDX10, FTDX101, FT-710)"
+      ],
+      "da": [
+        "Spektrum via Yaesus SCU-LAN10 (FTDX10, FTDX101, FT-710)"
+      ],
+      "sv": [
+        "Spektrum via Yaesus SCU-LAN10 (FTDX10, FTDX101, FT-710)"
+      ],
+      "nb": [
+        "Spektrum via Yaesus SCU-LAN10 (FTDX10, FTDX101, FT-710)"
+      ],
+      "cs": [
+        "Spektrum přes SCU-LAN10 od Yaesu (FTDX10, FTDX101, FT-710)"
+      ],
+      "pl": [
+        "Widmo przez SCU-LAN10 firmy Yaesu (FTDX10, FTDX101, FT-710)"
+      ],
+      "hr": [
+        "Spektar preko SCU-LAN10 tvrtke Yaesu (FTDX10, FTDX101, FT-710)"
+      ],
+      "hu": [
+        "Spektrum a Yaesu SCU-LAN10-en át (FTDX10, FTDX101, FT-710)"
+      ],
+      "ru": [
+        "Спектр через SCU-LAN10 от Yaesu (FTDX10, FTDX101, FT-710)"
+      ],
+      "zh": [
+        "通过 Yaesu SCU-LAN10 获取频谱（FTDX10、FTDX101、FT-710）"
+      ],
+      "ja": [
+        "Yaesu SCU-LAN10 経由のスペクトラム（FTDX10、FTDX101、FT-710）"
+      ],
+      "ko": [
+        "Yaesu SCU-LAN10을 통한 스펙트럼(FTDX10, FTDX101, FT-710)"
+      ]
+    }
+  },
+  {
     "version": "0.53.2",
     "date": "2026-12-29",
     "notes": {

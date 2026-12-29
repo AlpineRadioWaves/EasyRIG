@@ -1518,7 +1518,7 @@ function programPicker(changed) {
 }
 
 /** Spectrum of the external SDR or the radio. A click tunes the transceiver there, the mouse wheel in small steps. */
-function bandView(turn) {
+function bandView(turn = "") {
   const box = h("div.band", { title: t("specH") }), hint = h("p"), scale = h("div.scale", { "aria-hidden": true });
   const views = [["2D", false], ["3D", true]].map(([name, deep]) => h("button.b.small", { type: "button", "aria-pressed": String(deep === (store.get("scope") === "3D")), onclick: () => { store.set("scope", name); draw(); } }, name));
   spectrum.deep = store.get("scope") === "3D";
@@ -3138,8 +3138,8 @@ function sdrCard(s) {
   const c = s.sdr, tick = (value) => h("input", { type: "checkbox", checked: value }), on = tick(c.scope !== false), preview = h("div");
   // Where the picture comes from. The radio itself is only offered if it can do it.
   const from = [["audio", t("scAudio"), t("scAudioN")], ["sdr", t("sdrT")], ["lan", "SCU-LAN10", t("gScu")], ["rig", t("scRig"), t("scRigN")], ["dx", "DX-Cluster", t("scDxN")]].map(([id, name, text]) => {
-    const pick = h("input", { type: "radio", name: "source", value: id, checked: c.source === id, disabled: id === "lan", onchange: () => sort() });
-    return { id, pick, box: h("label.source" + (id === "lan" ? ".off" : ""), null, pick, h("span", null, h("strong", null, name), text && h("span.quiet", null, text))) };
+    const pick = h("input", { type: "radio", name: "source", value: id, checked: c.source === id, onchange: () => sort() });
+    return { id, pick, box: h("label.source", null, pick, h("span", null, h("strong", null, name), text && h("span.quiet", null, text))) };
   });
   const source = () => from.find((x) => x.pick.checked)?.id || "audio", sources = h("fieldset.sources", null, h("legend", null, t("scFrom")), from.map((x) => x.box));
   live.push(() => { from.find((x) => x.id === "rig").box.hidden = !rig.caps?.scope && c.source !== "rig"; });
@@ -3167,11 +3167,15 @@ function sdrCard(s) {
   const offset = number(c.offset), middle = number(c.if_freq), flip = tick(c.flip), direct = tick(c.direct);
   const auto = h("input", { type: "checkbox", checked: c.gain < 0, onchange: () => sort() }), gain = h("input", { type: "range", min: 0, max: 100, step: 1, value: c.gain < 0 ? 50 : c.gain, "aria-label": t("sdrGain") });
   const port = h("select.i"), portBox = field(t("sdrPort"), port), offsetBox = field(t("sdrOff"), offset), middleBox = field(t("sdrMid"), middle);
+  const unit = s.sculan, plain = (value, attrs) => h("input.i", { value: value ?? "", maxlength: 200, autocomplete: "off", autocapitalize: "none", spellcheck: "false", ...attrs });
+  const lanHost = plain(unit.host, { placeholder: "192.168.1.40" }), lanPort = number(unit.port), lanUser = plain(unit.user, { maxlength: 32 }), lanWord = plain("", { type: "password", autocomplete: "new-password", maxlength: 32, placeholder: unit.stored ? t("tpKept") : "" });
+  const lanBox = h("div.stack.close", null, h("p", null, t("lanWire")), h("div.fields", null, field("SCU-LAN10 (IP)", lanHost), field("Port", lanPort), field(t("tpUser"), lanUser), field(t("pw"), visible(lanWord))), h("p", null, t("lanNote")));
   const flipBox = h("label.row", null, flip, t("sdrFlip")), directBox = h("label.row", null, direct, t("sdrDirect"));
   const gainText = h("strong"), gainBox = h("div.knob", null, h("div", null, h("label", null, auto, t("sdrAuto")), gainText), gain);
   const sort = () => {
     sources.hidden = !on.checked;
     rest.hidden = !on.checked || source() !== "sdr";
+    lanBox.hidden = !on.checked || source() !== "lan";
     addressBox.hidden = pick.value !== "rtl_tcp";
     offsetBox.hidden = tap.value === "if";
     middleBox.hidden = flipBox.hidden = tap.value !== "if";
@@ -3190,16 +3194,20 @@ function sdrCard(s) {
     port.replaceChildren(...options((sdr.antennas || []).map((a) => [a, a]), c.antenna));
   });
   const status = h("p");
-  live.push(() => { status.textContent = !sdr.enabled || sdr.source === "dx" ? "" : sdr.error ? t("e_" + sdr.error) : sdr.status === "online" ? (sdr.source === "sdr" ? t("sdrOk") : "") : t("st_connecting"); status.className = sdr.status === "online" ? "good" : ""; });
+  live.push(() => { status.textContent = !sdr.enabled || sdr.source === "dx" ? "" : sdr.error ? t("e_" + sdr.error) : sdr.status === "online" ? (sdr.source === "sdr" ? t("sdrOk") : sdr.source === "lan" ? "SCU-LAN10: OK" : "") : t("st_connecting"); status.className = sdr.status === "online" ? "good" : ""; });
   const rest = h("div.stack.close", null, h("div.fields", null, field(t("sdrDev"), pick), addressBox), h("div.row", null, search, found), directBox,
     h("div.fields", null, field(t("sdrTap"), tap), offsetBox, middleBox, portBox), flipBox, h("p", null, t("sdrTapN")), h("p.warn", null, t("sdrWarn")), gainBox);
   fill([]);
   const box = card(t("scT"), t("save"), async () => {
     const chosen = pick.selectedOptions[0], net = pick.value === "rtl_tcp";
-    s.sdr = Object.assign(c, await api("PUT", "sdr", { scope: on.checked, source: source(), device: net ? "rtl_tcp=" + address.value.trim() : pick.value, name: net ? "rtl_tcp " + address.value.trim() : chosen?.textContent || "",
-      tap: tap.value, offset: offset.value, if_freq: middle.value, flip: flip.checked, direct: direct.checked, gain: auto.checked ? -1 : Number(gain.value), antenna: port.value || c.antenna }));
+    const { lan: saved, ...answer } = await api("PUT", "sdr", { lan: { host: lanHost.value, port: lanPort.value, user: lanUser.value, password: lanWord.value }, scope: on.checked, source: source(), device: net ? "rtl_tcp=" + address.value.trim() : pick.value, name: net ? "rtl_tcp " + address.value.trim() : chosen?.textContent || "",
+      tap: tap.value, offset: offset.value, if_freq: middle.value, flip: flip.checked, direct: direct.checked, gain: auto.checked ? -1 : Number(gain.value), antenna: port.value || c.antenna });
+    s.sdr = Object.assign(c, answer);
+    Object.assign(unit, saved);
+    lanWord.value = "";
+    lanWord.placeholder = unit.stored ? t("tpKept") : "";
     show();
-  }, h("label.row", null, on, t("scT")), sources, rest, status, preview);
+  }, h("label.row", null, on, t("scT")), sources, rest, lanBox, status, preview);
   // A small picture right here shows whether everything is right.
   const show = () => {
     preview.replaceChildren();

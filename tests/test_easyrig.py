@@ -44,7 +44,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, backup, bands, camera, camera_worker, civ, club, cluster, cw, device, drafts, export, files, filters, finder, forms, ft, ftx, hamlib, keyer, level, lookup, mail, mailbox, origin, packet, pactor, pat, places, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
+from easyrig import audio, auth, backup, bands, camera, camera_worker, civ, club, cluster, cw, device, drafts, export, files, filters, finder, forms, ft, ftx, hamlib, keyer, level, lookup, mail, mailbox, origin, packet, pactor, pat, places, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import awards, lotw, tqsl_worker
 from easyrig import app as server
 from easyrig.app import Server
@@ -411,7 +411,7 @@ class SdrTest(unittest.TestCase):
             new = sdr.check_settings({"source": source, "scope": scope}, old)
             self.assertEqual((new["source"], new["enabled"]), (source, enabled))
         with self.assertRaises(ValueError):
-            sdr.check_settings({"source": "lan"}, old)
+            sdr.check_settings({"source": "lan10"}, old)
 
     def test_older_settings(self):
         """Before there was a choice an SDR was on or off."""
@@ -1039,6 +1039,73 @@ class WattsTest(unittest.IsolatedAsyncioTestCase):
         loud = array.array("h", level.scaled(array.array("h", [10000] * 640), 0.1, 0.2))
         self.assertEqual((loud[0], loud[320]), (1000, 1500))
         self.assertLess(max(b - a for a, b in zip(loud, loud[1:])), 3)
+
+
+class ScuLanSpectrumTest(unittest.IsolatedAsyncioTestCase):
+    @staticmethod
+    def body(code, middle, left, code2=6, middle2=18100000, left2=18000000):
+        """A picture as the FTDX101D sends it: a carrier in the middle of MAIN and at the left end of SUB."""
+        out = bytearray(4096)
+        out[:1700] = bytes([210]) * 1700
+        out[29 + 396], out[850 + 29] = 100, 90
+        out[3062], out[3084] = code, code2
+        for at, hz in ((3072, middle), (3076, left), (3094, middle2), (3098, left2)):
+            out[at:at + 4] = hz.to_bytes(4, "big")
+        return bytes(out)
+
+    def test_picture(self):
+        main, sub = lan.LAYOUTS["0681"]
+        body = self.body(0x47, 14074000, 14100000)
+        start, span, points, mode = lan.picture(body, main)
+        self.assertEqual((start, span, len(points), mode, points.index(max(points))), (13974000, 200000, 792, "center", 396))
+        self.assertEqual(lan.picture(body, main, "fix")[0], 14100000)  # what the radio says counts more
+        self.assertEqual(lan.picture(self.body(0x87, 14074000, 14100000), main)[::3], (14100000, "fix"))
+        self.assertEqual(lan.picture(body, sub)[:2], (18050000, 100000))
+        self.assertIsNone(lan.picture(body, lan.LAYOUTS["0761"][0]))  # not that of a FTDX10
+        self.assertIsNone(lan.picture(body[:100], main))
+        self.assertEqual([lan.mode_of(c) for c in "02359B"], ["center", "fix", "center", "center", "fix", "fix"])
+        self.assertEqual([lan.setting_for(*x) for x in (("center", "9"), ("fix", "4"), ("cursor", "0"), ("center", "B"))], ["3", "A", "1", "5"])
+
+    def test_settings(self):
+        old = {"host": "10.0.0.5", "port": 50000, "user": "me", "password": "pw"}
+        self.assertEqual(lan.check_settings({"host": " 10.0.0.5 ", "port": "50000", "user": "me", "password": ""}, old), old)
+        self.assertEqual(lan.check_settings({"host": "10.0.0.6", "user": "me"}, old)["password"], "")  # only for the unit it was entered for
+        for bad in ({"host": "a b"}, {"host": "a", "port": 65535}, {"host": "a", "password": "x" * 33}):
+            with self.assertRaises(ValueError):
+                lan.check_settings(bad, old)
+
+    async def test_session(self):
+        unit, folder = FakeScuLan(password="secret"), tempfile.mkdtemp()
+        base = await unit.start()
+        config, radio = Config(folder), mock.Mock(state={"freq": 14205000, "vfo": "A", "status": "online"})
+        radio.scope_mode, radio.set_scope = mock.AsyncMock(return_value=""), mock.AsyncMock(return_value="")
+        config["sdr"] = {**config["sdr"], "enabled": True, "source": "lan"}
+        config["rig"] = {**config["rig"], "model": 1042}
+        config["sculan"] = {"host": "127.0.0.1", "port": base, "user": "defaultuser", "password": "secret"}
+        spectrum = sdr.Sdr(config, False, radio, asyncio.Event())
+        lines = spectrum.listen()
+        try:
+            data = await asyncio.wait_for(lines.get(), 10)
+            self.assertEqual((struct.unpack("<dd", data[:16]), len(data)), ((14155000.0, 100000.0), 16 + 1024))
+            self.assertAlmostEqual(data[16:].index(max(data[16:])), 512, delta=6)
+            self.assertEqual((spectrum.state["status"], spectrum.state["span"], spectrum.state["fixed"], spectrum.state["spans"][0]), ("online", 100000, False, 1000))
+            await spectrum.command({"cmd": "span", "value": 50000})
+            await spectrum.command({"cmd": "fixed", "value": True})
+            self.assertEqual([c.args for c in radio.set_scope.await_args_list], [(0, "5", "5"), (0, "6", "cursor")])
+            self.assertFalse(set(unit.cat) - {"ID;", "SS06;", "SS16;"})  # nothing but questions
+        finally:
+            spectrum.leave(lines)
+            await spectrum.stop()
+        await asyncio.sleep(0.2)
+        self.assertEqual(unit.kinds[-1][2], sculan.BYE)  # else the next one could not get in
+        self.assertEqual([k for k in unit.kinds if k[2] in (sculan.SETUP, sculan.INIT)][0][:2], ("control", "CAT"))
+        config["sculan"]["password"] = "wrong"
+        with mock.patch.object(lan.Unit, "_ask", mock.AsyncMock(return_value=None)):
+            with self.assertRaises(RuntimeError) as caught:
+                await lan.Unit(print).open("127.0.0.1", base, "defaultuser", "wrong")
+        self.assertEqual(str(caught.exception), "sdr_lan")
+        await unit.stop()
+        shutil.rmtree(folder)
 
 
 class SendMailTest(Folder):

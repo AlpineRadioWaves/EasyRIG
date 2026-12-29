@@ -13,7 +13,7 @@ import re
 import termios
 import time
 
-from . import civ, hamlib
+from . import civ, hamlib, sculan
 from .bands import BY_NAME, band_of
 from .device import Device, NoDevice, check_port, valid_port
 from .files import settle
@@ -378,6 +378,39 @@ class Rig(Device):
             if got.split(";")[0] + ";" == want:
                 return
         raise RigError(-9)
+
+    # -- the scope of the radio, whose picture comes through the SCU-LAN10 --------
+
+    def scope_model(self):
+        """Can the scope be set from here?"""
+        return not self.sim and self.state["status"] == "online" and self.config["rig"]["model"] in sculan.MODEL
+
+    async def scope_mode(self, which):
+        """center, cursor or fix of the receiver 0 or 1, or ''."""
+        if not self.scope_model() or self.keyed or which and self.config["rig"]["model"] not in FTDX101:
+            return ""
+        got = re.match(r"SS%d6([0-9AB])" % which, await self._get("send_cmd SS%d6;" % which, "Reply") or "")
+        return sculan.mode_of(got[1]) if got else ""
+
+    async def set_scope(self, which, what, value):
+        """what: 5 the span, 6 the mode. Only the picture changes, nothing of receiving and transmitting."""
+        if not self.scope_model():
+            return "sdr_lan_cat"
+        if self.keyed or self.state["ptt"]:
+            return "transmitting"
+        which = which if self.config["rig"]["model"] in FTDX101 else 0
+        try:
+            if what == "6":
+                got = re.match(r"SS%d6([0-9AB])" % which, await self._get("send_cmd SS%d6;" % which, "Reply") or "")
+                if not got:
+                    return "refused"
+                value = sculan.setting_for(value, got[1])
+            await self._menu("SS%d%s" % (which, what), value + "0000")
+        except RigError:
+            return "refused"
+        except (OSError, ConnectionError):
+            return "offline"
+        return ""
 
     async def key(self, on):
         """Switch the transmitter. Raises an exception if the radio does not follow."""

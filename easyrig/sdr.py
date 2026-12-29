@@ -14,6 +14,7 @@ import sys
 import time
 from pathlib import Path
 
+from . import sculan
 from .civ import stretch
 from .sdr_worker import COLUMNS, FLOOR, PER_SECOND, STEP
 from .tasks import end
@@ -21,7 +22,7 @@ from .tasks import end
 log = logging.getLogger("easyrig.sdr")
 SPANS = [10_000, 20_000, 50_000, 100_000, 200_000, 500_000, 1_000_000, 2_000_000]
 USABLE = 0.43  # of the sample rate, to each side; the edges are damped by filters
-SOURCES = ("audio", "sdr", "rig", "dx")
+SOURCES = ("audio", "sdr", "lan", "rig", "dx")
 WAIT = 10  # seconds without a viewer until the receiver is switched off
 SIMULATED = [{"id": "driver=sdrplay,serial=SIM1", "name": "SDRplay RSP1A (Simulation)"}, {"id": "driver=rtlsdr,serial=SIM2", "name": "RTL-SDR Blog V4 (Simulation)"},
              {"id": "driver=airspyhf,serial=SIM3", "name": "Airspy HF+ Discovery (Simulation)"}]
@@ -111,8 +112,8 @@ class Sdr:
     def _reset(self, status, error=""):
         c = self.config["sdr"]
         self.state = {"enabled": c["enabled"], "scope": c["scope"], "source": c["source"], "status": status if c["enabled"] else "unset", "error": error,
-                      "name": {"sdr": c["name"], "rig": self.rig.state.get("name", "")}.get(c["source"], ""), "span": c["span"],
-                      "fixed": c["fixed"], "spans": SPANS[:-1] if c["source"] == "rig" else SPANS, "antennas": self.state.get("antennas", []) if status == "connecting" else []}
+                      "name": {"sdr": c["name"], "rig": self.rig.state.get("name", ""), "lan": "SCU-LAN10"}.get(c["source"], ""), "span": c["span"],
+                      "fixed": c["fixed"], "spans": SPANS[:-1] if c["source"] == "rig" else sculan.SPANS if c["source"] == "lan" else SPANS, "antennas": self.state.get("antennas", []) if status == "connecting" else []}
         self.changed.set()
 
     def _put(self, **values):
@@ -198,7 +199,7 @@ class Sdr:
                 if source == "dx":  # the page draws it
                     self._put(status="online")
                     return
-                await (self._simulate() if self.sim else self._from_radio() if source == "rig" else self._receive())
+                await (self._simulate() if self.sim else self._from_radio() if source == "rig" else self._from_unit() if source == "lan" else self._receive())
             except asyncio.CancelledError:
                 raise
             except Exception as err:  # whatever happens to the receiver, the server keeps running
@@ -263,6 +264,51 @@ class Sdr:
                 line.show = None
                 line.rest()
 
+    async def _from_unit(self):
+        """The scope of a Yaesu through its SCU-LAN10. It shows what the radio shows; span and mode are those of the radio."""
+        conf, modes, asked, model = self.config["sculan"], ["", ""], 0.0, [None]
+        ours = lambda: sculan.LAYOUTS.get(sculan.MODEL.get(self.config["rig"]["model"]))
+        if not conf["host"]:
+            raise RuntimeError("sdr_lan")
+
+        def show(body):
+            if not model[0]:  # what the radio says, else what makes sense
+                known = [sculan.LAYOUTS.get(unit.told("ID", 1e9)[2:]), ours(), *(sculan.LAYOUTS[k] for k in ("0681", "0761", "0800"))]
+                model[0] = next((k for k in known if k and sculan.picture(body, k[0])), None)
+                if not model[0]:
+                    return
+            which = 1 if len(model[0]) > 1 and model[0] is ours() and self.rig.state.get("vfo") == "B" else 0  # the receiver in use
+            found = sculan.picture(body, model[0][which], modes[which])
+            if not found:
+                return
+            start, span, points, mode = found
+            if self.state["status"] != "online" or (span, mode != "center") != (self.state["span"], self.state["fixed"]):
+                self._put(span=span, fixed=mode != "center")
+            self._take(start, span, points)
+
+        unit = sculan.Unit(show)
+        try:
+            await unit.open(conf["host"], conf["port"], conf["user"], conf["password"])
+            unit.ask("ID;")
+            while True:
+                now = time.monotonic()
+                if now - unit.seen > 8:  # switched off, or the cable at the ACC socket is missing
+                    self._put(status="offline", error="sdr_lan_mute")
+                if now - unit.seen > 40:
+                    raise RuntimeError("sdr_lan_mute")
+                if now - asked > 2:
+                    asked = now
+                    for i in (0, 1):
+                        told = unit.told("SS%d6" % i)
+                        if told:
+                            modes[i] = sculan.mode_of(told[4])
+                        elif model[0] and model[0] is ours():
+                            modes[i] = await self.rig.scope_mode(i)
+                    unit.ask("SS06;", "SS16;")
+                await asyncio.sleep(0.2)
+        finally:
+            unit.close()
+
     def _take(self, start, span, points):
         if time.monotonic() - self._last < 0.8 / PER_SECOND:
             return
@@ -324,7 +370,14 @@ class Sdr:
     async def command(self, msg):
         if not self.config["sdr"]["enabled"]:
             return "invalid"
-        if msg.get("cmd") == "span" and msg.get("value") in SPANS:
+        if self.config["sdr"]["source"] == "lan" and not self.sim:  # the radio has to do it, and the picture tells when it has
+            which = 1 if self.rig.state.get("vfo") == "B" else 0
+            if msg.get("cmd") == "span" and msg.get("value") in sculan.SPANS:
+                return await self.rig.set_scope(which, "5", str(sculan.SPANS.index(msg["value"])))
+            if msg.get("cmd") == "fixed":
+                return await self.rig.set_scope(which, "6", "cursor" if msg.get("value") else "center")
+            return "invalid"
+        if msg.get("cmd") == "span" and msg.get("value") in self.state["spans"]:
             self._put(span=msg["value"])
         elif msg.get("cmd") == "fixed":
             self._put(fixed=bool(msg.get("value")))
