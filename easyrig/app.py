@@ -286,7 +286,8 @@ class Server:
         self.tx.ended = self._let_go
         self.cw = cw.Cw(self.config, self.sim, self.rig, self.tx, self.rig.changed)
         self.cw.start_task()
-        self.ft = ft.Digital(self.config, self.sim, self.rig, self.audio, self.tx, self.rig.changed, lambda user: any(who == user for _, who in self.people.values()))
+        self.ft = ft.Digital(self.config, self.sim, self.rig, self.audio, self.tx, self.rig.changed, lambda user: any(who == user for _, who in self.people.values()), self._keep_fox,
+                             lambda grid: reach.way(place(self.config["station"]["locator"]), place(grid))[0] if place(self.config["station"]["locator"] or "") and place(grid) else None)
         self.ft.start()
         shared = (self.config, self.sim, self.rig, self.audio, self.tx, self.rig.changed, lambda: bool(self.people), lambda: self.ft.state["gain"], self.ft.measure)
         self.rtty, self.psk, self.sstv = rtty.Rtty(*shared), psk.Psk(*shared), sstv.Sstv(*shared)
@@ -409,7 +410,7 @@ class Server:
             if rows:  # only where they are looked at, they need some bandwidth
                 await self._tell({"sstv_rows": rows, "sstv": {"rx": self.sstv.state["rx"]}}, "sstv")
             r, p = self.rtty.state, self.psk.state
-            self.tx.look((self.ft.state["tx_hz"], ft.WIDTH[self.ft.state["mode"]]) if self.ft.state.get("on") else (r["low"] - 50, r["shift"] + 100) if r["on"] else (p["hz"] - 100, 200) if p["on"] else (1100, 1300) if self.sstv.state["on"] else None)
+            self.tx.look(self.ft.span() if self.ft.state.get("on") else (r["low"] - 50, r["shift"] + 100) if r["on"] else (p["hz"] - 100, 200) if p["on"] else (1100, 1300) if self.sstv.state["on"] else None)
             for ws, last in list(self.sockets.items()):
                 await self._push(ws, last)
             await asyncio.sleep(0.1)
@@ -519,7 +520,10 @@ class Server:
 
     def _book(self, request):
         """The logbook that the page has chosen, as far as it is allowed."""
-        logs, wanted = self._logs(request["user"]), request.query.get("log")
+        return self._book_of(request, request.query.get("log"))
+
+    def _book_of(self, request, wanted):
+        logs = self._logs(request["user"])
         return self.club_book if (wanted if wanted in logs else logs[0]) == "club" else self._mine(request)
 
     async def put_club(self, request):
@@ -2031,6 +2035,21 @@ class Server:
             data.setdefault("mode", rig["mode"])
         if not data.get("mode"):
             return problem("mode")
+        try:
+            new = self._keep(request, mine, data)
+        except LogError as err:
+            return problem(str(err))
+        if not new:
+            return problem("known", 409)
+        return web.json_response({"id": new})
+
+    async def _keep_fox(self, user, book, qso):
+        """A QSO of the Fox: he does not ask."""
+        request = {"user": user}
+        self._keep(request, self._book_of(request, book), qso)
+
+    def _keep(self, request, mine, data):
+        """A new QSO. None if it is in the log already."""
         data.pop("time", None)  # always the server's UTC
         began = data.pop("began", None)  # FT8: when the QSO began
         if isinstance(began, int) and 0 <= time.time() - began < 3600:
@@ -2040,14 +2059,10 @@ class Server:
         if mine is self.club_book:
             data["operator"] = self._mine(request).config["station"]["call"]
             data["owner"] = "" if request["user"] == auth.ADMIN else request["user"]
-        try:
-            new = mine.log.add(data)
-        except LogError as err:
-            return problem(str(err))
-        if not new:
-            return problem("known", 409)
-        mine.uploader.logged(new)
-        return web.json_response({"id": new})
+        new = mine.log.add(data)
+        if new:
+            mine.uploader.logged(new)
+        return new
 
     async def send_log(self, request):
         mine = self._book(request)

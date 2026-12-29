@@ -44,7 +44,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, backup, bands, camera, camera_worker, civ, club, cluster, cw, device, drafts, export, files, filters, finder, forms, ft, ftx, hamlib, keyer, level, lookup, mail, mailbox, origin, packet, pactor, pat, places, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
+from easyrig import audio, auth, backup, bands, camera, camera_worker, civ, club, cluster, cw, device, drafts, export, files, filters, finder, forms, fox, ft, ftx, hamlib, keyer, level, lookup, mail, mailbox, origin, packet, pactor, pat, places, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import awards, lotw, tqsl_worker
 from easyrig import app as server
 from easyrig.app import Server
@@ -821,7 +821,7 @@ Simple mixer control 'Mic',0
             with mock.patch.object(ftx, "sound", side_effect=lambda tones, mode, hz: sent.append(hz) or array.array("h", bytes(2))), mock.patch.object(one, "_play", mock.AsyncMock(return_value=True)):
                 await one._transmit(time.time())
         try:
-            self.assertEqual(await one.do("role", "fox"), "invalid")
+            self.assertEqual(await one.do("role", "wolf"), "invalid")
             self.assertEqual(await one.do("role", "hound"), "")
             self.assertEqual(await one.do("cq"), "ft_hound")
             await one.do("auto", False)  # a Hound cannot do without
@@ -852,6 +852,159 @@ Simple mixer control 'Mic',0
             await one.do("mode", "FT4")
             self.assertEqual(s["role"], "normal")
             self.assertEqual(await one.do("role", "hound"), "invalid")
+        finally:
+            await one.stop()
+
+    def test_fox_queue(self):
+        """What the Fox sends to whom."""
+        one, now = fox.Fox("OE4JHW", "JN87", lambda grid: {"JO31": 800, "PM74": 9000, "EN52": 7600}.get(grid)), [1000.0]
+
+        def hear(text, db=-8, hz=1500):
+            one.hear({**ft.understand(text), "db": db, "hz": hz, "country": "", "code": ""}, now[0])
+
+        def send(slots=2, order="call", auto=True, max_db=30, whole=True):
+            out = one.compose(slots, order, max_db, auto, "20 m", now[0])
+            self.assertLessEqual(len(out), slots)
+            logged = one.sent(out, "20 m", now[0] + 13) if whole else []
+            now[0] += 30
+            return [text for text, _ in out], [w["call"] for w in logged]
+
+        self.assertEqual(send(), (["CQ OE4JHW JN87"], []))
+        hear("OE4JHW DL1QAB JO31", db=-7)
+        hear("OE4JHW K9QPP EN52", db=5)
+        hear("OE4JHW JA5QWW PM74", db=-13)
+        hear("OE4JHW F5QXX JN18", hz=700)  # is not in Hound mode
+        self.assertEqual(sorted(one.callers), ["DL1QAB", "JA5QWW", "K9QPP"])
+        self.assertEqual([one._order(order, 30, "20 m") for order in ("db", "distance", "call")], [["K9QPP", "DL1QAB", "JA5QWW"], ["JA5QWW", "K9QPP", "DL1QAB"], ["DL1QAB", "JA5QWW", "K9QPP"]])
+        self.assertEqual(one._order("db", -8, "20 m"), ["JA5QWW"])
+        one.want("K9QPP")
+        self.assertEqual(send(auto=False), (["K9QPP OE4JHW +04"], []))
+        hear("OE4JHW K9QPP R-11")
+        self.assertEqual(send(), (["K9QPP RR73; DL1QAB <OE4JHW> -08", "JA5QWW OE4JHW -12"], ["K9QPP"]))  # only even reports
+        # Cut off: nothing has been said, so nothing goes into the log, and it comes again.
+        hear("OE4JHW DL1QAB R-02")
+        self.assertEqual(send(whole=False), (["DL1QAB RR73; JA5QWW <OE4JHW> -12"], []))
+        self.assertEqual(send(slots=1), (["DL1QAB RR73; JA5QWW <OE4JHW> -12"], ["DL1QAB"]))
+        # He has not heard the RR73: once more, but not into the log again.
+        hear("OE4JHW DL1QAB R-02")
+        self.assertEqual(send(), (["DL1QAB RR73; JA5QWW <OE4JHW> -12", "CQ OE4JHW JN87"], []))  # a CQ every two minutes if a signal is free
+        # Three reports without an answer: given up. If the answer comes later it counts all the same.
+        self.assertEqual(one.show("call", "20 m", now[0])["work"][0]["tries"], 3)
+        self.assertNotIn("JA5QWW", " ".join(send()[0]))
+        hear("OE4JHW JA5QWW R-20")
+        self.assertEqual(send()[1], ["JA5QWW"])
+        self.assertEqual((one.show("call", "20 m", now[0])["count"], one.rate(now[0])), (3, one.rate(now[0])))
+        # Worked already: not by itself, but if the operator wants it, and then it is still the same QSO.
+        hear("OE4JHW DL1QAB JO31")
+        self.assertNotIn("DL1QAB", " ".join(send()[0]))
+        one.want("DL1QAB")
+        self.assertIn("DL1QAB OE4JHW -08", send()[0])
+        hear("OE4JHW DL1QAB R-02")
+        self.assertEqual(send(), (["DL1QAB OE4JHW RR73"], []))
+        one.want("DL1QAB")
+        self.assertEqual(one.queue, [])
+        # Who is not heard any more does not call any more.
+        hear("OE4JHW LA3QFC JO59")
+        now[0] += 90
+        self.assertEqual(one.waiting(now[0]), {})
+        # Longer callsigns do not fit into the double message.
+        for text in ("OE4JHW DL/W9XYZ", "OE4JHW K1ABC/P FN42"):
+            hear(text)
+        texts = send(slots=5)[0]
+        self.assertIn("<DL/W9XYZ> OE4JHW -08", texts)
+        hear("OE4JHW DL/W9XYZ R-05")
+        hear("OE4JHW G4QKU IO91")
+        self.assertIn("<DL/W9XYZ> OE4JHW RR73", send(slots=5)[0])
+
+    def test_fox_with_prefix(self):
+        one = fox.Fox("KH1/KH7Z", "AJ10")
+        self.assertEqual(one.compose(1, "call", 30, True, "20 m", 0)[0][0], "CQ KH1/KH7Z")
+        for text in ("KH7Z K1ABC FN42", "KH7Z W9XYZ EN37"):
+            one.hear({**ft.understand(text), "db": -9, "hz": 1500, "country": "", "code": ""}, 1)
+        one.sent(one.compose(1, "call", 30, True, "20 m", 2), "20 m", 3)
+        one.hear({**ft.understand("KH7Z K1ABC R-11"), "db": -9, "hz": 300, "country": "", "code": ""}, 20)
+        self.assertEqual(one.compose(1, "call", 30, True, "20 m", 32)[0][0], "K1ABC RR73; W9XYZ <KH1/KH7Z> -08")
+
+    @unittest.skipUnless(ftx.available(), "needs WSJT-X")
+    async def test_fox_signals(self):
+        """Five signals at once, coded, mixed and read again by WSJT-X. The level is that of one signal."""
+        mode, folder = ftx.MODES["FT8"], tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        texts = ["K1ABC RR73; W9XYZ <OE4JHW> -08", "G4QKU OE4JHW +04", "<DL/W9XYZ> OE4JHW RR73", "SP9QLN OE4JHW -12", "CQ OE4JHW JN87"]
+        tones = [await ftx.tones_of(text, mode) for text in texts]
+        self.assertTrue(all(tones))
+        mixed, noise = ft.together(tones, mode), random.Random(1)
+        self.assertLessEqual(max(map(abs, mixed)), 32000)
+        rate, samples = ftx.RATE / 12000, array.array("h", [int(noise.gauss(0, 100)) for _ in range(180000)])
+        for i in range(int(len(mixed) / rate)):
+            samples[6000 + i] += int(mixed[int(i * rate)] * 0.2)
+        found = [f for f in await ftx.decode(folder, samples, mode, call="K1ABC", his_call="OE4JHW")]
+        self.assertEqual(sorted((round((f["hz"] - 300) / 60), f["text"].replace("<...>", "...")[-4:]) for f in found), [(i, text[-4:]) for i, text in enumerate(texts)])
+
+    async def test_fox(self):
+        """The whole way: role, place, sending, answer, log."""
+        one = await self.station(Air(), "OE4JHW", "JN87", True)
+        s, kept, broken = one.state, [], [True]
+
+        async def keep(user, book, qso):
+            if broken[0]:
+                raise OSError("full")
+            kept.append((user, book, qso))
+        one.keep = keep
+
+        async def transmit():
+            with mock.patch.object(one, "_play", mock.AsyncMock(return_value=True)) as play:
+                await one._transmit(time.time())
+                return play
+
+        def hear(*texts):
+            one._follow([one._line(time.time(), text, "20 m", db=-9, dt=0.1, hz=1700) for text in texts])
+        try:
+            one.rig.tx_freq = lambda: 14074000
+            self.assertEqual(await one.do("role", "fox"), "")
+            one.rig.command.assert_any_await({"cmd": "freq", "value": 14090000})
+            self.assertEqual((s["role"], s["even"], s["fox"]["callers"]), ("fox", True, []))
+            one.rig.tx_freq = lambda: 14076500
+            self.assertEqual(await one.do("enable", True), "ft_fox_place")
+            one.rig.tx_freq = lambda: 14090000
+            self.assertEqual(await one.do("fox", {"slots": 9, "order": "nonsense", "max_db": 99, "auto": True}), "")
+            self.assertEqual((s["fox_set"], one.span()), ({"slots": 5, "order": "random", "max_db": 30, "auto": True}, (300, 290)))
+            self.assertEqual(one.config["ft"]["fox"], s["fox_set"])
+            self.assertEqual(await one.command({"cmd": "enable", "value": True, "log": "club"}, "eva", "OE4JHW", "JN87"), "")
+            await transmit()
+            self.assertEqual([line["text"] for line in one.lines], ["CQ OE4JHW JN87"])
+            hear("OE4JHW DL1QAB JO31", "OE4JHW K9QPP EN52", "SP9QLN OE4QQQ JN87")
+            self.assertEqual(s["fox"]["calling"], 2)
+            play = await transmit()
+            self.assertFalse(play.await_args.kwargs["steady"])  # no reason for Auto-Level to get louder
+            hear("OE4JHW DL1QAB R-02")
+            await transmit()  # the log cannot be written
+            self.assertEqual((kept, s["note"], len(one._unkept)), ([], "ft_fox_log", 1))
+            broken[0] = False
+            hear("OE4JHW K9QPP R-15")
+            await transmit()
+            self.assertEqual((s["note"], one._unkept, s["ask"]), ("", [], None))
+            self.assertEqual([(user, book, q["call"], q["locator"], q["rst_sent"], q["rst_rcvd"], q["mode"]) for user, book, q in kept],
+                             [("eva", "club", "DL1QAB", "JO31", "-08", "-02", "FT8"), ("eva", "club", "K9QPP", "EN52", "-08", "-15", "FT8")])
+            self.assertTrue(all(14090300 <= q["freq"] <= 14090540 for *_, q in kept))
+            self.assertEqual(s["fox"]["count"], 2)
+            # The protections: nobody there, somebody else's place.
+            self.assertTrue(s["enabled"])
+            one._touched -= ft.WATCH + 1
+            await one.command({"cmd": "present"}, "eva", "OE4JHW", "JN87")
+            await transmit()
+            self.assertEqual((s["enabled"], s["note"]), (False, "ft_watch"))
+            await one.do("enable", True)
+            one._touched -= ft.WATCH + 1
+            await one.do("awake")
+            self.assertEqual(one._allowed(), "")
+            one.rig.tx_freq = lambda: 14074000
+            self.assertEqual(one._allowed(), "ft_fox_place")
+            for word in ("pick", "log"):
+                self.assertEqual(await one.do(word, 1), "invalid")
+            self.assertEqual(await one.do("role", "normal"), "")
+            one.rig.command.assert_awaited_with({"cmd": "freq", "value": 14074000})
+            self.assertIsNone(s["fox"])
         finally:
             await one.stop()
 
@@ -3396,6 +3549,23 @@ class SessionTest(unittest.TestCase):
 
 
 class LevelTest(unittest.TestCase):
+    def test_not_louder_for_the_fox(self):
+        """Several signals together have less power on average."""
+        config = mock.MagicMock()
+        kept = {"ft": {"level_auto": True, "found": {"20 m ft": 0.05}}}
+        config.__getitem__.side_effect = kept.__getitem__
+        rig = mock.Mock(caps={"meters": ["ALC"]}, state={"band": "20 m", "watts": 100, "levels": {"RFPOWER": 1.0}, "meters": {"ALC": 0.0, "RFPOWER_METER_WATTS": 20}}, readings=0)
+        auto, clock = level.AutoLevel(config, rig, lambda levels: None), [0.0]
+        with mock.patch.object(level.time, "monotonic", lambda: clock[0]):
+            for steady, alc, wanted in ((False, 0.0, lambda g: g == 0.05), (True, 0.0, lambda g: g > 0.05), (False, 0.2, lambda g: g < 0.05)):
+                rig.state["meters"]["ALC"] = alc
+                auto.begin("ft", steady)
+                for _ in range(200):
+                    clock[0] += 0.02
+                    rig.readings += 1
+                    auto.value()
+                self.assertTrue(wanted(auto.gain), (steady, alc, auto.gain))
+
     def radio(self, knee, steep, *, start=None, power=True, blind=False, goal=None, turns=3):
         """A radio whose ALC begins at the level knee; what it tells is half a second old. Three transmissions."""
         clock = [100.0]

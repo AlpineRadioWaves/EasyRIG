@@ -164,6 +164,15 @@ Transmitting ends by itself when nobody has the page open, after six minutes wit
 
 **DXpeditions:** with **Hound** you call a Fox, with **SuperHound** a SuperFox. First set the frequency the DXpedition has announced, then double-click the Fox in the window with the decoded messages. EasyRIG calls above 1000 Hz, sends the report on the frequency of the Fox (with a SuperFox it stays where it is), stops after his RR73 and asks whether the QSO shall go into the log. With a SuperFox EasyRIG shows whether his signature is genuine. This needs the internet.
 
+**Being the DXpedition:** with **Fox** you work up to five stations at the same time.
+
+1. Choose the role **Fox**. EasyRIG goes to a frequency that DXpeditions often use. You can take another one, but not closer than 3 kHz to the usual FT8 frequencies, a Fox does not transmit there. Announce the frequency beforehand and respect the band plan.
+2. **Signals** is the number of signals at once. They share the power, with 100 W 2 of them make sense.
+3. **Enable Tx.** EasyRIG takes the callers in the order you have chosen. A double click on a caller takes him next.
+4. A QSO goes into the log without asking as soon as its RR73 has been sent completely. Whoever does not answer three times makes room for the next one.
+
+If nobody moves the mouse on the page for six minutes, transmitting stops. EasyRIG cannot transmit as a SuperFox.
+
 ### 9. Winlink
 
 1. Create an account on <https://www.winlink.org/user> if you do not have one yet.
@@ -439,6 +448,15 @@ Die Seite **xOTA** holt BOTA, POTA, TOTA und WWFF selbst aus dem Internet. SOTA-
 Das Senden endet von selbst, wenn niemand mehr die Seite offen hat, nach sechs Minuten ohne Eingabe und wenn die Gegenstation jemand anderem antwortet.
 
 **DXpeditionen:** Mit **Hound** rufst du einen Fox, mit **SuperHound** einen SuperFox. Zuerst die Frequenz einstellen, die die DXpedition bekannt gibt, dann im Dekodierfenster auf den Fox doppelklicken. EasyRIG ruft über 1000 Hz, sendet den Rapport auf der Frequenz des Fox (beim SuperFox bleibt es, wo es ist), hört nach seinem RR73 auf und fragt, ob das QSO ins Log soll. Beim SuperFox zeigt EasyRIG, ob seine Signatur echt ist. Dafür ist Internet nötig.
+
+**Selbst DXpedition sein:** Mit **Fox** arbeitest du bis zu fünf Stationen gleichzeitig.
+
+1. Rolle **Fox** wählen. EasyRIG wechselt auf eine Frequenz, die DXpeditionen oft verwenden. Du kannst auch eine andere nehmen, aber nicht näher als 3 kHz an den üblichen FT8-Frequenzen, dort sendet ein Fox nicht. Gib die Frequenz vorher bekannt und beachte den Bandplan.
+2. **Plätze** ist die Zahl der gleichzeitigen Signale. Sie teilen sich die Leistung, mit 100 W sind 2 sinnvoll.
+3. **Senden ein.** EasyRIG nimmt die Anrufer nach der gewählten Reihenfolge. Ein Doppelklick auf einen Anrufer nimmt ihn als Nächsten dran.
+4. Ein QSO kommt ohne Rückfrage ins Log, sobald sein RR73 ganz gesendet ist. Antwortet jemand dreimal nicht, kommt der Nächste dran.
+
+Bewegt sechs Minuten lang niemand auf der Seite die Maus, hört das Senden auf. Als SuperFox kann EasyRIG nicht senden.
 
 ### 9. Winlink
 

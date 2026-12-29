@@ -1067,3 +1067,10 @@ dialog.panel.stask { width: min(460px, calc(100vw - 24px)); }
 .steps span { padding: 4px 10px; border-radius: 14px; background: var(--raised, #2a2f34); color: var(--quiet); font-size: 14px; }
 .steps span.done { background: #2c5a3d; color: #d9ffe5; }
 .steps span.now { background: #ffb454; color: #14171a; }
+.pair[hidden] { display: none; }
+.foxside .lines { min-height: 200px; }
+.foxset { align-items: flex-end; margin-top: 10px; gap: 12px; }
+.foxset > :last-child:is(label.row) { min-height: 44px; }
+.foxset input[type=number] { width: 90px; }
+.foxside .x { min-width: 28px; min-height: 24px; padding: 0; border: 0; background: none; color: var(--bad); font-size: 18px; line-height: 1; cursor: pointer; }
+.foxset > label:not(.row) { display: grid; gap: 4px; }

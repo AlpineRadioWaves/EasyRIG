@@ -6,7 +6,7 @@ settings page. What does not pass, or does not fit to this computer, stays as it
 
 import re
 
-from . import __version__, auth, camera, club, cluster, cw, eq, filters, mail, psk, rig, rotor, rtty, sculan, sdr, sstv, tx, ultrabeam, winlink
+from . import __version__, auth, camera, club, cluster, cw, eq, filters, fox, mail, psk, rig, rotor, rtty, sculan, sdr, sstv, tx, ultrabeam, winlink
 from .bands import BY_NAME
 from .mailbox import CALL, MailError
 from .steppir import BAUDS
@@ -111,7 +111,9 @@ def _sdr(raw, old):
 def _ft(raw):
     return {"gain": max(0.0, min(1.0, float(raw.get("gain", 0.2)))), **{k: bool(raw.get(k)) for k in ("hold", "auto", "first")},
             "level_auto": bool(raw.get("level_auto", True)),
-            "found": {k: max(0.0, min(1.0, float(v))) for k, v in (raw.get("found") or {}).items() if re.fullmatch(r"[0-9.]+ c?m (ft|psk)", str(k))}}
+            "found": {k: max(0.0, min(1.0, float(v))) for k, v in (raw.get("found") or {}).items() if re.fullmatch(r"[0-9.]+ c?m (ft|psk)", str(k))},
+            **({"fox": {"slots": max(1, min(5, int(raw["fox"].get("slots", 2)))), "order": raw["fox"].get("order") if raw["fox"].get("order") in fox.ORDERS else "random",
+                        "max_db": max(-30, min(30, int(raw["fox"].get("max_db", 30)))), "auto": bool(raw["fox"].get("auto", True))}} if isinstance(raw.get("fox"), dict) else {})}
 
 
 def _memory(raw):

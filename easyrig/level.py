@@ -32,6 +32,7 @@ class AutoLevel:
         self.key, self.gain = "", 0.0
         self._until, self._mark, self._steps, self._measured = 0.0, None, [], False
         self._tops, self._tried = {}, {}  # for each key: not louder than this; under which conditions a second try has failed
+        self._steady = True
         self._again = False  # the one try of this transmission has been used
 
     def possible(self):
@@ -52,8 +53,9 @@ class AutoLevel:
             self._save(lower)
             self.changed(lower)
 
-    def begin(self, kind):
-        """kind: ft or psk. A transmission starts."""
+    def begin(self, kind, steady=True):
+        """kind: ft or psk. A transmission starts. Not steady: several signals at once have less power on average, which is no reason to get louder."""
+        self._steady = steady
         self.key = "%s %s" % (self.rig.state["band"], kind)
         others = [v for k, v in self.levels().items() if k.endswith(" " + kind)]
         self.gain = self.levels().get(self.key) or max(LOWEST, min([FIRST, *(v * 0.7 for v in others)]))
@@ -98,7 +100,7 @@ class AutoLevel:
             if self.key in self._tops:
                 self._tried[self.key] = self._conditions()
             self._tops[self.key], self._steps = self.gain, []
-        elif alc < 0.005:
+        elif alc < 0.005 and self._steady:
             self._up(power, now)
         return self.gain
 

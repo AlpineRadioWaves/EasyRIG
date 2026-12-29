@@ -1,5 +1,65 @@
 [
   {
+    "version": "0.56.0",
+    "date": "2026-12-29",
+    "notes": {
+      "de": [
+        "FT8: Rolle Fox für eigene DXpeditionen, bis zu fünf QSOs gleichzeitig, mit Anruferliste und automatischem Eintrag ins Log"
+      ],
+      "en": [
+        "FT8: the role Fox for DXpeditions of your own, up to five QSOs at once, with a list of callers and automatic logging"
+      ],
+      "fr": [
+        "FT8 : rôle Fox pour vos propres expéditions, jusqu’à cinq QSO à la fois, avec liste des appelants et log automatique"
+      ],
+      "es": [
+        "FT8: papel Fox para expediciones propias, hasta cinco QSO a la vez, con lista de llamadas y registro automático"
+      ],
+      "pt": [
+        "FT8: papel Fox para expedições próprias, até cinco QSOs ao mesmo tempo, com lista de chamadores e log automático"
+      ],
+      "it": [
+        "FT8: ruolo Fox per le proprie spedizioni, fino a cinque QSO insieme, con elenco dei chiamanti e log automatico"
+      ],
+      "nl": [
+        "FT8: rol Fox voor eigen expedities, tot vijf QSO’s tegelijk, met lijst van aanroepers en automatisch log"
+      ],
+      "da": [
+        "FT8: rollen Fox til egne DXpeditioner, op til fem QSO’er på én gang, med liste over kaldende og automatisk log"
+      ],
+      "sv": [
+        "FT8: rollen Fox för egna DXpeditioner, upp till fem QSO:n samtidigt, med lista över anropare och automatisk logg"
+      ],
+      "nb": [
+        "FT8: rollen Fox for egne DXpedisjoner, opptil fem QSO-er samtidig, med anroperliste og automatisk logg"
+      ],
+      "cs": [
+        "FT8: role Fox pro vlastní expedice, až pět QSO najednou, se seznamem volajících a automatickým zápisem do deníku"
+      ],
+      "pl": [
+        "FT8: rola Fox dla własnych wypraw, do pięciu QSO naraz, z listą wołających i automatycznym zapisem do dziennika"
+      ],
+      "hr": [
+        "FT8: uloga Fox za vlastite ekspedicije, do pet QSO-a istodobno, s popisom pozivatelja i automatskim upisom u dnevnik"
+      ],
+      "hu": [
+        "FT8: Fox szerep saját expedíciókhoz, egyszerre akár öt QSO, a hívók listájával és automatikus naplózással"
+      ],
+      "ru": [
+        "FT8: роль Fox для собственных экспедиций, до пяти QSO одновременно, со списком вызывающих и автоматической записью в журнал"
+      ],
+      "zh": [
+        "FT8：Fox 角色，用于自己的 DX 远征，最多同时 5 个 QSO，带呼叫者列表并自动记录日志"
+      ],
+      "ja": [
+        "FT8：自分の DX ペディション用の Fox。最大 5 局と同時に交信、呼んでいる局の一覧と自動ログ付き"
+      ],
+      "ko": [
+        "FT8: 자체 DX 페디션용 Fox 역할, 최대 5개 QSO 동시 진행, 호출국 목록과 자동 로그"
+      ]
+    }
+  },
+  {
     "version": "0.55.0",
     "date": "2026-12-29",
     "notes": {

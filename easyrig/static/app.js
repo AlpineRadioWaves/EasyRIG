@@ -2366,14 +2366,14 @@ function digitalPage() {
   // Mode and how far the period has come.
   const modes = Object.keys(SLOT).map((m) => { const b = h("button.b", { type: "button", onclick: () => ftDo("mode", m) }, m); live.push(() => press(b, ft.mode === m)); return b; });
   // Working a DXpedition. Only in FT8.
-  const roles = h("div.row.roles", { role: "group", "aria-label": "Fox / Hound" }, [["normal", t("fhNormal")], ["hound", "Hound"], ["super", "SuperHound"]].map(([value, name]) => {
+  const roles = h("div.row.roles", { role: "group", "aria-label": "Fox / Hound" }, [["normal", t("fhNormal")], ["hound", "Hound"], ["super", "SuperHound"], ["fox", "Fox"]].map(([value, name]) => {
     const b = h("button.b", { type: "button", title: value === "super" && !ft.super ? t("e_ft_super") : null, onclick: () => ftDo("role", value) }, name);
     live.push(() => { press(b, ft.role === value); b.disabled = value === "super" && !ft.super; });
     return b;
   }));
   live.push(() => { roles.hidden = ft.mode !== "FT8"; });
-  const hunting = () => ft.mode === "FT8" && ft.role !== "normal" && !!ft.role;
-  const zone = (name, low, high) => { const z = h("div.foxzone." + name.toLowerCase(), null, h("b", null, name)); live.push(() => { const [a, b] = ft.role === "super" ? (name === "FOX" ? [750, 2262] : [0, 0]) : [low, high]; z.hidden = !hunting() || a === b; z.style.left = (a - LOW) / (HIGH - LOW) * 100 + "%"; z.style.width = (b - a) / (HIGH - LOW) * 100 + "%"; }); return z; };
+  const hunting = () => ft.mode === "FT8" && ["hound", "super"].includes(ft.role), isFox = () => ft.mode === "FT8" && ft.role === "fox";
+  const zone = (name, low, high) => { const z = h("div.foxzone." + name.toLowerCase(), null, h("b", null, name)); live.push(() => { const [a, b] = ft.role === "super" ? (name === "FOX" ? [750, 2262] : [0, 0]) : [low, high]; z.hidden = !hunting() && !isFox() || a === b; z.style.left = (a - LOW) / (HIGH - LOW) * 100 + "%"; z.style.width = (b - a) / (HIGH - LOW) * 100 + "%"; }); return z; };
   const steps = h("div.steps"), signed = h("p.signed"), stepNow = () => (ft.ask && !ft.enabled ? 4 : ft.sending && ft.next === 3 ? 3 : ft.next === 3 ? 2 : ft.enabled ? 1 : 0);
   live.push(() => {
     steps.hidden = !hunting();
@@ -2386,13 +2386,19 @@ function digitalPage() {
   const what = h("span.quiet"), past = h("div"), seconds = h("strong.seconds");
   const canvas = h("canvas", { width: 1120, height: 120, role: "img", "aria-label": t("wf") }), hint = h("p"), marks = [["Rx", "rx_hz"], ["Tx", "tx_hz"]].map(([name, key]) => {
     const m = h("div.mark.of" + name, null, name);
-    live.push(() => { m.style.left = (ft[key] - LOW) / (HIGH - LOW) * 100 + "%"; m.style.width = (WIDE[ft.mode] || 50) / (HIGH - LOW) * 100 + "%"; });
+    live.push(() => {
+      const fox = isFox();
+      m.hidden = fox && name === "Rx";
+      m.style.left = ((fox ? 300 : ft[key]) - LOW) / (HIGH - LOW) * 100 + "%";
+      m.style.width = (fox ? 60 * (ft.fox_set.slots - 1) + 50 : WIDE[ft.mode] || 50) / (HIGH - LOW) * 100 + "%";
+    });
     return m;
   });
   live.push(() => { hint.hidden = !!ft.on; hint.textContent = t("ftOff"); });
   const fall = new Fall(canvas, () => SLOT[ft.mode] || 15);
   receiver.tap = (block) => { if (ft.on) fall.feed(block); };
   const box = h("div.ftfall", { title: t("ftHz"), onclick: (e) => {
+    if (isFox()) return; // his place is fixed
     const r = box.getBoundingClientRect(), hz = Math.round(LOW + (e.clientX - r.left) / r.width * (HIGH - LOW));
     if (!e.shiftKey) ftDo("rx_hz", hz);
     if (e.shiftKey || !ft.hold) ftDo("tx_hz", hz);
@@ -2442,13 +2448,55 @@ function digitalPage() {
   // The buttons in between.
   const button = (label, act, look = "") => h("button.b" + look, { type: "button", onclick: act }, label);
   const go = button(t("ftTx"), () => ftDo("enable", !ft.enabled)), halt = button(t("txHalt"), () => ftDo("halt"), ".halt"), tune = button(t("ftTune"), () => ftDo("tune", !ft.tune));
+  const clear = button(t("ftClear"), () => { ftFrom = ftLines.at(-1)?.id || 0; fill(); }), logIt = button(t("log"), () => ftDo("log", true)), cqKey = button(t("ftCall"), () => ftDo("cq"));
   live.push(() => { press(go, !!ft.enabled); press(tune, !!ft.tune); });
   const alarm = h("div.alarm", { role: "alert" }), reason = h("p");
   alarm.append(reason, button(t("txAck"), () => command({ dev: "tx", cmd: "ack" }), ".main"));
   live.push(() => { alarm.hidden = !tx.stop; if (tx.stop) reason.textContent = t("stop_" + tx.stop.why) + (tx.stop.swr ? ` SWR ${tx.stop.swr.toLocaleString(lang, { maximumFractionDigits: 1 })}` : ""); });
 
   const hound = h("p.quiet");
-  live.push(() => { hound.hidden = !hunting(); hound.textContent = t("fhHint"); });
+  live.push(() => { hound.hidden = !hunting() && !isFox(); hound.textContent = t(isFox() ? "fxHint" : "fhHint"); });
+
+  // Being the Fox: who calls, and who is being worked.
+  const foxSet = (what) => ftDo("fox", what);
+  const callers = h("tbody"), working = h("tbody"), callTitle = h("h2"), rate = h("strong");
+  const orderPick = h("select.i", { onchange: () => foxSet({ order: orderPick.value }) }, options([["random", t("fxRandom")], ["db", t("fxDb")], ["distance", t("fxDist")], ["call", t("callsign")]], ""));
+  const maxDb = h("input.i", { type: "number", min: -30, max: 30, step: 1, onchange: () => foxSet({ max_db: Number(maxDb.value) }) });
+  const slots = h("select.i", { onchange: () => foxSet({ slots: Number(slots.value) }) }, options([1, 2, 3, 4, 5].map((n) => [String(n), String(n)]), ""));
+  const foxAuto = h("input", { type: "checkbox", onchange: () => foxSet({ auto: foxAuto.checked }) });
+  let foxSeen = "";
+  live.push(() => {
+    if (!isFox() || !ft.fox) return;
+    const set = ft.fox_set, now = JSON.stringify([ft.fox, set.slots, worked.countries.size, lang]);
+    for (const [box, value] of [[orderPick, set.order], [maxDb, set.max_db], [slots, set.slots]]) if (document.activeElement !== box) box.value = value;
+    foxAuto.checked = set.auto;
+    if (now === foxSeen) return;
+    foxSeen = now;
+    callTitle.textContent = `${t("fxCallers")} (${ft.fox.calling})`;
+    rate.textContent = `QSOs: ${ft.fox.count}, QSOs/h: ${ft.fox.rate}`;
+    const miles = me.station.units === "mi", had = callers.contains(document.activeElement) ? document.activeElement.dataset.call : "";
+    callers.replaceChildren(...ft.fox.callers.map((c) => {
+      const pick = () => ftDo("fox_want", c.call), fresh = c.country && !worked.countries.has(c.country);
+      return h("tr" + (c.wanted ? ".me" : c.done ? ".known" : ".cq"), { tabindex: 0, "data-call": c.call, ondblclick: pick, onkeydown: (e) => { if (e.key === "Enter") pick(); } },
+        h("td", null, h("strong", null, c.call)), h("td.n", null, (c.db > 0 ? "+" : "") + c.db), h("td.n", null, c.hz), h("td", null, c.grid), h("td.land", null, fresh && [h("span.badge", null, t("ftNew")), " "], c.code ? countryName(c) : c.country),
+        h("td.n", null, c.km === null ? "" : Math.round(miles ? c.km / 1.609344 : c.km).toLocaleString(lang)));
+    }));
+    if (had) [...callers.children].find((r) => r.dataset.call === had)?.focus();
+    working.replaceChildren(...Array.from({ length: Math.max(set.slots, ft.fox.work.length) }, (_, i) => {
+      const w = ft.fox.work[i];
+      return h("tr" + (w?.stage === "rr73" ? ".me" : ""), null, h("td", null, i + 1), h("td", null, h("strong", null, w?.call || "")), h("td", null, w?.sent || ""), h("td", null, w ? (w.got ? "R" + w.got : "…") : ""),
+        h("td", null, !w ? t("fxFree") : w.stage === "rr73" ? "RR73" : `${t("ftReport")}${w.tries > 1 ? `, ${w.tries} ×` : ""}`),
+        h("td", null, w && w.stage !== "rr73" ? h("button.x", { type: "button", title: t("fxDrop"), "aria-label": `${t("fxDrop")}: ${w.call}`, onclick: () => ftDo("fox_drop", w.call) }, "×") : ""));
+    }));
+  });
+  const heads = (...names) => h("thead", null, h("tr", null, names.map((n) => h(n?.right ? "th.n" : "th", null, n?.right || n || ""))));
+  const foxPair = h("div.pair", null,
+    h("section.panel.tight.foxside", null, callTitle, h("div.lines", null, h("table.ft", null, heads(t("callsign"), { right: "dB" }, { right: "Hz" }, "Locator", t("ctry"), { right: me.station.units === "mi" ? "mi" : "km" }), callers)),
+      h("div.row.foxset", null, field(t("fxOrder"), orderPick), field(t("fxMax"), maxDb), h("label.row", null, foxAuto, t("fxAuto")))),
+    h("section.panel.tight.foxside", null, h("div.row.apart", null, h("h2", null, t("fxWork")), rate), h("div.lines", null, h("table.ft", null, heads(t("fxSlot"), t("callsign"), t("sent"), t("rcvd"), t("fxState"), ""), working)),
+      h("div.row.foxset", null, field(t("fxSlots"), slots))));
+  let moved = 0;
+  const awake = () => { if (isFox() && ft.enabled && Date.now() - moved > 20000) { moved = Date.now(); ftDo("awake"); } }; // somebody is here
 
   // The station we work.
   const input = (key, attrs = {}) => {
@@ -2482,14 +2530,23 @@ function digitalPage() {
   aside.append(levelPanel(() => ft.on, () => ft.sending || ft.tune, "ft"));
   const page = h("main" + (rig.status === "online" && store.get("ftfold") === "1" ? ".compact" : ""), null, rigPanel((name) => ftDo("band", name), "ftfold"),
     h("section.panel.tight", null, h("div.row.apart", null, h("div.row", null, modes, roles), h("div.row.period", null, what, h("div.track", null, past), seconds)), box, h("div.scale", { "aria-hidden": true }, [200, 760, 1320, 1880, 2440, 3000].map((f) => h("span", null, f === HIGH ? f + " Hz" : f)))),
-    h("div.pair", null, h("section.panel.tight", null, h("div.row.apart", null, h("h2", null, t("ftBand")), h("label.row", null, onlyCq, t("ftCq"))), all.view), h("section.panel.tight", null, title, mine.view, wait, steps, signed)),
-    h("section.panel.tight", null, h("div.keys", null, go, halt, button(t("ftCall"), () => ftDo("cq")), tune, button(t("ftClear"), () => { ftFrom = ftLines.at(-1)?.id || 0; fill(); }), button(t("log"), () => ftDo("log", true))),
-      h("div.legend", null, legend, h("span", null, t("ftDbl"))), hound, note, alarm),
-    h("div.pair", null, h("section.panel.tight", null, h("div.row.apart", null, h("h2", null, t("ftWith")), about),
+    foxPair, h("div.pair.notfox", null, h("section.panel.tight", null, h("div.row.apart", null, h("h2", null, t("ftBand")), h("label.row", null, onlyCq, t("ftCq"))), all.view), h("section.panel.tight", null, title, mine.view, wait, steps, signed)),
+    h("section.panel.tight", null, h("div.keys", null, go, halt, cqKey, tune, clear, logIt),
+      h("div.legend.notfox", null, legend, h("span", null, t("ftDbl"))), hound, note, alarm),
+    h("div.pair.notfox", null, h("section.panel.tight", null, h("div.row.apart", null, h("h2", null, t("ftWith")), about),
       h("div.two", null, field(t("callsign"), input("his", { maxlength: 12, class: "i strong", autocapitalize: "characters" })), field("Locator", input("his_grid", { maxlength: 6 })), field(t("ftReport"), input("report", { maxlength: 3 })), field(t("ftSlot"), slotPick),
         field("Tx Hz", number("tx_hz", 200, 2900)), field("Rx Hz", number("rx_hz", 200, 2900))), h("div.row", null, tick("auto"), tick("hold"), tick("first"))),
     h("section.panel.tight", null, h("div.std", null, h("h2", null, t("ftStd")), h("span.quiet", null, t("ftNext")), h("span.quiet", null, t("ftNow")), std))));
+  page.addEventListener("pointermove", awake);
+  page.addEventListener("keydown", awake);
+  live.push(() => {
+    const fox = isFox();
+    for (const part of page.querySelectorAll(".notfox")) part.hidden = fox;
+    foxPair.hidden = !fox;
+    clear.hidden = logIt.hidden = cqKey.hidden = fox;
+  });
   if (page.classList.contains("compact")) live.push(() => { // both windows take what is left of the height
+    if (isFox()) return;
     if (!page.isConnected || innerWidth < 1000) { for (const win of [all, mine]) win.view.style.height = ""; return; }
     const left = innerHeight - 12 - page.lastChild.getBoundingClientRect().bottom - scrollY, now = all.view.clientHeight, height = Math.max(120, Math.round(now + left));
     if (Math.abs(height - now) < 2) return;
