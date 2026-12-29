@@ -1,0 +1,4 @@
+.demo-bar { padding: 7px 16px; background: #ffb454; color: #14171a; font: 500 14px/1.4 inherit; font-family: inherit; text-align: center; }
+.demo-bar a { color: inherit; font-weight: 700; white-space: nowrap; }
+.demo-toast { position: fixed; left: 50%; bottom: 24px; z-index: 1000; max-width: min(520px, 90vw); padding: 12px 18px; border-radius: 10px; background: #ffb454; color: #14171a; box-shadow: 0 6px 30px rgb(0 0 0 / .5); transform: translate(-50%, 200%); transition: transform .2s; }
+.demo-toast.on { transform: translate(-50%, 0); }
