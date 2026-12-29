@@ -1722,7 +1722,7 @@ function rotorPanel() {
     else say(t(there ? "noLoc" : "rotBad"), "rotor");
   };
   // Like the road sign; it is only there when a position has been set.
-  const park = h("button.park", { type: "button", hidden: true, onclick: () => turn(rotor.park) }, g("svg", { viewBox: "0 0 24 24", width: 26, height: 26, "aria-hidden": "true" },
+  const park = h("button.park", { type: "button", hidden: true, onclick: () => turn(rotor.park) }, g("svg", { viewBox: "0 0 24 24", width: 40, height: 40, "aria-hidden": "true" },
     g("rect", { x: 1, y: 1, width: 22, height: 22, rx: 4, fill: "#1c5fc4", stroke: "#fff", "stroke-width": 1.5 }), g("path", { d: "M9 18.5V6h4.2a3.7 3.7 0 0 1 0 7.4H9", fill: "none", stroke: "#fff", "stroke-width": 2.8 })));
   const icon = (...parts) => g("svg", { viewBox: "0 0 24 24", width: 22, height: 22, fill: "none", stroke: "currentColor", "stroke-width": 2.2, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, ...parts);
   // One step below the lowest means: nobody has chosen anything yet, the controller decides.
