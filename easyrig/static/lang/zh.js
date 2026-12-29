@@ -838,6 +838,7 @@ export default {
   ptFsk: "FSK 电平 (mV)",
   ptCheck: "检查调制解调器",
   ptChecking: "正在查找调制解调器 …",
+  ptUsb: "USB（自动）",
   ptFound: "找到：",
   ptN: "调制解调器自行控制发射。EasyRIG 设置频率和模式，驻波比过高或 60 秒内无人打开页面时会停止调制解调器。必须在发射设置中允许发射。",
   ptLvlN: "调节电平，使发射时 ALC 刚刚开始摆动。从小电平开始。",

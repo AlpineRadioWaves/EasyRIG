@@ -8,7 +8,7 @@ const english = (await import("/static/lang/en.js")).default;
 const texts = /^[a-z]{2}$/.test(lang) ? (await import(`/static/lang/${lang}.js`).catch(() => ({ default: english }))).default : english;
 const t = (key) => texts[key] ?? english[key];
 
-const bar = document.getElementById("bar"), baud = document.getElementById("baud"), echo = document.getElementById("echo");
+const USB = "2000000", bar = document.getElementById("bar"), baud = document.getElementById("baud"), echo = document.getElementById("echo");
 const kept = (() => { try { return localStorage.getItem("easyrig.echo"); } catch { return null; } })();
 if (modem) {
   document.title = "EasyRIG PACTOR";
@@ -17,8 +17,9 @@ if (modem) {
   document.getElementById("echotext").textContent = t("ptEcho");
   echo.checked = kept !== "0";
   echo.onchange = () => { try { localStorage.setItem("easyrig.echo", echo.checked ? "1" : "0"); } catch { /* private window */ } term.focus(); };
-  for (const b of new Set([modem.get("baud"), "2000000", "829440", "115200", "57600", "38400", "19200", "9600"])) baud.add(new Option(b, b));
+  for (const b of new Set([modem.get("baud"), "829440", "115200", "57600", "38400", "19200", "9600"])) baud.add(new Option(b, b));
   baud.value = modem.get("baud");
+  baud.parentNode.hidden = baud.value === USB; // the USB port of a DR-9400: nothing to choose
   baud.onchange = () => { modem.set("baud", baud.value); const old = ws; ws = null; term.reset(); if (old) { old.onclose = () => connect(); old.close(); } else connect(); term.focus(); };
 }
 const term = new Terminal({ cursorBlink: true, fontSize: 15, fontFamily: "ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', monospace", scrollback: 5000,
@@ -41,7 +42,7 @@ function connect() {
     if (typeof e.data === "string") {
       const got = JSON.parse(e.data);
       error = got.error || error;
-      if (got.port) term.write(`\x1b[90m${got.port}, ${got.baud} Bd${Object.entries(got.signals).map(([name, on]) => `, ${name} ${on ? "1" : "0"}`).join("")}\x1b[0m\r\n`);
+      if (got.port) term.write(`\x1b[90m${got.port}, ${String(got.baud) === USB ? t("ptUsb") : `${got.baud} Bd`}${Object.entries(got.signals).map(([name, on]) => `, ${name} ${on ? "1" : "0"}`).join("")}\x1b[0m\r\n`);
     }
     else term.write(new Uint8Array(e.data));
   };

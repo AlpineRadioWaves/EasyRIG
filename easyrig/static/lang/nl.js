@@ -838,6 +838,7 @@ export default {
   ptFsk: "Niveau FSK (mV)",
   ptCheck: "Modem controleren",
   ptChecking: "Modem zoeken …",
+  ptUsb: "USB (automatisch)",
   ptFound: "Gevonden:",
   ptN: "Het modem schakelt de zender zelf. EasyRIG stelt frequentie en mode in en legt het modem stil bij hoge SWR, of als 60 seconden lang niemand de pagina open heeft. Zenden moet bij de zendinstellingen zijn toegestaan.",
   ptLvlN: "Stel de niveaus zo in dat de ALC bij het zenden net begint uit te slaan. Begin laag.",

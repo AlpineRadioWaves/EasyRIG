@@ -838,6 +838,7 @@ export default {
   ptFsk: "Poziom FSK (mV)",
   ptCheck: "Sprawdź modem",
   ptChecking: "Szukam modemu …",
+  ptUsb: "USB (automatycznie)",
   ptFound: "Znaleziono:",
   ptN: "Modem sam kluczuje nadajnik. EasyRIG ustawia częstotliwość i emisję oraz zatrzymuje modem przy wysokim SWR lub gdy przez 60 sekund nikt nie ma otwartej strony. Nadawanie musi być dozwolone w ustawieniach nadawania.",
   ptLvlN: "Ustaw poziomy tak, by ALC przy nadawaniu ledwo zaczynało się wychylać. Zacznij nisko.",

@@ -1078,7 +1078,7 @@ class Server:
 
     async def get_sdr(self, request):
         """The receivers that are plugged in; looking takes a few seconds."""
-        return web.json_response(await sdr.list_devices(self.sim))
+        return web.json_response(self.sdr.with_own(await sdr.list_devices(self.sim)))
 
     async def put_sdr(self, request):
         try:

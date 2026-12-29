@@ -838,6 +838,7 @@ export default {
   ptFsk: "Pegel FSK (mV)",
   ptCheck: "Modem prüfen",
   ptChecking: "Suche Modem …",
+  ptUsb: "USB (automatisch)",
   ptFound: "Gefunden:",
   ptN: "Das Modem tastet den Sender selbst. EasyRIG stellt Frequenz und Betriebsart ein und schaltet das Modem bei hohem SWR ab, oder wenn 60 Sekunden lang niemand die Seite offen hat. Senden muss unter „Senden und Schutz“ erlaubt sein.",
   ptLvlN: "Die Pegel so einstellen, dass die ALC beim Senden höchstens gerade anfängt auszuschlagen. Klein beginnen.",

@@ -8,6 +8,7 @@ html, body { height: 100%; margin: 0; background: #0b0d10; }
 #bar select { background: #0b0d10; color: inherit; border: 1px solid #5a626a; border-radius: 5px; padding: 5px 8px; font: inherit; }
 #hint { color: #98a1a9; }
 #bar label { display: flex; align-items: center; gap: 7px; }
+#bar label[hidden] { display: none; }
 #echo { appearance: none; width: 34px; height: 20px; margin: 0; border-radius: 10px; background: radial-gradient(circle at 10px 50%, #fff 7px, transparent 7.5px) #c0392b; cursor: pointer; }
 #echo:checked { background: radial-gradient(circle at 24px 50%, #fff 7px, transparent 7.5px) #2e9e5b; }
 #echo:focus-visible { outline: 2px solid #ffb454; outline-offset: 2px; }

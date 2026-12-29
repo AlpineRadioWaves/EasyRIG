@@ -838,6 +838,7 @@ export default {
   ptFsk: "Úroveň FSK (mV)",
   ptCheck: "Zkontrolovat modem",
   ptChecking: "Hledám modem …",
+  ptUsb: "USB (automaticky)",
   ptFound: "Nalezeno:",
   ptN: "Modem klíčuje vysílač sám. EasyRIG nastaví kmitočet a druh provozu a modem zastaví při vysokém PSV, nebo když 60 sekund nikdo nemá otevřenou stránku. Vysílání musí být povoleno v nastavení vysílání.",
   ptLvlN: "Úrovně nastavte tak, aby se ALC při vysílání sotva začalo vychylovat. Začněte nízko.",

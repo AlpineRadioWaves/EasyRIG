@@ -2461,6 +2461,17 @@ class PlacesTest(unittest.IsolatedAsyncioTestCase):
             (library / "libsdrplay_api.so.3.15").touch()
             self.assertEqual(hint([]), "sdr_busy")
             self.assertEqual(hint([{"id": "driver=sdrplay,serial=1"}]), "")
+            # While EasyRIG uses it itself the search does not find it, but nothing is wrong.
+            config = Config(folder)
+            config["sdr"].update(enabled=True, source="sdr", device="driver=sdrplay,serial=1", name="RSP1A")
+            receiver = sdr.Sdr(config, False, mock.Mock(state={}), mock.Mock())
+            nothing, own = {"devices": [], "hint": "sdr_busy"}, [{"id": "driver=sdrplay,serial=1", "name": "RSP1A"}]
+            self.assertEqual(receiver.with_own(nothing), nothing)  # not running: then the message is right
+            receiver._proc = mock.Mock(returncode=None)
+            self.assertEqual(receiver.with_own(nothing), {"devices": own, "hint": ""})
+            self.assertEqual(receiver.with_own({"devices": own, "hint": ""})["devices"], own)
+            receiver.state["error"] = "sdr_silent"
+            self.assertEqual(receiver.with_own(nothing), nothing)
 
 
 class PskTest(RttyTest):

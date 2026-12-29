@@ -838,6 +838,7 @@ export default {
   ptFsk: "Nível FSK (mV)",
   ptCheck: "Verificar modem",
   ptChecking: "À procura do modem …",
+  ptUsb: "USB (automático)",
   ptFound: "Encontrado:",
   ptN: "O modem aciona a emissão sozinho. O EasyRIG ajusta frequência e modo e desliga o modem com ROE alta, ou se ninguém tiver a página aberta durante 60 segundos. A emissão tem de estar autorizada nas definições de emissão.",
   ptLvlN: "Ajuste os níveis para que o ALC mal comece a mexer em emissão. Comece baixo.",

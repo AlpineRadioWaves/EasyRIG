@@ -838,6 +838,7 @@ export default {
   ptFsk: "Niveau FSK (mV)",
   ptCheck: "Vérifier le modem",
   ptChecking: "Recherche du modem …",
+  ptUsb: "USB (automatique)",
   ptFound: "Trouvé :",
   ptN: "Le modem commande lui-même l’émission. EasyRIG règle fréquence et mode et arrête le modem en cas de ROS élevé, ou si personne n’a la page ouverte pendant 60 secondes. L’émission doit être autorisée dans les réglages d’émission.",
   ptLvlN: "Réglez les niveaux pour que l’ALC commence tout juste à dévier en émission. Commencez bas.",

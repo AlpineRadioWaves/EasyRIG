@@ -838,6 +838,7 @@ export default {
   ptFsk: "FSK level (mV)",
   ptCheck: "Check modem",
   ptChecking: "Looking for the modem …",
+  ptUsb: "USB (automatic)",
   ptFound: "Found:",
   ptN: "The modem keys the transmitter by itself. EasyRIG sets frequency and mode and shuts the modem down at high SWR, or when nobody has the page open for 60 seconds. Transmitting has to be allowed under “Transmit and safety”.",
   ptLvlN: "Set the levels so that the ALC only just begins to move while transmitting. Start low.",

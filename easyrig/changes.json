@@ -1,5 +1,101 @@
 [
   {
+    "version": "0.50.1",
+    "date": "2026-12-29",
+    "notes": {
+      "de": [
+        "Spektrum oder Audio: kleiner Schalter links oben im Wasserfall, das spart eine Zeile",
+        "Keine falsche Meldung mehr, dass ein SDRplay sich nicht meldet, während er läuft",
+        "PACTOR-Modem DR-9400: statt einer verwirrenden Baudrate steht dort „USB (automatisch)“"
+      ],
+      "en": [
+        "Spectrum or audio: a small switch at the top left of the waterfall, which saves a line",
+        "No more wrong message that an SDRplay does not answer while it is running",
+        "PACTOR modem DR-9400: instead of a confusing baud rate it says “USB (automatic)”"
+      ],
+      "fr": [
+        "Spectre ou audio : petit interrupteur en haut à gauche de la cascade, une ligne de gagnée",
+        "Plus de faux message indiquant qu’un SDRplay ne répond pas alors qu’il fonctionne",
+        "Modem PACTOR DR-9400 : « USB (automatique) » remplace une vitesse déroutante"
+      ],
+      "es": [
+        "Espectro o audio: pequeño interruptor arriba a la izquierda en la cascada, ahorra una línea",
+        "Ya no aparece el aviso erróneo de que un SDRplay no responde mientras funciona",
+        "Módem PACTOR DR-9400: en lugar de una velocidad confusa pone «USB (automático)»"
+      ],
+      "pt": [
+        "Espectro ou áudio: pequeno interruptor no canto superior esquerdo da cascata, poupa uma linha",
+        "Já não aparece o aviso errado de que um SDRplay não responde enquanto funciona",
+        "Modem PACTOR DR-9400: em vez de uma velocidade confusa aparece «USB (automático)»"
+      ],
+      "it": [
+        "Spettro o audio: piccolo interruttore in alto a sinistra nella cascata, si risparmia una riga",
+        "Niente più avviso errato che un SDRplay non risponde mentre è in funzione",
+        "Modem PACTOR DR-9400: al posto di una velocità che confonde c’è «USB (automatico)»"
+      ],
+      "nl": [
+        "Spectrum of audio: kleine schakelaar linksboven in de waterval, dat scheelt een regel",
+        "Geen onterechte melding meer dat een SDRplay niet reageert terwijl hij draait",
+        "PACTOR-modem DR-9400: in plaats van een verwarrende baudrate staat er ‘USB (automatisch)’"
+      ],
+      "da": [
+        "Spektrum eller lyd: lille kontakt øverst til venstre i vandfaldet, det sparer en linje",
+        "Ingen forkert meddelelse mere om, at en SDRplay ikke svarer, mens den kører",
+        "PACTOR-modem DR-9400: i stedet for en forvirrende baudrate står der »USB (automatisk)«"
+      ],
+      "sv": [
+        "Spektrum eller ljud: liten omkopplare uppe till vänster i vattenfallet, det sparar en rad",
+        "Inget felaktigt meddelande längre om att en SDRplay inte svarar medan den är igång",
+        "PACTOR-modem DR-9400: i stället för en förvirrande baudhastighet står det ”USB (automatiskt)”"
+      ],
+      "nb": [
+        "Spektrum eller lyd: liten bryter øverst til venstre i fossen, det sparer en linje",
+        "Ingen feil melding lenger om at en SDRplay ikke svarer mens den kjører",
+        "PACTOR-modem DR-9400: i stedet for en forvirrende baudrate står det «USB (automatisk)»"
+      ],
+      "cs": [
+        "Spektrum nebo zvuk: malý přepínač vlevo nahoře ve vodopádu, ušetří řádek",
+        "Už žádné mylné hlášení, že SDRplay neodpovídá, když běží",
+        "PACTOR modem DR-9400: místo matoucí rychlosti je tam „USB (automaticky)“"
+      ],
+      "pl": [
+        "Widmo lub dźwięk: mały przełącznik w lewym górnym rogu wodospadu, oszczędza wiersz",
+        "Koniec z błędnym komunikatem, że SDRplay nie odpowiada, gdy działa",
+        "Modem PACTOR DR-9400: zamiast mylącej prędkości widnieje „USB (automatycznie)”"
+      ],
+      "hr": [
+        "Spektar ili zvuk: mali prekidač gore lijevo u vodopadu, štedi jedan redak",
+        "Nema više pogrešne poruke da se SDRplay ne javlja dok radi",
+        "PACTOR modem DR-9400: umjesto zbunjujuće brzine piše „USB (automatski)“"
+      ],
+      "hu": [
+        "Spektrum vagy hang: kis kapcsoló a vízesés bal felső sarkában, egy sort megtakarít",
+        "Nincs többé téves üzenet, hogy az SDRplay nem válaszol, miközben működik",
+        "DR-9400 PACTOR modem: a zavaró sebesség helyett „USB (automatikus)” áll"
+      ],
+      "ru": [
+        "Спектр или звук: маленький переключатель слева вверху на водопаде, экономит строку",
+        "Больше нет ошибочного сообщения, что SDRplay не отвечает, когда он работает",
+        "PACTOR-модем DR-9400: вместо непонятной скорости указано «USB (автоматически)»"
+      ],
+      "zh": [
+        "频谱或音频：瀑布图左上角的小开关，节省一行空间",
+        "SDRplay 正常运行时不再误报其无响应",
+        "PACTOR 调制解调器 DR-9400：以“USB（自动）”代替令人困惑的波特率"
+      ],
+      "ja": [
+        "スペクトラムと音声の切り替え：ウォーターフォール左上の小さなスイッチになり、1 行分省スペースに",
+        "SDRplay の動作中に「応答がない」と誤って表示されなくなりました",
+        "PACTOR モデム DR-9400：紛らわしいボーレートの代わりに「USB（自動）」と表示"
+      ],
+      "ko": [
+        "스펙트럼 또는 오디오: 워터폴 왼쪽 위의 작은 스위치로 전환하여 한 줄을 절약합니다",
+        "SDRplay가 작동 중인데 응답하지 않는다는 잘못된 메시지가 더 이상 나오지 않습니다",
+        "PACTOR 모뎀 DR-9400: 혼란스러운 보레이트 대신 ‘USB(자동)’으로 표시"
+      ]
+    }
+  },
+  {
     "version": "0.50.0",
     "date": "2026-12-29",
     "notes": {

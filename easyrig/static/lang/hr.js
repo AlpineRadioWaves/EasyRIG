@@ -838,6 +838,7 @@ export default {
   ptFsk: "Razina FSK (mV)",
   ptCheck: "Provjeri modem",
   ptChecking: "Tražim modem …",
+  ptUsb: "USB (automatski)",
   ptFound: "Pronađeno:",
   ptN: "Modem sam uključuje odašiljač. EasyRIG namješta frekvenciju i vrstu rada te zaustavlja modem pri visokom SWR-u ili kad 60 sekundi nitko nema otvorenu stranicu. Odašiljanje mora biti dopušteno u postavkama odašiljanja.",
   ptLvlN: "Razine namjesti tako da se ALC pri odašiljanju jedva počne micati. Počni nisko.",

@@ -838,6 +838,7 @@ export default {
   ptFsk: "FSK szint (mV)",
   ptCheck: "Modem ellenőrzése",
   ptChecking: "Modem keresése …",
+  ptUsb: "USB (automatikus)",
   ptFound: "Megtalálva:",
   ptN: "A modem maga kapcsolja az adót. Az EasyRIG beállítja a frekvenciát és az üzemmódot, és leállítja a modemet magas SWR esetén, vagy ha 60 másodpercig senkinél sincs nyitva az oldal. Az adást az adási beállításokban engedélyezni kell.",
   ptLvlN: "A szinteket úgy állítsd be, hogy az ALC adáskor épp csak elkezdjen kitérni. Kezdd alacsonyan.",

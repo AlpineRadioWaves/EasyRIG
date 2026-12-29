@@ -838,6 +838,7 @@ export default {
   ptFsk: "FSK 레벨 (mV)",
   ptCheck: "모뎀 확인",
   ptChecking: "모뎀 찾는 중 …",
+  ptUsb: "USB(자동)",
   ptFound: "찾음:",
   ptN: "모뎀이 직접 송신을 제어합니다. EasyRIG는 주파수와 모드를 설정하고 SWR이 높거나 60초 동안 아무도 페이지를 열어 두지 않으면 모뎀을 멈춥니다. 송신 설정에서 송신을 허용해야 합니다.",
   ptLvlN: "송신할 때 ALC가 막 움직이기 시작할 정도로 레벨을 맞추세요. 낮게 시작하세요.",

@@ -122,6 +122,18 @@ class Sdr:
 
     # -- viewers ----------------------------------------------------------
 
+    def with_own(self, answer):
+        """A receiver in use is not found by the search. Ours is there all the same, so nothing is wrong with it."""
+        c = self.config["sdr"]
+        if not (c["enabled"] and c["source"] == "sdr" and c["device"] and not c["device"].startswith("rtl_tcp=") and self._proc and self._proc.returncode is None and not self.state["error"]):
+            return answer
+        found = answer.get("devices", [])
+        if any(d["id"] == c["device"] for d in found):
+            return answer
+        kind = c["device"].split(",")[0]
+        hint = answer.get("hint", "")
+        return {**answer, "devices": [{"id": c["device"], "name": c["name"] or c["device"]}, *found], "hint": "" if kind == "driver=sdrplay" else hint}
+
     def listen(self):
         lines = asyncio.Queue(maxsize=4)
         self._viewers.add(lines)

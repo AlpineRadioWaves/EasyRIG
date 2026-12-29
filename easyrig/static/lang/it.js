@@ -838,6 +838,7 @@ export default {
   ptFsk: "Livello FSK (mV)",
   ptCheck: "Controlla modem",
   ptChecking: "Cerco il modem …",
+  ptUsb: "USB (automatico)",
   ptFound: "Trovato:",
   ptN: "Il modem comanda da solo la trasmissione. EasyRIG imposta frequenza e modo e ferma il modem con ROS alto, o se nessuno ha la pagina aperta per 60 secondi. La trasmissione deve essere consentita nelle impostazioni di trasmissione.",
   ptLvlN: "Regola i livelli in modo che l’ALC inizi appena a muoversi in trasmissione. Parti basso.",

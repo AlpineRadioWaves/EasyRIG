@@ -1368,10 +1368,12 @@ app.addEventListener("wheel", (e) => turnSlider(e, e.target.closest?.(".knob")?.
 function receivePanel() {
   if (sdr.scope === false) return null;
   const wide = sdr.enabled && store.get("view") !== "audio";
-  const show = (view) => { store.set("view", view); draw(); };
-  const heading = !sdr.enabled ? h("h2", null, t("wf")) : h("div.equal.views", { role: "group" }, [["sdr", t("spec")], ["audio", "Audio"]].map(([id, name]) =>
-    h("button.b", { type: "button", "aria-pressed": String((id === "sdr") === wide), onclick: () => show(id) }, name)));
-  return h("section.panel.tight", null, h("div.row.controls", null, heading), wide ? bandView() : audioView());
+  if (!sdr.enabled) return h("section.panel.tight", null, h("div.row.controls", null, h("h2", null, t("wf"))), audioView());
+  // In the corner of the picture, so that it needs no line of its own. Left the spectrum, right the sound.
+  const other = `${t("spec")} / Audio`;
+  const turn = h("button.viewturn", { type: "button", role: "switch", "aria-checked": String(!wide), "aria-label": other, title: other, onclick: (e) => { e.stopPropagation(); store.set("view", wide ? "audio" : "sdr"); draw(); } },
+    h("span", null, t("spec")), h("i"), h("span", null, "Audio"));
+  return h("section.panel.tight", null, wide ? bandView(turn) : audioView(turn));
 }
 
 function stationPage() {
@@ -1384,7 +1386,7 @@ function morsePage() {
   return [h("main", null, rigPanel(placeBand("cw"), null, page.knobs), h("div.cwpair", null, receivePanel(), page.panel), logPanels()), side()];
 }
 
-function audioView() {
+function audioView(turn) {
   const canvas = h("canvas", { width: 900, height: 120, role: "img", "aria-label": t("wf") }), hint = h("p");
   receiver.canvas = canvas;
   live.push(() => {
@@ -1403,7 +1405,7 @@ function audioView() {
     scale.replaceChildren(...(n < 2 ? part([0, 1, 2, 3, 4]) : ["A", "B"].map((v) => h("div.scale", null, h("strong", null, vfoName(v)), part([1, 2, 3, 4])))));
     scale.classList.toggle("two", n > 1);
   });
-  return [h("div.fall", null, canvas, hint), scale, ears];
+  return [h("div.fall", null, canvas, hint, turn), scale, ears];
 }
 
 /** What the receiver hears around its frequency, for the marker in the spectrum. */
@@ -1446,6 +1448,7 @@ function spotTags(box) {
   const arrange = () => {
     if (!spectrum.span || document.hidden) return;
     const w = box.clientWidth, oldest = Date.now() / 1000 - (cluster.age || 15) * 60, lanes = Array.from({ length: LANES }, () => []), seen = new Set(), now = new Set();
+    if (spectrum.deep) for (const lane of lanes.slice(0, 2)) lane.push([0, (box.querySelector(".viewturn")?.offsetWidth || 0) + 8]); // the switch is there
     for (const s of [...spots].sort((a, b) => b.time - a.time)) {
       const x = (s.khz * 1000 - spectrum.start) / spectrum.span * w;
       if (s.time < oldest || x < 0 || x > w || seen.has(s.call) || !wantedSpot(s)) continue;
@@ -1467,12 +1470,12 @@ function spotTags(box) {
 }
 
 /** Spectrum of the external SDR or the radio. A click tunes the transceiver there, the mouse wheel in small steps. */
-function bandView() {
+function bandView(turn) {
   const box = h("div.band", { title: t("specH") }), hint = h("p"), scale = h("div.scale", { "aria-hidden": true });
   const views = [["2D", false], ["3D", true]].map(([name, deep]) => h("button.b.small", { type: "button", "aria-pressed": String(deep === (store.get("scope") === "3D")), onclick: () => { store.set("scope", name); draw(); } }, name));
   spectrum.deep = store.get("scope") === "3D";
   box.classList.toggle("deep", spectrum.deep);
-  box.append(...(spectrum.deep ? [spectrum.space] : [spectrum.trace, spectrum.fall]), hint);
+  box.append(...(spectrum.deep ? [spectrum.space] : [spectrum.trace, spectrum.fall]), hint, turn);
   spectrum.marks = passband;
   const invented = sdr.source === "dx";
   spectrum.open(invented ? dxLine : null);

@@ -838,6 +838,7 @@ export default {
   ptFsk: "Nivå FSK (mV)",
   ptCheck: "Kontrollera modem",
   ptChecking: "Söker modemet …",
+  ptUsb: "USB (automatiskt)",
   ptFound: "Hittat:",
   ptN: "Modemet nycklar själv sändaren. EasyRIG ställer in frekvens och trafiksätt och stoppar modemet vid högt SWR, eller när ingen har sidan öppen under 60 sekunder. Sändning måste vara tillåten i sändningsinställningarna.",
   ptLvlN: "Ställ in nivåerna så att ALC precis börjar ge utslag vid sändning. Börja lågt.",

@@ -838,6 +838,7 @@ export default {
   ptFsk: "Nivel FSK (mV)",
   ptCheck: "Comprobar módem",
   ptChecking: "Buscando el módem …",
+  ptUsb: "USB (automático)",
   ptFound: "Encontrado:",
   ptN: "El módem activa la transmisión por sí mismo. EasyRIG ajusta frecuencia y modo y apaga el módem con ROE alta, o si nadie tiene la página abierta durante 60 segundos. La transmisión debe estar permitida en los ajustes de transmisión.",
   ptLvlN: "Ajusta los niveles para que el ALC apenas empiece a moverse al transmitir. Empieza bajo.",
