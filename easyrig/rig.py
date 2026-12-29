@@ -13,11 +13,12 @@ import re
 import termios
 import time
 
-from . import civ, hamlib, sculan
+from . import civ, finder, hamlib, power, sculan
 from .bands import BY_NAME, band_of
 from .device import Device, NoDevice, check_port, valid_port
 from .files import settle
 from .hamlib import RigError
+from .tasks import end
 
 log = logging.getLogger("easyrig.rig")
 
@@ -171,6 +172,8 @@ class Rig(Device):
     def __init__(self, config, sim=False):
         self.caps, self._missing, self._dirty, self._moved = None, set(), False, 0.0
         self.keyed = False  # EasyRIG itself transmits
+        self._off = self._failed = False  # simulated radio is off; did not wake up
+        self._turning, self._work, self._seen = "", None, None  # "on" or "off" while it is being switched; the radio that has answered
         self.restore, self.unkeyed = [], 0  # menu items to set back; how often the radio denied that it transmits
         self.readings = 0  # how often the meters were read
         self.max_power = lambda: 1.0
@@ -187,13 +190,104 @@ class Rig(Device):
         name = (conf["maker"] + " " + conf["name"]).strip() if conf["model"] or not self.sim else "Yaesu FTDX10"
         self.state = {"status": status, "error": error, "sim": self.sim, "name": name, "caps": None,
                       "freq": 0, "band": "", "mode": "", "width": 0, "vfo": "A", "other": None, "split": False, "tx": "A", "rx": "", "ptt": False,
-                      "s": None, "meters": {}, "levels": {}, "funcs": {}, "watts": None, "watts_top": None, "rear": None}
+                      "s": None, "meters": {}, "levels": {}, "funcs": {}, "watts": None, "watts_top": None, "rear": None,
+                      "power": self._power()}
         self._power_of = None
         self._note()
 
     async def stop(self):
+        work, self._work = self._work, None
+        await end(work)  # it may be switching the radio on just now
+        self._turning = ""
+        await self._quit()
+
+    async def _quit(self):
         await super().stop()
         self.save_memory()
+
+    # -- switching the radio on and off ---------------------------------------
+
+    def _power(self):
+        """What the switch shows: can, whether EasyRIG has switched this radio on before (proven), and what is going on just now."""
+        conf = self.config["rig"]
+        if not (power.possible(conf) or self.sim):
+            return None
+        return {"proven": self.sim or self._proven(), "busy": self._turning}
+
+    def _proven(self):
+        try:
+            return (self.config.dir / "rig-power").read_text().strip() == "%(model)s %(port)s" % self.config["rig"]
+        except OSError:
+            return False
+
+    def _met(self):
+        """No answer is no surprise if this radio has answered before."""
+        conf = self.config["rig"]
+        return self._seen == (conf["model"], conf["port"], conf["baud"]) or self._proven()
+
+    async def _switch(self, on):
+        if self._turning:
+            return "busy_power"
+        if not self.state.get("power"):
+            return "invalid"
+        if on:
+            if self.state["status"] == "online":
+                return ""
+            self._turning = "on"
+        else:
+            if self.state["status"] != "online":
+                return "offline"
+            if self.state["ptt"] or self.keyed:
+                return "transmitting"
+            if self.locked():
+                return "tx_lent"
+            try:
+                if not self.sim:
+                    await self._link.ask("set_powerstat 0")
+            except (RigError, OSError, ConnectionError) as err:
+                log.info("switching off: %s", err)
+                if isinstance(err, RigError):
+                    return "refused"
+            self._turning = "off"
+        self._failed = False
+        self._put("power", self._power())
+        self._work = asyncio.ensure_future(self._turn(on))
+        return ""
+
+    async def _turn(self, on):
+        """In the background: it takes up to half a minute."""
+        conf, loop, gone = dict(self.config["rig"]), asyncio.get_running_loop(), []
+        try:
+            await self._quit()
+            self._reset("connecting")
+            if self.sim:
+                await asyncio.sleep(2)
+                self._off, good = not on, True
+            elif on:
+                baud = conf["baud"] or (await hamlib.model_caps(conf["model"]))["baud"]
+                try:
+                    good = await loop.run_in_executor(None, power.wake, conf, baud, lambda: bool(gone))
+                finally:
+                    gone.append(True)
+                if good:
+                    log.info("the radio has been switched on")
+                    try:
+                        (self.config.dir / "rig-power").write_text("%s %s\n" % (conf["model"], conf["port"]))
+                    except OSError as err:
+                        log.warning("%s", err)
+                    await asyncio.sleep(2)  # it is still starting
+            else:
+                good = True
+                await asyncio.sleep(3)
+            self._failed = not good
+        except asyncio.CancelledError:
+            raise  # whoever stops this goes on by himself
+        except Exception:
+            log.exception("switching")
+            self._failed = True
+        self._turning, self._work = "", None
+        self._reset("connecting")
+        self.start()
 
     def knows_ptt(self):
         """Some radios do not tell whether they transmit."""
@@ -208,6 +302,14 @@ class Rig(Device):
 
     async def _connect(self):
         conf = self.config["rig"]
+        if self._off:
+            raise NoDevice("off")
+        if not self.sim and self._met() and conf["model"] in power.YAESU and power.possible(conf):
+            # Asked quietly first: Hamlib would need a long time to find out that the radio is off.
+            check_port(conf["port"])
+            baud = conf["baud"] or (await hamlib.model_caps(conf["model"]))["baud"]
+            if not await asyncio.get_running_loop().run_in_executor(None, finder.knock, conf["port"], baud):
+                raise NoDevice("wake" if self._failed else "off")
         if self.sim:
             raw = hamlib.sim_radio(conf["model"] or FTDX10)["caps"]
             self._link = SimLink(web_caps(raw, conf["model"]))
@@ -491,6 +593,7 @@ class Rig(Device):
             await self._read_slow(kind, name)
         self._put("caps", self.caps)
         self._put("status", "online")
+        self._seen, self._failed = tuple(self.config["rig"][k] for k in ("model", "port", "baud")), False
         failures = 0
         while True:
             begun = time.monotonic()
@@ -666,6 +769,8 @@ class Rig(Device):
 
     async def command(self, msg):
         """Carry out one command from the page. Returns an error word or ''."""
+        if msg["cmd"] == "power":
+            return await self._switch(msg.get("value") is True)
         if self.state["status"] != "online" or not self._link:
             return "offline"
         if self.state["ptt"] and not (self.keyed and msg["cmd"] == "level" and msg.get("name") in ("MICGAIN", "COMP", "RFPOWER")) and not (self.keyed and msg["cmd"] == "rear") and not (self.keyed and msg["cmd"] == "func" and msg.get("name") == "MICEQ"):

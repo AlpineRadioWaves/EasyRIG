@@ -20,6 +20,7 @@ FTDX101 = {"ID": "0681", "FR": "01", "EX010111": "0", "EX010112": "0", "RF1": "9
 class FakeRadio:
     def __init__(self, **changes):
         self.values, self.heard, self.buffer = {**START, **changes}, [], b""
+        self.asleep, self.calls, self.needs = False, 0, 3  # switched off: so many PS1 wake it up
         self.master, slave = pty.openpty()
         tty.setraw(self.master)
         tty.setraw(slave)
@@ -41,6 +42,15 @@ class FakeRadio:
 
     def _answer(self, line):
         self.heard.append(line)
+        if self.asleep:  # hears only the call to wake up
+            self.calls += line == "PS1"
+            self.asleep = self.calls < self.needs
+            return
+        if line == "PS0":
+            self.asleep, self.calls = True, 0
+            return
+        if line == "PS1":
+            return
         if line in self.values:
             reply = line + self.values[line]
         elif line == "IF":

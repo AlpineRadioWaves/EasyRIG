@@ -167,6 +167,14 @@ function goodbye(why) {
   draw();
 }
 const logout = async () => { try { await api("POST", "logout"); } catch { /* already out */ } goodbye(); };
+/** Switch the radio off? If EasyRIG has never switched it on, it might stay off. */
+function offWindow() {
+  const box = h("dialog.panel.leavebox", { "aria-label": t("pwAsk"), onclose: () => box.remove() }, h("h2", null, t("pwAsk")), h("p" + (rig.power?.proven ? "" : ".error"), null, t(rig.power?.proven ? "pwBack" : "pwTry")),
+    h("div.leaving", null, h("button.b.halt", { type: "button", onclick: () => { box.close(); command({ cmd: "power", value: false }); } }, t("pwOff")), h("button.b", { type: "button", onclick: () => box.close() }, t("cancel"))));
+  document.body.append(box);
+  box.showModal();
+}
+
 /** An administrator can switch off the computer when he leaves. */
 async function leaveWindow(sure = false) { // sure: he has asked for switching off, otherwise he is only leaving
   if (document.querySelector(".leavebox")) return;
@@ -493,7 +501,20 @@ function draw() {
   if (tab === "webcam" && !webcam.cams.length) tab = "station"; // unplugged
   const pages = { station: stationPage, cw: morsePage, digital: digitalPage, psk: pskTab, rtty: rttyTab, sstv: sstvTab, cluster: clusterPage, log: logPage, awards: awardsTab, webcam: () => [h("main", null, rigPanel(), webcamPage({ h, t }, webcam.cams)), side()], weather: weatherPage, xota: xotaPage, winlink: mailPage, settings: settingsPage, about: aboutPage, guide: assistant };
   const status = h("span");
-  live.push(() => { status.textContent = `${rig.name || "Transceiver"} ${t("st_" + (rig.status || "connecting"))}`; });
+  live.push(() => {
+    const busy = rig.power?.busy;
+    status.textContent = `${rig.name || "Transceiver"} ${t(busy ? (busy === "on" ? "pwRising" : "pwFalling") : rig.error === "off" ? "st_off" : "st_" + (rig.status || "connecting"))}`;
+    status.title = rig.status === "offline" && rig.error && !busy ? t("r_" + rig.error) : "";
+  });
+  // Only for radios that EasyRIG can switch on again.
+  const main = h("input", { type: "checkbox", onchange: () => { const on = main.checked; main.checked = !on; if (on) command({ cmd: "power", value: true }); else offWindow(); } }), mains = h("label.row.mains", null, main);
+  live.push(() => {
+    mains.hidden = !rig.power;
+    main.checked = rig.status === "online" || rig.power?.busy === "on";
+    main.disabled = !!rig.power?.busy || rig.status === "connecting";
+    mains.title = t(rig.status === "online" ? "pwOff" : "pwOn");
+    main.setAttribute("aria-label", mains.title);
+  });
   const picker = languagePicker();
   // Club station: a user sees the rest of his time, the administrator who is at the station.
   const time = h("span.time", { role: "timer" });
@@ -510,7 +531,7 @@ function draw() {
   live.push(() => { lost.hidden = connected; });
   const top = h("header", null, h("div.brand", null, "Easy", h("span", null, "RIG")),
       h("nav", { hidden: tab === "guide" }, tabButtons()),
-      h("div.status", null, me.sim && h("span.tag", null, t("sim")), status, h("span.who", { title: `${t("inAs")} ${me.user}` }, h("span", null, `${t("inAs")} `), h("strong", null, me.user)), time, soundButton(), themeButton(), picker, out));
+      h("div.status", null, me.sim && h("span.tag", null, t("sim")), mains, status, h("span.who", { title: `${t("inAs")} ${me.user}` }, h("span", null, `${t("inAs")} `), h("strong", null, me.user)), time, soundButton(), themeButton(), picker, out));
   app.replaceChildren(top, lost,
     h("div.page", null, ...pages[tab]()), ...(tx.enabled && tab !== "guide" ? [transmitPanel()] : []));
   if (!app.querySelector(".send")) document.documentElement.style.setProperty("--send", "0px");

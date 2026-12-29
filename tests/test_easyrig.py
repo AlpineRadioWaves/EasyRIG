@@ -44,7 +44,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, backup, bands, camera, camera_worker, civ, club, cluster, cw, device, drafts, export, files, filters, finder, forms, fox, ft, ftx, hamlib, keyer, level, lookup, mail, mailbox, origin, packet, pactor, pat, places, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
+from easyrig import audio, auth, backup, bands, camera, camera_worker, civ, club, cluster, cw, device, drafts, export, files, filters, finder, forms, fox, ft, ftx, hamlib, keyer, level, lookup, mail, mailbox, origin, packet, pactor, pat, places, power, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import awards, lotw, tqsl_worker
 from easyrig import app as server
 from easyrig.app import Server
@@ -286,9 +286,11 @@ class SmallTest(Folder):
         """Whatever keys the transmitter goes through key() in rig.py, and only tx.py with its protections calls that."""
         for path in Path(rig.__file__).parent.glob("*.py"):
             text = path.read_text()
-            for word in ("send_morse", "send_voice", "TUNE", "set_powerstat"):
+            for word in ("send_morse", "send_voice", "TUNE"):
                 self.assertNotIn(word, text, path.name)
             self.assertEqual("set_ptt" in text, path.name == "rig.py", path.name)
+            self.assertEqual(re.findall(r"set_powerstat[^\")]*", text), ["set_powerstat 0"] if path.name == "rig.py" else [], path.name)  # on: only power.py, on demand
+            self.assertEqual("power.wake" in text, path.name == "rig.py", path.name)
             self.assertEqual("add=" in text or "marks=" in text or '"keyer.py"' in text, path.name == "cw.py", path.name)  # the key for telegraphy, and send() asks tx.py first
             if path.name not in ("tx.py", "rig.py"):
                 self.assertNotIn(".key(True", text, path.name)
@@ -6106,6 +6108,93 @@ class HamlibTest(unittest.IsolatedAsyncioTestCase):
             await radio.stop()
             fake.close()
             shutil.rmtree(folder, True)
+
+    async def test_ftdx10_power(self):
+        """Off and on again. While it is off nothing but EasyRIG's own command may wake it up."""
+        folder, fake = tempfile.mkdtemp(), FakeRadio()
+        config = Config(folder)
+        config["rig"] = {**config["rig"], "model": 1042, "maker": "Yaesu", "name": "FTDX10", "port": fake.port, "baud": 38400}
+        radio = rig.Rig(config)
+
+        async def wait(check, seconds=25):
+            until = time.monotonic() + seconds
+            while not check():
+                self.assertLess(time.monotonic(), until, (radio.state, fake.heard[-20:]))
+                await asyncio.sleep(0.05)
+        real = power.wake
+        with mock.patch.object(power, "inside", lambda port: True), mock.patch.object(power, "wake", lambda *a: real(*a, long=6, beat=0.2)), mock.patch.object(rig.Rig, "_pause", lambda self: 0.5):
+            radio._reset("offline")
+            radio.start()
+            try:
+                await wait(lambda: radio.state["status"] == "online")
+                self.assertEqual(radio.state["power"], {"proven": False, "busy": ""})
+                radio.state["ptt"] = True
+                self.assertEqual(await radio.command({"cmd": "power", "value": False}), "transmitting")
+                radio.state["ptt"] = False
+                radio.locked = lambda: True
+                self.assertEqual(await radio.command({"cmd": "power", "value": False}), "tx_lent")
+                radio.locked = lambda: False
+                self.assertEqual(await radio.command({"cmd": "power", "value": False}), "")
+                self.assertEqual((fake.asleep, radio.state["power"]["busy"]), (True, "off"))
+                self.assertEqual(await radio.command({"cmd": "power", "value": True}), "busy_power")
+                await wait(lambda: radio.state["error"] == "off")
+                fake.heard.clear()
+                await asyncio.sleep(2)
+                self.assertTrue(fake.heard)
+                self.assertEqual({line for line in fake.heard if line}, {"FA"})  # it is only asked
+                self.assertEqual(await radio.command({"cmd": "freq", "value": 7074000}), "offline")
+
+                self.assertEqual(await radio.command({"cmd": "power", "value": True}), "")
+                await wait(lambda: radio.state["status"] == "online")
+                self.assertEqual((fake.asleep, radio.state["power"]), (False, {"proven": True, "busy": ""}))
+                self.assertFalse([line for line in fake.heard if line.startswith("TX1")])
+                self.assertTrue(rig.Rig(config)._met())  # also after a restart of EasyRIG
+
+                fake.needs = 999  # no mains
+                await radio.command({"cmd": "power", "value": False})
+                await wait(lambda: radio.state["error"] == "off")
+                await radio.command({"cmd": "power", "value": True})
+                await wait(lambda: radio.state["error"] == "wake")
+                fake.asleep = False  # somebody presses the button at the radio
+                await wait(lambda: radio.state["status"] == "online")
+                fake.asleep = True
+                await wait(lambda: radio.state["error"] == "off")
+                await radio.command({"cmd": "power", "value": True})
+                await radio.stop()  # in the middle of it
+                self.assertEqual((radio._work, radio._turning, radio._task), (None, "", None))
+            finally:
+                await radio.stop()
+                fake.close()
+                shutil.rmtree(folder, True)
+
+    def test_power_possible(self):
+        with mock.patch.object(power.glob, "glob", lambda pattern: ["/dev/serial/by-id/usb-Silicon_Labs_CP2105_Dual_USB_to_UART_Bridge_Controller_01-if00-port0"]), \
+                mock.patch.object(power.os.path, "realpath", lambda path: "/dev/ttyUSB1" if "CP2105" in path else path):
+            for model, port, wanted in ((1040, "/dev/ttyUSB1", True), (1040, "/dev/ttyUSB0", False), (1040, "", False), (1040, "10.0.0.5:4532", False), (3073, "/dev/ttyUSB0", True), (2014, "/dev/ttyUSB1", False)):
+                self.assertEqual(power.possible({"model": model, "port": port}), wanted, (model, port))
+            self.assertFalse(power.possible({"model": 1040, "port": "/dev/serial/by-id/usb-Silicon_Labs_CP2105_Dual_USB_to_UART_Bridge_Controller_01-if01-port0"}))  # this one keys the transmitter
+
+    def test_wake_icom(self):
+        """An Icom needs a row of FE before the command, and answers with its frequency when it is on."""
+        master, slave = pty.openpty()
+        tty.setraw(slave)
+        heard = [b""]
+
+        def radio():
+            while True:
+                try:
+                    heard[0] += os.read(master, 4096)
+                    if heard[0].endswith(b"\xfe\xfe\x94\xe0\x03\xfd"):
+                        os.write(master, b"\xfe\xfe\xe0\x94\x03\x00\x00\x20\x14\x00\xfd")
+                except OSError:
+                    return
+        threading.Thread(target=radio, daemon=True).start()
+        try:
+            self.assertTrue(power.wake({"model": 3073, "port": os.ttyname(slave), "civ": ""}, 19200, long=5, beat=0.1))
+            self.assertTrue(heard[0].startswith(b"\xfe" * 25 + b"\xfe\xfe\x94\xe0\x18\x01\xfd"))
+        finally:
+            os.close(slave)
+            os.close(master)
 
     async def test_ftdx10_transmits(self):
         """Everything that ends a transmission, with the real rigctld and a radio in software."""

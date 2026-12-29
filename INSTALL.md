@@ -52,6 +52,8 @@ Plug everything in by USB and switch it on **before** the first login. An assist
 - MODE AM and MODE FM, if used: MOD SOURCE **REAR**, REAR SELECT **USB**. In SSB EasyRIG switches the source itself.
 - For the spectrum through the SCU-LAN10 nothing has to be set in the radio.
 
+**Switching the radio on and off:** the small switch in the top row does it for FTDX10, FTDX101, FT-710, FT-991, FT-891, IC-7300, IC-7610 and IC-9700 if they are connected with their own USB cable. The power supply has to stay on. Try it once while somebody is at the radio: switch it off, wait until "off" is shown, and switch it on again. That takes up to 40 seconds.
+
 #### Ultrabeam and SteppIR
 
 - **Ultrabeam, old controller:** normal 9-pin serial cable with all wires and a USB to RS-232 adapter, on the RS-232 socket for the radio or PC, not on the port for firmware upgrades. Adapter and cable must carry DTR (pin 4).
@@ -336,6 +338,8 @@ Alles **vor** der ersten Anmeldung per USB anstecken und einschalten. Ein Assist
 - RPTT SELECT bleibt in allen Betriebsarten auf **DAKY**, denn EasyRIG schaltet über CAT auf Senden. Mit RTS oder DTR könnte das Gerät schon beim Öffnen des Anschlusses senden.
 - MODE AM und MODE FM, falls verwendet: MOD SOURCE **REAR**, REAR SELECT **USB**. In SSB schaltet EasyRIG die Tonquelle selbst um.
 - Für das Spektrum über das SCU-LAN10 ist am Gerät nichts einzustellen.
+
+**Gerät ein- und ausschalten:** Der kleine Schalter in der obersten Zeile macht das bei FTDX10, FTDX101, FT-710, FT-991, FT-891, IC-7300, IC-7610 und IC-9700, wenn sie mit ihrem eigenen USB-Kabel verbunden sind. Das Netzteil muss eingeschaltet bleiben. Bitte einmal ausprobieren, solange jemand beim Gerät ist: ausschalten, warten, bis „ausgeschaltet“ dasteht, und wieder einschalten. Das dauert bis zu 40 Sekunden.
 
 #### Ultrabeam und SteppIR
 

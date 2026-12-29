@@ -4,58 +4,76 @@
     "date": "2026-12-29",
     "notes": {
       "de": [
-        "FT8: Rolle Fox für eigene DXpeditionen, bis zu fünf QSOs gleichzeitig, mit Anruferliste und automatischem Eintrag ins Log"
+        "FT8: Rolle Fox für eigene DXpeditionen, bis zu fünf QSOs gleichzeitig, mit Anruferliste und automatischem Eintrag ins Log",
+        "Transceiver aus der Ferne ein- und ausschalten, mit einem Schalter in der obersten Zeile (Yaesu und Icom mit USB-Kabel, wenn das Gerät es kann)"
       ],
       "en": [
-        "FT8: the role Fox for DXpeditions of your own, up to five QSOs at once, with a list of callers and automatic logging"
+        "FT8: the role Fox for DXpeditions of your own, up to five QSOs at once, with a list of callers and automatic logging",
+        "Switch the transceiver on and off remotely, with a switch in the top row (Yaesu and Icom with USB cable, if the radio is able to)"
       ],
       "fr": [
-        "FT8 : rôle Fox pour vos propres expéditions, jusqu’à cinq QSO à la fois, avec liste des appelants et log automatique"
+        "FT8 : rôle Fox pour vos propres expéditions, jusqu’à cinq QSO à la fois, avec liste des appelants et log automatique",
+        "Allumer et éteindre le transceiver à distance avec un interrupteur dans la ligne du haut (Yaesu et Icom avec câble USB, si la radio le permet)"
       ],
       "es": [
-        "FT8: papel Fox para expediciones propias, hasta cinco QSO a la vez, con lista de llamadas y registro automático"
+        "FT8: papel Fox para expediciones propias, hasta cinco QSO a la vez, con lista de llamadas y registro automático",
+        "Encender y apagar el transceptor a distancia con un interruptor en la línea superior (Yaesu e Icom con cable USB, si la radio lo permite)"
       ],
       "pt": [
-        "FT8: papel Fox para expedições próprias, até cinco QSOs ao mesmo tempo, com lista de chamadores e log automático"
+        "FT8: papel Fox para expedições próprias, até cinco QSOs ao mesmo tempo, com lista de chamadores e log automático",
+        "Ligar e desligar o transceptor à distância com um interruptor na linha superior (Yaesu e Icom com cabo USB, se o rádio o permitir)"
       ],
       "it": [
-        "FT8: ruolo Fox per le proprie spedizioni, fino a cinque QSO insieme, con elenco dei chiamanti e log automatico"
+        "FT8: ruolo Fox per le proprie spedizioni, fino a cinque QSO insieme, con elenco dei chiamanti e log automatico",
+        "Accendere e spegnere il ricetrasmettitore a distanza con un interruttore nella riga in alto (Yaesu e Icom con cavo USB, se la radio lo permette)"
       ],
       "nl": [
-        "FT8: rol Fox voor eigen expedities, tot vijf QSO’s tegelijk, met lijst van aanroepers en automatisch log"
+        "FT8: rol Fox voor eigen expedities, tot vijf QSO’s tegelijk, met lijst van aanroepers en automatisch log",
+        "Transceiver op afstand in- en uitschakelen met een schakelaar in de bovenste regel (Yaesu en Icom met USB-kabel, als het apparaat dat kan)"
       ],
       "da": [
-        "FT8: rollen Fox til egne DXpeditioner, op til fem QSO’er på én gang, med liste over kaldende og automatisk log"
+        "FT8: rollen Fox til egne DXpeditioner, op til fem QSO’er på én gang, med liste over kaldende og automatisk log",
+        "Tænd og sluk transceiveren på afstand med en kontakt i øverste linje (Yaesu og Icom med USB-kabel, hvis radioen kan)"
       ],
       "sv": [
-        "FT8: rollen Fox för egna DXpeditioner, upp till fem QSO:n samtidigt, med lista över anropare och automatisk logg"
+        "FT8: rollen Fox för egna DXpeditioner, upp till fem QSO:n samtidigt, med lista över anropare och automatisk logg",
+        "Slå på och stäng av transceivern på distans med en brytare i översta raden (Yaesu och Icom med USB-kabel, om radion klarar det)"
       ],
       "nb": [
-        "FT8: rollen Fox for egne DXpedisjoner, opptil fem QSO-er samtidig, med anroperliste og automatisk logg"
+        "FT8: rollen Fox for egne DXpedisjoner, opptil fem QSO-er samtidig, med anroperliste og automatisk logg",
+        "Slå transceiveren på og av på avstand med en bryter i øverste linje (Yaesu og Icom med USB-kabel, hvis radioen kan det)"
       ],
       "cs": [
-        "FT8: role Fox pro vlastní expedice, až pět QSO najednou, se seznamem volajících a automatickým zápisem do deníku"
+        "FT8: role Fox pro vlastní expedice, až pět QSO najednou, se seznamem volajících a automatickým zápisem do deníku",
+        "Zapnutí a vypnutí transceiveru na dálku přepínačem v horním řádku (Yaesu a Icom s USB kabelem, pokud to rádio umí)"
       ],
       "pl": [
-        "FT8: rola Fox dla własnych wypraw, do pięciu QSO naraz, z listą wołających i automatycznym zapisem do dziennika"
+        "FT8: rola Fox dla własnych wypraw, do pięciu QSO naraz, z listą wołających i automatycznym zapisem do dziennika",
+        "Zdalne włączanie i wyłączanie transceivera przełącznikiem w górnym wierszu (Yaesu i Icom z kablem USB, jeśli radio to potrafi)"
       ],
       "hr": [
-        "FT8: uloga Fox za vlastite ekspedicije, do pet QSO-a istodobno, s popisom pozivatelja i automatskim upisom u dnevnik"
+        "FT8: uloga Fox za vlastite ekspedicije, do pet QSO-a istodobno, s popisom pozivatelja i automatskim upisom u dnevnik",
+        "Uključivanje i isključivanje primopredajnika na daljinu prekidačem u gornjem retku (Yaesu i Icom s USB kabelom, ako radio to može)"
       ],
       "hu": [
-        "FT8: Fox szerep saját expedíciókhoz, egyszerre akár öt QSO, a hívók listájával és automatikus naplózással"
+        "FT8: Fox szerep saját expedíciókhoz, egyszerre akár öt QSO, a hívók listájával és automatikus naplózással",
+        "Az adóvevő távoli be- és kikapcsolása a felső sorban lévő kapcsolóval (Yaesu és Icom USB-kábellel, ha a rádió tudja)"
       ],
       "ru": [
-        "FT8: роль Fox для собственных экспедиций, до пяти QSO одновременно, со списком вызывающих и автоматической записью в журнал"
+        "FT8: роль Fox для собственных экспедиций, до пяти QSO одновременно, со списком вызывающих и автоматической записью в журнал",
+        "Удалённое включение и выключение трансивера переключателем в верхней строке (Yaesu и Icom с кабелем USB, если трансивер это умеет)"
       ],
       "zh": [
-        "FT8：Fox 角色，用于自己的 DX 远征，最多同时 5 个 QSO，带呼叫者列表并自动记录日志"
+        "FT8：Fox 角色，用于自己的 DX 远征，最多同时 5 个 QSO，带呼叫者列表并自动记录日志",
+        "通过顶部一行的开关远程打开和关闭电台（使用 USB 线的 Yaesu 和 Icom，需电台支持）"
       ],
       "ja": [
-        "FT8：自分の DX ペディション用の Fox。最大 5 局と同時に交信、呼んでいる局の一覧と自動ログ付き"
+        "FT8：自分の DX ペディション用の Fox。最大 5 局と同時に交信、呼んでいる局の一覧と自動ログ付き",
+        "最上段のスイッチで無線機の電源を遠隔で入り切り（USB 接続の Yaesu と Icom、対応機種のみ）"
       ],
       "ko": [
-        "FT8: 자체 DX 페디션용 Fox 역할, 최대 5개 QSO 동시 진행, 호출국 목록과 자동 로그"
+        "FT8: 자체 DX 페디션용 Fox 역할, 최대 5개 QSO 동시 진행, 호출국 목록과 자동 로그",
+        "맨 윗줄의 스위치로 송수신기를 원격으로 켜고 끄기(USB로 연결된 Yaesu와 Icom, 지원 기종만)"
       ]
     }
   },

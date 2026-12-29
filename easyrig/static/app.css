@@ -1074,3 +1074,4 @@ dialog.panel.stask { width: min(460px, calc(100vw - 24px)); }
 .foxset input[type=number] { width: 90px; }
 .foxside .x { min-width: 28px; min-height: 24px; padding: 0; border: 0; background: none; color: var(--bad); font-size: 18px; line-height: 1; cursor: pointer; }
 .foxset > label:not(.row) { display: grid; gap: 4px; }
+.mains { margin: 0; min-height: 0; }
