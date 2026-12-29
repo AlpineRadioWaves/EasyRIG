@@ -161,7 +161,7 @@ function goodbye(why) {
 }
 const logout = async () => { try { await api("POST", "logout"); } catch { /* already out */ } goodbye(); };
 /** An administrator can switch off the computer when he leaves. */
-async function leaveWindow() {
+async function leaveWindow(sure = false) { // sure: he has asked for switching off, otherwise he is only leaving
   if (document.querySelector(".leavebox")) return;
   const error = h("p.error.note", { role: "alert" }), warn = h("div.stack.close"), buttons = h("div.leaving");
   const off = h("button.b.halt", { type: "button", onclick: async () => {
@@ -172,8 +172,9 @@ async function leaveWindow() {
     await logout();
     app.replaceChildren(h("section.panel.farewell", null, h("div.brand", null, "Easy", h("span", null, "RIG")), h("p", null, t("sysOffOk")), h("p.quiet", null, t("sysOffN"))));
   } }, t("lvOff"));
-  const box = h("dialog.panel.leavebox", { "aria-label": t("logout"), onclose: () => box.remove() }, h("h2", null, t("logout")), buttons, warn, h("p.quiet", null, t("sysOffN")), error);
-  buttons.append(h("button.b.main", { type: "button", onclick: () => { box.close(); logout(); } }, t("lvOnly")), off, h("button.b", { type: "button", onclick: () => box.close() }, t("cancel")));
+  const box = h("dialog.panel.leavebox", { "aria-label": t(sure ? "sysOff" : "logout"), onclose: () => box.remove() }, h("h2", null, t(sure ? "sysOff" : "logout")), buttons, warn, h("p.quiet", null, t("sysOffN")), error);
+  if (!sure) buttons.append(h("button.b.main", { type: "button", onclick: () => { box.close(); logout(); } }, t("lvOnly")));
+  buttons.append(off, h("button.b", { type: "button", onclick: () => box.close() }, t("cancel")));
   document.body.append(box);
   box.showModal();
   const { others, local } = await api("GET", "leave").catch(() => ({ others: [], local: true }));
@@ -414,7 +415,9 @@ function draw() {
     time.textContent = [who, left === null ? "" : `${t("left")} ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")}`].filter(Boolean).join(", ");
     time.classList.toggle("soon", left !== null && left < 300);
   });
-  const out = h("button.b", { type: "button", onclick: () => (me.leave ? leaveWindow() : logout()) }, t("logout"));
+  const small = (name, onclick, ...paths) => h("button.b.theme", { type: "button", title: name, "aria-label": name, onclick }, g("svg", { viewBox: "0 0 24 24", width: 20, height: 20, fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, ...paths.map((d) => g("path", { d }))));
+  const out = [small(t("logout"), logout, "M10 4H5v16h5", "M9.500 12H20.500", "M16 7.500l4.500 4.500L16 16.500")];
+  if (me.leave) { out.push(small(t("sysOff"), () => leaveWindow(true), "M12 3v9", "M7 6.300a8 8 0 1 0 10 0")); out[1].classList.add("off"); } // only an administrator, and only where it is possible
   const lost = h("div.banner", { role: "alert" }, t("lost"));
   live.push(() => { lost.hidden = connected; });
   const top = h("header", null, h("div.brand", null, "Easy", h("span", null, "RIG")),

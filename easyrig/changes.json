@@ -1,5 +1,65 @@
 [
   {
+    "version": "0.48.1",
+    "date": "2026-12-29",
+    "notes": {
+      "de": [
+        "Rechts oben zwei Symbole statt „Abmelden“: abmelden und, nur für Admins, den Computer herunterfahren"
+      ],
+      "en": [
+        "Two symbols in the upper right corner instead of “Log out”: log out and, only for administrators, power off the computer"
+      ],
+      "fr": [
+        "En haut à droite, deux symboles au lieu de « Se déconnecter » : se déconnecter et, pour les administrateurs seulement, éteindre l’ordinateur"
+      ],
+      "es": [
+        "Arriba a la derecha dos símbolos en lugar de «Cerrar sesión»: cerrar sesión y, solo para administradores, apagar el ordenador"
+      ],
+      "pt": [
+        "Em cima à direita, dois símbolos em vez de «Terminar sessão»: terminar sessão e, só para administradores, desligar o computador"
+      ],
+      "it": [
+        "In alto a destra due simboli al posto di «Esci»: uscire e, solo per gli amministratori, spegnere il computer"
+      ],
+      "nl": [
+        "Rechtsboven twee symbolen in plaats van ‘Afmelden’: afmelden en, alleen voor beheerders, de computer uitschakelen"
+      ],
+      "da": [
+        "Øverst til højre to symboler i stedet for »Log ud«: log ud og, kun for administratorer, sluk computeren"
+      ],
+      "sv": [
+        "Uppe till höger två symboler i stället för ”Logga ut”: logga ut och, bara för administratörer, stänga av datorn"
+      ],
+      "nb": [
+        "Øverst til høyre to symboler i stedet for «Logg ut»: logg ut og, bare for administratorer, slå av datamaskinen"
+      ],
+      "cs": [
+        "Vpravo nahoře dva symboly místo „Odhlásit“: odhlásit a, jen pro správce, vypnout počítač"
+      ],
+      "pl": [
+        "W prawym górnym rogu dwa symbole zamiast „Wyloguj”: wyloguj oraz, tylko dla administratorów, wyłącz komputer"
+      ],
+      "hr": [
+        "Gore desno dva simbola umjesto „Odjava“: odjava i, samo za administratore, isključivanje računala"
+      ],
+      "hu": [
+        "Jobb felül két jel a „Kijelentkezés” helyett: kijelentkezés és, csak rendszergazdáknak, a számítógép leállítása"
+      ],
+      "ru": [
+        "Справа вверху два значка вместо «Выйти»: выход и, только для администраторов, выключение компьютера"
+      ],
+      "zh": [
+        "右上角以两个图标代替“退出登录”：退出登录，以及仅限管理员的关闭计算机"
+      ],
+      "ja": [
+        "右上の「ログアウト」を 2 つのアイコンに変更：ログアウトと、管理者のみのシャットダウン"
+      ],
+      "ko": [
+        "오른쪽 위의 ‘로그아웃’ 대신 아이콘 두 개: 로그아웃과, 관리자만 쓸 수 있는 컴퓨터 끄기"
+      ]
+    }
+  },
+  {
     "version": "0.48.0",
     "date": "2026-12-29",
     "notes": {
