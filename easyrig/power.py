@@ -7,7 +7,9 @@ means: call until it does. Nothing here transmits.
 import glob
 import os
 import re
+import fcntl
 import select
+import struct
 import termios
 import time
 import tty
@@ -16,7 +18,7 @@ import tty
 YAESU = {1035, 1036, 1040, 1042, 1044, 1049}  # FT-991, FT-891, FTDX101D, FTDX10, FTDX101MP, FT-710
 ICOM = {3073: 0x94, 3094: 0xB6, 3078: 0x98, 3081: 0xA2}  # IC-7300, IC-7300MK2, IC-7610, IC-9700 with their usual address
 WAKING = {4800: 7, 9600: 13, 19200: 25, 38400: 50, 57600: 75, 115200: 150}  # so many bytes an Icom needs to wake up
-LONG = 40  # seconds
+LONG = 20  # seconds
 BEAT = 1.2  # Yaesu: the command counts if it comes once more after one second and before two
 
 
@@ -43,6 +45,10 @@ def _open(port, baud):
         mode[4] = mode[5] = getattr(termios, "B%d" % baud)
         termios.tcsetattr(line, termios.TCSANOW, mode)
         termios.tcflush(line, termios.TCIOFLUSH)
+        try:  # with CAT RTS switched on a Yaesu only answers while this line is active
+            fcntl.ioctl(line, termios.TIOCMBIS, struct.pack("I", termios.TIOCM_RTS | termios.TIOCM_DTR))
+        except OSError:
+            pass  # not a real port
     except BaseException:
         os.close(line)
         raise
@@ -63,7 +69,7 @@ def _listen(line, seconds, wanted):
 
 
 def wake(conf, baud, stop=lambda: False, long=LONG, beat=BEAT):
-    """Blocks until the radio answers. False if it does not. The port may vanish for a moment while the radio starts."""
+    """Blocks until the radio answers. False if no answer was heard, it may be on all the same. The port may vanish for a moment while the radio starts."""
     until, turn, yaesu = time.monotonic() + long, 0, conf["model"] in YAESU
     address = int(conf.get("civ") or "0", 0) or ICOM.get(conf["model"], 0)
     head = b"\xfe\xfe" + bytes([address, 0xE0])

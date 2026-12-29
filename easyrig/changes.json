@@ -1,5 +1,65 @@
 [
   {
+    "version": "0.56.1",
+    "date": "2026-12-29",
+    "notes": {
+      "de": [
+        "Nach dem Einschalten aus der Ferne verbindet sich EasyRIG wieder mit dem Transceiver"
+      ],
+      "en": [
+        "After switching it on remotely EasyRIG connects to the transceiver again"
+      ],
+      "fr": [
+        "Après l’allumage à distance, EasyRIG se reconnecte au transceiver"
+      ],
+      "es": [
+        "Tras el encendido a distancia, EasyRIG vuelve a conectarse al transceptor"
+      ],
+      "pt": [
+        "Depois de ligar à distância, o EasyRIG volta a conectar-se ao transceptor"
+      ],
+      "it": [
+        "Dopo l’accensione a distanza EasyRIG si ricollega al ricetrasmettitore"
+      ],
+      "nl": [
+        "Na inschakelen op afstand maakt EasyRIG weer verbinding met de transceiver"
+      ],
+      "da": [
+        "Efter fjerntænding forbinder EasyRIG igen til transceiveren"
+      ],
+      "sv": [
+        "Efter påslag på distans ansluter EasyRIG till transceivern igen"
+      ],
+      "nb": [
+        "Etter fjernstyrt påslag kobler EasyRIG seg til transceiveren igjen"
+      ],
+      "cs": [
+        "Po zapnutí na dálku se EasyRIG k transceiveru znovu připojí"
+      ],
+      "pl": [
+        "Po zdalnym włączeniu EasyRIG ponownie łączy się z transceiverem"
+      ],
+      "hr": [
+        "Nakon uključivanja na daljinu EasyRIG se ponovno povezuje s primopredajnikom"
+      ],
+      "hu": [
+        "Távoli bekapcsolás után az EasyRIG újra kapcsolódik az adóvevőhöz"
+      ],
+      "ru": [
+        "После удалённого включения EasyRIG снова соединяется с трансивером"
+      ],
+      "zh": [
+        "远程打开后，EasyRIG 会重新连接电台"
+      ],
+      "ja": [
+        "遠隔で電源を入れた後、EasyRIG が無線機に再接続するようになりました"
+      ],
+      "ko": [
+        "원격으로 켠 뒤 EasyRIG가 송수신기에 다시 연결됩니다"
+      ]
+    }
+  },
+  {
     "version": "0.56.0",
     "date": "2026-12-29",
     "notes": {

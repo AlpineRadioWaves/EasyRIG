@@ -6122,7 +6122,7 @@ class HamlibTest(unittest.IsolatedAsyncioTestCase):
                 self.assertLess(time.monotonic(), until, (radio.state, fake.heard[-20:]))
                 await asyncio.sleep(0.05)
         real = power.wake
-        with mock.patch.object(power, "inside", lambda port: True), mock.patch.object(power, "wake", lambda *a: real(*a, long=6, beat=0.2)), mock.patch.object(rig.Rig, "_pause", lambda self: 0.5):
+        with mock.patch.object(power, "inside", lambda port: True), mock.patch.object(power, "wake", lambda *a: real(*a, long=6, beat=0.2)), mock.patch.object(rig.Rig, "_pause", lambda self: 0.5), mock.patch.object(rig, "HOPE", 12):
             radio._reset("offline")
             radio.start()
             try:
@@ -6139,9 +6139,10 @@ class HamlibTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(await radio.command({"cmd": "power", "value": True}), "busy_power")
                 await wait(lambda: radio.state["error"] == "off")
                 fake.heard.clear()
-                await asyncio.sleep(2)
+                await asyncio.sleep(14)
                 self.assertTrue(fake.heard)
-                self.assertEqual({line for line in fake.heard if line}, {"FA"})  # it is only asked
+                self.assertFalse([line for line in fake.heard if line.startswith(("PS1", "TX1"))], fake.heard)  # it is only asked
+                self.assertEqual((fake.asleep, radio.state["status"], radio.state["error"]), (True, "offline", "off"))
                 self.assertEqual(await radio.command({"cmd": "freq", "value": 7074000}), "offline")
 
                 self.assertEqual(await radio.command({"cmd": "power", "value": True}), "")
@@ -6150,15 +6151,23 @@ class HamlibTest(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse([line for line in fake.heard if line.startswith("TX1")])
                 self.assertTrue(rig.Rig(config)._met())  # also after a restart of EasyRIG
 
+                # The answer to our own simple question does not get through, as with an FTDX101D: Hamlib connects all the same.
+                fake.needs = 3
+                await radio.command({"cmd": "power", "value": False})
+                await wait(lambda: radio.state["error"] == "off")
+                with mock.patch.object(power, "_listen", lambda line, seconds, wanted: time.sleep(seconds)):
+                    await radio.command({"cmd": "power", "value": True})
+                    await wait(lambda: radio.state["status"] == "online", 40)
+
                 fake.needs = 999  # no mains
                 await radio.command({"cmd": "power", "value": False})
                 await wait(lambda: radio.state["error"] == "off")
                 await radio.command({"cmd": "power", "value": True})
-                await wait(lambda: radio.state["error"] == "wake")
+                await wait(lambda: radio.state["error"] == "wake", 45)
                 fake.asleep = False  # somebody presses the button at the radio
-                await wait(lambda: radio.state["status"] == "online")
+                await wait(lambda: radio.state["status"] == "online", 60)
                 fake.asleep = True
-                await wait(lambda: radio.state["error"] == "off")
+                await wait(lambda: radio.state["error"] == "off", 60)
                 await radio.command({"cmd": "power", "value": True})
                 await radio.stop()  # in the middle of it
                 self.assertEqual((radio._work, radio._turning, radio._task), (None, "", None))

@@ -503,7 +503,7 @@ function draw() {
   const status = h("span");
   live.push(() => {
     const busy = rig.power?.busy;
-    status.textContent = `${rig.name || "Transceiver"} ${t(busy ? (busy === "on" ? "pwRising" : "pwFalling") : rig.error === "off" ? "st_off" : "st_" + (rig.status || "connecting"))}`;
+    status.textContent = `${rig.name || "Transceiver"} ${t(busy ? (busy === "on" ? "pwRising" : "pwFalling") : ["off", "wake"].includes(rig.error) ? "st_off" : "st_" + (rig.status || "connecting"))}`;
     status.title = rig.status === "offline" && rig.error && !busy ? t("r_" + rig.error) : "";
   });
   // Only for radios that EasyRIG can switch on again.
