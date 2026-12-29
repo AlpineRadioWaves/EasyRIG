@@ -6,6 +6,7 @@ On top of that sending ends when nobody has a page open or nobody has touched an
 
 import array
 import asyncio
+import json
 import logging
 import math
 import random
@@ -14,7 +15,7 @@ import shutil
 import tempfile
 import time
 
-from . import ftx
+from . import files, ftx
 from .bands import band_of
 from .countries import country
 from .level import AutoLevel
@@ -88,7 +89,25 @@ class Digital:
         self.state.update(values)
         self.changed.set()
 
+    def _keep(self, ask):
+        """The question whether to log survives a power failure."""
+        path = self.config.dir / "ft-ask.json"
+        try:
+            if ask:
+                files.write(path, json.dumps(ask))
+            else:
+                path.unlink(missing_ok=True)
+        except OSError as err:
+            log.warning("ft: %s", err)
+
     def start(self):
+        try:
+            ask = json.loads((self.config.dir / "ft-ask.json").read_text())
+            if all(isinstance(ask[k], str) for k in ("call", "locator", "mode", "band", "rst_sent", "rst_rcvd", "user")) and time.time() - int(ask["began"]) < 86400:
+                self._number = int(ask["id"])
+                self._put(ask={**ask, "freq": int(ask["freq"])})
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
         self._tasks = [asyncio.ensure_future(self._periods())]
 
     async def stop(self):
@@ -275,6 +294,7 @@ class Digital:
             self._ask(user)
         else:
             self._put(ask=None)
+            self._keep(None)
 
     async def _do_tune(self, value, user):
         if not value or self.state["tune"]:
@@ -462,6 +482,7 @@ class Digital:
         self._number += 1
         self._put(ask={"id": self._number, "call": s["his"], "locator": s["his_grid"], "mode": s["mode"], "freq": self.rig.tx_freq() + s["tx_hz"], "band": band_of(self.rig.tx_freq()),
                        "rst_sent": s["report"], "rst_rcvd": s["got"], "began": int(self._began or time.time()), "user": user})
+        self._keep(self.state["ask"])
 
     # -- sending ------------------------------------------------------------------
 

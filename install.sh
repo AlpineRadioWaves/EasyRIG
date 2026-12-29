@@ -25,6 +25,7 @@ UPDATER=/etc/systemd/system/easyrig-update
 POWER=/etc/systemd/system/easyrig-power@
 TASK=/etc/systemd/system/easyrig-system@
 TERMINAL=/etc/systemd/system/easyrig-terminal
+STICK=/etc/systemd/system/easyrig-stick
 TOKEN=/etc/easyrig.token
 STATE=/run/easyrig-update
 RULES=/etc/udev/rules.d/60-easyrig.rules
@@ -384,6 +385,35 @@ Type=oneshot
 ExecStart=/bin/bash $BASE/install.sh --system-%i
 EOF
 
+  # The daily copy goes to a USB stick too, if there is one. Only this program may mount it, and only for a moment.
+  cat >$STICK.path <<EOF
+[Unit]
+Description=Waits until EasyRIG has a copy for the USB stick
+
+[Path]
+PathExists=/run/easyrig/stick
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  cat >$STICK.service <<EOF
+[Unit]
+Description=EasyRIG: copy settings and logbooks to a USB stick
+
+[Service]
+Type=oneshot
+ExecStartPre=/bin/rm -f /run/easyrig/stick
+ExecStartPre=/bin/mkdir -p $STATE
+ExecStart=/usr/bin/python3 -I $BASE/app/easyrig/stick.py $DATA/backup/stick $STATE/stick
+TimeoutStartSec=30min
+PrivateMounts=yes
+ProtectSystem=strict
+ReadWritePaths=/run
+ProtectHome=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes
+EOF
+
   # The terminal: only EasyRIG may connect, and then the login of this system asks for name and password.
   cat >$TERMINAL.socket <<EOF
 [Unit]
@@ -450,7 +480,7 @@ start_app() {
   mv $BASE/app.new $BASE/app
   systemctl daemon-reload
   systemctl enable -q easyrig
-  systemctl enable -q --now easyrig-update.path easyrig-power@reboot.path easyrig-power@poweroff.path easyrig-system@refresh.path easyrig-system@upgrade.path easyrig-terminal.socket
+  systemctl enable -q --now easyrig-update.path easyrig-power@reboot.path easyrig-power@poweroff.path easyrig-system@refresh.path easyrig-system@upgrade.path easyrig-stick.path easyrig-terminal.socket
   systemctl restart easyrig
   if ! wait_ready; then
     journalctl -u easyrig -n 20 --no-pager || true
@@ -552,8 +582,8 @@ reset_password() {
 }
 
 uninstall() {
-  systemctl disable --now easyrig-update.path easyrig-power@reboot.path easyrig-power@poweroff.path easyrig-system@refresh.path easyrig-system@upgrade.path easyrig-terminal.socket easyrig 2>/dev/null || true
-  rm -rf $BASE $UNIT $UPDATER.path $UPDATER.service "${POWER}.path" "${POWER}.service" "${TASK}.path" "${TASK}.service" $TERMINAL.socket "$TERMINAL@.service" $RULES $STATE /etc/modprobe.d/easyrig-sdrplay.conf
+  systemctl disable --now easyrig-update.path easyrig-power@reboot.path easyrig-power@poweroff.path easyrig-system@refresh.path easyrig-system@upgrade.path easyrig-stick.path easyrig-terminal.socket easyrig 2>/dev/null || true
+  rm -rf $BASE $UNIT $UPDATER.path $UPDATER.service "${POWER}.path" "${POWER}.service" "${TASK}.path" "${TASK}.service" $STICK.path $STICK.service $TERMINAL.socket "$TERMINAL@.service" $RULES $STATE /etc/modprobe.d/easyrig-sdrplay.conf
   systemctl daemon-reload
   if [ "$1" = yes ]; then
     rm -rf $DATA $CONF $TOKEN

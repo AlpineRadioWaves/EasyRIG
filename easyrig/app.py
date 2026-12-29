@@ -23,7 +23,7 @@ from .lookup import SERVICES, Lookup
 from .origin import Origins
 from .logbook import Logbook, LogError
 from .mailbox import MailError
-from . import club, cluster, cw, eq, export, filters, finder, forms, places, reach, restore, psk, rtty, mail, packet, pactor, pat, rotor, sdr, sets, tx, ultrabeam, vara, winlink
+from . import backup, club, cluster, cw, drafts, eq, export, filters, finder, forms, places, reach, restore, psk, rtty, mail, packet, pactor, pat, rotor, sdr, sets, tx, ultrabeam, vara, winlink
 from .rig import Rig, check_settings
 from .tasks import end
 from .system import System, characters, size
@@ -37,8 +37,8 @@ log = logging.getLogger("easyrig")
 STATIC = Path(__file__).parent / "static"
 OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset", "/api/busy"}
 # All that the users of a club station may do, everything else is for the administrator.
-FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/mic|/api/(spots|lines|worked|weather|sun/\w+(/film)?|xota|settings|rtty|psk|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
-                       r"|POST /api/(guided|spot|psk/sound|log|log/import|log/\d+/send|password|winlink/\w+)|PUT /api/(operator|targets|services|cw|eq|filters/(dx|ota)|rtty|psk|log/\d+)|DELETE /api/log/\d+")
+FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/mic|/api/(spots|lines|worked|weather|sun/\w+(/film)?|xota|settings|rtty|psk|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|draft|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
+                       r"|POST /api/(guided|spot|psk/sound|log|log/import|log/\d+/send|password|winlink/\w+)|PUT /api/(operator|targets|services|cw|eq|filters/(dx|ota)|draft/(qso|mail)|rtty|psk|log/\d+)|DELETE /api/log/\d+")
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; connect-src 'self' wss:; img-src 'self' data:; "
                                "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
@@ -100,6 +100,8 @@ class Server:
         self.config, self.sim = Config(data_dir), sim
         self.https_port, self.http_port = https_port, http_port
         self.log, self.certs = Logbook(data_dir), Certificates(data_dir)
+        self._rescued("", self.config, self.log)
+        self._copying, self._copy_error = asyncio.Lock(), ""
         self.rig, self.audio = Rig(self.config, sim), audio.AudioHub(sim)
         self.rotor = rotor.Rotor(self.config, sim, self.rig.changed)
         self.antenna = self.sdr = self.tx = self.cluster = self.cw = None  # need the running loop
@@ -181,6 +183,12 @@ class Server:
         r.add_put("/api/eq", self.put_eq)
         r.add_get("/api/filters", self.get_filters)
         r.add_put("/api/filters/{kind}", self.put_filters)
+        r.add_get("/api/draft", self.get_draft)
+        r.add_put("/api/draft/{kind}", self.put_draft)
+        r.add_get("/api/backup", self.get_backup)
+        r.add_post("/api/backup", self.post_backup)
+        r.add_put("/api/backup", self.put_backup)
+        r.add_post("/api/rescued", self.read_rescued)
         r.add_get("/api/leave", self.get_leave)
         r.add_put("/api/leave", self.put_leave)
         r.add_put("/api/cluster", self.put_cluster)
@@ -272,7 +280,7 @@ class Server:
         self._members_lock = asyncio.Lock()
         await self._sync_members()
         await self.origins.refresh()
-        self._tasks = [asyncio.ensure_future(t) for t in (self._watch_networks(), self._broadcast(), self._housekeeping(), self._announce(), self.uploader.run(), self._clock())]
+        self._tasks = [asyncio.ensure_future(t) for t in (self._watch_networks(), self._broadcast(), self._housekeeping(), self._announce(), self.uploader.run(), self._clock(), self._backups())]
         try:
             await self.done.wait()
         finally:
@@ -463,8 +471,10 @@ class Server:
             for name in wanted:
                 if name not in self.members:
                     self.members[name] = club.Member(self.config, name, self.sim, self)
+                    self._rescued(name, self.members[name].config, self.members[name].log)
             if self.config["club"]["on"] and not self.club_book:
                 self.club_book = club.Member(self.config, None, self.sim, self)
+                self._rescued("club", self.club_book.config, self.club_book.log)
             elif self.club_book and not self.config["club"]["on"]:
                 old, self.club_book = self.club_book, None
                 await old.close()
@@ -726,6 +736,8 @@ class Server:
             answer.update(station=(self if user == auth.ADMIN else self.members[user]).config["station"], user=user, admin=admin,
                           guide=not (self if user == auth.ADMIN else self.members[user]).config["guided"],
                           targets=(self if user == auth.ADMIN else self.members[user]).config["targets"])
+            if admin and self.config["rescued"]:
+                answer["rescued"] = self.config["rescued"]
             if admin and self.system.requests:  # can be switched off from here
                 answer["leave"] = self.config["leave"]
             own = answer["station"]["call"]
@@ -1144,6 +1156,86 @@ class Server:
         mine.config["filters"] = {**mine.config["filters"], kind: found}
         mine.config.save()
         return web.json_response(found)
+
+    async def get_draft(self, request):
+        return web.json_response(drafts.Drafts(self._mine(request).config.dir).load())
+
+    async def put_draft(self, request):
+        """Comes about once a second while somebody is writing."""
+        kind = request.match_info["kind"]
+        if kind not in ("qso", "mail"):
+            return problem("invalid")
+        try:
+            entry = drafts.check(kind, await request.json())
+        except (ValueError, TypeError, AttributeError):
+            return problem("invalid")
+        await self._hash(drafts.Drafts(self._mine(request).config.dir).save, kind, entry)
+        return web.json_response({})
+
+    # -- backups ----------------------------------------------------------
+
+    def _rescued(self, name, config, log_):
+        """Remember what was damaged until an administrator has read it."""
+        found = [{"what": what, "name": name, "day": day} for what, day in (("settings", config.rescued), ("log", log_.rescued)) if day is not None]
+        if found:
+            self.config["rescued"] = [*self.config["rescued"], *found][-20:]
+            self.config.save()
+
+    def _quiet(self):
+        return not self.rig.state["ptt"] and not any(w and w.busy() for w in [self.winlink, *(m.winlink for m in self.members.values())])
+
+    async def _backups(self):
+        """Every day once. Not right after the start: a Raspberry Pi does not know the time before it is in the network."""
+        await asyncio.sleep(300)
+        while True:
+            pause = 60
+            if self._quiet() and time.strftime("%Y-%m-%d") not in backup.days(self.config.dir):
+                await self._backup()
+                pause = 3600 if self._copy_error else 60
+            await asyncio.sleep(pause)
+
+    async def _backup(self):
+        async with self._copying:
+            root, self._copy_error = self.config.dir, ""
+            try:
+                await self._hash(backup.make, root)
+                if self.config["backup"]["stick"] and self.system.requests:
+                    logs = [("station", root / "logbook.sqlite3", self.config["station"]), *((c["station"]["call"] or name, c.dir / "logbook.sqlite3", c["station"]) for name, c in
+                            [*((n, m.config) for n, m in self.members.items()), *([("club", self.club_book.config)] if self.club_book else [])])]
+                    await self._hash(backup.prepare, root, export.collect(self.config), logs)
+                    (self.system.requests / "stick").touch()
+            except (backup.BackupError, OSError, ValueError) as err:
+                self._copy_error = str(err) if isinstance(err, backup.BackupError) else "bk_failed"
+                log.error("backup: %s", err)
+
+    def _backup_info(self):
+        days = backup.days(self.config.dir)
+        try:
+            when = int((self.config.dir / backup.FOLDER / days[0]).stat().st_ctime) if days else 0
+        except OSError:
+            when = 0
+        return {"days": days, "when": when, "error": self._copy_error, "stick": self.config["backup"]["stick"] if self.system.requests else None,
+                "last": backup.stick(), "busy": self._copying.locked() or bool(self.system.requests and (self.system.requests / "stick").exists())}
+
+    async def get_backup(self, request):
+        return web.json_response(self._backup_info())
+
+    async def post_backup(self, request):
+        if not self._quiet():
+            return problem("transmitting" if self.rig.state["ptt"] else "wl_wait")
+        if not self._copying.locked():
+            await self._backup()
+        return problem(self._copy_error) if self._copy_error else web.json_response(self._backup_info())
+
+    async def put_backup(self, request):
+        self.config["backup"] = {"stick": (await request.json()).get("stick") is True}
+        self.config.save()
+        return web.json_response(self._backup_info())
+
+    async def read_rescued(self, request):
+        self.config["rescued"] = []
+        self.config.save()
+        return web.json_response({})
 
     async def get_leave(self, request):
         """What somebody should know who wants to switch off the computer: who else is there, and does he sit beside it?"""

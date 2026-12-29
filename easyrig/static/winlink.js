@@ -106,6 +106,8 @@ export function winlinkPage(ctx) {
       if (!message) showMessage();
       showModems();
       ctx.update();
+      const back = ctx.unfinished();
+      if (back) compose({ ...back, profile: info.profiles.some((p) => p.id === back.profile) ? back.profile : info.profile, back: true });
     } catch (err) {
       if (err.message === "invalid" && !FIXED.includes(box)) { open.box = "in"; load(); } else tell(err);
     }
@@ -186,7 +188,17 @@ export function winlinkPage(ctx) {
     const to = line(start.to, { maxlength: 1000, autocapitalize: "none", spellcheck: "false" }), cc = line(start.cc, { maxlength: 1000, autocapitalize: "none", spellcheck: "false" }), subject = line(start.subject, { maxlength: 100 });
     const level = h("select.i", null, options(["R", "P", "O", "Z"].map((l) => [l, t("lv_" + l)]), start.level || "R")), text = h("textarea.i", { rows: 12, value: start.text || "", readonly: !!start.readonly });
     const shrink = h("input", { type: "checkbox", checked: true }), error = h("p.error.note", { role: "alert" }), size = h("span.quiet"), shown = h("div.files");
-    let files = [...(start.files || [])], dirty = false;
+    let files = [...(start.files || [])], dirty = !!start.back, kept_ = "", told = 0;
+    // Until it is stored or thrown away, a copy stays on the server in case the power fails. A form is more than its text, so not that one.
+    const keep = () => {
+      if (!dirty || start.readonly) return;
+      const now = JSON.stringify({ to: to.value, cc: cc.value, subject: subject.value, text: text.value, level: level.value, profile: whose });
+      if (now === kept_ && Date.now() - told < 15000) return; // now and then as a sign that this page is still there
+      kept_ = now;
+      told = Date.now();
+      api("PUT", "draft/mail", { page: ctx.pageId, data: JSON.parse(now) }).catch(() => { kept_ = ""; });
+    };
+    const keeper = setInterval(keep, 1500);
     const show = () => {
       shown.replaceChildren(...files.map((f, i) => h("span.b.small", null, draw("files", 15), `${f.name} (${bytes(f.size)})`, h("button.icon.del", { type: "button", title: t("del"), "aria-label": `${t("del")}: ${f.name}`, onclick: () => { files.splice(i, 1); dirty = true; show(); } }, draw("del", 13)))));
       const all = files.reduce((sum, f) => sum + f.size, new Blob([text.value]).size);
@@ -211,8 +223,8 @@ export function winlinkPage(ctx) {
     };
     // ESC must not throw away what somebody has written.
     const leave = () => (dirty ? store_(true) : box.close());
-    const box = h("dialog.panel.wlwrite", { "aria-label": t("wlNew"), oncancel: (e) => { e.preventDefault(); leave(); }, onclose: () => box.remove() }, h("form.stack.close", { oninput: () => { dirty = true; show(); }, onsubmit: (e) => { e.preventDefault(); store_(false); } },
-      h("div.row.apart", null, h("h2", null, t("wlNew")), h("span.quiet", null, `${t("wlFrom")} `, h("strong", null, from))), h("div.wladdr", null, field(t("wlTo"), to), contacts(to)), h("p.quiet", null, t("wlToN")), h("div.wladdr", null, field("Cc", cc), contacts(cc)),
+    const box = h("dialog.panel.wlwrite", { "aria-label": t("wlNew"), oncancel: (e) => { e.preventDefault(); leave(); }, onclose: () => { clearInterval(keeper); if (told) api("PUT", "draft/mail", { data: {} }).catch(() => {}); box.remove(); } }, h("form.stack.close", { oninput: () => { dirty = true; show(); }, onsubmit: (e) => { e.preventDefault(); store_(false); } },
+      h("div.row.apart", null, h("h2", null, t("wlNew")), h("span.quiet", null, `${t("wlFrom")} `, h("strong", null, from))), start.back && h("p.good", null, t("drBack")), h("div.wladdr", null, field(t("wlTo"), to), contacts(to)), h("p.quiet", null, t("wlToN")), h("div.wladdr", null, field("Cc", cc), contacts(cc)),
       h("div.wladdr", null, field(t("wlSubj"), subject), field(t("wlLevel"), level)), field(t("wlText"), text), start.readonly && h("p.quiet", null, t("foFixed")),
       h("div.row.apart", null, h("div.row", null, h("button.b.small", { type: "button", onclick: () => file.click() }, draw("files", 15), t("wlAttach")), file, h("label.row", null, shrink, t("wlShrink"))), size), shown, error,
       h("div.row", null, h("button.b.main", { type: "submit" }, t("wlQueue")), h("button.b", { type: "button", onclick: () => store_(true) }, t("wlDraft")), h("button.b", { type: "button", onclick: () => { if (!dirty || confirm(t("wlTossQ"))) box.close(); } }, t("cancel"))),
@@ -220,6 +232,7 @@ export function winlinkPage(ctx) {
     document.body.append(box);
     show();
     box.showModal();
+    keep();
     (start.to ? text : to).focus();
     text.setSelectionRange(0, 0);
   }

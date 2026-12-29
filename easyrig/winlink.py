@@ -594,6 +594,7 @@ class Winlink:
             if process and process.returncode is None:
                 process.kill()  # everything received is already on the disk
                 await process.wait()
+            await asyncio.get_running_loop().run_in_executor(None, os.sync)
             shutil.rmtree(work, ignore_errors=True)
 
     @contextlib.asynccontextmanager
@@ -707,6 +708,8 @@ class Winlink:
             step = news.get("Progress")
             if step and step.get("mid"):
                 kind = "received" if step["receiving"] else "sent"
+                if step["done"]:  # Pat has written it, but it may not be on the disk yet
+                    asyncio.get_running_loop().run_in_executor(None, os.sync)
                 percent = 100 if step["done"] else min(99, round(100 * step["bytes_transferred"] / max(1, step["bytes_total"])))
                 subject = mailbox.LEVEL.sub("", step["subject"], 1) if mailbox.LEVEL.match(step["subject"]) else step["subject"]
                 self.state["now"] = {"kind": kind, "subject": subject[:120], "percent": percent}

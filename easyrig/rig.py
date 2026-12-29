@@ -16,6 +16,7 @@ import time
 from . import civ, hamlib
 from .bands import BY_NAME, band_of
 from .device import Device, NoDevice, check_port, valid_port
+from .files import settle
 from .hamlib import RigError
 
 log = logging.getLogger("easyrig.rig")
@@ -163,7 +164,7 @@ class Rig(Device):
     title = "radio"
 
     def __init__(self, config, sim=False):
-        self.caps, self._missing, self._dirty = None, set(), False
+        self.caps, self._missing, self._dirty, self._moved = None, set(), False, 0.0
         self.keyed = False  # EasyRIG itself transmits
         self.restore, self.unkeyed = [], 0  # menu items to set back; how often the radio denied that it transmits
         self.readings = 0  # how often the meters were read
@@ -387,6 +388,7 @@ class Rig(Device):
                     if now == item + "0;":
                         self.restore.append(now)
                         self._mark.write_text(json.dumps(self.restore))
+                        asyncio.get_running_loop().run_in_executor(None, settle, self._mark)
                         await self._menu(item, "1")
             await ask("set_ptt 1")
             self.unkeyed = 0
@@ -578,7 +580,9 @@ class Rig(Device):
             now = {"freq": self.state["freq"], "mode": self.state["mode"]}
             if self.config["band_memory"].get(band) != now:
                 self.config["band_memory"][band] = now
-                self._dirty = True
+                self._dirty, self._moved = True, time.monotonic()
+        if self._dirty and not self.state["ptt"] and time.monotonic() - self._moved > 5:
+            self.save_memory()
 
     def save_memory(self):
         if self._dirty:

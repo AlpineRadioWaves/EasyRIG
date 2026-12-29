@@ -72,6 +72,8 @@ Transmitting is locked at first. The very first time, connect a **dummy load** a
 
 **Spectrum:** Under SETTINGS, **Audio and spectrum** you choose where it comes from. Icom radios with a spectrum of their own (for example IC-7300, IC-7610, IC-705, IC-9700) send it over the USB cable: choose 115200 baud, and in the menu of the radio set *CI-V USB Port* to *Unlink from [REMOTE]* and *CI-V USB Baud Rate* to 115200 or Auto.
 
+**Backup:** Once a day EasyRIG makes a copy on the computer itself and keeps the last 7 days. If a USB stick is plugged in, an additional copy goes into the folder *EasyRIG-Backup*. With it you can set up everything again after the memory card has failed: install EasyRIG, import the file *easyrig-settings.json* under SETTINGS, SYSTEM, import the *.adi* file in the LOGBOOK and enter the passwords of the services again, because they are not on the stick.
+
 **Equalizer:** The symbol **EQ** in the section **Transmit** opens it. Best record a sample first and adjust while listening, nothing is transmitted. Then check the ALC again while transmitting into the dummy load, raised bands make the signal louder.
 
 **Yaesu FTDX10:** in SSB EasyRIG switches the audio source by itself while transmitting. Set the level in the radio menu under RADIO SETTING, MODE SSB, RPORT GAIN, so that the ALC only moves a little.
@@ -313,6 +315,8 @@ Senden ist zunächst gesperrt. Beim allerersten Mal eine **Dummyload** anschlie�
 5. Während des Sendens das Netzwerkkabel am PC ziehen: Das Gerät muss nach etwa einer Sekunde auf Empfang gehen.
 
 **Spektrum:** Unter EINSTELLUNGEN, **Audio und Spektrum** wählst du, woher es kommt. Icom-Geräte mit eigenem Spektrum (zum Beispiel IC-7300, IC-7610, IC-705, IC-9700) schicken es über das USB-Kabel: 115200 Baud wählen und im Menü des Geräts *CI-V USB Port* auf *Unlink from [REMOTE]* und *CI-V USB Baud Rate* auf 115200 oder Auto stellen.
+
+**Sicherung:** EasyRIG sichert einmal am Tag am Computer selbst, die letzten 7 Tage bleiben. Steckt ein USB-Stick, kommt eine zusätzliche Kopie in den Ordner *EasyRIG-Backup*. Damit richtest du nach einem Defekt der Speicherkarte alles neu ein: EasyRIG installieren, unter EINSTELLUNGEN, SYSTEM die Datei *easyrig-settings.json* importieren, im LOGBUCH die *.adi*-Datei importieren und die Passwörter der Dienste neu eintragen, denn die stehen nicht auf dem Stick.
 
 **Equalizer:** Das Symbol **EQ** im Bereich **Senden** öffnet ihn. Am besten zuerst eine Probe aufnehmen und beim Anhören einstellen, dabei wird nichts gesendet. Danach beim Senden auf die Dummyload die ALC noch einmal prüfen, angehobene Bänder machen das Signal lauter.
 

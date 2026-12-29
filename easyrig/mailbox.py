@@ -10,11 +10,12 @@ import os
 import re
 import secrets
 import shutil
-import tempfile
 import time
 import zlib
 from datetime import datetime, timezone
 from pathlib import Path
+
+from . import files
 
 FIXED = ("in", "out", "sent", "drafts", "archive", "trash")
 FILTERS = ("today", "files", "urgent")
@@ -259,15 +260,7 @@ class Mailbox:
     def write(self, box, message, mid=None):
         path = self._file(box, mid or message.get("Mid").decode("latin-1"))
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".new-")
-        try:
-            with os.fdopen(fd, "wb") as f:
-                f.write(message.bytes())
-            os.replace(tmp, path)
-        except BaseException:
-            if os.path.exists(tmp):
-                os.unlink(tmp)
-            raise
+        files.write(path, message.bytes())
         return path.stem
 
     def rows(self, box):
@@ -319,7 +312,7 @@ class Mailbox:
         target = self._file(to, mid)
         target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         try:
-            os.replace(self._file(box, mid), target)
+            files.move(self._file(box, mid), target)
         except OSError:
             raise MailError("wl_gone")
 

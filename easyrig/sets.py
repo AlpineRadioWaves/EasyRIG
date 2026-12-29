@@ -8,10 +8,9 @@ import json
 import os
 import re
 import secrets
-import tempfile
 import time
 
-from . import export
+from . import export, files
 
 MOST = 30
 LAST = "before"  # what was in use before the last set was loaded
@@ -35,16 +34,7 @@ class Sets:
 
     def _write(self, which, data):
         self.dir.mkdir(mode=0o700, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(dir=self.dir, prefix=".set-")  # only readable for EasyRIG
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(data, f, ensure_ascii=False)
-                f.flush()
-                os.fsync(f.fileno())
-            os.replace(tmp, self._path(which))
-        except BaseException:
-            os.unlink(tmp)
-            raise
+        files.write(self._path(which), json.dumps(data, ensure_ascii=False))
 
     def list(self):
         """What the page shows, without anything secret."""

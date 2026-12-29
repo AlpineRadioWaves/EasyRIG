@@ -2,11 +2,10 @@
 
 import copy
 import json
-import os
 import secrets
-import tempfile
 from pathlib import Path
 
+from . import backup, files
 from .bands import BANDS
 
 DEFAULTS = {
@@ -26,6 +25,8 @@ DEFAULTS = {
     "cw": {"texts": [], "speed": 20, "hang": 300},  # each user has his own
     "eq": {"on": False, "name": "", "cut": 0, "bands": [[120, 0], [300, 0], [800, 0], [1800, 0], [2800, 0]], "own": []},  # each user has his own
     "filters": {"dx": {"now": None, "name": "", "own": []}, "ota": {"now": None, "name": "", "own": []}},  # each user has his own
+    "backup": {"stick": True},  # put the daily copy on a USB stick too, if there is one
+    "rescued": [],  # files that were damaged and came back from a copy, until an administrator has read it
     "leave": {"ask": False},  # ask an administrator who closes the page whether the computer shall be switched off
     "remote": {"enabled": False, "url": ""},  # access from outside the local network
     "rtty": {"baud": 45.45, "shift": 170, "low": 2125, "reverse": False, "afc": False},
@@ -53,8 +54,14 @@ class Config:
         self.dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.path = self.dir / "config.json"
         self.data = copy.deepcopy(DEFAULTS)
+        self.rescued = None  # the day of the copy that had to take the place of damaged settings
         if self.path.exists():
-            stored = json.loads(self.path.read_text("utf-8"))
+            try:
+                stored = json.loads(self.path.read_text("utf-8"))
+                if not isinstance(stored, dict):
+                    raise ValueError("settings")
+            except ValueError:
+                stored, self.rescued = backup.rescue_settings(self.path)
             for key, value in stored.items():
                 if isinstance(self.data.get(key), dict) and isinstance(value, dict):
                     self.data[key].update(value)
@@ -64,6 +71,9 @@ class Config:
                 self.data["guided"] = bool(stored.get("auth")) or not setup
         if not self.data["sdr"]["source"]:  # there was only the SDR or nothing
             self.data["sdr"]["source"] = "sdr" if self.data["sdr"]["enabled"] else "audio"
+        if self.rescued is not None:
+            self.data["winlink"]["number"] += 100  # no number of a message must be used twice
+            self.save()
         if setup and not self.data["auth"] and not self.data["setup_code"]:
             # Whoever sets the first password must know this code.
             self.data["setup_code"] = "%06d" % secrets.randbelow(1_000_000)
@@ -76,16 +86,5 @@ class Config:
         self.data[key] = value
 
     def save(self):
-        """Write to a temporary file first, so a power cut cannot damage the settings."""
-        fd, tmp = tempfile.mkstemp(dir=self.dir, prefix=".config-")
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(self.data, f, indent=2, ensure_ascii=False)
-                f.flush()
-                os.fsync(f.fileno())
-            os.chmod(tmp, 0o600)
-            os.replace(tmp, self.path)
-        except BaseException:
-            if os.path.exists(tmp):
-                os.unlink(tmp)
-            raise
+        """A power cut can neither damage the settings nor undo what has been saved."""
+        files.write(self.path, json.dumps(self.data, indent=2, ensure_ascii=False))

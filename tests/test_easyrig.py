@@ -40,7 +40,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, bands, civ, club, cluster, cw, device, export, filters, finder, forms, ft, ftx, hamlib, keyer, level, lookup, mail, mailbox, origin, packet, pactor, pat, places, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sdr, sdr_worker, sets, steppir, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
+from easyrig import audio, auth, backup, bands, civ, club, cluster, cw, device, drafts, export, files, filters, finder, forms, ft, ftx, hamlib, keyer, level, lookup, mail, mailbox, origin, packet, pactor, pat, places, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sdr, sdr_worker, sets, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import app as server
 from easyrig.app import Server
 from easyrig.bands import band_of
@@ -345,6 +345,168 @@ class ScopeTest(unittest.TestCase):
         self.assertEqual(civ.unbcd(bytes.fromhex("0050201400")), 14205000)
         wide = civ.stretch(bytes([0, 100]), 5)
         self.assertEqual(list(wide), [40, 65, 90, 115, 140])
+
+
+class FilesTest(Folder):
+    def test_write(self):
+        path = self.dir / "a"
+        files.write(path, "one")
+        files.write(path, b"two")
+        self.assertEqual((path.read_text(), path.stat().st_mode & 0o777, [p.name for p in self.dir.iterdir()]), ("two", 0o600, ["a"]))
+        with mock.patch.object(files.os, "replace", side_effect=OSError), self.assertRaises(OSError):
+            files.write(path, "three")
+        self.assertEqual((path.read_text(), len(list(self.dir.iterdir()))), ("two", 1))
+
+    def test_drafts(self):
+        d = drafts.Drafts(self.dir)
+        d.save("qso", drafts.check("qso", {"data": {}}))
+        self.assertFalse(d.path.exists())
+        d.save("qso", drafts.check("qso", {"data": {"call": "OE1ABC", "evil": "x", "name": ""}, "page": "ab1"}))
+        d.save("mail", drafts.check("mail", {"data": {"to": "OE2XYZ", "text": "Grüße"}}))
+        self.assertEqual(d.load()["qso"]["data"], {"call": "OE1ABC"})
+        self.assertEqual(d.load()["mail"]["data"]["text"], "Grüße")
+        d.save("qso", drafts.check("qso", {}))
+        self.assertEqual(list(d.load()), ["mail"])
+        for bad in ({"data": [1]}, {"page": "<b>"}):
+            with self.assertRaises(ValueError):
+                drafts.check("qso", bad)
+        d.path.write_text("{")
+        self.assertEqual(d.load(), {})
+
+
+class BackupTest(Folder):
+    def station(self):
+        config = Config(self.dir)
+        config["station"]["call"] = "OE1ABC"
+        config["winlink"]["number"] = 7
+        config["services"]["qrz"]["password"] = "secret word"
+        config.save()
+        log = Logbook(self.dir)
+        for i in range(300):
+            log.add({"call": "OE%dX%s" % (i % 9 + 1, "ABCDEFGHIJ"[i % 10] + "KLMNOPQRST"[i // 10 % 10]), "time": "2026-12-%02d %02d:%02d:00" % (i // 60 + 1, i % 24, i % 60), "freq": 14200000 + i, "mode": "SSB", "comment": "x" * 60})
+        box = mailbox.Mailbox(self.dir / "winlink" / "mail" / "OE1ABC")
+        self.mid = box.write("in", mailbox.compose("OE2XYZ", "OE1ABC", "", "Test", "Hello"))
+        (self.dir / "tls").mkdir()
+        (self.dir / "tls" / "ca.key").write_text("private")
+        return config, log
+
+    def test_daily(self):
+        config, log = self.station()
+        count = log.find()[0]
+        for day in range(1, 11):
+            backup.make(self.dir, "2026-12-%02d" % day)
+        self.assertEqual(backup.days(self.dir), ["2026-12-%02d" % d for d in range(10, 3, -1)])
+        first, last = (self.dir / "backup" / d for d in ("2026-12-04", "2026-12-10"))
+        self.assertEqual(sorted(p.name for p in last.iterdir()), ["config.json", "logbook.sqlite3", "winlink"])
+        mail = "winlink/mail/OE1ABC/in/%s.b2f" % self.mid
+        self.assertTrue((first / mail).samefile(last / mail))  # takes room only once
+        self.assertFalse((last / mail).samefile(self.dir / mail))
+        copy = sqlite3.connect(last / "logbook.sqlite3")
+        self.assertEqual(copy.execute("SELECT count(*) FROM qso").fetchone()[0], count)
+        copy.close()
+        log.close()
+        self.assertEqual(last.stat().st_mode & 0o777, 0o700)
+        with mock.patch.object(backup, "ROOM", 1 << 60), self.assertRaises(backup.BackupError):
+            backup.make(self.dir)
+
+    def test_damaged_settings(self):
+        config, log = self.station()
+        log.close()
+        backup.make(self.dir, "2026-12-01")
+        backup.make(self.dir, "2026-12-02")
+        (self.dir / "backup" / "2026-12-02" / "config.json").write_text("")
+        for text in ("", "{", "[]", "\0" * 500):
+            (self.dir / "config.json").write_text(text)
+            found = Config(self.dir)
+            self.assertEqual((found["station"]["call"], found.rescued), ("OE1ABC", "2026-12-01"))
+            self.assertGreaterEqual(found["winlink"]["number"], 107)
+            self.assertIsNone(Config(self.dir).rescued)
+            self.assertTrue((self.dir / "config.json.broken").exists())
+        shutil.rmtree(self.dir / "backup")
+        (self.dir / "config.json").write_text("{")
+        found = Config(self.dir)
+        self.assertEqual((found.rescued, len(found["setup_code"])), ("", 6))
+
+    def test_damaged_logbook(self):
+        config, log = self.station()
+        backup.make(self.dir, "2026-12-01")
+        log.add({"call": "JA1NEW", "time": "2026-12-28 10:00:00", "freq": 14200000, "mode": "CW"})
+        count = log.find()[0]
+        log.close()
+        path = self.dir / "logbook.sqlite3"
+        whole = path.read_bytes()
+        self.assertGreater(len(whole), 40000)
+        middle = len(whole) // 4096 // 2 * 4096
+        path.write_bytes(whole[:middle] + b"\xff" * 8192 + whole[middle + 8192:])
+        log = Logbook(self.dir)
+        self.assertEqual((log.rescued, log.find()[0], log.find(call="JA1NEW")[0]), ("2026-12-01", count, 1))  # the QSO since then came back, too
+        log.close()
+        path.write_bytes(b"nothing of a database" * 100)
+        log = Logbook(self.dir)
+        self.assertEqual((log.rescued, log.find()[0]), ("2026-12-01", count - 1))
+        log.close()
+        shutil.rmtree(self.dir / "backup")
+        path.write_bytes(b"nothing of a database" * 100)
+        log = Logbook(self.dir)
+        self.assertEqual((log.rescued, log.find()[0]), ("", 0))
+        log.close()
+
+    def test_damaged_is_not_copied(self):
+        config, log = self.station()
+        backup.make(self.dir, "2026-12-01")
+        log.close()
+        (self.dir / "logbook.sqlite3").write_bytes(b"nothing of a database" * 100)
+        with self.assertRaises(backup.BackupError):
+            backup.make(self.dir, "2026-12-02")
+        self.assertEqual(backup.days(self.dir), ["2026-12-01"])
+
+    def test_for_the_stick(self):
+        config, log = self.station()
+        log.close()
+        out = backup.prepare(self.dir, export.collect(config), [("OE1ABC/P", self.dir / "logbook.sqlite3", config["station"]), ("nobody", self.dir / "none", {})], "2026-12-05")
+        found = sorted(str(p.relative_to(out)) for p in out.rglob("*") if p.is_file())
+        self.assertEqual(found, ["2026-12-05/easyrig-settings.json", "2026-12-05/logbook-OE1ABC_P.adi", "2026-12-05/winlink/OE1ABC/in/%s.b2f" % self.mid])
+        self.assertNotIn(b"secret word", b"".join(p.read_bytes() for p in out.rglob("*") if p.is_file()))
+        self.assertEqual((out / "2026-12-05" / "logbook-OE1ABC_P.adi").read_text().count("<EOR>"), 300)
+
+
+class StickTest(Folder):
+    USB = {"name": "/dev/sda", "type": "disk", "tran": "usb", "ro": False}
+
+    def test_which(self):
+        part = {"name": "/dev/sda1", "type": "part", "ro": False, "fstype": "vfat", "label": "FUNK", "mountpoint": None}
+        ok = [("/dev/sda1", "FUNK")]
+        for disks, found in (([{**self.USB, "children": [part]}], ok), ([{**self.USB, "children": [{**part, "mountpoint": "/media/pi/FUNK"}]}], ok), ([{**self.USB, "fstype": "ext4", "label": None}], [("/dev/sda", "")]),
+                             ([{**self.USB, "children": [part, {**part, "name": "/dev/sda2", "mountpoint": "/"}]}], []),  # the system runs from this one
+                             ([{**self.USB, "children": [part, {**part, "name": "/dev/sda2", "children": [{"name": "/dev/mapper/x", "mountpoint": "/var"}]}]}], []),
+                             ([{**self.USB, "tran": "sata", "children": [part]}], []), ([{**self.USB, "children": [{**part, "ro": True}]}], []), ([{**self.USB, "children": [{**part, "ro": "1"}]}], []),
+                             ([{**self.USB, "children": [{**part, "fstype": "crypto_LUKS"}]}], []), ([], [])):
+            self.assertEqual(stick.sticks(disks), found)
+
+    def test_fill(self):
+        source, mount, secret = self.dir / "source", self.dir / "mount", self.dir / "secret"
+        mount.mkdir()
+        (mount / "holiday.jpg").write_text("mine")
+        secret.write_text("shadow")
+        for day in range(1, 10):
+            shutil.rmtree(source, True)
+            place = source / ("2026-12-%02d" % day)
+            (place / "winlink").mkdir(parents=True)
+            (place / "winlink" / "a.b2f").write_text("mail")
+            (place / "log.adi").write_text("log")
+            (place / "evil").symlink_to(secret) if day == 1 else None
+            if day == 1:
+                with self.assertRaises(OSError):
+                    stick.fill(str(source), str(mount))
+                (place / "evil").unlink()
+            self.assertEqual(stick.fill(str(source), str(mount)), "ok")
+        folder = mount / "EasyRIG-Backup"
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["2026-12-%02d" % d for d in range(3, 10)])
+        self.assertEqual((folder / "2026-12-09" / "winlink" / "a.b2f").read_text(), "mail")
+        self.assertEqual((mount / "holiday.jpg").read_text(), "mine")
+        shutil.rmtree(folder)
+        folder.symlink_to(self.dir)
+        self.assertEqual(stick.fill(str(source), str(mount)), "failed")
 
 
 class FilterTest(unittest.TestCase):
@@ -4571,6 +4733,45 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         found = (await self.call(user, "GET", "/api/filters"))[1]
         self.assertEqual((found["dx"]["name"], found["dx"]["now"]["bands"], found["ota"]["now"]), ("Nacht", ["40 m"], None))
         self.assertEqual((await self.call(admin, "GET", "/api/filters"))[1]["dx"]["own"], [])  # everybody has his own
+
+    async def test_backup(self):
+        admin = await self.club_station()
+        await self.call(admin, "POST", "/api/users", {"name": "OE1ABC", "password": "first password"})
+        user = (await self.person("OE1ABC", "first password"))[0]
+        self.assertEqual((await self.call(admin, "GET", "/api/backup"))[1]["days"], [])
+        found = (await self.call(admin, "POST", "/api/backup"))[1]
+        self.assertEqual((found["days"], found["stick"], found["error"]), ([time.strftime("%Y-%m-%d")], None, ""))
+        for method in ("GET", "POST", "PUT"):
+            self.assertEqual((await self.call(user, method, "/api/backup", {}))[0], 403)
+        folder = Path(tempfile.mkdtemp())
+        self.server.system.requests = folder
+        await self.call(user, "POST", "/api/log", {"call": "JA1XYZ", "mode": "CW", "freq": 14010000})
+        self.assertTrue((await self.call(admin, "POST", "/api/backup"))[1]["stick"])
+        self.assertTrue((folder / "stick").exists())
+        out = self.server.config.dir / "backup" / "stick" / time.strftime("%Y-%m-%d")
+        self.assertIn("<CALL:6>JA1XYZ", "".join(p.read_text() for p in out.glob("*.adi")))
+        (folder / "stick").unlink()
+        self.assertFalse((await self.call(admin, "PUT", "/api/backup", {"stick": False}))[1]["stick"])
+        await self.call(admin, "POST", "/api/backup")
+        self.assertFalse((folder / "stick").exists())
+        shutil.rmtree(folder)
+        # What was damaged is told to an administrator until he has read it.
+        self.assertNotIn("rescued", (await self.call(admin, "GET", "/api/me"))[1])
+        self.server._rescued("", mock.Mock(rescued="2026-12-01"), mock.Mock(rescued=None))
+        self.assertEqual((await self.call(admin, "GET", "/api/me"))[1]["rescued"], [{"what": "settings", "name": "", "day": "2026-12-01"}])
+        self.assertNotIn("rescued", (await self.call(user, "GET", "/api/me"))[1])
+        await self.call(admin, "POST", "/api/rescued", {})
+        self.assertNotIn("rescued", (await self.call(admin, "GET", "/api/me"))[1])
+
+    async def test_drafts(self):
+        admin = await self.club_station()
+        await self.call(admin, "POST", "/api/users", {"name": "OE1ABC", "password": "first password"})
+        user = (await self.person("OE1ABC", "first password"))[0]
+        self.assertEqual((await self.call(user, "PUT", "/api/draft/qso", {"data": {"call": "JA1XYZ"}, "page": "a1"}))[0], 200)
+        found = (await self.call(user, "GET", "/api/draft"))[1]["qso"]
+        self.assertEqual((found["data"], found["page"]), ({"call": "JA1XYZ"}, "a1"))
+        self.assertEqual((await self.call(admin, "GET", "/api/draft"))[1], {})
+        self.assertEqual((await self.call(user, "PUT", "/api/draft/other", {}))[0], 403)
 
     async def test_leaving(self):
         """Switching off the computer when logging out."""

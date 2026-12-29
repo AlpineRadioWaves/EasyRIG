@@ -377,6 +377,10 @@ dialog.leavebox { width: min(460px, calc(100vw - 24px)); }
 .leavebox[open] { display: grid; gap: 14px; }
 .leaving { display: grid; gap: 10px; }
 .b.theme.off { color: var(--bad-text); }
+dialog.newsbox { width: min(620px, calc(100vw - 24px)); }
+.newsbox[open] { display: grid; gap: 12px; }
+.newsbox .changes { max-height: 45vh; overflow-y: auto; }
+.newsbox ul { margin: 0; }
 .farewell { max-width: 460px; margin: 15vh auto 0; }
 .cwpair:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
 .tag.boss { margin-left: 8px; background: var(--accent); }

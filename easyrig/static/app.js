@@ -152,6 +152,8 @@ function goodbye(why) {
   socket = null;
   old?.close();
   draft = {};
+  draftsOf = greeted = null;
+  try { delete sessionStorage.later; } catch { /* nothing kept */ }
   Object.assign(filter, { call: "", band: "", mode: "", start: "", end: "" });
   tab = "station";
   setting = "me";
@@ -179,6 +181,79 @@ async function leaveWindow(sure = false) { // sure: he has asked for switching o
   box.showModal();
   const { others, local } = await api("GET", "leave").catch(() => ({ others: [], local: true }));
   warn.append(...(others.length ? [h("p.warn", null, `${t("lvOthers")} ${others.join(", ")}`)] : []), ...(local ? [] : [h("p.warn", null, t("lvFar"))]));
+}
+// What somebody is writing goes to the server once a second, so that a power failure takes nothing away.
+const pageId = (() => { const make = () => Math.random().toString(36).slice(2, 12); try { return sessionStorage.page ||= make(); } catch { return make(); } })(); // the same after loading the page again
+let draftsOf = null, draftSent = "", mailDraft = null;
+const draftNow = () => JSON.stringify(Object.fromEntries(Object.entries(draft).filter(([, v]) => v)));
+async function loadDrafts() {
+  if (draftsOf?.user === me.user) return;
+  const mine = draftsOf = { user: me.user, ready: false };
+  try {
+    const got = await api("GET", "draft"), now = Date.now() / 1000;
+    if (draftsOf !== mine) return;
+    // A message that is being written on another page at this moment stays there.
+    mailDraft = got.mail && (got.mail.page === pageId || Math.abs(now - got.mail.time) > 40) ? got.mail.data : null;
+    draftSent = "{}";
+    if (got.qso && draftNow() === "{}" && now - got.qso.time < 43200) {
+      draft = { ...got.qso.data };
+      draftSent = draftNow();
+      if (document.querySelector("form.log")) draw();
+    }
+    mine.ready = true;
+  } catch { if (draftsOf === mine) draftsOf = null; }
+}
+setInterval(() => {
+  if (!me.login || !draftsOf?.ready || draftsOf.user !== me.user) return;
+  const now = draftNow();
+  if (now === draftSent) return;
+  draftSent = now;
+  api("PUT", "draft/qso", { page: pageId, data: JSON.parse(now) }).catch(() => { draftSent = ""; });
+}, 1000);
+
+/** After an administrator has logged in: what had to be repaired, and whether there is a new version. */
+let greeted = null;
+async function greet() {
+  if (greeted === me.user) return;
+  greeted = me.user;
+  if (!me.admin) return;
+  if (me.rescued) await rescueWindow(me.rescued);
+  try {
+    let info = await api("GET", "update");
+    if (Date.now() / 1000 - info.checked > 3600) info = await api("POST", "update/check");
+    const later = (() => { try { return sessionStorage.later; } catch { return ""; } })();
+    if (!info.news.length || later === info.latest || (info.state && info.state !== "failed")) return;
+    const calm = () => me.login && tab !== "guide" && !document.querySelector("dialog[open]") && !rig.ptt && !mic.on;
+    while (!calm()) { if (!me.login) return; await new Promise((done) => setTimeout(done, 2000)); }
+    updateWindow(info);
+  } catch { /* no network: the page SYSTEM tells more */ }
+}
+function rescueWindow(all) {
+  return new Promise((done) => {
+    const box = h("dialog.panel.newsbox", { "aria-label": t("rsT"), oncancel: (e) => e.preventDefault(), onclose: () => { box.remove(); done(); } }, h("h2", null, t("rsT")), h("p", null, t("rsN")),
+      h("ul", null, all.map((r) => h("li", null, h("strong", null, t(r.what === "log" ? "logbook" : "settings")), r.name ? ` (${r.name === "club" ? t("clubCall") : r.name})` : "", ": ", r.day ? `${t("rsFrom")} ${new Date(r.day + "T12:00:00").toLocaleDateString(lang)}` : t("rsNone")))),
+      all.some((r) => r.what === "log") && h("p", null, t("rsLogN")),
+      h("div", null, h("button.b.main", { type: "button", onclick: async () => { try { await api("POST", "rescued", {}); delete me.rescued; } catch { /* it comes again */ } box.close(); } }, t("rsOk"))));
+    document.body.append(box);
+    box.showModal();
+  });
+}
+function updateWindow(info) {
+  const error = h("p.error.note", { role: "alert" }), others = h("p.warn", { hidden: true });
+  const go = h("button.b.main", { type: "button", onclick: async () => {
+    go.disabled = true;
+    try { await api("POST", "update/install"); } catch (err) { error.textContent = fail(err.message); go.disabled = false; return; }
+    box.close();
+    tab = "settings";
+    setting = "sys";
+    draw();
+  } }, t("up_go"));
+  const box = h("dialog.panel.newsbox", { "aria-label": t("up_new"), onclose: () => { try { sessionStorage.later = info.latest; } catch { /* asks again next time */ } box.remove(); } }, h("h2", null, `${t("up_new")} ${info.latest}`),
+    h("div.changes", null, changeList(info.news)), h("p", null, t(info.possible ? "up_note" : "e_manual")), others, error,
+    h("div.row", null, info.possible && go, h("button.b", { type: "button", onclick: () => box.close() }, t("upLater"))));
+  document.body.append(box);
+  box.showModal();
+  api("GET", "leave").then((a) => { others.hidden = !a.others.length; others.textContent = `${t("lvOthers")} ${a.others.join(", ")}`; }).catch(() => {});
 }
 let going = false; // the page loads itself again, nobody closes it
 const reload = () => { going = true; location.reload(); };
@@ -401,6 +476,8 @@ function draw() {
   if (!me.login) { eq.load(null); receiver.on && receiver.stop(); app.replaceChildren(...gate()); return; }
   if (tab === "guide") eq.close(); else eq.load(me.user);
   loadFilters();
+  loadDrafts();
+  if (tab !== "guide") greet();
   if (navigator.userActivation?.hasBeenActive) listen();
   if (me.guide && tab !== "guide") { tab = "guide"; guide = { step: 0 }; }
   const pages = { station: stationPage, cw: morsePage, digital: digitalPage, psk: pskTab, rtty: rttyTab, cluster: clusterPage, log: logPage, weather: weatherPage, xota: xotaPage, winlink: mailPage, settings: settingsPage, about: aboutPage, guide: assistant };
@@ -575,7 +652,7 @@ function trendPanel(w) {
 }
 
 function mailPage() {
-  return winlinkPage({ rig, rotor, tx, command, km: (n) => `${Math.round(me.station.units === "mi" ? n / 1.609344 : n).toLocaleString(lang)} ${me.station.units === "mi" ? "mi" : "km"}`, h, g, t, api, fail, field, options, press, store, winlink, coordinates, admin: me.admin, update, side, lang: () => lang, live: (f) => live.push(f), slim: rigPanel(null, "wlfold"),
+  return winlinkPage({ pageId, unfinished: () => { const found = mailDraft; mailDraft = null; return found; }, rig, rotor, tx, command, km: (n) => `${Math.round(me.station.units === "mi" ? n / 1.609344 : n).toLocaleString(lang)} ${me.station.units === "mi" ? "mi" : "km"}`, h, g, t, api, fail, field, options, press, store, winlink, coordinates, admin: me.admin, update, side, lang: () => lang, live: (f) => live.push(f), slim: rigPanel(null, "wlfold"),
     openSettings: () => { tab = "settings"; setting = ["wl_loc"].includes(winlink.error) ? "me" : "wl"; draw(); } });
 }
 
@@ -1650,7 +1727,7 @@ function logPanels() {
   const refs = REFS.map((key) => [key, text(key)]);
   const day = h("input.i", { readonly: true, tabindex: -1 }), clock = h("input.i", { readonly: true, tabindex: -1 });
   const freq = text("khz", { inputmode: "decimal" }), band = h("input.i", { readonly: true, tabindex: -1 });
-  const mode = h("select.i", { required: true, onchange: () => { draft.mode = mode.value; } }, options([["", t("choose")], ...LOG_MODES.map((m) => [m, m])], ""));
+  const mode = h("select.i", { required: true, onchange: () => { draft.mode = mode.value; } }, options([["", t("choose")], ...LOG_MODES.map((m) => [m, m])], draft.mode || ""));
   const link = (name, url) => h("a.b.small", { target: "_blank", rel: "noopener noreferrer" , "data-url": url }, name);
   const links = [link("QRZ.com", "https://www.qrz.com/db/"), link("HamQTH", "https://www.hamqth.com/")];
   const typed = () => call.value.trim().toUpperCase();
@@ -3136,9 +3213,9 @@ function systemCards(s) {
     catch (err) { note.className = "note error"; note.textContent = fail(err.message); }
   } }, t(key));
   const head = h("section.panel", null, h("h1", null, "SYSTEM"), h("p", null, system.name), !system.installed && h("p", null, t("sysMac")));
-  if (!system.installed) return h("div.stack", null, head, updateCard(), mailCard(s), setsCard(), exportCard(), importCard()); // the rest needs what install.sh sets up
+  if (!system.installed) return h("div.stack", null, head, updateCard(), mailCard(s), backupCard(), setsCard(), exportCard(), importCard()); // the rest needs what install.sh sets up
   const packages = packageCard();
-  return h("div.stack", null, head, loadCard(packages.show), h("div.cols", null, updateCard(), packages.box), mailCard(s), setsCard(), h("div.cols", null, exportCard(), importCard()),
+  return h("div.stack", null, head, loadCard(packages.show), h("div.cols", null, updateCard(), packages.box), mailCard(s), backupCard(), setsCard(), h("div.cols", null, exportCard(), importCard()),
     h("section.panel", null, h("h2", null, t("sysPower")), h("div.row", null, ask("reboot", "sysBoot"), ask("poweroff", "sysOff")), h("p", null, t("sysOffN")), note, me.leave && leaveSwitch()),
     h("section.panel", null, h("h2", null, "Terminal"), h("p", null, t("sysTermN")), system.terminal ? null : h("p.warn", null, t("e_sys_no")),
       h("div", null, h("a.b" + (system.terminal ? ".main" : ""), { href: "/terminal#" + lang, target: "_blank", rel: "noopener" }, t("sysTerm")))));
@@ -3174,6 +3251,36 @@ const partNames = (skipped) => {
 };
 /** Everything may be different after a restart, so load the page again as soon as EasyRIG is back. */
 const comeBack = () => setTimeout(async function back() { try { await api("GET", "me"); reload(); } catch { setTimeout(back, 1500); } }, 5000);
+
+/** The daily copies, and the one on a USB stick. */
+function backupCard() {
+  const status = h("p", { role: "status" }), stick = h("p"), note = h("p.error.note", { role: "alert" }), when = (s) => new Date(s * 1000).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" });
+  const on = h("input", { type: "checkbox", onchange: async () => { try { show(await api("PUT", "backup", { stick: on.checked })); } catch (err) { on.checked = !on.checked; note.textContent = fail(err.message); } } });
+  const extra = h("div.stack.close", { hidden: true }, h("label.row", null, on, t("bkStick")), h("p", null, t("bkStickN")), stick);
+  const now = h("button.b", { type: "button", onclick: async () => {
+    now.disabled = true;
+    note.textContent = "";
+    status.textContent = "…";
+    try { show(await api("POST", "backup", {})); } catch (err) { note.textContent = fail(err.message); await api("GET", "backup").then(show).catch(() => {}); }
+    now.disabled = false;
+  } }, t("bkNow"));
+  let timer = 0;
+  const show = (b) => {
+    status.className = b.days.length ? "good" : "";
+    status.textContent = b.days.length ? `${t("bkLast")} ${when(b.when)} (${t("bkDays")} ${b.days.length})` : t("bkNone");
+    note.textContent = b.error ? fail(b.error) : "";
+    extra.hidden = b.stick === null;
+    on.checked = !!b.stick;
+    const last = b.last;
+    stick.hidden = !b.stick || (!last && !b.busy);
+    stick.className = b.busy ? "" : last?.word === "ok" ? "good" : "warn";
+    stick.textContent = b.busy ? "…" : !last ? "" : last.word === "ok" ? `${t("bkOk")} ${when(last.when)}${last.name ? ` (${last.name})` : ""}` : t({ none: "bkNoS", full: "bkFull", failed: "bkBad" }[last.word]);
+    clearTimeout(timer);
+    if (b.busy || (b.stick && last && Date.now() / 1000 - b.when < 60)) timer = setTimeout(() => { if (status.isConnected) api("GET", "backup").then(show).catch(() => {}); }, 2000);
+  };
+  api("GET", "backup").then(show).catch(() => {});
+  return h("section.panel", null, h("h2", null, t("bkT")), h("p", null, t("bkN")), status, h("div", null, now), extra, note);
+}
 
 /** Sets of settings on this computer: one for home, one for the station of a friend. */
 function setsCard() {

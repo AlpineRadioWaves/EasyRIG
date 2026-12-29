@@ -1,5 +1,119 @@
 [
   {
+    "version": "0.49.0",
+    "date": "2026-12-29",
+    "notes": {
+      "de": [
+        "Meldet sich ein Admin an und es gibt eine neue Version, erscheint ein Hinweis mit den Neuigkeiten",
+        "Schutz bei Stromausfall: Einstellungen, QSOs und Winlink-Nachrichten sind sofort fest gespeichert, auch ein halb ausgefülltes QSO und eine angefangene Nachricht sind danach wieder da",
+        "Tägliche Sicherung von Einstellungen, Logbüchern und Nachrichten für 7 Tage; beschädigte Dateien ersetzt EasyRIG selbst durch die letzte gute Kopie",
+        "Zusätzliche Kopie auf einen USB-Stick, wenn einer steckt"
+      ],
+      "en": [
+        "When an administrator logs in and there is a new version, a notice shows what is new",
+        "Safe against power failures: settings, QSOs and Winlink messages are on the disk at once, and even a half finished QSO or message is there again afterwards",
+        "Daily backup of settings, logbooks and messages for 7 days; EasyRIG replaces damaged files by the last good copy itself",
+        "Additional copy on a USB stick if one is plugged in"
+      ],
+      "fr": [
+        "Quand un administrateur se connecte et qu’une nouvelle version existe, un message montre les nouveautés",
+        "Protection contre les coupures de courant : réglages, QSO et messages Winlink sont aussitôt écrits sur le disque, même un QSO ou un message inachevé revient ensuite",
+        "Sauvegarde quotidienne des réglages, carnets et messages sur 7 jours ; EasyRIG remplace lui-même les fichiers endommagés par la dernière bonne copie",
+        "Copie supplémentaire sur une clé USB si elle est branchée"
+      ],
+      "es": [
+        "Cuando un administrador inicia sesión y hay una versión nueva, un aviso muestra las novedades",
+        "Protección ante cortes de luz: ajustes, QSO y mensajes Winlink quedan guardados al instante, incluso un QSO o mensaje a medias vuelve después",
+        "Copia diaria de ajustes, libros y mensajes durante 7 días; EasyRIG sustituye solo los archivos dañados por la última copia buena",
+        "Copia adicional en una memoria USB si está conectada"
+      ],
+      "pt": [
+        "Quando um administrador inicia sessão e há uma versão nova, um aviso mostra as novidades",
+        "Proteção contra falhas de energia: definições, QSO e mensagens Winlink ficam logo gravados, mesmo um QSO ou mensagem a meio volta depois",
+        "Cópia diária de definições, registos e mensagens durante 7 dias; o EasyRIG substitui sozinho ficheiros danificados pela última cópia boa",
+        "Cópia adicional numa pen USB, se estiver ligada"
+      ],
+      "it": [
+        "Quando un amministratore accede e c’è una nuova versione, un avviso mostra le novità",
+        "Protezione dalle interruzioni di corrente: impostazioni, QSO e messaggi Winlink sono subito sul disco, anche un QSO o un messaggio a metà torna dopo",
+        "Copia giornaliera di impostazioni, log e messaggi per 7 giorni; EasyRIG sostituisce da solo i file danneggiati con l’ultima copia buona",
+        "Copia aggiuntiva su una chiavetta USB, se inserita"
+      ],
+      "nl": [
+        "Meldt een beheerder zich aan en is er een nieuwe versie, dan toont een melding wat er nieuw is",
+        "Bestand tegen stroomuitval: instellingen, QSO’s en Winlink-berichten staan meteen vast op de schijf, ook een half ingevuld QSO of bericht is daarna terug",
+        "Dagelijkse back-up van instellingen, logboeken en berichten gedurende 7 dagen; EasyRIG vervangt beschadigde bestanden zelf door de laatste goede kopie",
+        "Extra kopie op een USB-stick als er een in zit"
+      ],
+      "da": [
+        "Når en administrator logger ind, og der er en ny version, viser en meddelelse nyhederne",
+        "Sikret mod strømsvigt: indstillinger, QSO’er og Winlink-beskeder er straks på disken, og selv en halvfærdig QSO eller besked er der igen bagefter",
+        "Daglig kopi af indstillinger, logbøger og beskeder i 7 dage; EasyRIG erstatter selv beskadigede filer med den sidste gode kopi",
+        "Ekstra kopi på en USB-nøgle, hvis der sidder en"
+      ],
+      "sv": [
+        "När en administratör loggar in och det finns en ny version visas en notis med nyheterna",
+        "Skydd mot strömavbrott: inställningar, QSO:n och Winlink-meddelanden ligger genast på disken, även ett halvfärdigt QSO eller meddelande finns kvar efteråt",
+        "Daglig kopia av inställningar, loggböcker och meddelanden i 7 dagar; EasyRIG ersätter själv skadade filer med den senaste fungerande kopian",
+        "Extra kopia på ett USB-minne om det sitter i"
+      ],
+      "nb": [
+        "Når en administrator logger inn og det finnes en ny versjon, viser en melding nyhetene",
+        "Sikret mot strømbrudd: innstillinger, QSO-er og Winlink-meldinger er straks på disken, og selv en halvferdig QSO eller melding er tilbake etterpå",
+        "Daglig kopi av innstillinger, loggbøker og meldinger i 7 dager; EasyRIG erstatter selv skadde filer med den siste gode kopien",
+        "Ekstra kopi på en USB-pinne hvis den står i"
+      ],
+      "cs": [
+        "Když se přihlásí správce a je nová verze, objeví se upozornění s novinkami",
+        "Ochrana při výpadku proudu: nastavení, QSO a zprávy Winlink jsou hned na disku, vrátí se i rozepsané QSO a zpráva",
+        "Denní záloha nastavení, deníků a zpráv na 7 dní; poškozené soubory nahradí EasyRIG sám poslední dobrou kopií",
+        "Další kopie na USB flash disk, je-li zasunutý"
+      ],
+      "pl": [
+        "Gdy loguje się administrator i jest nowa wersja, pojawia się informacja o nowościach",
+        "Ochrona przed zanikiem zasilania: ustawienia, QSO i wiadomości Winlink są od razu na dysku, wraca też niedokończone QSO i wiadomość",
+        "Codzienna kopia ustawień, dzienników i wiadomości przez 7 dni; uszkodzone pliki EasyRIG sam zastępuje ostatnią dobrą kopią",
+        "Dodatkowa kopia na pendrive, jeśli jest włożony"
+      ],
+      "hr": [
+        "Kad se prijavi administrator, a postoji nova verzija, pojavi se obavijest s novostima",
+        "Zaštita od nestanka struje: postavke, QSO-i i Winlink poruke odmah su na disku, vraćaju se i nedovršeni QSO i poruka",
+        "Dnevna kopija postavki, dnevnika i poruka za 7 dana; oštećene datoteke EasyRIG sam zamjenjuje zadnjom dobrom kopijom",
+        "Dodatna kopija na USB stick ako je umetnut"
+      ],
+      "hu": [
+        "Ha rendszergazda jelentkezik be és van új verzió, értesítés mutatja az újdonságokat",
+        "Védelem áramszünet ellen: a beállítások, QSO-k és Winlink-üzenetek azonnal a lemezre kerülnek, a félkész QSO és üzenet is visszajön",
+        "Napi mentés a beállításokról, naplókról és üzenetekről 7 napig; a sérült fájlokat az EasyRIG maga cseréli az utolsó jó másolatra",
+        "További másolat USB-kulcsra, ha be van dugva"
+      ],
+      "ru": [
+        "Когда администратор входит и есть новая версия, появляется уведомление с новостями",
+        "Защита от отключения питания: настройки, QSO и сообщения Winlink сразу записываются на диск, незаконченные QSO и сообщение тоже восстанавливаются",
+        "Ежедневная копия настроек, журналов и сообщений за 7 дней; повреждённые файлы EasyRIG сам заменяет последней исправной копией",
+        "Дополнительная копия на USB-накопитель, если он вставлен"
+      ],
+      "zh": [
+        "管理员登录时如有新版本，会提示更新内容",
+        "断电保护：设置、QSO 和 Winlink 消息立即写入磁盘，填写到一半的 QSO 和消息之后也会恢复",
+        "每日备份设置、日志和消息，保留 7 天；损坏的文件由 EasyRIG 自动用最近的完好副本替换",
+        "插有 U 盘时额外备份一份"
+      ],
+      "ja": [
+        "管理者がログインしたとき新しい版があれば、変更点とともにお知らせを表示",
+        "停電対策：設定、QSO、Winlink メッセージを即座にディスクへ保存。書きかけの QSO やメッセージも復元",
+        "設定、ログ、メッセージを毎日バックアップして 7 日分保存。壊れたファイルは EasyRIG が最後の正常なコピーに自動で置き換え",
+        "USB メモリーが挿してあれば追加でコピー"
+      ],
+      "ko": [
+        "관리자가 로그인할 때 새 버전이 있으면 새로운 내용을 알려 줍니다",
+        "정전 대비: 설정, QSO, Winlink 메시지를 즉시 디스크에 저장하고 작성 중이던 QSO와 메시지도 복원합니다",
+        "설정, 로그, 메시지를 매일 백업해 7일간 보관하며, 손상된 파일은 EasyRIG가 마지막 정상 사본으로 바꿉니다",
+        "USB 메모리가 꽂혀 있으면 추가로 복사"
+      ]
+    }
+  },
+  {
     "version": "0.48.1",
     "date": "2026-12-29",
     "notes": {

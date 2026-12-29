@@ -7,7 +7,7 @@ import re
 import sqlite3
 from pathlib import Path
 
-from . import __version__
+from . import __version__, backup
 from .bands import band_of
 from .countries import country
 
@@ -107,9 +107,11 @@ def from_adif(rec):
 
 class Logbook:
     def __init__(self, data_dir):
+        self.rescued = backup.check_log(Path(data_dir) / "logbook.sqlite3")
         self.db = sqlite3.connect(Path(data_dir) / "logbook.sqlite3", check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")
+        self.db.execute("PRAGMA synchronous=FULL")  # a QSO is on the disk before the page says that it is logged
         with self.db:
             self.db.execute("CREATE TABLE IF NOT EXISTS qso (id INTEGER PRIMARY KEY, time TEXT NOT NULL, "
                             "freq INTEGER NOT NULL DEFAULT 0, %s)" % ", ".join("%s TEXT NOT NULL DEFAULT ''" % c for c in TEXT))
