@@ -21,6 +21,7 @@ Remote control of an amateur radio station in the browser: a Raspberry Pi (or an
 | RTTY with 45.45, 50 and 75 baud: waterfall, tuning cross, click on a signal, AFC, texts on F1 to F8, sending while typing, own power limit; sent as tones (AFSK) in the data mode of the radio (tested between two simulated stations and against minimodem, not on the air yet) | Keying the RTTY mode of the radio (FSK) |
 | SSTV: Martin M1/M2, Scottie S1/S2/DX, Robot 36/72, PD50/90/120/160/180; the mode is recognised, slant is corrected by itself, late entry, callsign behind the picture (FSK ID); pictures from a file or the webcam with text and templates, own power limit; on request also without an open browser (tested with simulated stations and against PySSTV, not on the air yet) | Digital SSTV (DRM) |
 | Transmitting voice with the microphone in the browser; stop at high SWR, maximum time, power limit, allowed bands, receive at once when the connection breaks | |
+| Leading a net: stations check in, are called in turn for any number of rounds and go into the log once each at the end | |
 | Frequency, band, mode, VFO A/B, A=B, filter, shift, notch, RF gain, preamplifier (IPO, AMP), attenuator, DNR, noise blanker, automatic notch, mic gain, compressor, equalizer for the voice with profiles, power, S-meter with peak hold | |
 | ALC, compressor, power and SWR display while someone transmits at the radio | |
 | Receive audio and audio waterfall | |

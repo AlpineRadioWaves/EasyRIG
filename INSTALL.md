@@ -93,6 +93,14 @@ Transmitting is locked at first. The very first time, connect a **dummy load** a
 
 **Other radios with two receivers** (IC-7610, TS-990S ...): the sound card has to deliver MAIN on the left and SUB on the right channel, which is usually the default. If the right side stays silent, switch on the second receiver (Dualwatch) at the radio.
 
+#### Leading a net
+
+1. On the page PHONE switch from **QSO** to **NET**, give the net a name and press **Start net**.
+2. Type the callsign of each station that checks in and press Enter. Name and location come from your log or the callbook.
+3. The large field shows who is on. **Done, next station** goes on, **Later** puts a station off to the end of the round. A click on a callsign calls that station at once.
+4. **Next round** begins again with everybody. The red X checks a station out; it still goes into the log.
+5. **End net** puts each station into the log once, with the time of its check-in and the name of the net in the comment.
+
 #### CW
 
 EasyRIG keys the radio like a morse key, through the line DTR or RTS of a serial port. That port must not be the one for CAT. Keep the **dummy load** connected for the first test:
@@ -157,7 +165,7 @@ The **xOTA** page fetches BOTA, POTA, TOTA and WWFF from the internet by itself.
 ### 8. FT8, FT4, FT2
 
 1. The clock of the computer has to be right to within a second. Raspberry Pi OS and the others take the time from the internet; `timedatectl` shows whether that works.
-2. On the FT8 / FT4 / FT2 page choose the mode and the band. EasyRIG sets the usual frequency and DATA-U. Decoding starts by itself.
+2. On the FT8/4/2 page choose the mode and the band. EasyRIG sets the usual frequency and DATA-U. Decoding starts by itself.
 3. At the radio the audio for DATA has to come from USB, as for WSJT-X. **Yaesu FTDX10, FTDX101:** RADIO SETTING, MODE PSK/DATA, DATA MOD SOURCE: REAR, REAR SELECT: USB.
 4. Into a dummy load press **Tune** two or three times: **Auto-Level** finds the level at which the ALC stays below 3 % and keeps it for each band. If the radio does not tell its ALC, set the level by hand so that the ALC just begins to move.
 5. A double click on a station starts the QSO. When it is complete, EasyRIG asks whether to log it.
@@ -380,6 +388,14 @@ Senden ist zunächst gesperrt. Beim allerersten Mal eine **Dummyload** anschlie�
 
 **Andere Geräte mit zwei Empfängern** (IC-7610, TS-990S ...): Die Soundkarte muss MAIN auf dem linken und SUB auf dem rechten Kanal liefern, das ist meist ab Werk so. Bleibt die rechte Seite stumm, schalte am Gerät den zweiten Empfänger (Dualwatch) ein.
 
+#### Ein Net leiten
+
+1. Im Tab PHONIE von **QSO** auf **NET** umschalten, dem Net einen Namen geben und **Net starten**.
+2. Das Rufzeichen jeder Station eintippen, die sich meldet, und Enter drücken. Name und Ort kommen aus dem Log oder dem Callbook.
+3. Im großen Feld steht, wer dran ist. **Fertig, nächste Station** geht weiter, **Später** stellt eine Station ans Ende der Runde. Ein Klick auf ein Rufzeichen ruft diese Station sofort auf.
+4. **Nächste Runde** beginnt wieder mit allen. Das rote X meldet eine Station ab, ins Log kommt sie trotzdem.
+5. **Net beenden** schreibt jede Station einmal ins Log, mit der Zeit der Anmeldung und dem Namen des Net in der Bemerkung.
+
 #### CW
 
 EasyRIG tastet das Funkgerät wie eine Morsetaste, über die Leitung DTR oder RTS an einem seriellen Anschluss. Dieser darf nicht der für CAT sein. Für den ersten Test bleibt die **Dummyload** angeschlossen:
@@ -444,7 +460,7 @@ Die Seite **xOTA** holt BOTA, POTA, TOTA und WWFF selbst aus dem Internet. SOTA-
 ### 8. FT8, FT4, FT2
 
 1. Die Uhr des Computers muss auf eine Sekunde genau gehen. Raspberry Pi OS und die anderen holen sich die Zeit aus dem Internet; `timedatectl` zeigt, ob das klappt.
-2. Auf der Seite FT8 / FT4 / FT2 Betriebsart und Band wählen. EasyRIG stellt die übliche Frequenz und DATA-U ein. Das Dekodieren beginnt von selbst.
+2. Auf der Seite FT8/4/2 Betriebsart und Band wählen. EasyRIG stellt die übliche Frequenz und DATA-U ein. Das Dekodieren beginnt von selbst.
 3. Am Funkgerät muss der Ton für DATA von USB kommen, wie bei WSJT-X. **Yaesu FTDX10, FTDX101:** RADIO SETTING, MODE PSK/DATA, DATA MOD SOURCE: REAR, REAR SELECT: USB.
 4. An der Dummyload zwei- oder dreimal auf **Abstimmen** drücken: **Auto-Level** findet den Pegel, bei dem die ALC unter 3 % bleibt, und merkt ihn sich für jedes Band. Meldet das Gerät seine ALC nicht, den Pegel von Hand so einstellen, dass die ALC gerade erst ausschlägt.
 5. Ein Doppelklick auf eine Station startet das QSO. Ist es fertig, fragt EasyRIG, ob es ins Log soll.

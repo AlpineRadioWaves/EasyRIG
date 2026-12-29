@@ -1,5 +1,101 @@
 [
   {
+    "version": "0.60.0",
+    "date": "2026-12-30",
+    "notes": {
+      "de": [
+        "Net als Leitstation: im Tab PHONIE auf NET umschalten, Stationen anmelden, der Reihe nach aufrufen, beliebig viele Runden; am Ende kommt jede Station einmal ins Log",
+        "Das laufende Net wird ständig gespeichert und geht nach einem Neuladen oder Stromausfall weiter",
+        "Der Tab „FT8 / FT4 / FT2“ heißt jetzt „FT8/4/2“"
+      ],
+      "en": [
+        "Lead a net: switch to NET on the page PHONE, check stations in, call them in turn for as many rounds as you like; in the end each station goes into the log once",
+        "The running net is saved all the time and goes on after a reload or a power failure",
+        "The tab “FT8 / FT4 / FT2” is now called “FT8/4/2”"
+      ],
+      "fr": [
+        "Diriger un net : passer sur NET dans l’onglet PHONIE, inscrire les stations, les appeler à tour de rôle, autant de tours que voulu ; à la fin chacune entre une fois dans le carnet",
+        "Le net en cours est enregistré en permanence et reprend après un rechargement ou une coupure de courant",
+        "L’onglet « FT8 / FT4 / FT2 » s’appelle maintenant « FT8/4/2 »"
+      ],
+      "es": [
+        "Dirigir una rueda: cambiar a NET en la página de fonía, anotar estaciones y llamarlas por orden, tantas rondas como se quiera; al final cada una entra una vez en el log",
+        "La rueda en curso se guarda siempre y continúa tras recargar o un corte de luz",
+        "La pestaña «FT8 / FT4 / FT2» se llama ahora «FT8/4/2»"
+      ],
+      "pt": [
+        "Dirigir uma rede: mudar para NET na página de fonia, registar estações e chamá-las por ordem, em quantas rondas quiser; no fim cada uma entra uma vez no log",
+        "A rede em curso é sempre guardada e continua após recarregar ou falta de energia",
+        "O separador «FT8 / FT4 / FT2» chama-se agora «FT8/4/2»"
+      ],
+      "it": [
+        "Dirigere un net: passare a NET nella pagina fonia, registrare le stazioni e chiamarle in ordine per quanti giri si vuole; alla fine ognuna entra una volta nel log",
+        "Il net in corso viene salvato di continuo e prosegue dopo un ricaricamento o un’interruzione di corrente",
+        "La scheda «FT8 / FT4 / FT2» ora si chiama «FT8/4/2»"
+      ],
+      "nl": [
+        "Een net leiden: op de pagina voor fonie naar NET schakelen, stations aanmelden en om de beurt oproepen, zoveel rondes als je wilt; aan het eind komt elk station één keer in het log",
+        "Het lopende net wordt steeds bewaard en gaat verder na herladen of stroomuitval",
+        "Het tabblad ‘FT8 / FT4 / FT2’ heet nu ‘FT8/4/2’"
+      ],
+      "da": [
+        "Led et net: skift til NET på fonisiden, meld stationer ind og kald dem efter tur, så mange runder du vil; til sidst kommer hver station én gang i loggen",
+        "Det kørende net gemmes hele tiden og fortsætter efter genindlæsning eller strømsvigt",
+        "Fanen »FT8 / FT4 / FT2« hedder nu »FT8/4/2«"
+      ],
+      "sv": [
+        "Led ett nät: växla till NET på fonisidan, anmäl stationer och ropa upp dem i tur och ordning, så många rundor du vill; till sist hamnar varje station en gång i loggen",
+        "Det pågående nätet sparas hela tiden och fortsätter efter omladdning eller strömavbrott",
+        "Fliken ”FT8 / FT4 / FT2” heter nu ”FT8/4/2”"
+      ],
+      "nb": [
+        "Led et nett: bytt til NET på fonisiden, meld inn stasjoner og kall dem etter tur, så mange runder du vil; til slutt kommer hver stasjon én gang i loggen",
+        "Nettet som pågår lagres hele tiden og fortsetter etter ny innlasting eller strømbrudd",
+        "Fanen «FT8 / FT4 / FT2» heter nå «FT8/4/2»"
+      ],
+      "cs": [
+        "Řízení kroužku: na stránce fonie přepnout na NET, přihlásit stanice a postupně je volat, kolik kol chcete; nakonec každá přijde jednou do deníku",
+        "Probíhající kroužek se stále ukládá a pokračuje i po novém načtení nebo výpadku proudu",
+        "Karta „FT8 / FT4 / FT2“ se teď jmenuje „FT8/4/2“"
+      ],
+      "pl": [
+        "Prowadzenie kółka: na stronie fonii przełączyć na NET, zgłaszać stacje i wywoływać je po kolei, dowolną liczbę rund; na koniec każda trafia raz do logu",
+        "Trwające kółko jest stale zapisywane i trwa dalej po odświeżeniu lub zaniku prądu",
+        "Karta „FT8 / FT4 / FT2” nazywa się teraz „FT8/4/2”"
+      ],
+      "hr": [
+        "Vođenje mreže: na stranici fonije prebaciti na NET, prijaviti postaje i prozivati ih redom, koliko god krugova želite; na kraju svaka jednom ulazi u dnevnik",
+        "Mreža u tijeku stalno se sprema i nastavlja nakon ponovnog učitavanja ili nestanka struje",
+        "Kartica „FT8 / FT4 / FT2” sada se zove „FT8/4/2”"
+      ],
+      "hu": [
+        "Kör vezetése: a fónia oldalon váltson NET-re, jelentse be az állomásokat, és szólítsa őket sorban, akárhány fordulóban; a végén mindegyik egyszer kerül a naplóba",
+        "A folyó kör folyamatosan mentésre kerül, és újratöltés vagy áramszünet után folytatódik",
+        "Az „FT8 / FT4 / FT2” lap neve most „FT8/4/2”"
+      ],
+      "ru": [
+        "Ведение круглого стола: на странице телефонии переключиться на NET, отмечать станции и вызывать их по очереди, сколько угодно кругов; в конце каждая один раз попадает в журнал",
+        "Идущий круглый стол постоянно сохраняется и продолжается после перезагрузки или отключения питания",
+        "Вкладка «FT8 / FT4 / FT2» теперь называется «FT8/4/2»"
+      ],
+      "zh": [
+        "主持网络：在话音页面切换到 NET，登记电台并依次点名，轮数不限；结束时每个电台记入日志一次",
+        "进行中的网络会持续保存，重新加载或断电后可继续",
+        "标签“FT8 / FT4 / FT2”现改名为“FT8/4/2”"
+      ],
+      "ja": [
+        "ネットのキー局：フォーンのページで NET に切り替え、各局をチェックインして順番に呼び出し。何巡でも可能で、最後に各局が一度ずつログに入ります",
+        "進行中のネットは常に保存され、再読み込みや停電の後も続けられます",
+        "タブ「FT8 / FT4 / FT2」の名前を「FT8/4/2」に変更"
+      ],
+      "ko": [
+        "네트 진행: 음성 페이지에서 NET으로 전환해 무선국을 체크인하고 원하는 만큼의 라운드로 차례로 호출. 끝나면 각 국이 한 번씩 로그에 기록",
+        "진행 중인 네트는 항상 저장되며 새로고침이나 정전 후에도 계속됨",
+        "탭 ‘FT8 / FT4 / FT2’의 이름이 ‘FT8/4/2’로 변경"
+      ]
+    }
+  },
+  {
     "version": "0.59.0",
     "date": "2026-12-29",
     "notes": {

@@ -9,6 +9,7 @@ import { worldMap, wheelKey, mapX, mapY } from "/static/map.js";
 import { landAround } from "/static/azimuth.js";
 import { cwPage } from "/static/cw.js";
 import { guidePage } from "/static/guide.js";
+import { netPanel } from "/static/net.js";
 import { rttyPage } from "/static/rtty.js";
 import { sstvPage } from "/static/sstv.js";
 import { awardsPage } from "/static/awards.js";
@@ -357,7 +358,7 @@ function connect() {
 // -- frame -----------------------------------------------------------------
 
 function tabs() {
-  return [["station", t("phone")], ["cw", "CW"], ["digital", "FT8 / FT4 / FT2"], ["psk", "PSK"], ["rtty", "RTTY"], ["sstv", "SSTV"], ["winlink", "Winlink"], ["cluster", "DX-Cluster"],
+  return [["station", t("phone")], ["cw", "CW"], ["digital", "FT8/4/2"], ["psk", "PSK"], ["rtty", "RTTY"], ["sstv", "SSTV"], ["winlink", "Winlink"], ["cluster", "DX-Cluster"],
     ["xota", "xOTA"], ["weather", t("wx")], ["log", t("logbook")], ["awards", "Awards"], ...(webcam.cams.length ? [["webcam", "Webcam"]] : []), ["settings", t("settings")], ["about", "ABOUT"]];
 }
 
@@ -1470,7 +1471,17 @@ function receivePanel() {
 }
 
 function stationPage() {
-  return [h("main", null, rigPanel(), receivePanel(), logPanels()), side()];
+  return [h("main", null, rigPanel(), receivePanel(), store.get("net") === "1" ? netPage() : logPanels()), side()];
+}
+
+/** A single QSO, or a net that is led from here. */
+const logSwap = () => h("div.row.netswap", { role: "group", "aria-label": "QSO / NET" }, [["QSO", ""], ["NET", "1"]].map(([name, value]) => {
+  const b = h("button.b.small", { type: "button", onclick: () => { store.set("net", value); draw(); } }, name);
+  press(b, (store.get("net") || "") === value);
+  return b;
+}));
+function netPage() {
+  return netPanel({ h, t, api, fail, field, icon, inLog, logId: () => logNow().id, picker: logPicker, swap: logSwap(), live: (f) => live.push(f) });
 }
 
 function morsePage() {
@@ -2023,7 +2034,7 @@ function logPanels() {
     e.preventDefault();
     note.textContent = "";
     clear();
-  } }, h("div.row.apart", null, h("div.row", null, h("h2", null, t("log")), logPicker()), h("div.row.about-row", null, about, links)),
+  } }, h("div.row.apart", null, h("div.row", null, tab === "station" && logSwap(), h("h2", null, t("log")), logPicker()), h("div.row.about-row", null, about, links)),
   h("div.entry.first", null, field(t("callsign"), call), field(t("dateU"), day), field(t("timeU"), clock), field("Mode", mode), field(t("band"), band), field("kHz", freq),
     field("RST " + t("sentL"), rst.rst_sent), field("RST " + t("rcvdL"), rst.rst_rcvd)),
   h("div.entry.second", null, field(t("name"), f.name), field(t("place"), f.qth), field("Locator", f.locator), field(t("comment"), f.comment)),
@@ -2450,7 +2461,7 @@ function levelPanel(listening, sending, kind) {
 }
 
 function digitalPage() {
-  if (ft.possible === false) return [h("main", null, rigPanel(), h("section.panel.grow", null, h("h1", null, "FT8 / FT4 / FT2"), h("p", null, t("e_ft_none")))), side()];
+  if (ft.possible === false) return [h("main", null, rigPanel(), h("section.panel.grow", null, h("h1", null, "FT8/4/2"), h("p", null, t("e_ft_none")))), side()];
   const note = h("p.error.note", { role: "status" });
   live.push(() => { note.textContent = messageOf === "ft" && message ? message : ft.note ? fail(ft.note) : Math.abs(ft.late ?? 0) >= 1 ? t("ftClock") : ""; });
 

@@ -4507,6 +4507,69 @@ class DeviceTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(turning[-1])
         self.assertFalse(any(last([100 + 2.4 * i for i in range(30)] + [172] * 10, lambda i: i < 30)))  # turned by EasyRIG
 
+    def test_net(self):
+        """Stations check in, are called in turn for several rounds, and go into the log once."""
+        from easyrig import net
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        one = net.Net(folder)
+        do = lambda action, **data: one.step(action, data, (3700000, "LSB"), lambda call: {"name": "Eva"} if call == "OE1QC" else {})
+        on = lambda: (lambda n: (next((r["call"] for r in n["rows"] if r["id"] == n["at"]), None), next((r["call"] for r in n["rows"] if r["id"] == n["then"]), None)))(one.show()["net"])
+        number = lambda call: next(r["id"] for r in one.show()["net"]["rows"] if r["call"] == call)
+        with self.assertRaisesRegex(net.NetError, "net_none"):
+            do("in", call="OE1QA")
+        with self.assertRaisesRegex(net.NetError, "net_name"):
+            one.start("  ", "own")
+        one.start("Alpen  Runde", "own")
+        with self.assertRaisesRegex(net.NetError, "net_runs"):
+            one.start("x", "own")
+        self.assertEqual(on(), (None, None))
+        do("in", call="oe1qa", name="Hans", sent="59", rcvd="57", comment="mobil")
+        for call in ("OE1QB", "OE1QC", "OE1QD"):
+            do("in", call=call, sent="59")
+        for bad, word in (("OE1QB", "net_twice"), ("QQ", "call"), ("ABC", "call"), ("OE1<A", "call")):
+            with self.assertRaisesRegex(net.NetError, word):
+                do("in", call=bad)
+        self.assertEqual(on(), ("OE1QA", "OE1QB"))
+        do("done", id=number("OE1QA"))
+        do("later", id=number("OE1QB"))  # does not answer
+        self.assertEqual(on(), ("OE1QC", "OE1QD"))
+        do("move", id=number("OE1QD"), up=True)  # the one who is talking stays
+        self.assertEqual(on(), ("OE1QC", "OE1QD"))
+        do("done", id=number("OE1QC"))
+        do("in", call="OE1QE")  # late, but before those put off
+        self.assertEqual(on(), ("OE1QD", "OE1QE"))
+        do("done", id=number("OE1QD"))
+        do("done", id=number("OE1QE"))
+        self.assertEqual(on(), ("OE1QB", None))
+        do("done", id=number("OE1QB"))
+        self.assertEqual(on(), (None, None))
+        do("round")
+        self.assertEqual((one.show()["net"]["round"], on()), (2, ("OE1QA", "OE1QB")))
+        do("gone", id=number("OE1QA"))
+        self.assertEqual(on(), ("OE1QB", "OE1QD"))
+        do("pick", id=number("OE1QE"))
+        self.assertEqual(on(), ("OE1QE", "OE1QB"))
+        do("done", id=number("OE1QE"))
+        self.assertEqual(on(), ("OE1QB", "OE1QD"))
+        do("in", call="OE1QA")  # is back, still only once
+        self.assertEqual(len(one.show()["net"]["rows"]), 5)
+        do("edit", id=number("OE1QC"), qth="Linz", name="Anna", fill=True)
+        do("edit", id=number("OE1QD"), call="OE1QF/P")
+        with self.assertRaisesRegex(net.NetError, "net_twice"):
+            do("edit", id=number("OE1QC"), call="OE1QA")
+        do("drop", id=number("OE1QE"))
+        for bad in ("explode", "done"):
+            with self.assertRaises(net.NetError):
+                do(bad, id=99)
+        again = list(net.Net(folder).qsos())  # as after a power failure
+        self.assertEqual([(q["call"], q["name"], q["qth"]) for q in again], [("OE1QA", "Hans", ""), ("OE1QB", "", ""), ("OE1QF/P", "", ""), ("OE1QC", "Eva", "Linz")])
+        self.assertEqual((again[0]["comment"], again[1]["comment"], again[0]["freq"], again[0]["mode"], again[0]["rst_rcvd"]), ("Net: Alpen Runde, mobil", "Net: Alpen Runde", 3700000, "LSB", "57"))
+        one.finish()
+        self.assertEqual(one.show(), {"net": None, "names": ["Alpen Runde"]})
+        (folder / "net.json").write_text("{broken")
+        self.assertEqual(one.show(), {"net": None, "names": []})
+
     def test_end_stop_of_older_settings(self):
         for enabled, model, kept in ((False, 0, 0), (True, 603, 180), (False, 603, 180)):
             self.config["rotor"].update({"enabled": enabled, "model": model, "stop": 180})
@@ -5859,6 +5922,36 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("rescued", (await self.call(user, "GET", "/api/me"))[1])
         await self.call(admin, "POST", "/api/rescued", {})
         self.assertNotIn("rescued", (await self.call(admin, "GET", "/api/me"))[1])
+
+    async def test_net_into_the_log(self):
+        admin = await self.club_station()
+        await self.call(admin, "POST", "/api/users", {"name": "OE1ABC", "password": "first password"})
+        user = (await self.person("OE1ABC", "first password"))[0]
+        self.assertEqual((await self.call(user, "POST", "/api/net/in", {"call": "OE1QA"}))[1], {"error": "net_none"})
+        self.assertEqual((await self.call(user, "POST", "/api/net/start", {"name": "Runde"}))[0], 200)
+        for call in ("OE1QA", "OE1QB"):
+            self.assertEqual((await self.call(user, "POST", "/api/net/in", {"call": call, "sent": "59"}))[0], 200)
+        self.assertEqual((await self.call(user, "POST", "/api/net/in", {"call": "OE1QA"}))[1], {"error": "net_twice"})
+        self.assertIsNone((await self.call(admin, "GET", "/api/net"))[1]["net"])  # everybody has his own
+        path = self.server.members["OE1ABC"].config.dir / "net.json"
+        kept = json.loads(path.read_text("utf-8"))
+        for row, ago in zip(kept["net"]["rows"], (9000, 60)):  # a long one: the time is that of the check-in
+            row["time"] -= ago
+        path.write_text(json.dumps(kept))
+        status, got = await self.call(user, "POST", "/api/net/end", {"keep": True})
+        self.assertEqual((status, got["logged"], got["net"], got["names"]), (200, 2, None, ["Runde"]))
+        rows = (await self.call(user, "GET", "/api/log"))[1]["rows"]
+        self.assertEqual({(r["call"], r["comment"], r["mode"]) for r in rows}, {("OE1QA", "Net: Runde", "SSB"), ("OE1QB", "Net: Runde", "SSB")})
+        self.assertEqual({r["call"]: r["time"][:16] for r in rows}["OE1QA"], time.strftime("%Y-%m-%d %H:%M", time.gmtime(kept["net"]["rows"][0]["time"])))
+        path.write_text(json.dumps(kept))  # the power failed after the log and before the end
+        self.assertEqual((await self.call(user, "POST", "/api/net/end", {"keep": True}))[1]["logged"], 0)
+        self.assertEqual((await self.call(user, "GET", "/api/log"))[1]["total"], 2)
+        await self.call(user, "POST", "/api/net/start", {"name": "Weg"})
+        await self.call(user, "POST", "/api/net/in", {"call": "OE1QC"})
+        self.assertEqual((await self.call(user, "POST", "/api/net/end", {"keep": False}))[1]["logged"], 0)
+        self.assertEqual((await self.call(user, "GET", "/api/log"))[1]["total"], 2)
+        for bad in ({"id": "x"}, {}):
+            self.assertEqual((await self.call(user, "POST", "/api/net/done", bad))[0], 400)
 
     async def test_drafts(self):
         admin = await self.club_station()

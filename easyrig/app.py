@@ -25,7 +25,7 @@ from .lotw import LotwError
 from .origin import Origins
 from .logbook import Logbook, LogError
 from .mailbox import MailError
-from . import awards, backup, camera, club, cluster, cw, drafts, eq, export, filters, finder, forms, places, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, rotor, sculan, sdr, sets, tx, ultrabeam, vara, winlink
+from . import awards, backup, camera, club, cluster, cw, drafts, eq, export, filters, finder, forms, net, places, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, rotor, sculan, sdr, sets, tx, ultrabeam, vara, winlink
 from .rig import Rig, check_settings
 from .tasks import end
 from .system import System, characters, size
@@ -39,8 +39,8 @@ log = logging.getLogger("easyrig")
 STATIC = Path(__file__).parent / "static"
 OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset", "/api/busy"}
 # All that the users of a club station may do, everything else is for the administrator.
-FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/camera|/ws/mic|/api/(spots|lines|worked|weather|sun/\w+(/film)?|xota|settings|rtty|psk|sstv|sstv/picture/\d+|album(/\d+)?|lotw|awards(/\w+(/qsos)?)?|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|draft|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
-                       r"|POST /api/(guided|album|lotw/\w+|spot|psk/sound|sstv/picture|log|log/import|log/\d+/send|password|winlink/\w+)|PUT /api/(operator|targets|services|lotw|cw|eq|filters/(dx|ota)|draft/(qso|mail)|rtty|psk|sstv/picture/\d+|log/\d+)|DELETE /api/(log|album)/\d+")
+FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/camera|/ws/mic|/api/(spots|lines|worked|weather|sun/\w+(/film)?|xota|settings|rtty|psk|sstv|sstv/picture/\d+|album(/\d+)?|lotw|awards(/\w+(/qsos)?)?|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|draft|net|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
+                       r"|POST /api/(guided|album|lotw/\w+|spot|psk/sound|sstv/picture|log|log/import|log/\d+/send|net/\w+|password|winlink/\w+)|PUT /api/(operator|targets|services|lotw|cw|eq|filters/(dx|ota)|draft/(qso|mail)|rtty|psk|sstv/picture/\d+|log/\d+)|DELETE /api/(log|album)/\d+")
 OWN_PICTURES = 200  # so many a user can keep for sending
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; connect-src 'self' wss:; img-src 'self' data:; "
@@ -198,6 +198,8 @@ class Server:
         r.add_put("/api/filters/{kind}", self.put_filters)
         r.add_get("/api/draft", self.get_draft)
         r.add_put("/api/draft/{kind}", self.put_draft)
+        r.add_get("/api/net", self.get_net)
+        r.add_post("/api/net/{action}", self.do_net)
         r.add_get("/api/backup", self.get_backup)
         r.add_post("/api/backup", self.post_backup)
         r.add_put("/api/backup", self.put_backup)
@@ -2043,17 +2045,56 @@ class Server:
             return problem("known", 409)
         return web.json_response({"id": new})
 
+    async def get_net(self, request):
+        return web.json_response(net.Net(self._mine(request).config.dir).show())
+
+    async def do_net(self, request):
+        """The net that this user leads; see net.py."""
+        mine, action = net.Net(self._mine(request).config.dir), request.match_info["action"]
+        try:
+            data = await request.json()
+            if not isinstance(data, dict):
+                raise ValueError
+            if action == "start":
+                logs = self._logs(request["user"])
+                mine.start(data.get("name"), data["log"] if data.get("log") in logs else logs[0])
+            elif action == "end":
+                return web.json_response(await self._end_net(request, mine, data.get("keep") is True))
+            else:
+                running = mine.load()["net"]
+                book, rig = self._book_of(request, running and running["log"]), self.rig.state
+                online = rig["status"] == "online"
+                mode = rig["mode"] if online and rig["mode"] in ("USB", "LSB", "AM", "FM", "CW", "CWR") else "SSB"
+                mine.step(action, data, (self.rig.tx_freq() if online else 0, mode), book.log.known)
+        except net.NetError as err:
+            return problem(str(err))
+        except (ValueError, TypeError, KeyError, AttributeError):
+            return problem("invalid")
+        return web.json_response(mine.show())
+
+    async def _end_net(self, request, mine, keep):
+        """Into the log, or nowhere. If the power fails in between, the same QSOs are found again and not stored twice."""
+        logged = 0
+        if keep:
+            book = self._book_of(request, (mine.load()["net"] or {}).get("log"))
+            for qso in mine.qsos():
+                logged += bool(self._keep(request, book, qso, qso["time"]))
+        mine.finish()
+        return {**mine.show(), "logged": logged}
+
     async def _keep_fox(self, user, book, qso):
         """A QSO of the Fox: he does not ask."""
         request = {"user": user}
         self._keep(request, self._book_of(request, book), qso)
 
-    def _keep(self, request, mine, data):
+    def _keep(self, request, mine, data, when=None):
         """A new QSO. None if it is in the log already."""
         data.pop("time", None)  # always the server's UTC
         began = data.pop("began", None)  # FT8: when the QSO began
         if isinstance(began, int) and 0 <= time.time() - began < 3600:
             data["time"] = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(began))
+        if when:
+            data["time"] = when
         data["operator"] = data["owner"] = ""
         data["mygrid"] = self.config["station"]["locator"]  # the station may move later
         if mine is self.club_book:

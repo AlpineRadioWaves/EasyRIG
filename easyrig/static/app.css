@@ -312,6 +312,29 @@ header nav button { text-transform: uppercase; }
 .i[readonly] { background: var(--panel); border-color: var(--line); color: var(--quiet); }
 .about { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
 .about-row { gap: 6px 14px; min-height: 32px; }
+.netswap { gap: 6px; flex-wrap: nowrap; }
+.netinfo { gap: 4px 18px; color: var(--quiet); }
+.netinfo strong { color: var(--text); font-size: 16px; }
+.netstart { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; }
+.netstart label { flex: 0 1 340px; }
+.netin { display: grid; grid-template-columns: 1.4fr 1.2fr 1.2fr .8fr .9fr 1.6fr auto; gap: 8px 12px; align-items: end; }
+.netin label { min-width: 0; }
+.netin .i, .netin .b { height: 40px; min-height: 40px; }
+.netin label:first-child .i { border-color: var(--accent); text-transform: uppercase; font-weight: 700; color: var(--accent); }
+.netnow { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 16px; padding: 12px 16px; border: 2px solid var(--accent); border-radius: 10px; }
+.netwho { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; min-height: 44px; font-size: 20px; }
+.netwho strong { font-size: 34px; line-height: 44px; color: var(--accent); }
+.netwho .quiet { font-size: 16px; }
+.netnow .netdone { min-height: 56px; padding: 0 22px; font-size: 16px; }
+.netcall { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.netcall:hover { text-decoration: underline; }
+.net tr.on > * { background: rgb(255 180 84 / .13); }
+.net tr.gone > :not(:last-child) { opacity: .5; }
+.net td.yes { color: var(--good); font-weight: 700; }
+.net td.turn { color: var(--accent); font-weight: 700; }
+.net td.put { color: var(--blue); }
+.net .tools .icon:disabled { opacity: .25; cursor: default; }
+@media (max-width: 1100px) { .netin { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); } }
 .tag.land { background: var(--good); }
 table.short { min-width: 640px; }
 table.short th, table.short td { padding: 6px 8px; }
