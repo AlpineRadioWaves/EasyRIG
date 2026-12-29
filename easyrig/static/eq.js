@@ -25,6 +25,19 @@ export function softener(context) {
   return { input: before, output: shaper };
 }
 
+/** From hardly noticeable to dense. amount: 0 to 1. lift: the browser makes up for 60 % of what it takes away from the loudest sound, here comes the rest. */
+export function press(amount) {
+  const threshold = -8 - 20 * amount, ratio = 2 + 4 * amount;
+  return { threshold, knee: 8, ratio, lift: 10 ** ((-threshold * (1 - 1 / ratio) * 0.4 - 2) / 20) };
+}
+/** Makes a voice denser: what is loud is turned down, and everything together louder again. Two parts in a row. */
+export function compressor(context, amount) {
+  const c = context.createDynamicsCompressor(), after = context.createGain(), { lift, ...curve } = press(amount);
+  for (const [k, v] of Object.entries({ ...curve, attack: 0.004, release: 0.16 })) c[k].value = v;
+  after.gain.value = lift;
+  return [c, after];
+}
+
 /** Records the own voice for a few seconds and plays it back again and again through the equalizer. Nothing is transmitted. */
 class Trial {
   constructor(onChange) { this.onChange = onChange; this.state = "empty"; }
@@ -65,6 +78,7 @@ class Trial {
     this.source.buffer = this.sound;
     this.source.loop = true;
     this.gain = gain;
+    this.eq = eq;
     this.route(eq);
     this.source.start();
     this.set("play");
@@ -74,9 +88,10 @@ class Trial {
   route(eq) {
     if (!this.source) return;
     this.source.disconnect();
-    const amp = this.context.createGain(), soft = softener(this.context);
+    this.eq = eq;
+    const amp = this.context.createGain(), soft = softener(this.context), comp = this.comp?.();
     amp.gain.value = Math.min(this.gain, 4);
-    [...(eq.on ? filters(this.context, eq) : []), amp].reduce((from, to) => from.connect(to), this.source).connect(soft.input);
+    [...(eq.on ? filters(this.context, eq) : []), amp, ...(comp?.on ? compressor(this.context, comp.amount) : [])].reduce((from, to) => from.connect(to), this.source).connect(soft.input);
     const low = this.context.createBiquadFilter();
     low.type = "lowpass";
     low.frequency.value = 3000;
@@ -91,11 +106,12 @@ class Trial {
   }
 }
 
-/** ctx: h, g, t, api, fail, mic, rig, tx, command, icon. One for the whole visit; it keeps what the user has set. */
+/** ctx: h, g, t, api, fail, mic, tx, icon. One for the whole visit; it keeps what the user has set. */
 export function equalizer(ctx) {
-  const { h, g, t, api, fail, mic, rig, tx, command } = ctx;
+  const { h, g, t, api, fail, mic, tx } = ctx;
   let set = { on: false, name: "", cut: 0, bands: FLAT, own: [] }, owner = null, timer = 0, box = null, refresh = () => {};
   const trial = new Trial(() => { refresh(); ctx.update(); });
+  trial.comp = () => mic.comp;
   const hear = () => { mic.setEq(set); trial.route(set); };
   const save = () => { clearTimeout(timer); timer = setTimeout(() => api("PUT", "eq", set).catch((err) => { if (box) box.tell(fail(err.message)); }), 500); };
   const change = (more) => { set = { ...set, ...more }; hear(); save(); refresh(); ctx.update(); };
@@ -146,8 +162,7 @@ export function equalizer(ctx) {
     cutter.classList.add("eqcut");
     cutter.append(g("path", { class: "eqwall", d: `M0 ${-H + 24}V0` }), g("rect", { x: -9, y: -11, width: 18, height: 22, rx: 4 }), g("path", { class: "grip", d: "M-3 -4V4M3 -4V4" }));
 
-    const here = h("input", { type: "checkbox", onchange: () => change({ on: here.checked }) }), there = h("input", { type: "checkbox", onchange: () => command({ cmd: "func", name: "MICEQ", value: there.checked }) });
-    const radio = h("label.row", null, there, t("eqRig")), both = h("p.warn", null, t("eqBoth"));
+    const here = h("input", { type: "checkbox", onchange: () => change({ on: here.checked }) });
     const pick = h("select.i", { "aria-label": t("eqProf"), onchange: () => {
       const [kind, n] = pick.value.split(":"), found = kind === "r" ? READY[n] : kind === "o" && set.own[n];
       if (found) change(kind === "r" ? { on: true, name: found[0], cut: found[1], bands: found[2].map((b) => [...b]) } : { on: true, name: found.name, cut: found.cut, bands: found.bands.map((b) => [...b]) });
@@ -170,7 +185,7 @@ export function equalizer(ctx) {
     const tell = (text) => { note.textContent = text; note.hidden = !text; };
     const bar = h("div.row.apart.eqhead", null, h("h2", { id: "eqt" }, t("eqT")), h("button.icon", { type: "button", title: t("eqClose"), "aria-label": t("eqClose"), onclick: close }, "✕"));
     box = h("section.panel.eqwin", { role: "dialog", "aria-labelledby": "eqt" }, bar,
-      h("div.row.eqswitches", null, h("label.row", null, here, t("eqHere")), radio), both, chart, figures,
+      h("div.row.eqswitches", null, h("label.row", null, here, t("eqHere"))), chart, figures,
       h("div.row", null, h("label.row.eqpick", null, t("eqProf"), pick), drop, keep), h("div.row", null, record, listen, h("span.quiet", null, t("eqTry"))), note);
     box.tell = tell;
     box.addEventListener("keydown", (e) => { if (e.key === "Escape") { close(); document.querySelector(".eqring")?.focus(); } });
@@ -201,10 +216,6 @@ export function equalizer(ctx) {
       cutter.setAttribute("aria-valuenow", set.cut);
       cells[0].replaceChildren(h("span.quiet", null, t("eqCut")), h("strong", null, set.cut ? set.cut + " Hz" : t("eqOff")));
       here.checked = set.on;
-      radio.hidden = !rig.caps?.funcs.includes("MICEQ") || rig.status !== "online";
-      there.checked = !!rig.funcs?.MICEQ;
-      there.disabled = !!rig.ptt && !tx.on;
-      both.hidden = radio.hidden || !(set.on && there.checked);
       const mine = set.own.findIndex((p) => p.name === set.name && like(p, set)), ready = READY.findIndex((r) => r[0] === set.name && like({ cut: r[1], bands: r[2] }, set)), now = mine >= 0 ? "o:" + mine : ready >= 0 ? "r:" + ready : "";
       const list = [["", t("eqMine")], ...READY.map((r, i) => ["r:" + i, named(r[0])]), ...set.own.map((p, i) => ["o:" + i, p.name])], known = JSON.stringify(list);
       if (pick.known !== known) { pick.known = known; pick.replaceChildren(...list.map(([v, text]) => h("option", { value: v }, text))); }
@@ -228,8 +239,8 @@ export function equalizer(ctx) {
     face.addEventListener("click", open);
     face.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
     const el = h("div.knob.ringed", { title: t("eqOpen") }, h("div", null, h("span", null, "EQ")), h("div.ringbox", null, face));
-    ctx.live(() => face.classList.toggle("lit", set.on || !!(rig.caps?.funcs.includes("MICEQ") && rig.funcs?.MICEQ)));
+    ctx.live(() => face.classList.toggle("lit", set.on));
     return el;
   };
-  return { load, close, button, update: () => { if (tx.on) trial.halt(); refresh(); }, get quiet() { return trial.busy; } };
+  return { load, close, button, again: () => trial.route(set), update: () => { if (tx.on) trial.halt(); refresh(); }, get quiet() { return trial.busy; } };
 }

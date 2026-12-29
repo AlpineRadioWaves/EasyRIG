@@ -1,5 +1,137 @@
 [
   {
+    "version": "0.57.0",
+    "date": "2026-12-29",
+    "notes": {
+      "de": [
+        "Neue Aufteilung der Regler: „Computer Audio“ für alles in EasyRIG, „Transceiver“ für alles am Gerät",
+        "Kompressor und Mic-Gain arbeiten jetzt in EasyRIG und wirken damit auf die Stimme vom Computer, dazu Schalter „Mic“ und Aussteuerungsanzeige",
+        "PTT-Taste statt SENDEN, nur noch auf der Seite PHONIE, mit „einrasten“ in der Taste",
+        "FTDX10 und FTDX101: RPORT GAIN für SSB in den Einstellungen beim Transceiver",
+        "Das eingeklappte Transceiver-Panel zeigt beim Senden die Leistung als Balken und springt nicht mehr"
+      ],
+      "en": [
+        "New arrangement of the controls: “Computer audio” for everything in EasyRIG, “Transceiver” for everything in the radio",
+        "Compressor and mic gain now work in EasyRIG and so act on the voice from the computer, with a switch “Mic” and a level meter",
+        "PTT button instead of TRANSMIT, only on the page PHONE, with the latch in the button",
+        "FTDX10 and FTDX101: RPORT GAIN for SSB in the settings of the transceiver",
+        "The folded transceiver panel shows the power as a bar while transmitting and does not jump any more"
+      ],
+      "fr": [
+        "Nouvelle répartition : « Audio de l’ordinateur » pour tout ce qui est dans EasyRIG, « Transceiver » pour la radio",
+        "Le compresseur et le gain micro travaillent maintenant dans EasyRIG et agissent sur la voix de l’ordinateur, avec un interrupteur « Mic » et un indicateur de niveau",
+        "Bouton PTT, seulement sur la page de phonie, avec le verrouillage dans le bouton",
+        "FTDX10 et FTDX101 : RPORT GAIN pour la SSB dans les réglages du transceiver",
+        "Le panneau replié du transceiver montre la puissance en barre pendant l’émission et ne saute plus"
+      ],
+      "es": [
+        "Nueva distribución: «Audio del ordenador» para todo lo de EasyRIG, «Transceptor» para todo lo de la radio",
+        "El compresor y la ganancia de micrófono trabajan ahora en EasyRIG y actúan sobre la voz del ordenador, con interruptor «Mic» y medidor de nivel",
+        "Botón PTT, solo en la página de fonía, con el enclavamiento en el botón",
+        "FTDX10 y FTDX101: RPORT GAIN para SSB en los ajustes del transceptor",
+        "El panel plegado del transceptor muestra la potencia como barra al transmitir y ya no salta"
+      ],
+      "pt": [
+        "Nova disposição: “Áudio do computador” para tudo no EasyRIG, “Transceptor” para tudo no rádio",
+        "Compressor e ganho de microfone trabalham agora no EasyRIG e atuam na voz do computador, com interruptor “Mic” e medidor de nível",
+        "Botão PTT, só na página de fonia, com a trava no botão",
+        "FTDX10 e FTDX101: RPORT GAIN para SSB nas configurações do transceptor",
+        "O painel recolhido do transceptor mostra a potência como barra ao transmitir e já não salta"
+      ],
+      "it": [
+        "Nuova disposizione: «Audio del computer» per tutto ciò che è in EasyRIG, «Ricetrasmettitore» per tutto ciò che è nella radio",
+        "Compressore e guadagno microfono lavorano ora in EasyRIG e agiscono sulla voce dal computer, con interruttore «Mic» e indicatore di livello",
+        "Pulsante PTT, solo nella pagina di fonia, con il blocco nel pulsante",
+        "FTDX10 e FTDX101: RPORT GAIN per SSB nelle impostazioni del ricetrasmettitore",
+        "Il pannello ripiegato mostra la potenza come barra in trasmissione e non salta più"
+      ],
+      "nl": [
+        "Nieuwe indeling: „Computeraudio” voor alles in EasyRIG, „Transceiver” voor alles in het apparaat",
+        "Compressor en mic-gain werken nu in EasyRIG en dus op de stem van de computer, met schakelaar „Mic” en niveaumeter",
+        "PTT-knop, alleen op de pagina voor fonie, met de vergrendeling in de knop",
+        "FTDX10 en FTDX101: RPORT GAIN voor SSB bij de instellingen van de transceiver",
+        "Het ingeklapte transceiverpaneel toont bij het zenden het vermogen als balk en springt niet meer"
+      ],
+      "da": [
+        "Ny inddeling af knapperne: „Computerlyd“ for alt i EasyRIG, „Transceiver“ for alt i radioen",
+        "Kompressor og mic-gain arbejder nu i EasyRIG og virker dermed på stemmen fra computeren, med kontakten „Mic“ og niveaumåler",
+        "PTT-knap, kun på siden for telefoni, med lås i knappen",
+        "FTDX10 og FTDX101: RPORT GAIN for SSB i transceiverens indstillinger",
+        "Det sammenfoldede transceiverpanel viser effekten som bjælke under sending og hopper ikke længere"
+      ],
+      "sv": [
+        "Ny indelning: ”Datorljud” för allt i EasyRIG, ”Transceiver” för allt i radion",
+        "Kompressor och mic-gain arbetar nu i EasyRIG och verkar på rösten från datorn, med strömbrytaren ”Mic” och nivåmätare",
+        "PTT-knapp, bara på sidan för telefoni, med låsning i knappen",
+        "FTDX10 och FTDX101: RPORT GAIN för SSB i transceiverns inställningar",
+        "Den hopfällda transceiverpanelen visar effekten som stapel vid sändning och hoppar inte längre"
+      ],
+      "nb": [
+        "Ny inndeling: «Datamaskinlyd» for alt i EasyRIG, «Transceiver» for alt i radioen",
+        "Kompressor og mic-gain arbeider nå i EasyRIG og virker på stemmen fra datamaskinen, med bryteren «Mic» og nivåmåler",
+        "PTT-knapp, bare på siden for telefoni, med lås i knappen",
+        "FTDX10 og FTDX101: RPORT GAIN for SSB i innstillingene for transceiveren",
+        "Det sammenfoldede transceiverpanelet viser effekten som søyle under sending og hopper ikke lenger"
+      ],
+      "cs": [
+        "Nové rozdělení ovládání: „Zvuk počítače“ pro vše v EasyRIG, „Transceiver“ pro vše v rádiu",
+        "Kompresor a zisk mikrofonu nyní pracují v EasyRIG a působí na hlas z počítače, navíc přepínač „Mic“ a ukazatel vybuzení",
+        "Tlačítko PTT, jen na stránce pro fonii, s aretací přímo v tlačítku",
+        "FTDX10 a FTDX101: RPORT GAIN pro SSB v nastavení transceiveru",
+        "Sbalený panel transceiveru ukazuje při vysílání výkon jako sloupec a už neposkakuje"
+      ],
+      "pl": [
+        "Nowy układ: „Dźwięk komputera” dla wszystkiego w EasyRIG, „Transceiver” dla wszystkiego w radiu",
+        "Kompresor i wzmocnienie mikrofonu działają teraz w EasyRIG i wpływają na głos z komputera, z przełącznikiem „Mic” i wskaźnikiem poziomu",
+        "Przycisk PTT, tylko na stronie fonii, z blokadą w przycisku",
+        "FTDX10 i FTDX101: RPORT GAIN dla SSB w ustawieniach transceivera",
+        "Zwinięty panel transceivera pokazuje przy nadawaniu moc jako pasek i już nie skacze"
+      ],
+      "hr": [
+        "Novi raspored: „Zvuk računala“ za sve u EasyRIG-u, „Primopredajnik“ za sve na radiju",
+        "Kompresor i mic-gain sada rade u EasyRIG-u i djeluju na glas s računala, uz prekidač „Mic“ i pokazivač razine",
+        "Tipka PTT, samo na stranici za foniju, sa zadržavanjem u tipki",
+        "FTDX10 i FTDX101: RPORT GAIN za SSB u postavkama primopredajnika",
+        "Sklopljena ploča primopredajnika pri odašiljanju prikazuje snagu kao traku i više ne skače"
+      ],
+      "hu": [
+        "Új elrendezés: „Számítógép hangja” minden, ami az EasyRIG-ben van, „Adóvevő” minden, ami a rádióban",
+        "A kompresszor és a mikrofonerősítés mostantól az EasyRIG-ben működik, így a számítógép hangjára hat, „Mic” kapcsolóval és kivezérlésmérővel",
+        "PTT gomb, csak a fónia oldalon, a reteszeléssel a gombban",
+        "FTDX10 és FTDX101: RPORT GAIN SSB-hez az adóvevő beállításaiban",
+        "Az összecsukott adóvevőpanel adáskor sávként mutatja a teljesítményt, és nem ugrál többé"
+      ],
+      "ru": [
+        "Новое расположение: «Звук компьютера» для всего в EasyRIG, «Трансивер» для всего в трансивере",
+        "Компрессор и усиление микрофона теперь работают в EasyRIG и действуют на голос с компьютера, есть переключатель «Mic» и индикатор уровня",
+        "Кнопка PTT, только на странице телефонии, фиксация прямо в кнопке",
+        "FTDX10 и FTDX101: RPORT GAIN для SSB в настройках трансивера",
+        "Свёрнутая панель трансивера при передаче показывает мощность полосой и больше не прыгает"
+      ],
+      "zh": [
+        "控件重新划分：“电脑音频”为 EasyRIG 中的全部，“电台”为电台上的全部",
+        "压缩器和麦克风增益现在在 EasyRIG 中工作，作用于来自电脑的语音，并带有“Mic”开关和电平表",
+        "PTT 按钮，仅在话音页面，锁定开关在按钮内",
+        "FTDX10 和 FTDX101：在电台设置中可调 SSB 的 RPORT GAIN",
+        "折叠的电台面板发射时以条形显示功率，不再跳动"
+      ],
+      "ja": [
+        "つまみの新しい配置：EasyRIG 内のものは「コンピューター音声」、無線機側のものは「無線機」",
+        "コンプレッサーとマイクゲインは EasyRIG 内で働き、コンピューターの音声に効くようになりました。「Mic」スイッチとレベルメーター付き",
+        "PTT ボタン（電話のページのみ）、ロックはボタン内に",
+        "FTDX10 と FTDX101：SSB の RPORT GAIN を無線機の設定に追加",
+        "折りたたんだ無線機パネルは送信中に電力をバーで表示し、もう動きません"
+      ],
+      "ko": [
+        "새로운 배치: EasyRIG의 모든 것은 “컴퓨터 오디오”, 무전기의 모든 것은 “송수신기”",
+        "컴프레서와 마이크 게인이 이제 EasyRIG에서 동작하여 컴퓨터 음성에 적용됩니다. “Mic” 스위치와 레벨 미터 포함",
+        "PTT 버튼, 전화 페이지에만 표시, 잠금은 버튼 안에",
+        "FTDX10과 FTDX101: 송수신기 설정에서 SSB용 RPORT GAIN",
+        "접힌 송수신기 패널이 송신 중 출력을 막대로 표시하고 더 이상 움직이지 않습니다"
+      ]
+    }
+  },
+  {
     "version": "0.56.1",
     "date": "2026-12-29",
     "notes": {

@@ -107,6 +107,8 @@ for (const kind of ["click", "keydown"]) document.addEventListener(kind, (e) => 
 const spectrum = new Spectrum();
 const mic = new Microphone(() => update(), (word) => say(fail(word), "mic"));
 mic.gain = Number(store.get("mic", 0.5));
+mic.comp = { on: store.get("comp") === "1", amount: Number(store.get("compby", 0.35)) };
+const setComp = (more) => { mic.setComp({ ...mic.comp, ...more }); store.set("comp", mic.comp.on ? "1" : ""); store.set("compby", String(mic.comp.amount)); eq.again(); update(); };
 
 const VOICE = ["USB", "LSB", "AM", "AMN", "FM", "FMN"];
 const MAIN = ["LSB", "USB", "CW", "AM", "FM", "RTTY", "PKTUSB"];
@@ -142,7 +144,7 @@ const holds = {};
 const mac = /Mac/.test(navigator.platform);
 const upwards = (e) => e.deltaY < 0 !== (store.get("wheel", mac ? "1" : "") === "1");
 const hold = (name) => (holds[name] ||= new Hold());
-const eq = equalizer({ h, g, t, api, fail, mic, rig, tx, command, icon, update, upwards, live: (f) => live.push(f) });
+const eq = equalizer({ h, g, t, api, fail, mic, tx, icon, update, upwards, live: (f) => live.push(f) });
 
 function command(msg) {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg));
@@ -487,7 +489,7 @@ function draw() {
   receiver.canvas = null;
   newSpots = ftNew = sstvRows = rttyText = pskText = pskNews = receiver.tap = null;
   setTimeout(() => receiver.watch(!!(receiver.tap || receiver.canvas || document.querySelector(".filterset")) && !!me.login));
-  if (mic.wanted && !store.get("latch")) mic.press(false);
+  if (mic.wanted && (tab !== "station" || !store.get("latch"))) mic.press(false); // the PTT is only on that page, nobody would see it elsewhere
   const watched = spectrum.wanted;
   spectrum.wanted = false;
   setTimeout(() => { if (watched && !spectrum.wanted) spectrum.close(); });
@@ -781,22 +783,23 @@ function edgeNote() {
   return note;
 }
 
-/** In FT8 it folds to one line and the page then uses the height of the window. */
+/** It folds to one line; in FT8 the page then uses the height of the window. Every part keeps its width, so nothing moves when transmitting begins. */
 function slimRig(onBand, open) {
-  const at = h("strong.slimf"), what = h("span.quiet"), level = h("strong"), note = h("p.error.note", { role: "status" }), meter = rig.caps.smeter && slimMeter();
+  const at = h("strong.slimf"), what = h("span.quiet"), level = h("strong.slimlevel"), note = h("p.error.note", { role: "status" }), powers = ["RFPOWER_METER_WATTS", "RFPOWER_METER"].some((m) => rig.caps.meters?.includes(m)), meter = (rig.caps.smeter || powers) && slimMeter(powers);
   const pick = h("select.i.slim", { "aria-label": t("band"), onchange: () => (onBand || ((value) => command({ cmd: "band", value })))(pick.value) }, options(rig.caps.bands.map((b) => [b, b]), rig.band));
   live.push(() => {
-    const m = rig.meters || {}, watts = m.RFPOWER_METER_WATTS, out = m.RFPOWER_METER;
+    const m = rig.meters || {};
     at.textContent = showFreq(sending().freq || rig.freq);
     what.textContent = [rig.caps.vfos && vfoName(rig.split ? rig.tx : rig.vfo), modeName(rig.mode), rig.split && "SPLIT"].filter(Boolean).join(", ");
     if (document.activeElement !== pick) pick.value = rig.band;
     level.textContent = !rig.ptt ? (rig.caps.smeter && rig.s !== null && rig.s !== undefined ? smeterText(rig.s) : "")
-      : ["TX", watts !== undefined ? Math.round(watts) + " W" : out !== undefined && powerText(out), m.SWR !== undefined && "SWR " + m.SWR.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })].filter(Boolean).join("  ");
+      : m.SWR !== undefined ? "SWR " + m.SWR.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : "TX";
     level.classList.toggle("error", !!rig.ptt);
     note.textContent = messageOf === "rig" ? message : "";
     note.hidden = !note.textContent;
   });
-  return h("section.panel.tight", { "aria-label": "Transceiver" }, h("div.row.apart", null, h("div.row.slimrow", null, at, what, pick), meter, h("div.row.slimrow", null, level, volumeKnob("mini"), powerKnob("mini"), open)), edgeNote(), note);
+  const voice = tab === "station" && tx.enabled && h("div.row.slimmic", null, micSwitch(), vuMeter(true));
+  return h("section.panel.tight", { "aria-label": "Transceiver" }, h("div.row.apart.slimline", null, h("div.row.slimrow", null, at, what, pick), meter, h("div.row.slimrow", null, level, volumeKnob("mini"), powerKnob("mini"), voice, open)), edgeNote(), note);
 }
 
 function rigPanel(onBand, fold, own) {
@@ -900,17 +903,29 @@ function frequency(letter) {
   return el;
 }
 
-/** The S-meter of the folded panel, with the highest value of the last three seconds. */
-function slimMeter() {
-  const bar = h("div"), peak = h("div.peak");
-  bar.style.background = "var(--good)";
-  const scale = h("div.sscale", { "aria-hidden": true }, S_MARKS.map((x, i) => { const s = h("span" + (x[0] === "+" ? ".over" : ""), null, x); s.style.left = (i + 1) / 15.6 * 100 + "%"; return i % 2 ? null : s; }));
-  const box = h("div.slimmeter", { "aria-hidden": true }, h("div.strack", null, h("div.track", null, bar), peak), scale);
-  let top = null, since = 0;
+/** One place for two displays: the S-meter with the highest value of the last three seconds, and the power while transmitting. */
+function slimMeter(powers) {
+  const bar = h("div"), peak = h("div.peak"), said = h("strong.slimtx"), scales = [h("div.sscale", { "aria-hidden": true }), h("div.sscale", { "aria-hidden": true })];
+  const mark = (text, left, more, look = "") => { const s = h("span" + look + (more ? ".more" : ""), null, text); s.style.left = left + "%"; return s; };
+  scales[0].append(...S_MARKS.flatMap((x, i) => (i % 2 ? [] : [mark(x, (i + 1) / 15.6 * 100, !["S1", "S5", "S9", "+40"].includes(x), x[0] === "+" ? ".over" : "")])));
+  const box = h("div.slimmeter", { "aria-hidden": true }, h("div.strack", null, h("div.track", null, bar), peak, said), scales);
+  let top = null, since = 0, full = 0;
   live.push(() => {
-    const none = rig.ptt || rig.s === null || rig.s === undefined;
+    const m = rig.meters || {}, watts = m.RFPOWER_METER_WATTS, on = !!rig.ptt && powers, none = !on && (rig.ptt || rig.s === null || rig.s === undefined);
     box.classList.toggle("away", none);
+    box.classList.toggle("sends", on);
+    scales[0].hidden = on;
+    scales[1].hidden = !on;
+    said.hidden = !on;
     if (none) return;
+    if (on) {
+      const most = watts === undefined ? 100 : rig.watts_top || 100, part = watts === undefined ? m.RFPOWER_METER || 0 : watts / most;
+      if (full !== most) { full = most; scales[1].replaceChildren(...[0, 0.2, 0.4, 0.5, 0.6, 0.8, 1].filter((p) => p !== 0.5 || most % 5 === 0).map((p) => mark(String(Math.round(most * p)), Math.max(2, Math.min(97, p * 100)), ![0, 0.5, 1].includes(p), p === 0.5 ? ".half" : ""))); }
+      bar.style.width = Math.max(0, Math.min(100, part * 100)) + "%";
+      said.textContent = "TX " + (watts !== undefined ? Math.round(watts) + " W" : powerText(m.RFPOWER_METER || 0));
+      peak.hidden = true;
+      return;
+    }
     const now = performance.now();
     if (top === null || rig.s >= top || now - since > 3000) { top = rig.s; since = now; }
     bar.style.width = smeterWidth(rig.s) + "%";
@@ -1021,13 +1036,35 @@ function vfos() {
 /** How much room the panel for transmitting takes at the bottom. */
 const sendRoom = new ResizeObserver(([{ target }]) => document.documentElement.style.setProperty("--send", target.isConnected && !target.hidden ? target.offsetHeight + 16 + "px" : "0px"));
 
-/** Microphone, transmit button, remaining time; after a stop the reason, which has to be confirmed. On every page in the lower right corner. */
+/** The microphone of this computer. */
+function micSwitch() {
+  const on = h("input", { type: "checkbox", "aria-label": t("txMicOn"), onchange: () => { if (on.checked) mic.start(); else mic.stop(); } }), name = h("span");
+  live.push(() => { on.checked = mic.on; name.textContent = t(mic.on ? "micOn" : "micOff"); });
+  return h("label.row.micswitch", { title: t("txMicOn") }, on, name);
+}
+
+/** How loud the finished sound is, after gain, compressor and equalizer. Also without transmitting. */
+function vuMeter(small) {
+  const LOWEST = -42, parts = small ? 9 : 18, cells = Array.from({ length: parts }, (_, i) => h("i" + ((at) => (at > -3 ? ".hot" : at > -10 ? ".warm" : ""))(LOWEST * (1 - (i + 1) / parts))));
+  const box = h("div.vu" + (small ? ".small" : ""), { role: "img", "aria-label": t("auLevel"), title: t("auLevel") }, h("div.vubar", null, [...cells].reverse()),
+    !small && h("div.vuscale", { "aria-hidden": true }, [0, -6, -12, -24, -36].map((db) => { const s = h("span", null, db ? String(db) : "0 dB"); s.style.top = 4 + db / LOWEST * 96 + "%"; return s; })));
+  let top = -1, since = 0;
+  const timer = setInterval(() => {
+    if (!box.isConnected) { clearInterval(timer); return; }
+    const now = performance.now(), lit = mic.on ? Math.round(Math.max(0, Math.min(1, 1 - mic.level / LOWEST)) * parts) : 0;
+    if (lit >= top || now - since > 1500) { top = lit; since = now; }
+    cells.forEach((c, i) => c.classList.toggle("lit", i < lit || (i === top - 1 && top > 0)));
+  }, 60);
+  return box;
+}
+
+/** These pages have their own buttons for stopping and their own place for the reason of a stop. */
+const OWN_STOP = { digital: () => ft.sending || ft.tune, psk: () => psk.sending, rtty: () => rtty.sending, sstv: () => sstv.sending, cw: () => /^CW/.test(rig.mode) };
+/** The PTT, only on the page for telephony. Elsewhere, while something transmits: stop and the remaining time; and after a stop the reason, which has to be confirmed. */
 function transmitPanel() {
-  const ready = h("input", { type: "checkbox", "aria-label": t("txMicOn"), onchange: () => { if (ready.checked) mic.start(); else mic.stop(); } });
+  const phone = tab === "station", reason = h("p"), alarm = h("div.alarm", { role: "alert" }, reason, h("button.b.main", { type: "button", onclick: () => command({ dev: "tx", cmd: "ack" }) }, t("txAck")));
   const key = h("button.ptt", { type: "button", "aria-pressed": "false", title: t("txUp"), "aria-keyshortcuts": "ArrowUp" }), latch = h("input", { type: "checkbox", checked: !!store.get("latch"), onchange: () => { mic.press(false); store.set("latch", latch.checked ? "1" : ""); update(); } });
-  const bar = h("div"), left = h("strong.time"), reason = h("p"), alarm = h("div.alarm", { role: "alert" }, reason, h("button.b.main", { type: "button", onclick: () => command({ dev: "tx", cmd: "ack" }) }, t("txAck")));
-  const halt = h("button.b.halt", { type: "button", onclick: () => { mic.press(false); command({ dev: "tx", cmd: "stop" }); } }, t("txHalt"));
-  const gain = h("input", { type: "range", min: 0, max: 1, step: 0.01, value: mic.gain, "aria-label": t("txMic"), oninput: () => { mic.setGain(Number(gain.value)); store.set("mic", gain.value); } });
+  const left = h("strong.time"), halt = h("button.b.halt", { type: "button", onclick: () => { mic.press(false); command({ dev: "tx", cmd: "stop" }); } }, t("txHalt")), stops = h("div.row.apart", null, left, halt);
   key.addEventListener("contextmenu", (e) => e.preventDefault());
   key.addEventListener("pointerdown", (e) => {
     if (e.button) return;
@@ -1040,34 +1077,34 @@ function transmitPanel() {
   for (const what of ["pointerup", "pointercancel", "lostpointercapture", "blur"]) key.addEventListener(what, loose);
   key.addEventListener("keydown", (e) => { if (e.key !== "Enter") return; e.preventDefault(); if (!e.repeat) mic.press(latch.checked ? !mic.wanted : true); });
   key.addEventListener("keyup", (e) => { if (e.key === "Enter") { e.preventDefault(); loose(); } });
-  const timer = setInterval(() => {
-    if (!key.isConnected) { clearInterval(timer); return; }
-    bar.style.width = Math.max(0, Math.min(100, (mic.level + 50) * 2)) + "%";
-    bar.style.background = mic.level > -2 ? "var(--bad)" : "var(--good)";
-  }, 80);
-  const note = h("p.error", { role: "status" }), stay = h("label.row", null, latch, t("txLatch"));
-  const box = h("section.panel.send", { "aria-label": t("txG") }, h("div.row", null, key, stay, left, halt),
-    h("div.knob.miclevel", null, h("div", null, h("label", { title: t("txMicOn") }, ready, t("txMic"))), gain, h("div.track", null, bar)), alarm, note);
+  // The switch lies in the button but is not a part of it: a click there must not transmit.
+  const note = h("p.error", { role: "status" }), hint = h("p.quiet", null, t("pttMic")), both = phone && h("div.pttbar", null, key, h("label.row", null, latch, t("txLatch")));
+  const box = h("section.panel.send", { "aria-label": t("txG") }, both, phone && hint, stops, alarm, note);
   sendRoom.disconnect();
   sendRoom.observe(box);
+  let other = 0;
   live.push(() => {
-    box.hidden = tab === "settings" && !tx.on && !mic.wanted && !tx.stop; // in the way there, but whoever transmits has to be able to stop
-    ready.checked = mic.on;
-    const mine = mic.wanted && tx.on;
-    const fits = VOICE.includes(sending().mode);
-    key.disabled = box.hidden || !mic.on || !!tx.stop || (tx.on && !mic.wanted) || rig.status !== "online" || !fits;
-    key.title = t(rig.status === "online" && !fits ? "e_tx_mode" : "txUp");
-    note.textContent = messageOf === "mic" ? message : "";
-    note.hidden = !note.textContent;
-    key.textContent = mine ? t("txOn") : t("txKey");
-    key.classList.toggle("on", mine);
-    press(key, mic.wanted);
+    const mine = mic.wanted && tx.on, fits = VOICE.includes(sending().mode), own = OWN_STOP[tab];
+    // What such a page sends itself it also stops itself. A moment's patience, because both messages do not come at the same time.
+    if (!tx.on || own?.()) other = 0; else other ||= Date.now();
+    const foreign = tx.on && !mine && (!own || (other && Date.now() - other > 1500));
+    alarm.hidden = !tx.stop || !!own;
+    if (tx.stop) reason.textContent = t("stop_" + tx.stop.why) + (tx.stop.swr ? ` SWR ${tx.stop.swr.toLocaleString(lang, { maximumFractionDigits: 1 })}` : "");
+    stops.hidden = !foreign;
     left.textContent = tx.on ? txLeft() : "";
     left.classList.toggle("soon", tx.on && tx.left !== null && tx.left < 15);
-    halt.hidden = !tx.on || mic.wanted; // something else transmits, for example FT8
-    stay.hidden = !halt.hidden;
-    alarm.hidden = !tx.stop || ["cw", "digital", "psk", "rtty", "sstv"].includes(tab); // these pages have their own
-    if (tx.stop) reason.textContent = t("stop_" + tx.stop.why) + (tx.stop.swr ? ` SWR ${tx.stop.swr.toLocaleString(lang, { maximumFractionDigits: 1 })}` : "");
+    box.hidden = !phone && !foreign && alarm.hidden;
+    if (!phone) return;
+    key.disabled = !mic.on || !!tx.stop || (tx.on && !mic.wanted) || rig.status !== "online" || !fits;
+    both.classList.toggle("off", key.disabled);
+    both.classList.toggle("on", mine);
+    key.title = t(rig.status === "online" && !fits ? "e_tx_mode" : "txUp");
+    key.textContent = mine && tx.left !== null ? `PTT  ${txLeft()}` : "PTT";
+    key.classList.toggle("on", mine);
+    press(key, mic.wanted);
+    hint.hidden = mic.on;
+    note.textContent = messageOf === "mic" ? message : "";
+    note.hidden = !note.textContent;
   });
   return box;
 }
@@ -1117,20 +1154,25 @@ window.addEventListener("blur", upOver);
 /** Usual filter width per mode in Hz, for a click on "Filter"; the nearest one the radio has is taken. */
 const USUAL = { USB: 3000, LSB: 3000, CW: 500, CWR: 500, RTTY: 500, RTTYR: 500, PKTUSB: 3000, PKTLSB: 3000, AM: 9000, AMN: 6000, FM: 16000, FMN: 9000, PKTFM: 16000, PKTFMN: 9000 };
 
-/** All controls of the radio: what concerns receiving, what concerns transmitting, and the filter. own: other ones for transmitting. */
+/** What this computer does with the sound, what the radio does, and the filter. own: other controls of the radio for transmitting. */
 function controls(own) {
-  const all = knobList(), group = (name, list) => list.length > 0 && h("div.ringset", null, h("div.quiet", null, name), h("div.rings", null, list));
-  const make = (...names) => names.map((name) => all[name]?.()).filter(Boolean);
-  const filter = make("width", "IF", "notch");
-  return h("div.zone", null, h("div.zonein", null, group(t("rxG"), [volumeKnob(), ...make("RF", "NR", "NB")]),
-    filter.length > 0 && h("div.filterset", null, filterCurve(filter), h("div.fieldset", null, filter)),
-    group(t("txG"), own ? own(all) : [powerKnob(), ...make("MICGAIN", "COMP"), eq.button()].filter(Boolean))));
+  const all = knobList(), make = (...names) => names.map((name) => all[name]?.()).filter(Boolean);
+  const group = (look, name, where, list, ...more) => h("div.knobset" + look, null, h("div.knobhead", null, h("strong", null, name), h("span.quiet", null, where), more[0]), h("div.rings", null, list), more[1]);
+  const phone = tab === "station", filter = make("width", "IF", "notch");
+  return h("div.zone", null, h("div.zonein", null,
+    phone ? group(".voice", t("auT"), t("auIn"), [volumeKnob(), micKnob(), compKnob(), eq.button()], tx.enabled && micSwitch(), vuMeter()) : group("", t("auT"), "", [volumeKnob()]),
+    group("", t("rgT"), t("rgAt"), [...make("NR", "NB", "RF"), ...(own ? own(all) : [powerKnob()].filter(Boolean))]),
+    filter.length > 0 && h("div.filterset", null, filterCurve(filter), h("div.fieldset", null, filter))));
 }
+
+/** The voice of this computer: how loud, and how dense. The radio gets the finished sound. */
+const micKnob = () => knob({ name: "mic", label: t("mic"), min: 0, max: 1, step: 0.01, usable: () => mic.on, text: (v) => Math.round(v * 100) + " %", read: () => mic.gain, local: (v) => { mic.setGain(v); store.set("mic", String(v)); eq.again(); } });
+const compKnob = () => knob({ name: "comp", label: t("comp"), min: 0, max: 1, step: 0.01, usable: () => mic.on, text: (v) => Math.round(v * 100) + " %", read: () => mic.comp.amount, local: (amount) => setComp({ amount }), flip: { read: () => mic.comp.on, write: (on) => setComp({ on }) } });
 
 /** Name -> control, in the usual order; only what this radio has. */
 function knobList() {
   const { levels, funcs, widths } = rig.caps, list = {};
-  const percent = (v) => Math.round(v * 100) + " %", hertz = (v) => Math.round(v) + " Hz", voice = () => VOICE.includes(rig.mode);
+  const percent = (v) => Math.round(v * 100) + " %", hertz = (v) => Math.round(v) + " Hz";
   const level = (name, label, text, usable, func, normal, look) => {
     if (!levels[name]) return;
     const { min, max } = levels[name];
@@ -1140,8 +1182,6 @@ function knobList() {
     list[name] = () => knob({ name, label, min: step >= 1 ? Math.ceil(min / step) * step : min, max, step, func: funcs.includes(func) && func, usable, text, look, normal: normal === undefined ? null : () => normal,
       read: () => rig.levels[name], write: (value) => ({ cmd: "level", name, value }) });
   };
-  level("MICGAIN", t("mic"), percent, voice);
-  level("COMP", t("comp"), percent, voice, "COMP");
   level("RF", t("rfg"), percent, () => true);
   // The radios count these in a few steps.
   const steps = (name) => { const { min = 0, max = 1, step = 0 } = levels[name] || {}; return (v) => (step > 0 && max / step <= 25 ? String(Math.round(v / step)) : percent((v - min) / (max - min))); };
@@ -1216,12 +1256,13 @@ function notchField(auto, manual, by) {
  * A control: a ring to take hold of ("mini": a small one), or a field beside the filter curve ("field"). Behind both there is
  * a slider nobody sees. It keeps the value and does the work for the wheel, the keys and screen readers.
  */
-function knob({ name, label, min, max, step, func, usable, text, read, write, local, normal, look = "ring" }) {
+/** func: the radio can switch it on and off; flip: the same for something in this computer. */
+function knob({ name, label, min, max, step, func, flip, usable, text, read, write, local, normal, look = "ring" }) {
   const slider = h("input.unseen", { type: "range", min, max: typeof max === "function" ? max() : max, step, "aria-label": label });
   const value = look === "field" ? h("strong") : ringFace(slider, look === "mini"), wait = hold(name);
   const show = () => { const now = text(Number(slider.value)); if (look === "field") value.textContent = now; else value.show(now); slider.setAttribute("aria-valuetext", now); };
   slider.addEventListener("input", () => { if (local) local(Number(slider.value)); else wait.send(() => write(Number(slider.value))); show(); });
-  const check = func && h("input", { type: "checkbox", onchange: (e) => command({ cmd: "func", name: func, value: e.target.checked }) });
+  const check = (func || flip) && h("input", { type: "checkbox", onchange: (e) => (flip ? flip.write(e.target.checked) : command({ cmd: "func", name: func, value: e.target.checked })) });
   const reset = look === "field" && normal && h("button.reset", { type: "button", title: t("norm"), "aria-label": `${label}: ${t("norm")}`, onclick: () => {
     slider.value = normal();
     slider.dispatchEvent(new Event("input", { bubbles: true }));
@@ -1231,9 +1272,9 @@ function knob({ name, label, min, max, step, func, usable, text, read, write, lo
   const box = look === "field" ? h("div.knob.field", null, slider, title, value, reset) : h("div.knob.ringed" + (look === "mini" ? ".mini" : ""), null, h("div", null, title), h("div.ringbox", null, slider, value));
   box.slider = slider;
   live.push(() => {
-    const ok = usable() && (!rig.ptt || local || (tx.on && ["MICGAIN", "COMP", "RFPOWER", "cwspeed"].includes(name)));
+    const ok = usable() && (!rig.ptt || local || (tx.on && ["RFPOWER", "cwspeed"].includes(name)));
     box.classList.toggle("off", !ok);
-    if (check) { check.checked = !!rig.funcs[func]; check.disabled = !ok; }
+    if (check) { check.checked = flip ? flip.read() : !!rig.funcs[func]; check.disabled = !ok; }
     slider.disabled = !ok || (check && !check.checked);
     box.classList.toggle("asleep", ok && slider.disabled);
     if (typeof max === "function") slider.max = max();
@@ -3147,6 +3188,10 @@ function rigCard(s, models) {
   };
   const port = portPicker(s.ports, s.rig.port);
   if (now.id) fill(now.id);
+  // How strongly the radio amplifies the voice that comes over USB. It is set in the radio, at once.
+  const wanted = hold("rear_ssb"), figure = h("strong"), volume = h("input", { type: "range", min: 0, max: 100, step: 1, "aria-label": "RPORT GAIN SSB", oninput: () => { figure.textContent = volume.value; wanted.send(() => ({ cmd: "rear", for: "ssb", value: Number(volume.value) })); } });
+  const rear = h("div.stack.close", null, h("div.knob", null, h("div", null, h("span", null, "RPORT GAIN SSB"), figure), volume), h("p", null, t("rpSsb")));
+  live.push(() => { rear.hidden = rig.status !== "online" || rig.rear_ssb === null || rig.rear_ssb === undefined; if (!rear.hidden && !wanted.active()) { volume.value = rig.rear_ssb; figure.textContent = rig.rear_ssb; } });
   const found = h("p", { role: "status", hidden: true });
   const search = h("button.b", { type: "button", onclick: async () => {
     search.disabled = true;
@@ -3165,7 +3210,7 @@ function rigCard(s, models) {
   const box = card("Transceiver", t("saveCon"), async () => {
     s.rig = await api("PUT", "rig", { model: Number(model.value), port: port.value(), baud: Number(baud.value) || 0, civ: icom() ? civ.value : "" });
   }, h("p", null, `${models.length} ${t("models")}`), h("div.two", null, field(t("maker"), maker), field(t("model"), model)), h("div.row", null, search, found), h("p.quiet", null, t("fndN")), port.box, h("p", null, t("portN")), h("div.two", null, field(t("baud"), baud), civBox), me.sim && h("p", null, `${t("simN")} ${t("simP")}`), status,
-  h("div.again", null, h("button.b", { type: "button", onclick: () => draw() }, t("refresh"))));
+  rear, h("div.again", null, h("button.b", { type: "button", onclick: () => draw() }, t("refresh"))));
   box.ready = () => !!port.value(); // without a port there is nothing to connect
   return box;
 }

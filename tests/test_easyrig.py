@@ -6339,6 +6339,17 @@ class HamlibTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((fake.values["FA"], fake.values["FB"], radio.tx_freq()), ("014205000", "014210000", 14210000))
                 self.assertEqual(await radio.command({"cmd": "vfo", "value": "B"}), "invalid")
 
+                # RPORT GAIN for SSB. The source is the microphone, that changes only while EasyRIG transmits.
+                self.assertIsNone(radio.state["rear_ssb"])
+                self.assertEqual(await radio.command({"cmd": "rear", "for": "ssb", "value": 10}), "invalid")
+                before = {k: fake.values.get(k) for k in ("EX010111", "EX010112", "EX010113")}
+                fake.values.update(EX010111="0", EX010112="0", EX010113="050")
+                await radio._read_rear()
+                self.assertEqual(radio.state["rear_ssb"], 50)
+                self.assertEqual(await radio.command({"cmd": "rear", "for": "ssb", "value": 22}), "")
+                self.assertEqual((fake.values["EX010113"], radio.state["rear_ssb"], fake.values["EX010111"], radio.state["rear"]), ("022", 22, "0", None))
+                fake.values.update(before)
+                await radio._read_rear()
                 # How the radio takes the sound for DATA. Something else at these places is left alone.
                 self.assertIsNone(radio.state["rear"])
                 self.assertEqual(await radio.command({"cmd": "rear", "value": 10}), "invalid")

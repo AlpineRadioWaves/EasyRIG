@@ -93,7 +93,21 @@ input[type=checkbox]:disabled { opacity: .5; cursor: default; }
 .tx strong { text-align: right; }
 .zone { container-type: inline-size; padding-top: 10px; border-top: 1px solid #30363c; --curve: #ff7a5c; --heard: #5b9dff; }
 .zonein { display: flex; flex-wrap: wrap; gap: 12px 16px; }
-.ringset > .quiet { font-size: 12px; height: 16px; }
+.knobset { position: relative; padding: 8px 12px 10px; border: 1px solid var(--line); border-radius: 8px; background: rgb(255 255 255 / .03); }
+.knobhead { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-height: 24px; margin-bottom: 4px; }
+.knobhead .quiet { font-size: 13px; }
+.knobset.voice { padding-right: 66px; }
+.micswitch { margin: 0 0 0 auto; min-height: 0; gap: 6px; white-space: nowrap; }
+.micswitch span { min-width: 4.2em; }
+.vu { position: absolute; right: 12px; top: 10px; bottom: 10px; width: 42px; }
+.vubar { position: absolute; left: 0; top: 0; bottom: 0; width: 13px; display: flex; flex-direction: column; gap: 2px; }
+.vubar i { flex: 1; border-radius: 1px; background: var(--track); }
+.vubar i.lit { background: var(--good); }
+.vubar i.lit.warm { background: #ffb454; }
+.vubar i.lit.hot { background: var(--bad); }
+.vuscale span { position: absolute; left: 18px; font-size: 10px; line-height: 10px; white-space: nowrap; transform: translateY(-50%); color: var(--quiet); }
+.vu.small { position: static; width: 72px; height: 12px; }
+.vu.small .vubar { position: static; width: 100%; height: 100%; flex-direction: row-reverse; }
 .rings { display: flex; flex-wrap: wrap; gap: 6px 10px; }
 .unseen { position: absolute; width: 1px !important; height: 1px !important; opacity: 0; pointer-events: none; }
 .ringed { min-width: 74px; }
@@ -178,11 +192,17 @@ input[type=checkbox]:disabled { opacity: .5; cursor: default; }
 .changed .reset { visibility: visible; }
 .reset:hover { background: var(--raised); }
 /* The filter belongs to receiving. With enough room everything stands in one row, the filter at the end. */
-@container (min-width: 760px) { .ringset ~ .ringset, .ringset + .filterset { border-left: 1px solid var(--line); padding-left: 16px; } }
-@container (min-width: 760px) and (max-width: 1129px) { .ringset ~ .ringset { border-left: 0; padding-left: 0; } }
-@container (min-width: 1130px) { .zonein { flex-wrap: nowrap; } .filterset { order: 3; } }
+.filterset { align-items: center; }
 @container (max-width: 440px) { .filterset { width: 100%; } .filterset canvas { flex: 1 1 0; width: 0; } }
-.slimmeter { flex: 1 1 260px; max-width: 460px; }
+/* The bar gets narrower first. Whether transmitting or not, everything is equally wide. */
+.slimmeter { flex: 1 1 130px; min-width: 130px; max-width: 460px; container-type: inline-size; }
+.slimmeter .strack { position: relative; }
+.slimmeter.sends .track > div { background: var(--bad) !important; }
+.slimtx { position: absolute; left: 6px; top: 0; font-size: 10px; line-height: 11px; color: #14171a; white-space: nowrap; text-shadow: 0 0 3px #ffffffb0, 0 0 3px #ffffffb0; }
+.slimmeter .half { display: none; }
+@container (max-width: 250px) { .slimmeter .more { display: none; } .slimmeter .half { display: inline; } }
+.slimlevel { width: 76px; text-align: right; white-space: nowrap; }
+.slimmic { gap: 8px; }
 .slimmeter .track { height: 11px; }
 .slimmeter .sscale { height: 14px; }
 .knob > div { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 24px; white-space: nowrap; }
@@ -466,7 +486,6 @@ dialog .entry.first { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 700px) { dialog .entry.first { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* Always there, in the lower right corner; on narrow screens along the lower edge. */
 .panel.send { position: fixed; z-index: 9; right: 24px; bottom: 16px; width: 380px; gap: 6px; padding: 10px 16px 12px; border: 1px solid var(--field-line); box-shadow: 0 6px 20px rgba(0, 0, 0, .35); }
-.send .time { margin-left: auto; }
 html { scroll-padding-bottom: calc(var(--send, 0px) + 12px); }
 .page { padding-bottom: var(--send, 0px); }
 @media (min-width: 1080px) {
@@ -475,13 +494,16 @@ html { scroll-padding-bottom: calc(var(--send, 0px) + 12px); }
   #app:has(> .send) aside { flex: none; width: 380px; position: sticky; top: calc(var(--head, 70px) + 16px); align-self: flex-start; max-height: calc(100vh - var(--head, 70px) - 32px - var(--send, 0px)); overflow-y: auto; scrollbar-width: thin; }
   aside > * { flex: none; }
 }
-@media (max-width: 1079px) { .panel.send { left: 0; right: 0; bottom: 0; width: auto; border-width: 1px 0 0; border-radius: 10px 10px 0 0; padding: 8px 12px max(8px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 20px; align-items: center; } }
-@media (max-width: 620px) { .panel.send { grid-template-columns: 1fr; } }
-.ptt { min-width: 150px; height: 44px; padding: 0 18px; border: 2px solid var(--bad); border-radius: 6px; background: none; color: var(--bad-text); font-weight: 700; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+@media (max-width: 1079px) { .panel.send { left: 0; right: 0; bottom: 0; width: auto; border-width: 1px 0 0; border-radius: 10px 10px 0 0; padding: 8px 12px max(8px, env(safe-area-inset-bottom)); gap: 4px; } }
+.pttbar { display: flex; align-items: stretch; height: 56px; border: 2px solid var(--bad); border-radius: 8px; overflow: hidden; }
+.pttbar > label { margin: 0; padding: 0 14px; min-height: 0; border-left: 1px solid var(--bad); }
+.pttbar.off { border-color: color-mix(in srgb, var(--bad) 40%, transparent); }
+.pttbar.off > label { border-color: inherit; }
+.pttbar.on { background: var(--bad); color: #15181b; }
+.pttbar.on > label { border-color: rgb(21 24 27 / .35); }
+.ptt { flex: 1; min-width: 0; padding: 0 18px; border: 0; background: none; font-size: 21px; white-space: pre; font-variant-numeric: tabular-nums; color: var(--bad-text); font-weight: 700; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .ptt:disabled { opacity: .4; cursor: default; }
 .ptt.on { background: var(--bad); color: #15181b; }
-.knob.miclevel .track { height: 8px; min-height: 0; margin-top: 2px; }
-.miclevel input[type=range] { height: 24px; display: block; }
 .alarm { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 14px; border: 2px solid var(--bad); border-radius: 6px; }
 .alarm p { color: var(--bad-text); font-weight: 700; }
 .ticks { gap: 8px 18px; }

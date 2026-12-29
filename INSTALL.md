@@ -78,16 +78,16 @@ Transmitting is locked at first. The very first time, connect a **dummy load** a
 1. Under **My station** choose your IARU region.
 2. Set the time-out timer (TOT) at the radio itself. It still works if the computer fails, and it is a must if you switch off the time limit of EasyRIG (*Maximum time* 0).
 3. Under **Transmit and safety** allow transmitting, set *Maximum power* to 10 % and switch on only the bands you have an antenna for.
-4. On the page **PHONE** turn on the switch at **Computer microphone level**, hold **TRANSMIT** or the up arrow key and watch power, ALC and SWR.
+4. On the page **PHONE** switch **Mic** on at **Computer audio**, talk and set **Mic gain** so that the level meter beside it stays green, hold **PTT** or the up arrow key and watch power, ALC and SWR.
 5. Pull the network cable of your PC while transmitting: the radio has to switch to receive after about one second.
 
 **Spectrum:** Under SETTINGS, **Audio and spectrum** you choose where it comes from. Icom radios with a spectrum of their own (for example IC-7300, IC-7610, IC-705, IC-9700) send it over the USB cable: choose 115200 baud, and in the menu of the radio set *CI-V USB Port* to *Unlink from [REMOTE]* and *CI-V USB Baud Rate* to 115200 or Auto.
 
 **Backup:** Once a day EasyRIG makes a copy on the computer itself and keeps the last 7 days. If a USB stick is plugged in, an additional copy goes into the folder *EasyRIG-Backup*. With it you can set up everything again after the memory card has failed: install EasyRIG, import the file *easyrig-settings.json* under SETTINGS, SYSTEM, import the *.adi* file in the LOGBOOK and enter the passwords of the services again, because they are not on the stick.
 
-**Equalizer:** The symbol **EQ** in the section **Transmit** opens it. Best record a sample first and adjust while listening, nothing is transmitted. Then check the ALC again while transmitting into the dummy load, raised bands make the signal louder.
+**Equalizer:** The symbol **EQ** at **Computer audio** opens it. Best record a sample first and adjust while listening, nothing is transmitted. Then check the ALC again while transmitting into the dummy load, raised bands make the signal louder.
 
-**Yaesu FTDX10:** in SSB EasyRIG switches the audio source by itself while transmitting. Set the level in the radio menu under RADIO SETTING, MODE SSB, RPORT GAIN, so that the ALC only moves a little.
+**Yaesu FTDX10:** in SSB EasyRIG switches the audio source by itself while transmitting. Set **RPORT GAIN SSB** in the settings under **Transceiver** so that the ALC only moves a little.
 
 **Yaesu FTDX101:** the same as with the FTDX10. EasyRIG switches the receivers MAIN and SUB on and off. With both on, also in split, you hear MAIN on the left and SUB on the right.
 
@@ -365,16 +365,16 @@ Senden ist zunächst gesperrt. Beim allerersten Mal eine **Dummyload** anschlie�
 1. Unter **Meine Station** die IARU-Region wählen.
 2. Am Funkgerät selbst die Sendezeitbegrenzung (TOT) einstellen. Sie wirkt auch, wenn der Computer ausfällt, und ist Pflicht, wenn du die Begrenzung in EasyRIG abschaltest (*Längste Sendezeit* 0).
 3. Unter **Senden und Schutz** das Senden erlauben, *Höchste Sendeleistung* auf 10 % stellen und nur Bänder einschalten, für die eine Antenne da ist.
-4. Auf der Seite **PHONIE** den Schalter bei **Mikrofonpegel am Computer** einschalten, **SENDEN** oder die Pfeiltaste nach oben gedrückt halten und Leistung, ALC und SWR beobachten.
+4. Auf der Seite **PHONIE** bei **Computer Audio** den Schalter **Mic** einschalten, sprechen und **Mic-Gain** so einstellen, dass die Aussteuerungsanzeige daneben grün bleibt, dann **PTT** oder die Pfeiltaste nach oben gedrückt halten und Leistung, ALC und SWR beobachten.
 5. Während des Sendens das Netzwerkkabel am PC ziehen: Das Gerät muss nach etwa einer Sekunde auf Empfang gehen.
 
 **Spektrum:** Unter EINSTELLUNGEN, **Audio und Spektrum** wählst du, woher es kommt. Icom-Geräte mit eigenem Spektrum (zum Beispiel IC-7300, IC-7610, IC-705, IC-9700) schicken es über das USB-Kabel: 115200 Baud wählen und im Menü des Geräts *CI-V USB Port* auf *Unlink from [REMOTE]* und *CI-V USB Baud Rate* auf 115200 oder Auto stellen.
 
 **Sicherung:** EasyRIG sichert einmal am Tag am Computer selbst, die letzten 7 Tage bleiben. Steckt ein USB-Stick, kommt eine zusätzliche Kopie in den Ordner *EasyRIG-Backup*. Damit richtest du nach einem Defekt der Speicherkarte alles neu ein: EasyRIG installieren, unter EINSTELLUNGEN, SYSTEM die Datei *easyrig-settings.json* importieren, im LOGBUCH die *.adi*-Datei importieren und die Passwörter der Dienste neu eintragen, denn die stehen nicht auf dem Stick.
 
-**Equalizer:** Das Symbol **EQ** im Bereich **Senden** öffnet ihn. Am besten zuerst eine Probe aufnehmen und beim Anhören einstellen, dabei wird nichts gesendet. Danach beim Senden auf die Dummyload die ALC noch einmal prüfen, angehobene Bänder machen das Signal lauter.
+**Equalizer:** Das Symbol **EQ** bei **Computer Audio** öffnet ihn. Am besten zuerst eine Probe aufnehmen und beim Anhören einstellen, dabei wird nichts gesendet. Danach beim Senden auf die Dummyload die ALC noch einmal prüfen, angehobene Bänder machen das Signal lauter.
 
-**Yaesu FTDX10:** In SSB schaltet EasyRIG die Tonquelle beim Senden selbst um. Den Pegel stellst du im Menü des Geräts unter RADIO SETTING, MODE SSB, RPORT GAIN so ein, dass die ALC nur leicht ausschlägt.
+**Yaesu FTDX10:** In SSB schaltet EasyRIG die Tonquelle beim Senden selbst um. **RPORT GAIN SSB** in den Einstellungen unter **Transceiver** so einstellen, dass die ALC nur leicht ausschlägt.
 
 **Yaesu FTDX101:** wie beim FTDX10. EasyRIG schaltet die Empfänger MAIN und SUB ein und aus. Sind beide ein, auch bei Split, hörst du links MAIN und rechts SUB.
 

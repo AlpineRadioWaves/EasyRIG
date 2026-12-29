@@ -37,6 +37,7 @@ FTDX10, FTDX101 = 1042, (1040, 1044)
 # microphone is off, so both only change while EasyRIG transmits.
 SSB_AUDIO = {FTDX10: ("EX010113", "EX010114"), **dict.fromkeys(FTDX101, ("EX010111", "EX010112"))}
 # The same for DATA: microphone or rear, which jack at the rear, and RPORT GAIN, how strongly the radio amplifies it.
+SSB_REAR = {FTDX10: (*SSB_AUDIO[FTDX10], "EX010115"), **{m: (*SSB_AUDIO[m], "EX010113") for m in FTDX101}}
 DATA_AUDIO = {FTDX10: ("EX010415", "EX010416", "EX010417"), **dict.fromkeys(FTDX101, ("EX010413", "EX010414", "EX010415"))}
 # Radios with a second receiver that hears the VFO B while the first one hears the VFO A. Those that only
 # have it for another band (IC-9700, TS-2000, FTX-1) are not among them.
@@ -98,7 +99,7 @@ class SimLink:
         start = {"MICGAIN": 0.45, "COMP": 0.35, "RF": 1.0, "RFPOWER": 0.8, "IF": 0, "NOTCHF": 1000, "CWPITCH": 600, "NR": 0.533, "NB": 5}
         self.level = {k: max(v["min"], min(v["max"], start[k])) for k, v in caps["levels"].items()}
         self.func = {f: int(f == "COMP") for f in caps["funcs"]}
-        self.s, self.ptt, self.voice, self.rear = -15.0, False, lambda: 0.0, 10  # rear: RPORT GAIN
+        self.s, self.ptt, self.voice, self.rear, self.rear_ssb = -15.0, False, lambda: 0.0, 10, 50  # rear: RPORT GAIN
 
     def _width(self, mode):
         want = {"CW": 500, "CWR": 500, "RTTY": 500, "PKTUSB": 3000, "PKTLSB": 3000, "AM": 9000, "FM": 16000}.get(mode, 2400)
@@ -194,7 +195,7 @@ class Rig(Device):
         name = (conf["maker"] + " " + conf["name"]).strip() if conf["model"] or not self.sim else "Yaesu FTDX10"
         self.state = {"status": status, "error": error, "sim": self.sim, "name": name, "caps": None,
                       "freq": 0, "band": "", "mode": "", "width": 0, "vfo": "A", "other": None, "split": False, "tx": "A", "rx": "", "ptt": False,
-                      "s": None, "meters": {}, "levels": {}, "funcs": {}, "watts": None, "watts_top": None, "rear": None,
+                      "s": None, "meters": {}, "levels": {}, "funcs": {}, "watts": None, "watts_top": None, "rear": None, "rear_ssb": None,
                       "power": self._power()}
         self._power_of = None
         self._note()
@@ -653,15 +654,21 @@ class Rig(Device):
 
     async def _read_rear(self):
         """How the radio takes the sound for DATA: its RPORT GAIN, and whether it listens to the USB cable at all."""
-        items, found = DATA_AUDIO.get(self.config["rig"]["model"] if self.config["rig"]["model"] or not self.sim else FTDX10), None
+        model = self.config["rig"]["model"] if self.config["rig"]["model"] or not self.sim else FTDX10
+        self._put("rear", await self._read_source(DATA_AUDIO.get(model), "rear"))
+        voice = await self._read_source(SSB_REAR.get(model), "rear_ssb")
+        self._put("rear_ssb", voice and voice["gain"])  # the source changes by itself while EasyRIG transmits
+
+    async def _read_source(self, items, name):
+        found = None
         if items and self.sim:
-            found = {"gain": self._link.rear, "usb": True}
+            found = {"gain": getattr(self._link, name), "usb": True}
         elif items:
             source, jack, gain = [re.fullmatch(item + r"(\d+);", await self._get("send_cmd %s;" % item, "Reply") or "") for item in items]
             # Only if all three look as they should. Another firmware could have something else at these places.
             if source and jack and gain and source[1] in ("0", "1") and jack[1] in ("0", "1") and len(gain[1]) == 3 and int(gain[1]) <= 100:
                 found = {"gain": int(gain[1]), "usb": source[1] == jack[1] == "1"}
-        self._put("rear", found)
+        return found
 
     async def _read_watts(self):
         """What the full power setting means in watts: "watts" in this mode on this band, "watts_top" without the limits of AM.
@@ -838,14 +845,15 @@ class Rig(Device):
             await ask("set_level %s %s" % (name, int(round(value)) if name in WHOLE else "%.3f" % value))
             self._put("levels", {**self.state["levels"], name: int(round(value)) if name in WHOLE else round(value, 3)})
         elif kind == "rear":
-            if not self.state["rear"]:
+            name, items = ("rear_ssb", SSB_REAR) if msg.get("for") == "ssb" else ("rear", DATA_AUDIO)
+            if self.state[name] is None:
                 return "invalid"
             value = max(0, min(100, int(msg["value"])))
             if self.sim:
-                self._link.rear = value
+                setattr(self._link, name, value)
             else:
-                await self._menu(DATA_AUDIO[self.config["rig"]["model"]][2], "%03d" % value)  # reads it back as well
-            self._put("rear", {**self.state["rear"], "gain": value})
+                await self._menu(items[self.config["rig"]["model"]][2], "%03d" % value)  # reads it back as well
+            self._put(name, value if name == "rear_ssb" else {**self.state["rear"], "gain": value})
         elif kind == "func":
             if msg["name"] not in caps["funcs"]:
                 return "invalid"

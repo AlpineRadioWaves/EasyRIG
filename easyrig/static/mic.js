@@ -1,4 +1,4 @@
-import { filters, softener } from "/static/eq.js";
+import { compressor, filters, press, softener } from "/static/eq.js";
 
 // Microphone and the button that transmits. The server only transmits while audio arrives from here.
 export class Microphone {
@@ -10,6 +10,8 @@ export class Microphone {
     this.level = -100;
     this.gain = 1;
     this.eq = null;
+    this.comp = { on: false, amount: 0.35 };
+    this.squeeze = null; // the compressor while it is part of the way
   }
 
   async start() {
@@ -68,15 +70,18 @@ export class Microphone {
     ws.onclose = () => { if (this.ws === ws) { this.wanted = false; this.onChange(); setTimeout(() => { if (this.ws === ws) this.connect(); }, 2000); } };
   }
 
-  /** Switched off, the voice goes the direct way as if there were no equalizer. */
+  /** Microphone, equalizer, gain, compressor, and at the end something that rounds off. With both switched off the voice goes the direct way. */
   route() {
     if (!this.source) return;
     for (const part of [this.source, this.amp, ...(this.parts || [])]) part.disconnect();
     this.parts = [];
-    if (!this.eq?.on) { this.source.connect(this.amp).connect(this.out); return; }
-    const list = filters(this.context, this.eq), soft = softener(this.context);
-    this.parts = [...list, soft.output];
-    [...list, this.amp].reduce((from, to) => from.connect(to), this.source).connect(soft.input);
+    this.squeeze = null;
+    if (!this.eq?.on && !this.comp.on) { this.source.connect(this.amp).connect(this.out); return; }
+    const list = this.eq?.on ? filters(this.context, this.eq) : [], soft = softener(this.context);
+    if (this.comp.on) this.squeeze = compressor(this.context, this.comp.amount);
+    const after = this.squeeze || [];
+    this.parts = [...list, ...after, soft.output];
+    [...list, this.amp, ...after].reduce((from, to) => from.connect(to), this.source).connect(soft.input);
     soft.output.connect(this.out);
   }
 
@@ -89,6 +94,16 @@ export class Microphone {
     const now = this.context.currentTime, shift = eq.cut ? 2 : 0;
     for (let i = 0; i < shift; i++) this.parts[i].frequency.setTargetAtTime(eq.cut, now, 0.02);
     eq.bands.forEach(([f, gain], i) => { this.parts[i + shift].frequency.setTargetAtTime(f, now, 0.02); this.parts[i + shift].gain.setTargetAtTime(gain, now, 0.02); });
+  }
+
+  setComp(comp) {
+    const same = comp.on && this.squeeze && this.comp.on;
+    this.comp = comp;
+    if (!this.source) return;
+    if (!same) { this.route(); return; }
+    const [c, after] = this.squeeze, { lift, ...curve } = press(comp.amount), now = this.context.currentTime;
+    for (const [k, v] of Object.entries(curve)) c[k].setTargetAtTime(v, now, 0.02);
+    after.gain.setTargetAtTime(lift, now, 0.02);
   }
 
   setGain(value) {
