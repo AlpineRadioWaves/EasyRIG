@@ -11,6 +11,7 @@ export const PROGRAMS = [
   ["SoapySDR", "SDR", "Josh Blum, Pothosware", "Boost 1.0", "https://github.com/pothosware/SoapySDR"],
   ["SoapySDRPlay3", "SDRplay", "Charles J. Cliffe, Franco Venturi", "MIT", "https://github.com/pothosware/SoapySDRPlay3"],
   ["SoapyAirspyHF", "Airspy HF+", "Charles J. Cliffe, Corey Stotts", "MIT", "https://github.com/pothosware/SoapyAirspyHF"],
+  ["TrustedQSL", "LoTW", "ARRL, The TrustedQSL Developers", "BSD", "https://sourceforge.net/projects/trustedqsl/"],
   ["NumPy", "SDR", "NumPy Developers", "BSD", "https://numpy.org/"],
   ["Python", "Server", "Python Software Foundation", "PSF", "https://www.python.org/"],
   ["aiohttp", "Webserver", "aio-libs", "Apache 2.0", "https://github.com/aio-libs/aiohttp"],

@@ -102,6 +102,15 @@ PSK31 and its relatives also go through the sound card, no other cable is needed
 2. Open the page **PSK**, the radio changes to DATA-U and to the PSK frequency of the band by itself. After some seconds *All signals* lists everybody who is heard; a click on a line tunes to it. PSK31 is called BPSK31 here, that is the usual one.
 3. With the **dummy load** connected press **F1** and let it send for a while: **Auto-Level** finds the level at which the ALC stays below 3 % and keeps it for each band. Without Auto-Level reduce the level at **Transmit** on the right until the ALC does **not move at all**. With too much level PSK gets wide and disturbs others. Switch the compressor of the radio off for data modes. Then test **Stop (ESC)** and closing the browser while transmitting.
 
+#### LoTW
+
+1. In TQSL on your computer open the tab **Callsign Certificates**, select your callsign and save the certificate as a `.p12` file. A password for it is optional.
+2. In EasyRIG open **SETTINGS > Third Party Integration > LoTW** and choose this file. It stays on the device and is not part of the backup, so keep the original.
+3. Switch on sending only if Wavelog or another program does not send to LoTW already.
+4. For the confirmations enter user name and password of your LoTW account, save, and press **Fetch confirmations now**. Later this happens once a day by itself.
+
+TQSL is installed together with EasyRIG; its window is not needed.
+
 #### Awards
 
 The page **AWARDS** counts from your logbook. For confirmations, states, zones and DOKs import a complete ADIF file once under **LOGBOOK > Import / Export**, for example an export of Wavelog; QSOs that are already there are completed and not entered twice. The report of LoTW (lotwreport.adi) can be imported the same way. By hand it is possible with the pencil of a QSO under **For awards**.
@@ -357,6 +366,15 @@ PSK31 und seine Verwandten gehen ebenfalls über die Soundkarte, ein weiteres Ka
 1. In den Einstellungen unter **Senden und Schutz** die *Höchste Sendeleistung bei PSK* festlegen, höchstens 50 %, besser weniger.
 2. Die Seite **PSK** öffnen, das Gerät schaltet selbst auf DATA-U und auf die PSK-Frequenz des Bandes. Nach einigen Sekunden stehen unter *Alle Signale* alle, die zu hören sind; ein Klick auf eine Zeile stellt darauf ein. PSK31 heißt hier BPSK31, das ist die übliche Art.
 3. Mit angeschlossener **Dummyload** auf **F1** drücken und eine Weile senden lassen: **Auto-Level** findet den Pegel, bei dem die ALC unter 3 % bleibt, und merkt ihn sich für jedes Band. Ohne Auto-Level rechts den Pegel bei **Senden** so weit zurücknehmen, dass sich die ALC **gar nicht bewegt**. Mit zu viel Pegel wird PSK breit und stört andere. Den Kompressor am Gerät für Data-Betrieb ausschalten. Danach **Stopp (ESC)** testen und während des Sendens den Browser schließen.
+
+#### LoTW
+
+1. In TQSL am Computer den Tab **Callsign Certificates** (Rufzeichen-Zertifikate) öffnen, das eigene Rufzeichen markieren und das Zertifikat als `.p12`-Datei speichern. Ein Passwort dafür ist freiwillig.
+2. In EasyRIG unter **EINSTELLUNGEN > Third Party Integration > LoTW** diese Datei wählen. Sie bleibt auf dem Gerät und ist nicht in der Sicherung enthalten, das Original also aufheben.
+3. Das Senden nur einschalten, wenn nicht schon Wavelog oder ein anderes Programm an LoTW sendet.
+4. Für die Bestätigungen Benutzername und Passwort des LoTW-Zugangs eintragen, speichern und **Bestätigungen jetzt holen** drücken. Danach geschieht das einmal am Tag von selbst.
+
+TQSL wird mit EasyRIG installiert, sein Fenster braucht man nicht.
 
 #### Awards
 

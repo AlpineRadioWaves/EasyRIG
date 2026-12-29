@@ -21,6 +21,7 @@ from .config import DEFAULTS, Config
 from .countries import country
 from .device import NoDevice
 from .lookup import SERVICES, Lookup
+from .lotw import LotwError
 from .origin import Origins
 from .logbook import Logbook, LogError
 from .mailbox import MailError
@@ -38,8 +39,9 @@ log = logging.getLogger("easyrig")
 STATIC = Path(__file__).parent / "static"
 OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset", "/api/busy"}
 # All that the users of a club station may do, everything else is for the administrator.
-FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/camera|/ws/mic|/api/(spots|lines|worked|weather|sun/\w+(/film)?|xota|settings|rtty|psk|sstv|sstv/picture/\d+|awards(/\w+(/qsos)?)?|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|draft|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
-                       r"|POST /api/(guided|spot|psk/sound|sstv/picture|log|log/import|log/\d+/send|password|winlink/\w+)|PUT /api/(operator|targets|services|cw|eq|filters/(dx|ota)|draft/(qso|mail)|rtty|psk|sstv/picture/\d+|log/\d+)|DELETE /api/log/\d+")
+FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/camera|/ws/mic|/api/(spots|lines|worked|weather|sun/\w+(/film)?|xota|settings|rtty|psk|sstv|sstv/picture/\d+|album(/\d+)?|lotw|awards(/\w+(/qsos)?)?|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|draft|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
+                       r"|POST /api/(guided|album|lotw/\w+|spot|psk/sound|sstv/picture|log|log/import|log/\d+/send|password|winlink/\w+)|PUT /api/(operator|targets|services|lotw|cw|eq|filters/(dx|ota)|draft/(qso|mail)|rtty|psk|sstv/picture/\d+|log/\d+)|DELETE /api/(log|album)/\d+")
+OWN_PICTURES = 200  # so many a user can keep for sending
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; connect-src 'self' wss:; img-src 'self' data:; "
                                "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
@@ -179,6 +181,10 @@ class Server:
         r.add_get(r"/api/sstv/picture/{id:\d+}", self.get_picture)
         r.add_put(r"/api/sstv/picture/{id:\d+}", self.put_picture)
         r.add_delete(r"/api/sstv/picture/{id:\d+}", self.delete_picture)
+        r.add_get("/api/album", self.get_album)
+        r.add_post("/api/album", self.post_album)
+        r.add_get(r"/api/album/{id:\d+}", self.get_own_picture)
+        r.add_delete(r"/api/album/{id:\d+}", self.delete_own_picture)
         r.add_put("/api/rtty", self.put_rtty)
         r.add_get("/api/psk", self.get_psk)
         r.add_put("/api/psk", self.put_psk)
@@ -214,6 +220,9 @@ class Server:
         r.add_delete(r"/api/log/{id:\d+}", self.del_log)
         r.add_get("/api/log/export.{kind:adi|csv|cbr}", self.export_log)
         r.add_post("/api/log/import", self.import_log)
+        r.add_get("/api/lotw", self.get_lotw)
+        r.add_put("/api/lotw", self.put_lotw)
+        r.add_post("/api/lotw/{what:cert|sync|all|send}", self.post_lotw)
         r.add_get("/api/awards", self.get_awards)
         r.add_get("/api/awards/{id}", self.get_award)
         r.add_get("/api/awards/{id}/qsos", self.get_award_qsos)
@@ -1294,6 +1303,32 @@ class Server:
         mine.config.save()
         return web.json_response(mine.config["rtty_texts"])
 
+    def _album(self, request):
+        """The own pictures of a user, ready to be sent."""
+        return sstv.Album(self._mine(request).config.dir / "album", OWN_PICTURES)
+
+    async def get_album(self, request):
+        return web.json_response({"pictures": self._album(request).list[::-1]})
+
+    async def post_album(self, request):
+        raw = await request.read()
+        if not 100 < len(raw) < 4_000_000 or not raw.startswith(b"\xff\xd8\xff"):  # the page makes a JPEG of everything
+            return problem("invalid")
+        album = self._album(request)
+        album.add(raw)
+        return web.json_response({"pictures": album.list[::-1]})
+
+    async def get_own_picture(self, request):
+        path = self._album(request).path(request.match_info["id"])
+        return web.FileResponse(path, headers={"Content-Type": "image/jpeg", "Cache-Control": "private, max-age=86400"}) if path else problem("gone", 404)
+
+    async def delete_own_picture(self, request):
+        album = self._album(request)
+        if not album.path(request.match_info["id"]):
+            return problem("gone", 404)
+        album.remove(request.match_info["id"])
+        return web.json_response({"pictures": album.list[::-1]})
+
     async def get_sstv(self, request):
         """The pictures, what has been received of the present one, and the modes."""
         s = self.sstv
@@ -1977,6 +2012,7 @@ class Server:
         if isinstance(began, int) and 0 <= time.time() - began < 3600:
             data["time"] = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(began))
         data["operator"] = data["owner"] = ""
+        data["mygrid"] = self.config["station"]["locator"]  # the station may move later
         if mine is self.club_book:
             data["operator"] = self._mine(request).config["station"]["call"]
             data["owner"] = "" if request["user"] == auth.ADMIN else request["user"]
@@ -2034,6 +2070,41 @@ class Server:
             return problem(str(err))
         return web.Response(text=text, content_type="text/csv" if kind == "csv" else "text/plain", charset="utf-8",
                             headers={"Content-Disposition": 'attachment; filename="easyrig-log.%s"' % ("log" if kind == "cbr" else kind)})
+
+    # -- Logbook of the World ---------------------------------------------
+
+    def _lotw(self, request):
+        """Only an administrator looks after the account of the club."""
+        common = request.query.get("log") == "club" and self.club_book and club.is_admin(self.config, request["user"])
+        return (self.club_book if common else self._mine(request)).uploader.lotw
+
+    async def get_lotw(self, request):
+        return web.json_response(self._lotw(request).info())
+
+    async def put_lotw(self, request):
+        mine = self._lotw(request)
+        try:
+            mine.save(await request.json())
+        except LotwError as err:
+            return problem(err.word)
+        return web.json_response(mine.info())
+
+    async def post_lotw(self, request):
+        mine, what, result = self._lotw(request), request.match_info["what"], {}
+        data = await request.json() if request.can_read_body else {}
+        try:
+            if what == "cert":
+                p12 = str(data.get("p12") or "")
+                if not 100 < len(p12) < 200_000 or not re.fullmatch(r"[A-Za-z0-9+/=]+", p12):
+                    return problem("tqsl_file")
+                await mine.take(p12, str(data.get("password") or "")[:200])
+            elif what == "send":
+                result["queued"] = mine.send()
+            else:
+                result = await mine.sync(what == "all")
+        except LotwError as err:
+            return web.json_response({"error": "lotw_" + err.word if not err.word.startswith("tqsl") else err.word, "detail": err.detail}, status=400)
+        return web.json_response({**mine.info(), "result": result})
 
     @staticmethod
     def _award(request):

@@ -1,5 +1,119 @@
 [
   {
+    "version": "0.53.0",
+    "date": "2026-12-29",
+    "notes": {
+      "de": [
+        "LoTW: Abgleich unter Third Party Integration. QSOs werden mit TQSL unterschrieben und gesendet, Bestätigungen kommen von selbst ins Logbuch und in die AWARDS",
+        "SSTV: eigene Bilder beim Hochladen zuschneiden, vergrößern und drehen",
+        "SSTV: Album mit den eigenen Bildern zum Senden",
+        "SSTV: „Antwort“ fragt nach dem Rufzeichen, wenn es nicht erkannt wurde"
+      ],
+      "en": [
+        "LoTW: exchange under Third Party Integration. QSOs are signed with TQSL and sent, confirmations come into the logbook and the AWARDS by themselves",
+        "SSTV: crop, enlarge and turn your own pictures when uploading",
+        "SSTV: album with your own pictures for sending",
+        "SSTV: “Answer” asks for the callsign if it was not recognised"
+      ],
+      "fr": [
+        "LoTW : échange sous Third Party Integration, QSO signés avec TQSL, confirmations reçues automatiquement",
+        "SSTV : recadrer, agrandir et tourner ses propres images",
+        "SSTV : album de ses propres images à envoyer",
+        "SSTV : la réponse demande l’indicatif s’il n’a pas été reconnu"
+      ],
+      "es": [
+        "LoTW: intercambio en Third Party Integration, QSO firmados con TQSL, confirmaciones automáticas",
+        "SSTV: recortar, ampliar y girar las imágenes propias",
+        "SSTV: álbum con las imágenes propias para enviar",
+        "SSTV: la respuesta pide el indicativo si no se reconoció"
+      ],
+      "pt": [
+        "LoTW: troca em Third Party Integration, QSO assinados com TQSL, confirmações automáticas",
+        "SSTV: recortar, ampliar e rodar as próprias imagens",
+        "SSTV: álbum com as próprias imagens para enviar",
+        "SSTV: a resposta pede o indicativo se não foi reconhecido"
+      ],
+      "it": [
+        "LoTW: scambio in Third Party Integration, QSO firmati con TQSL, conferme automatiche",
+        "SSTV: ritagliare, ingrandire e ruotare le proprie immagini",
+        "SSTV: album con le proprie immagini da inviare",
+        "SSTV: la risposta chiede il nominativo se non è stato riconosciuto"
+      ],
+      "nl": [
+        "LoTW: uitwisseling onder Third Party Integration, QSO’s ondertekend met TQSL, bevestigingen vanzelf",
+        "SSTV: eigen beelden bijsnijden, vergroten en draaien",
+        "SSTV: album met eigen beelden om te zenden",
+        "SSTV: het antwoord vraagt naar de roepnaam als die niet herkend is"
+      ],
+      "da": [
+        "LoTW: udveksling under Third Party Integration, QSO’er signeret med TQSL, bekræftelser automatisk",
+        "SSTV: beskær, forstør og drej egne billeder",
+        "SSTV: album med egne billeder til afsendelse",
+        "SSTV: svaret spørger om kaldesignalet, hvis det ikke blev genkendt"
+      ],
+      "sv": [
+        "LoTW: utbyte under Third Party Integration, QSO:n signeras med TQSL, bekräftelser automatiskt",
+        "SSTV: beskär, förstora och vrid egna bilder",
+        "SSTV: album med egna bilder för sändning",
+        "SSTV: svaret frågar efter anropssignalen om den inte kändes igen"
+      ],
+      "nb": [
+        "LoTW: utveksling under Third Party Integration, QSO-er signert med TQSL, bekreftelser automatisk",
+        "SSTV: beskjær, forstørr og drei egne bilder",
+        "SSTV: album med egne bilder til sending",
+        "SSTV: svaret spør etter kallesignalet hvis det ikke ble gjenkjent"
+      ],
+      "cs": [
+        "LoTW: výměna v Third Party Integration, QSO podepsaná TQSL, potvrzení přicházejí sama",
+        "SSTV: vlastní obrázky oříznout, zvětšit a otočit",
+        "SSTV: album vlastních obrázků k vysílání",
+        "SSTV: odpověď se zeptá na značku, pokud nebyla rozpoznána"
+      ],
+      "pl": [
+        "LoTW: wymiana w Third Party Integration, QSO podpisywane przez TQSL, potwierdzenia automatycznie",
+        "SSTV: przycinanie, powiększanie i obracanie własnych obrazów",
+        "SSTV: album własnych obrazów do nadania",
+        "SSTV: odpowiedź pyta o znak, jeśli nie został rozpoznany"
+      ],
+      "hr": [
+        "LoTW: razmjena pod Third Party Integration, QSO-i potpisani TQSL-om, potvrde stižu same",
+        "SSTV: vlastite slike obrezati, povećati i okrenuti",
+        "SSTV: album vlastitih slika za slanje",
+        "SSTV: odgovor traži pozivnu oznaku ako nije prepoznata"
+      ],
+      "hu": [
+        "LoTW: adatcsere a Third Party Integration alatt, TQSL-lel aláírt QSO-k, igazolások automatikusan",
+        "SSTV: saját képek kivágása, nagyítása és forgatása",
+        "SSTV: album a saját képekkel adáshoz",
+        "SSTV: a válasz megkérdezi a hívójelet, ha nem ismerhető fel"
+      ],
+      "ru": [
+        "LoTW: обмен в разделе Third Party Integration, QSO подписываются TQSL, подтверждения приходят сами",
+        "SSTV: обрезка, увеличение и поворот своих снимков",
+        "SSTV: альбом своих снимков для передачи",
+        "SSTV: при ответе запрашивается позывной, если он не распознан"
+      ],
+      "zh": [
+        "LoTW：在 Third Party Integration 中交换数据，QSO 用 TQSL 签名，确认信息自动获取",
+        "SSTV：上传自己的图片时可裁剪、放大和旋转",
+        "SSTV：用于发送的个人相册",
+        "SSTV：未识别呼号时，回复会询问呼号"
+      ],
+      "ja": [
+        "LoTW：Third Party Integration でデータ交換。QSO は TQSL で署名、確認情報は自動取得",
+        "SSTV：自分の画像を切り抜き、拡大、回転",
+        "SSTV：送信用の自分のアルバム",
+        "SSTV：コールサインが認識されない場合、応答時に入力を求めます"
+      ],
+      "ko": [
+        "LoTW: Third Party Integration에서 교환, QSO는 TQSL로 서명, 확인 정보는 자동 수신",
+        "SSTV: 내 사진을 자르고 확대하고 회전",
+        "SSTV: 송신용 내 앨범",
+        "SSTV: 호출부호가 인식되지 않으면 응답 시 물어봅니다"
+      ]
+    }
+  },
+  {
     "version": "0.52.0",
     "date": "2026-12-29",
     "notes": {

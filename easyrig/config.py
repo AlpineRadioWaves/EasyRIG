@@ -19,7 +19,8 @@ DEFAULTS = {
             "direct": True, "span": 50000, "fixed": False, "scope": True, "source": ""},  # source: see sdr.py, scope: is there a picture at all?
     "services": {"qrz": {"user": "", "password": ""}, "hamqth": {"user": "", "password": ""},
                  "wavelog": {"url": "", "key": "", "station": "", "stations": [], "auto": True, "stopped": ""},
-                 "clublog": {"email": "", "password": "", "call": "", "key": "", "auto": True, "stopped": ""}},
+                 "clublog": {"email": "", "password": "", "call": "", "key": "", "auto": True, "stopped": ""},
+                 "lotw": {"user": "", "password": "", "auto": False, "state": "", "since": "", "since_call": "", "synced": 0, "stopped": ""}},  # auto: off, Wavelog may do that already
     "tx": {"enabled": False, "swr": 3.0, "seconds": 180, "power": 100, "rtty": 50, "psk": 50, "sstv": 50, "bands": [b[0] for b in BANDS], "limits": True},
     "keyer": {"port": "", "line": "dtr"},  # for telegraphy
     "cw": {"texts": [], "speed": 20, "hang": 300},  # each user has his own

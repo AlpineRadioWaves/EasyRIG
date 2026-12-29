@@ -306,6 +306,19 @@ class Logbook:
         row = self.db.execute("SELECT qso.* FROM upload JOIN qso ON qso.id = upload.qso WHERE upload.service = ? AND upload.state = 'wait' ORDER BY qso.time, qso.id LIMIT 1", (service,)).fetchone()
         return dict(row) if row else None
 
+    def all_waiting(self, service, most):
+        """The QSOs that still have to go to this service, the oldest first."""
+        return [dict(r) for r in self.db.execute("SELECT qso.* FROM upload JOIN qso ON qso.id = upload.qso WHERE upload.service = ? AND upload.state = 'wait' ORDER BY qso.time, qso.id LIMIT ?", (service, most))]
+
+    UNSENT = " FROM qso WHERE time >= ? AND time <= ? AND NOT EXISTS (SELECT 1 FROM upload WHERE upload.qso = qso.id AND upload.service = ?)"
+
+    def count_unsent(self, service, first, last):
+        return self.db.execute("SELECT count(*)" + self.UNSENT, (first or "0", (last or "9") + " 23:59:59", service)).fetchone()[0]
+
+    def queue_unsent(self, service, first, last):
+        with self.db:
+            return self.db.execute("INSERT INTO upload (qso, service, state) SELECT id, ?, 'wait'" + self.UNSENT, (service, first or "0", (last or "9") + " 23:59:59", service)).rowcount
+
     def csv(self, **filters):
         out = io.StringIO()
         writer = csv.writer(out)
@@ -320,13 +333,13 @@ class Logbook:
     def cabrillo(self, station, contest="", sent="", power="", **filters):
         return cabrillo.write(self.find(**filters)[1][::-1], station, contest, sent, power)
 
-    def import_text(self, text, tell=lambda done, total: None):
-        """ADIF or Cabrillo. Works on a connection of its own and in steps, so the logbook can be used all the time."""
+    def import_text(self, text, tell=lambda done, total: None, known_only=False):
+        """ADIF or Cabrillo. known_only: nothing new comes in, as from a report of confirmations. Works on a connection of its own and in steps, so the logbook can be used all the time."""
         contest = cabrillo.is_cabrillo(text)
         total = len(re.findall(r"^\s*QSO:" if contest else r"<eor>", text, re.I | re.M))
         if not total:
             raise LogError("lg_format")
-        count = {"added": 0, "known": 0, "filled": 0, "bad": 0}
+        count = {"added": 0, "known": 0, "filled": 0, "bad": 0, **({"unknown": 0} if known_only else {})}
         db = sqlite3.connect(self.path, timeout=30)
         db.row_factory = sqlite3.Row
         try:
@@ -343,12 +356,12 @@ class Logbook:
                         if rec is None:
                             raise LogError("line")
                         # A contest log and LoTW do not know USB from LSB, and call digital modes just that.
-                        rows.append((clean(rec), True) if contest else (from_adif(rec), any(k.startswith("APP_LOTW_") for k in rec)))
+                        rows.append((clean(rec), True) if contest else ({**from_adif(rec), "at_lotw": rec.get("LOTW_QSL_SENT", "").upper() == "Y"}, any(k.startswith("APP_LOTW_") for k in rec)))
                     except LogError:
                         count["bad"] += 1
                 with db:
                     for qso, rough in rows:
-                        count[self._merge(db, qso, rough)] += 1
+                        count[self._merge(db, qso, rough, known_only)] += 1
                 done += len(part)
                 tell(done, max(total, done))
         finally:
@@ -357,17 +370,22 @@ class Logbook:
         return count
 
     @staticmethod
-    def _merge(db, qso, rough):
+    def _merge(db, qso, rough, known_only=False):
         """Puts a QSO into the log, or adds to the one that is there what it did not know."""
         there = db.execute("SELECT * FROM qso WHERE call = ? AND substr(time, 1, 16) = ? AND band = ?", (qso["call"], qso["time"][:16], qso["band"])).fetchall()
         same = lambda r: r["mode"] == qso["mode"] and r["submode"] == qso["submode"]
         near = lambda r: r["mode"] == qso["mode"] and not (r["submode"] and qso["submode"])
         kind = lambda r: rough and cabrillo.group(r["mode"]) == cabrillo.group(qso["mode"])
         old = next((r for test in (same, near, kind) for r in there if test(r)), None)
+        sent = lambda number: db.execute("INSERT OR IGNORE INTO upload (qso, service, state) VALUES (?, 'lotw', 'ok')", (number,)) if qso.get("at_lotw") or "L" in qso["confirmed"] else None
         if not old:
+            if known_only:
+                return "unknown"
             cols = ["time", "freq"] + TEXT
-            db.execute("INSERT INTO qso (%s) VALUES (%s)" % (", ".join(cols), ", ".join("?" * len(cols))), [qso[c] for c in cols])
+            new = db.execute("INSERT INTO qso (%s) VALUES (%s)" % (", ".join(cols), ", ".join("?" * len(cols))), [qso[c] for c in cols])
+            sent(new.lastrowid)
             return "added"
+        sent(old["id"])
         new = {key: qso[key] for key in FILL if qso[key] and not old[key]}
         if len(qso["locator"]) > len(old["locator"]) and qso["locator"].startswith(old["locator"]):
             new["locator"] = qso["locator"]

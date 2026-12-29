@@ -1031,6 +1031,14 @@ table.credits { min-width: 0; }
 .stbig[open], .stcams[open] { display: grid; gap: 12px; }
 .stbig img { display: block; width: 100%; max-height: 68vh; object-fit: contain; border-radius: 4px; background: #0b0d10; }
 .stbig .row .i { width: 150px; }
+dialog.panel.stcutter { width: min(760px, calc(100vw - 24px)); }
+.stcut { display: block; width: auto; max-width: 100%; max-height: 58vh; margin: 0 auto; border-radius: 4px; background: #000; cursor: grab; touch-action: none; }
+.stcut:active { cursor: grabbing; }
+.stzoom input[type=range] { flex: 1 1 160px; }
+dialog.panel.stalbum { width: min(860px, calc(100vw - 24px)); }
+.stalbum .stlist { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); max-height: 60vh; overflow: auto; padding: 2px; }
+dialog.panel.stask { width: min(460px, calc(100vw - 24px)); }
+.stask img { display: block; width: 100%; max-height: 44vh; object-fit: contain; border-radius: 4px; background: #0b0d10; }
 .stcamrow { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; }
 .stcam { display: grid; gap: 8px; }
 

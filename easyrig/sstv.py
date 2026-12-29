@@ -51,10 +51,10 @@ def check_settings(raw):
 
 
 class Album:
-    """The received pictures: a folder with the pictures and a list of what is known about them."""
+    """Pictures, the received ones or those of a user to be sent: a folder with the pictures and a list of what is known about them."""
 
-    def __init__(self, folder):
-        self.folder, self.list = Path(folder), []
+    def __init__(self, folder, keep=None):
+        self.folder, self.list, self.keep = Path(folder), [], keep or KEEP
         self.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
         try:
             self.list = [e for e in json.loads((self.folder / "list.json").read_text("utf-8")) if self.path(e["id"])]
@@ -77,9 +77,9 @@ class Album:
         name = str(max(int(time.time() * 1000), int(self.list[-1]["id"]) + 1 if self.list else 0))
         files.write(self.folder / (name + ".jpg"), picture)
         self.list.append({"id": name, "time": int(time.time()), **about})
-        for old in self.list[:-KEEP]:
+        for old in self.list[:-self.keep]:
             (self.folder / (old["id"] + ".jpg")).unlink(missing_ok=True)
-        self.list = self.list[-KEEP:]
+        self.list = self.list[-self.keep:]
         self._save()
 
     def name(self, name, call):

@@ -16,6 +16,7 @@ import xml.etree.ElementTree as ElementTree
 import aiohttp
 
 from . import __version__
+from .lotw import Lotw, LotwError
 
 log = logging.getLogger("easyrig")
 SERVICES = ("wavelog", "clublog")
@@ -133,6 +134,7 @@ class Uploader:
         # Club Log issues its key for the program, so the users of a club station can use that of the station.
         self.spare_key = spare_key
         self.config, self.log, self.sim = config, logbook, sim
+        self.lotw = Lotw(config, logbook, sim)  # goes its own way: in batches, and it brings something back
         self._wake = asyncio.Event()
         self._free = dict.fromkeys(SERVICES, 0)  # when the service may be asked again
         self._trouble = dict.fromkeys(SERVICES, 0)
@@ -152,7 +154,8 @@ class Uploader:
         """For the settings page, without the secrets."""
         w, c = self.conf("wavelog"), self.conf("clublog")
         return {"wavelog": {"url": w["url"], "stored": bool(w["key"]), "station": w["station"], "stations": w["stations"], "auto": w["auto"], "ready": self.ready("wavelog")},
-                "clublog": {"email": c["email"], "stored": bool(c["password"]), "call": c["call"], "key_stored": bool(c["key"]), "auto": c["auto"], "ready": self.ready("clublog")}}
+                "clublog": {"email": c["email"], "stored": bool(c["password"]), "call": c["call"], "key_stored": bool(c["key"]), "auto": c["auto"], "ready": self.ready("clublog")},
+                "lotw": self.lotw.info()}
 
     def stopped(self):
         return {s: self.conf(s)["stopped"] for s in SERVICES if self.conf(s)["stopped"]}
@@ -164,9 +167,16 @@ class Uploader:
                 if self.ready(service) and self.conf(service)["auto"]:
                     self.log.set_upload(qso_id, service, "wait")
             self.wake()
+            self.lotw.logged(qso_id)
 
     def send(self, qso_id, service):
         """The user asks for one QSO."""
+        if service == "lotw":
+            try:
+                self.lotw.send(qso_id)
+            except LotwError as err:
+                raise UploadError(err.word) from None
+            return
         if service not in SERVICES or not self.ready(service):
             raise UploadError("unset")
         if self.sim and service == "clublog":
@@ -226,6 +236,14 @@ class Uploader:
         return result
 
     async def run(self):
+        lotw = asyncio.ensure_future(self.lotw.run())
+        try:
+            await self._run()
+        finally:
+            lotw.cancel()
+            await asyncio.gather(lotw, return_exceptions=True)
+
+    async def _run(self):
         while True:
             self._wake.clear()
             for service in SERVICES:

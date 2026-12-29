@@ -23,7 +23,7 @@ function plainBack() {
 }
 
 export function sstvPage(ctx) {
-  const { h, t, api, fail, rig, tx, sstv, me, press, command, options, live, receiver, update, draft, mine } = ctx;
+  const { h, t, api, fail, lang, rig, tx, sstv, me, press, command, options, live, receiver, update, draft, mine } = ctx;
   if (sstv.error) return { knobs: () => [], top: h("section.panel.grow", null, h("h1", null, "SSTV"), h("p", null, t("e_" + sstv.error))), under: [] };
   const send = (cmd, value) => command({ dev: "sstv", cmd, value, log: ctx.log() });
   const modeOf = (name) => keep.modes.find((m) => m.id === name) || { id: name, width: 320, height: 256, seconds: 0 };
@@ -104,9 +104,7 @@ export function sstvPage(ctx) {
   const shownNow = () => (sstv.rx ? null : keep.list.find((e) => e.id === keep.last));
   const answers = h("button.b.small.main", { type: "button", onclick: () => {
     const e = shownNow();
-    if (!e) return;
-    if (!e.call && !his()) { open(e); return; } // there somebody can write down the callsign he reads in the picture
-    answer(e);
+    if (e) answer(e);
   } }, t("piAns")), logs = h("button.b.small", { type: "button", onclick: () => { const e = shownNow(); if (e) toLog(e); } }, t("piLog"));
   const drops = h("button.b.small", { type: "button", onclick: () => { keep.cleared = shownNow()?.time || 0; showSaved(); update(); } }, t("clear")); // the picture itself stays below
   const shows = h("div.stview", { onclick: () => { const e = shownNow(); if (e) open(e); } }, view, line, empty);
@@ -166,13 +164,31 @@ export function sstvPage(ctx) {
   const templates = {
     cq: async () => { await putInset(null); words("CQ SSTV", ["de", mine(), me.station.locator].filter(Boolean).join(" ")); },
     answer: async (entry = shownNow() || there()[0]) => {
+      if (entry?.call) take(entry.call); else if (!await asked(entry)) return;
       // The other station gets its answer in the mode that it has used.
       if (entry && !sstv.sending && entry.mode !== sstv.mode && keep.modes.some((m) => m.id === entry.mode)) send("set", { mode: entry.mode });
       await putInset(entry); words(`${his() || entry?.call || "?"} de ${mine()}`, "UR 595");
     },
     bye: async () => { await putInset(null); words(`${his() || "?"} de ${mine()}`, "TNX QSO, 73!"); },
   };
-  const answer = async (e) => { if (e.call) take(e.call); await templates.answer(e); compose(); out.scrollIntoView({ block: "center" }); };
+  /** Nobody has told the callsign, so somebody has to read it in the picture. False: no answer after all. */
+  const asked = (e) => new Promise((done) => {
+    let good = false;
+    const call = h("input.i", { value: his(), maxlength: 12, required: true, autocapitalize: "characters", autocomplete: "off", spellcheck: "false", pattern: "[A-Za-z0-9\\/]{3,12}" });
+    const box = h("dialog.panel.stask", { "aria-label": t("piAsk"), onclose: () => { box.remove(); done(good); } }, h("form.stack", { onsubmit: async (ev) => {
+      ev.preventDefault();
+      const now = call.value.trim().toUpperCase();
+      if (e) { try { await api("PUT", "sstv/picture/" + e.id, { call: now }); e.call = now; show(); } catch { /* it is only missing below the picture then */ } }
+      take(now);
+      good = true;
+      box.close();
+    } }, h("h2", null, t("piAsk")), e && h("img", { src: "/api/sstv/picture/" + e.id, alt: "" }), h("p", null, t("piAskN")), h("label.field", null, t("callsign"), call),
+      h("div.row", null, h("button.b.main", { type: "submit" }, t("piAns")), h("button.b", { type: "button", onclick: () => box.close() }, t("cancel")))));
+    document.body.append(box);
+    box.showModal();
+    call.select();
+  });
+  const answer = async (e) => { await templates.answer(e); compose(); out.scrollIntoView({ block: "center" }); };
   const toLog = (e) => {
     if (e.call) take(e.call);
     document.querySelector("form.log")?.scrollIntoView({ block: "center" });
@@ -184,20 +200,98 @@ export function sstvPage(ctx) {
   const use = async (blob) => {
     tell("");
     const url = await new Promise((done) => { const r = new FileReader(); r.onload = () => done(r.result); r.onerror = () => done(""); r.readAsDataURL(blob); });
-    try {
-      const im = await load(url), c = document.createElement("canvas"), s = Math.min(1, 1280 / Math.max(im.naturalWidth, im.naturalHeight)); // the full size of a photo is not needed
-      c.width = Math.max(1, Math.round(im.naturalWidth * s));
-      c.height = Math.max(1, Math.round(im.naturalHeight * s));
-      const g = c.getContext("2d");
+    try { cut(await load(url)); } catch { tell(t("piBad")); }
+  };
+  /** Choose the part of a picture: move it with the mouse or a finger, enlarge it with the wheel or the slider. */
+  const cut = (im) => {
+    const m = modeOf(sstv.mode), W = 1024, H = Math.round(W * m.height / m.width), c = h("canvas.stcut", { width: W, height: H, tabindex: 0, role: "img", "aria-label": t("piCut") }), g = c.getContext("2d");
+    let angle = 0, x = 0, y = 0, scale = 1; // the middle of the picture beside the middle of the frame, in points of the frame
+    const size = () => (angle % 180 ? [im.naturalHeight, im.naturalWidth] : [im.naturalWidth, im.naturalHeight]);
+    const fill = () => { const [a, b] = size(); return Math.max(W / a, H / b); }, whole = () => { const [a, b] = size(); return Math.min(W / a, H / b); };
+    // The slider runs evenly for the eye, from the whole picture to five times what fills the frame.
+    const slide = h("input", { type: "range", min: 0, max: 1000, "aria-label": t("piZoom"), oninput: () => zoom(whole() * (fill() * 5 / whole()) ** (slide.value / 1000)) });
+    const draw = () => {
+      const [a, b] = size(), rx = Math.max(0, (a * scale - W) / 2), ry = Math.max(0, (b * scale - H) / 2);
+      x = Math.max(-rx, Math.min(rx, x)); // no gap at the edge as long as the picture is large enough
+      y = Math.max(-ry, Math.min(ry, y));
+      g.fillStyle = "#000000";
+      g.fillRect(0, 0, W, H);
+      g.save();
       g.imageSmoothingQuality = "high";
-      g.drawImage(im, 0, 0, c.width, c.height);
-      keep.back = c;
-      compose();
-    } catch { tell(t("piBad")); }
+      g.translate(W / 2 + x, H / 2 + y);
+      g.rotate(angle * Math.PI / 180);
+      g.scale(scale, scale);
+      g.drawImage(im, -im.naturalWidth / 2, -im.naturalHeight / 2);
+      g.restore();
+      slide.value = 1000 * Math.log(scale / whole()) / Math.log(fill() * 5 / whole());
+    };
+    const zoom = (to, px = 0, py = 0) => { // the point under the mouse stays where it is
+      const now = Math.max(whole(), Math.min(fill() * 5, to)), f = now / scale;
+      x = px - (px - x) * f;
+      y = py - (py - y) * f;
+      scale = now;
+      draw();
+    };
+    const at = (e) => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * W - W / 2, (e.clientY - r.top) / r.height * H - H / 2]; };
+    const fingers = new Map();
+    c.addEventListener("pointerdown", (e) => { c.setPointerCapture(e.pointerId); fingers.set(e.pointerId, at(e)); });
+    for (const end of ["pointerup", "pointercancel"]) c.addEventListener(end, (e) => fingers.delete(e.pointerId));
+    c.addEventListener("pointermove", (e) => {
+      const old = fingers.get(e.pointerId), now = at(e);
+      if (!old) return;
+      const other = [...fingers].find(([id]) => id !== e.pointerId)?.[1];
+      fingers.set(e.pointerId, now);
+      if (other) { zoom(scale * Math.hypot(now[0] - other[0], now[1] - other[1]) / Math.max(1, Math.hypot(old[0] - other[0], old[1] - other[1])), (now[0] + other[0]) / 2, (now[1] + other[1]) / 2); return; }
+      x += now[0] - old[0];
+      y += now[1] - old[1];
+      draw();
+    });
+    c.addEventListener("wheel", (e) => { e.preventDefault(); zoom(scale * Math.exp(-Math.max(-100, Math.min(100, e.deltaY)) / 400), ...at(e)); }, { passive: false });
+    c.addEventListener("keydown", (e) => {
+      const step = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] }[e.key];
+      if (step) { x += step[0]; y += step[1]; draw(); } else if (e.key === "+" || e.key === "-") zoom(scale * (e.key === "+" ? 1.1 : 1 / 1.1)); else return;
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    const stores = h("input", { type: "checkbox", checked: true }), note = h("p.error.note", { role: "alert" });
+    const box = h("dialog.panel.stcutter", { "aria-label": t("piCut"), onclose: () => box.remove() }, h("div.stack", null, h("div.row.apart", null, h("h2", null, t("piCut")), h("span.quiet", null, `${m.id}, ${m.width} × ${m.height}`)), c,
+      h("div.row.stzoom", null, h("span", null, t("piZoom")), slide, h("button.b.small", { type: "button", onclick: () => { x = y = 0; scale = whole(); draw(); } }, t("piWhole")), h("button.b.small", { type: "button", onclick: () => { x = y = 0; scale = fill(); draw(); } }, t("piFill")),
+        h("button.b.small", { type: "button", onclick: () => { angle = (angle + 90) % 360; x = y = 0; scale = fill(); draw(); } }, t("piTurn"))),
+      h("p.quiet", null, t("piCutN")), h("label.row", null, stores, t("piStore")), note,
+      h("div.row", null, h("button.b.main", { type: "button", onclick: async () => {
+        keep.back = c;
+        compose();
+        if (stores.checked) {
+          const blob = await new Promise((done) => c.toBlob(done, "image/jpeg", 0.92));
+          try { await api("POST", "album", blob); } catch (err) { note.textContent = `${t("piStoreNo")} ${fail(err.message)}`; stores.checked = false; return; } // it can be used all the same
+        }
+        box.close();
+      } }, t("wlTake")), h("button.b", { type: "button", onclick: () => box.close() }, t("cancel")))));
+    document.body.append(box);
+    box.showModal();
+    scale = fill();
+    draw();
+  };
+  /** The own pictures, kept at the station. */
+  const album = async () => {
+    const list = h("div.stlist"), note = h("p", { role: "status" });
+    const box = h("dialog.panel.stalbum", { "aria-label": t("piAlbum"), onclose: () => box.remove() }, h("div.stack", null, h("div.row.apart", null, h("h2", null, t("piAlbum")), h("button.icon", { type: "button", title: t("wlClose"), "aria-label": t("wlClose"), onclick: () => box.close() }, "✕")), note, list,
+      h("div.row", null, h("button.b.main", { type: "button", onclick: () => { box.close(); file.click(); } }, t("piAdd")))));
+    const fill = ({ pictures }) => {
+      note.textContent = t(pictures.length ? "piAlbumN" : "piAlbum0");
+      list.replaceChildren(...pictures.map((p) => {
+        const src = "/api/album/" + p.id, name = new Date(p.time * 1000).toLocaleDateString(lang);
+        return h("div.stcell", null, h("button.stone", { type: "button", title: t("piPick"), "aria-label": `${t("piPick")}: ${name}`, onclick: async () => { try { keep.back = await load(src); compose(); box.close(); } catch { note.textContent = t("piBad"); } } }, h("img", { src, alt: "", loading: "lazy" }), h("span", null, name)),
+          h("button.sttrash", { type: "button", title: t("del"), "aria-label": `${t("del")}: ${name}`, onclick: async () => { if (!confirm(t("piDrop"))) return; try { fill(await api("DELETE", "album/" + p.id)); } catch (err) { note.textContent = fail(err.message); } } }, ctx.bin()));
+      }));
+    };
+    document.body.append(box);
+    box.showModal();
+    try { fill(await api("GET", "album")); } catch (err) { note.textContent = fail(err.message); }
   };
   const file = h("input", { type: "file", accept: "image/*", hidden: true, onchange: () => { if (file.files[0]) use(file.files[0]); file.value = ""; } });
   const fromCamera = () => {
-    const all = ctx.cams(), views = all.map((cam) => { const v = cameraView({ h, t }, cam); return h("div.stcam", null, all.length > 1 && h("strong", null, cam.name), v.box, h("button.b.main", { type: "button", onclick: async () => { const blob = await v.photo(); if (blob) { await use(blob); box.close(); } } }, t("piShot"))); });
+    const all = ctx.cams(), views = all.map((cam) => { const v = cameraView({ h, t }, cam); return h("div.stcam", null, all.length > 1 && h("strong", null, cam.name), v.box, h("button.b.main", { type: "button", onclick: async () => { const blob = await v.photo(); if (blob) { box.close(); await use(blob); } } }, t("piShot"))); });
     const box = h("dialog.panel.stcams", { "aria-label": "Webcam", onclose: () => box.remove() }, h("div.row.apart", null, h("h2", null, "Webcam"), h("button.b.small", { type: "button", onclick: () => box.close() }, t("cancel"))), h("div.stcamrow", null, views));
     document.body.append(box);
     box.showModal();
@@ -265,7 +359,7 @@ export function sstvPage(ctx) {
     if (e.key === "Escape" && !document.querySelector("dialog[open]")) halt();
   };
   document.addEventListener("keydown", pressed);
-  const right = h("section.panel.tight", { "aria-label": t("cwSend") }, h("div.row.apart", null, h("h2", null, t("cwSend")), doing), locked, h("div.stbeside", null, drop, h("div.stcol", null, h("button.b.small", { type: "button", title: t("piFileN"), onclick: () => file.click() }, t("piFile")), camera, template("CQ", "cq"), template(t("piAns"), "answer"), template("73", "bye"))), file,
+  const right = h("section.panel.tight", { "aria-label": t("cwSend") }, h("div.row.apart", null, h("h2", null, t("cwSend")), doing), locked, h("div.stbeside", null, drop, h("div.stcol", null, h("button.b.small", { type: "button", title: t("piFileN"), onclick: () => file.click() }, t("piFile")), h("button.b.small", { type: "button", onclick: album }, t("piAlbum")), camera, template("CQ", "cq"), template(t("piAns"), "answer"), template("73", "bye"))), file,
     h("div.sttext", null, above, below, color), h("label.row", null, inset, t("piInset")), warn, error,
     h("div.row", null, pick, goes, h("button.b.halt", { type: "button", onclick: halt }, `${t("stop")} (ESC)`)));
 

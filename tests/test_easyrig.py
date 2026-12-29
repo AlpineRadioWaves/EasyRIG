@@ -1,5 +1,7 @@
 """python3 -m unittest discover tests   (needs aiohttp and openssl; the radio test needs Hamlib)"""
 
+import logging
+import gzip
 import array
 import asyncio
 import importlib.util
@@ -43,7 +45,7 @@ sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
 from easyrig import audio, auth, backup, bands, camera, camera_worker, civ, club, cluster, cw, device, drafts, export, files, filters, finder, forms, ft, ftx, hamlib, keyer, level, lookup, mail, mailbox, origin, packet, pactor, pat, places, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
-from easyrig import awards
+from easyrig import awards, lotw, tqsl_worker
 from easyrig import app as server
 from easyrig.app import Server
 from easyrig.bands import band_of
@@ -3422,6 +3424,164 @@ class FakeLogs:
         return web.Response(status=self.clubcode[0], text=self.clubcode[1])
 
 
+class FakeLotw:
+    """LoTW as far as EasyRIG uses it."""
+
+    def __init__(self):
+        self.files, self.asked, self.answer, self.report = [], [], "accepted", ""
+
+    async def upload(self, request):
+        part = (await request.post())["upfile"]
+        self.files.append((part.filename, gzip.decompress(part.file.read()).decode()))
+        return web.Response(text="<HTML><!-- .UPL. %s -->\n<!-- .UPLMESSAGE. Some <B>reason</B> --></HTML>" % self.answer, content_type="text/html")
+
+    async def ask(self, request):
+        self.asked.append(dict(request.query))
+        if request.query["password"] != "right":
+            return web.Response(text="<HTML><I>Username/password incorrect</I></HTML>", content_type="text/html")
+        return web.Response(text=self.report)
+
+
+@unittest.skipUnless(tqsl_worker.library() and importlib.util.find_spec("cryptography"), "needs TQSL and cryptography")
+class LotwTest(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.fake, self.dir = FakeLotw(), tempfile.mkdtemp()
+        app = web.Application()
+        app.router.add_post("/upload", self.fake.upload)
+        app.router.add_get("/report", self.fake.ask)
+        self.runner = web.AppRunner(app)
+        await self.runner.setup()
+        port = device.free_port()
+        await web.TCPSite(self.runner, "127.0.0.1", port).start()
+        for name, value in (("UPLOAD", "http://127.0.0.1:%d/upload" % port), ("REPORT", "http://127.0.0.1:%d/report" % port), ("GATHER", 0.3), ("PAUSE", 0.1)):
+            patch = mock.patch.object(lotw, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.config, self.log = Config(self.dir), Logbook(self.dir)
+        self.config["station"].update(call="OE4JHW", locator="JN87DQ", itu="28", cq="15")
+        self.lotw = lotw.Lotw(self.config, self.log, False)
+        self.task = asyncio.ensure_future(self.lotw.run())
+
+    async def asyncTearDown(self):
+        await end(self.task)
+        await self.runner.cleanup()
+        self.log.close()
+        shutil.rmtree(self.dir, True)
+
+    async def certificate(self, **how):
+        import lotw_cert
+        raw, self.cert = lotw_cert.make(password="secret", **how)
+        await self.lotw.take(base64.b64encode(raw).decode(), "secret")
+
+    def qso(self, call, stamp="2026-03-01 10:11:12", **more):
+        return self.log.add({"call": call, "freq": 14205000, "mode": "USB", "time": stamp, **more})
+
+    def states(self):
+        return {r["call"]: tuple(r["uploads"].get("lotw", ("",))) for r in self.log.find()[1]}
+
+    async def until(self, right):
+        for _ in range(200):
+            if right():
+                return
+            await asyncio.sleep(0.05)
+        self.fail((self.states(), self.lotw.last))
+
+    async def test_certificate(self):
+        with self.assertRaisesRegex(lotw.LotwError, "unset"):
+            self.lotw.send()
+        import lotw_cert
+        raw = base64.b64encode(lotw_cert.make(password="secret")[0]).decode()
+        with self.assertRaisesRegex(lotw.LotwError, "tqsl_password"):
+            await self.lotw.take(raw, "wrong")
+        with self.assertRaisesRegex(lotw.LotwError, "tqsl"):
+            await self.lotw.take(base64.b64encode(b"no certificate at all").decode(), "")
+        await self.lotw.take(raw, "secret")
+        self.assertEqual((self.lotw.certs[0]["call"], self.lotw.certs[0]["dxcc"], self.lotw.ready()), ("OE4JHW", 206, True))
+        self.config["station"]["call"] = "OE4XYZ"
+        self.assertFalse(self.lotw.ready())
+        # The key can only be read by the user of EasyRIG.
+        for path in Path(self.dir, "tqsl").rglob("*"):
+            self.assertFalse(path.stat().st_mode & 0o077, path)
+
+    async def test_send(self):
+        await self.certificate()
+        old = self.qso("DL0OLD", "2019-03-01 10:11:12")
+        one = self.qso("DL1ABC")
+        self.qso("DL2ABC", "2026-03-01 11:11:12", freq=14074000, mode="FT8")
+        self.lotw.logged(one)  # switched off: nothing goes out by itself
+        self.assertEqual(self.states()["DL1ABC"], ("",))
+        self.assertEqual(self.lotw.info()["missing"], 2)
+        self.assertEqual(self.lotw.send(), 2)  # not the one from before the certificate
+        await self.until(lambda: self.states()["DL2ABC"][0] == "ok")
+        name, text = self.fake.files[0]
+        self.assertRegex(name, r"^oe4jhw-\d{8}-\d{6}\.tq8$")
+        self.assertEqual(text.count("<Rec_Type:8>tCONTACT"), 2)
+        self.assertIn("<GRIDSQUARE:6>JN87DQ", text.upper().replace("<GRIDSQUARE", "<GRIDSQUARE"))
+        # The signature is right.
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import padding
+        signature, data = re.search(r"<SIGN_LOTW_V2.0:\d+:6>([^<]+)<SIGNDATA:\d+>(.*)", text).groups()
+        self.assertEqual(data, "15JN87DQ2820MDL1ABC14.205SSB2026-03-0110:11:12Z")
+        self.cert.public_key().verify(base64.b64decode(signature), data.encode(), padding.PKCS1v15(), hashes.SHA1())
+        # One by hand that TQSL does not take, and one that is there already.
+        self.lotw.send(old)
+        await self.until(lambda: self.states()["DL0OLD"][0] == "rejected")
+        self.assertIn("date range", self.states()["DL0OLD"][1])
+        self.lotw.send(one)
+        await self.until(lambda: self.states()["DL1ABC"][0] == "ok")
+        self.assertEqual(len(self.fake.files), 1)
+
+    async def test_refused_file_waits(self):
+        await self.certificate()
+        self.lotw.save({"auto": True})
+        self.fake.answer = "rejected"
+        self.lotw.logged(self.qso("DL1ABC"))
+        await self.until(lambda: self.lotw.last)
+        self.assertEqual(self.lotw.last, ["refused", "Some reason"])
+        self.assertEqual(self.states()["DL1ABC"][0], "wait")
+        # TQSL has not remembered it as sent, so it goes out the next time.
+        self.fake.answer = "accepted"
+        self.lotw.send(self.qso("DL2ABC"))
+        await self.until(lambda: self.states() == {"DL1ABC": ("ok", ""), "DL2ABC": ("ok", "")})
+        self.assertEqual(self.fake.files[-1][1].count("tCONTACT"), 2)
+
+    async def test_confirmations(self):
+        self.qso("DL1ABC")
+        self.fake.report = ("ARRL Logbook of the World Status Report\n<PROGRAMID:4>LoTW\n<APP_LoTW_LASTQSL:19>2026-04-05 06:07:08\n<APP_LoTW_NUMREC:1>2\n<eoh>\n"
+                            "<APP_LoTW_OWNCALL:6>OE4JHW\n<CALL:6>DL1ABC\n<BAND:3>20M\n<MODE:3>SSB\n<QSO_DATE:8>20260301\n<TIME_ON:6>101112\n<QSL_RCVD:1>Y\n<QSLRDATE:8>20260404\n<DXCC:3>230\n<COUNTRY:27>FEDERAL REPUBLIC OF GERMANY\n<CQZ:2>14\n<eor>\n"
+                            "<CALL:6>DL9XYZ\n<BAND:3>20M\n<MODE:2>CW\n<QSO_DATE:8>20260301\n<TIME_ON:6>101112\n<QSL_RCVD:1>Y\n<eor>\n<APP_LoTW_EOF>")
+        with self.assertRaisesRegex(lotw.LotwError, "unset"):
+            await self.lotw.sync()
+        self.lotw.save({"user": "oe4jhw", "password": "wrong"})
+        with self.assertLogs("easyrig", "DEBUG") as said, self.assertRaisesRegex(lotw.LotwError, "login"):
+            logging.getLogger("easyrig").debug("-")
+            await self.lotw.sync()
+        self.assertNotIn("wrong", str(said.output))
+        self.assertEqual(self.lotw.conf["stopped"], "login")
+        self.lotw.save({"user": "oe4jhw", "password": "right"})
+        self.assertEqual(await self.lotw.sync(), {"known": 1, "filled": 1, "unknown": 1})
+        self.assertEqual((self.fake.asked[-1]["qso_qslsince"], self.fake.asked[-1]["qso_owncall"]), ("1945-11-15", "OE4JHW"))
+        rows = self.log.find()[1]
+        self.assertEqual([(r["call"], r["confirmed"], r["cqz"], r["uploads"]) for r in rows], [("DL1ABC", "L", "14", {"lotw": ["ok", ""]})])  # what is not in the log stays out
+        await self.lotw.sync()
+        self.assertEqual(self.fake.asked[-1]["qso_qslsince"], "2026-04-05 06:07:08")
+        await self.lotw.sync(True)
+        self.assertEqual(self.fake.asked[-1]["qso_qslsince"], "1945-11-15")
+        self.assertNotIn("password", self.lotw.info())
+        self.fake.report = "<HTML>Page Request Limit!</HTML>"
+        with self.assertRaisesRegex(lotw.LotwError, "busy"):
+            await self.lotw.sync()
+
+    async def test_simulation(self):
+        await self.certificate()
+        self.lotw.sim = True
+        with self.assertRaisesRegex(lotw.LotwError, "sim"):
+            self.lotw.send()
+        with self.assertRaisesRegex(lotw.LotwError, "sim"):
+            await self.lotw.sync()
+        self.assertEqual((self.fake.files, self.fake.asked), ([], []))
+
+
 class UploadTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.fake, self.dir = FakeLogs(), tempfile.mkdtemp()
@@ -4202,6 +4362,34 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
     async def call(self, http, method, path, data=None):
         async with http.request(method, self.base + path, json=data) as r:
             return r.status, (await r.json() if "json" in r.content_type else await r.text())
+
+    async def test_own_things(self):
+        """The album for SSTV and the account at LoTW belong to one user only."""
+        await self.login()
+        admin, user = [aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=self.tls), cookie_jar=jar, headers=self.own) for jar in (self.http.cookie_jar, aiohttp.CookieJar(unsafe=True))]
+        self.addAsyncCleanup(admin.close)
+        self.addAsyncCleanup(user.close)
+        self.assertEqual((await self.call(admin, "PUT", "/api/club", {"on": True, "minutes": 0, "pause": 0}))[0], 200)
+        self.assertEqual((await self.call(admin, "POST", "/api/users", {"name": "OE1XYZ", "password": PASSWORD}))[0], 200)
+        self.assertEqual((await self.call(user, "POST", "/api/login", {"user": "OE1XYZ", "password": PASSWORD}))[0], 200)
+        picture = b"\xff\xd8\xff" + bytes(500)
+        async with user.post(self.base + "/api/album", data=b"<svg onload=x>" * 100) as r:
+            self.assertEqual(r.status, 400)
+        async with user.post(self.base + "/api/album", data=picture) as r:
+            number = (await r.json())["pictures"][0]["id"]
+        self.assertEqual((await self.call(admin, "GET", "/api/album"))[1], {"pictures": []})
+        self.assertEqual((await self.call(admin, "GET", "/api/album/" + number))[0], 404)
+        async with user.get(self.base + "/api/album/" + number) as r:
+            self.assertEqual((r.content_type, await r.read()), ("image/jpeg", picture))
+        self.assertEqual((await self.call(user, "DELETE", "/api/album/" + number))[1], {"pictures": []})
+        self.assertEqual((await self.call(user, "DELETE", "/api/album/" + number))[0], 404)
+        # LoTW: the password never comes back, and the club's account is not for users.
+        status, got = await self.call(user, "PUT", "/api/lotw?log=club", {"user": "oe1xyz", "password": "very secret", "auto": True})
+        self.assertEqual((status, got["user"], got["stored"]), (200, "oe1xyz", True))
+        self.assertNotIn("very secret", json.dumps([got, (await self.call(user, "GET", "/api/settings"))[1]]))
+        self.assertEqual((await self.call(admin, "GET", "/api/lotw"))[1]["user"], "")
+        self.assertEqual((await self.call(user, "POST", "/api/lotw/cert", {"p12": "<nonsense>"}))[1]["error"], "tqsl_file")
+        self.assertEqual((await self.call(user, "POST", "/api/lotw/send", {}))[0], 400)
 
     async def test_winlink(self):
         """Everybody has his own mail, and only an administrator chooses the modems."""

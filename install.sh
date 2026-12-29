@@ -124,6 +124,15 @@ install_wsjtx() {
     "WSJT-X could not be installed, so FT8, FT4 and FT2 are missing. Everything else works anyway."
 }
 
+# Signs QSOs for LoTW. Only the library is used, the window of TQSL is never opened.
+install_tqsl() {
+  step packages "TQSL für den Abgleich mit LoTW installieren" "Installing TQSL for the exchange with LoTW"
+  if apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends trustedqsl >"$TMP/output" 2>&1 </dev/null; then return 0; fi
+  tail -n 5 "$TMP/output"
+  say "TQSL ließ sich nicht installieren, das Senden an LoTW fehlt daher. Alles andere funktioniert trotzdem." \
+    "TQSL could not be installed, so sending to LoTW is missing. Everything else works anyway."
+}
+
 # The modem for packet radio. Its own service stays off, EasyRIG only starts it for a connection.
 install_direwolf() {
   step packages "Programm für Packet Radio installieren" "Installing the program for packet radio"
@@ -661,6 +670,7 @@ main() {
   install_wsjtx
   at 45 50
   install_direwolf
+  install_tqsl
   at 50 55
   install_pat
   at 55 60
