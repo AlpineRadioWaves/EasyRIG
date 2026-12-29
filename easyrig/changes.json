@@ -1,5 +1,119 @@
 [
   {
+    "version": "0.53.2",
+    "date": "2026-12-29",
+    "notes": {
+      "de": [
+        "Logbuch: Zeitraum für den Export wählbar (ADIF, CSV, Cabrillo)",
+        "AWARDS: Der Hinweis auf fehlende Bestätigungen lässt sich ausblenden",
+        "Die Sendeleistung steht jetzt in Watt statt in Prozent",
+        "FT8, PSK: Sendepegel feiner und gleichmäßig in Dezibel, mit Tasten − und + für 0,1 dB"
+      ],
+      "en": [
+        "Logbook: the period of the export can be chosen (ADIF, CSV, Cabrillo)",
+        "AWARDS: the note about missing confirmations can be hidden",
+        "The transmit power is now shown in watts instead of percent",
+        "FT8, PSK: finer level for sending, even steps in decibels, with buttons − and + for 0.1 dB"
+      ],
+      "fr": [
+        "Journal : période de l’export au choix (ADIF, CSV, Cabrillo)",
+        "AWARDS : l’avis sur les confirmations manquantes peut être masqué",
+        "La puissance d’émission est affichée en watts au lieu de pour cent",
+        "FT8, PSK : niveau d’émission plus fin, régulier en décibels, avec les touches − et + de 0,1 dB"
+      ],
+      "es": [
+        "Libro de guardia: período de exportación a elegir (ADIF, CSV, Cabrillo)",
+        "AWARDS: el aviso de confirmaciones que faltan se puede ocultar",
+        "La potencia de transmisión se muestra en vatios en lugar de por ciento",
+        "FT8, PSK: nivel de transmisión más fino, uniforme en decibelios, con botones − y + de 0,1 dB"
+      ],
+      "pt": [
+        "Registo: período da exportação à escolha (ADIF, CSV, Cabrillo)",
+        "AWARDS: o aviso de confirmações em falta pode ser ocultado",
+        "A potência de emissão é mostrada em watts em vez de percentagem",
+        "FT8, PSK: nível de emissão mais fino, uniforme em decibéis, com botões − e + de 0,1 dB"
+      ],
+      "it": [
+        "Log: periodo dell’esportazione a scelta (ADIF, CSV, Cabrillo)",
+        "AWARDS: l’avviso sulle conferme mancanti si può nascondere",
+        "La potenza di trasmissione è indicata in watt invece che in percento",
+        "FT8, PSK: livello di trasmissione più fine, uniforme in decibel, con tasti − e + da 0,1 dB"
+      ],
+      "nl": [
+        "Logboek: periode van de export instelbaar (ADIF, CSV, Cabrillo)",
+        "AWARDS: de melding over ontbrekende bevestigingen kan worden verborgen",
+        "Het zendvermogen staat nu in watt in plaats van procent",
+        "FT8, PSK: fijner zendniveau, gelijkmatig in decibel, met knoppen − en + voor 0,1 dB"
+      ],
+      "da": [
+        "Logbog: perioden for eksport kan vælges (ADIF, CSV, Cabrillo)",
+        "AWARDS: bemærkningen om manglende bekræftelser kan skjules",
+        "Sendeeffekten vises nu i watt i stedet for procent",
+        "FT8, PSK: finere sendeniveau, jævnt i decibel, med knapperne − og + for 0,1 dB"
+      ],
+      "sv": [
+        "Loggbok: perioden för export kan väljas (ADIF, CSV, Cabrillo)",
+        "AWARDS: meddelandet om saknade bekräftelser kan döljas",
+        "Sändareffekten visas nu i watt i stället för procent",
+        "FT8, PSK: finare sändningsnivå, jämn i decibel, med knapparna − och + för 0,1 dB"
+      ],
+      "nb": [
+        "Loggbok: perioden for eksport kan velges (ADIF, CSV, Cabrillo)",
+        "AWARDS: meldingen om manglende bekreftelser kan skjules",
+        "Sendeeffekten vises nå i watt i stedet for prosent",
+        "FT8, PSK: finere sendenivå, jevnt i desibel, med knappene − og + for 0,1 dB"
+      ],
+      "cs": [
+        "Deník: volitelné období exportu (ADIF, CSV, Cabrillo)",
+        "AWARDS: upozornění na chybějící potvrzení lze skrýt",
+        "Vysílací výkon se zobrazuje ve wattech místo procent",
+        "FT8, PSK: jemnější vysílací úroveň, rovnoměrně v decibelech, tlačítka − a + po 0,1 dB"
+      ],
+      "pl": [
+        "Dziennik: wybór okresu eksportu (ADIF, CSV, Cabrillo)",
+        "AWARDS: informację o braku potwierdzeń można ukryć",
+        "Moc nadawania jest teraz podawana w watach zamiast w procentach",
+        "FT8, PSK: dokładniejszy poziom nadawania, równomiernie w decybelach, przyciski − i + co 0,1 dB"
+      ],
+      "hr": [
+        "Dnevnik: odabir razdoblja izvoza (ADIF, CSV, Cabrillo)",
+        "AWARDS: obavijest o nedostajućim potvrdama može se sakriti",
+        "Snaga odašiljanja prikazuje se u vatima umjesto u postocima",
+        "FT8, PSK: finija razina odašiljanja, ravnomjerno u decibelima, s tipkama − i + za 0,1 dB"
+      ],
+      "hu": [
+        "Napló: választható az export időszaka (ADIF, CSV, Cabrillo)",
+        "AWARDS: a hiányzó visszaigazolásokról szóló jelzés elrejthető",
+        "Az adóteljesítmény százalék helyett wattban látható",
+        "FT8, PSK: finomabb adási szint, egyenletesen decibelben, a − és + gombok 0,1 dB-esek"
+      ],
+      "ru": [
+        "Журнал: можно выбрать период экспорта (ADIF, CSV, Cabrillo)",
+        "AWARDS: сообщение об отсутствующих подтверждениях можно скрыть",
+        "Мощность передачи показана в ваттах, а не в процентах",
+        "FT8, PSK: более точный уровень передачи, равномерно в децибелах, кнопки − и + по 0,1 дБ"
+      ],
+      "zh": [
+        "日志：可选择导出的时间段（ADIF、CSV、Cabrillo）",
+        "AWARDS：可隐藏缺少确认的提示",
+        "发射功率现以瓦特而非百分比显示",
+        "FT8、PSK：发射电平更精细，以分贝均匀调节，− 和 + 按钮每次 0.1 dB"
+      ],
+      "ja": [
+        "ログ：エクスポートの期間を選択可能（ADIF、CSV、Cabrillo）",
+        "AWARDS：確認がない旨の案内を非表示にできます",
+        "送信出力をパーセントではなくワットで表示",
+        "FT8、PSK：送信レベルをデシベルで均等に細かく調整、− と + ボタンで 0.1 dB ずつ"
+      ],
+      "ko": [
+        "로그북: 내보내기 기간 선택 가능(ADIF, CSV, Cabrillo)",
+        "AWARDS: 확인이 없다는 안내를 숨길 수 있음",
+        "송신 출력을 퍼센트 대신 와트로 표시",
+        "FT8, PSK: 송신 레벨을 데시벨 단위로 더 세밀하고 고르게 조절, − 및 + 버튼은 0.1 dB"
+      ]
+    }
+  },
+  {
     "version": "0.53.1",
     "date": "2026-12-29",
     "notes": {

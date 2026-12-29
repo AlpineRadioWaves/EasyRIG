@@ -90,10 +90,11 @@ export function awardsPage(ctx) {
       drawHead();
       rows();
       lacks.replaceChildren(...(now.unknown ? [`${t("awLack")} ${many(now.unknown)} `, h("button.link", { type: "button", onclick: () => details(t("awLack"), null, "") }, t("show"))] : []));
-      hint.hidden = !all.qsos || all.proven > 0;
+      hint.hidden = !all.qsos || all.proven > 0 || store.get("aw.hint", "") === "off";
     } catch (err) { if (mine === turn) error.textContent = fail(err.message); }
   };
-  hint.append(h("p", null, t("awHint")), h("button.b", { type: "button", onclick: toLog }, t("lgFiles")));
+  hint.append(h("p", null, t("awHint")), h("button.b", { type: "button", onclick: toLog }, t("lgFiles")),
+    h("button.icon", { type: "button", title: t("awHide"), "aria-label": t("awHide"), onclick: () => { store.set("aw.hint", "off"); hint.hidden = true; } }, "✕")); // whoever looks after confirmations elsewhere does not need it
   load();
   return h("div.aw", null, list, h("div.stack", null, head, hint, h("section.panel.stack", null, h("div.fields", null, bandField, modeField, showField, byField), error, h("div.scroll", null, table), none, more, keys, lacks, h("p.quiet", null, t("awRule")))));
 }

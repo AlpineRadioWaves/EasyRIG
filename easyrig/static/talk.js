@@ -199,7 +199,7 @@ export function talkPage(ctx, spec) {
     modeText.textContent = !fits ? t(`e_${dev}_mode`) : tx.enabled ? "" : t("txIsOff");
     modeText.hidden = !modeText.textContent;
     change.hidden = !!data;
-    doing.textContent = on ? `${t("cwOn")}${state.user !== me.user ? " " + state.user : ""} ${ctx.txLeft()}${rig.meters?.ALC > 0.1 ? `, ALC ${Math.round(rig.meters.ALC * 100)} %!` : ""}` : keep.train ? t("cwTrain") : tx.enabled ? `AFSK, ${t("rtMax")} ${Math.min(tx[dev] ?? 50, tx.power ?? 100)} %` : "";
+    doing.textContent = on ? `${t("cwOn")}${state.user !== me.user ? " " + state.user : ""} ${ctx.txLeft()}${rig.meters?.ALC > 0.1 ? `, ALC ${Math.round(rig.meters.ALC * 100)} %!` : ""}` : keep.train ? t("cwTrain") : tx.enabled ? `AFSK, ${t("rtMax")} ${ctx.powerText(Math.min(tx[dev] ?? 50, tx.power ?? 100) / 100, rig.watts_top)}` : "";
     doing.className = on ? "warn" : "quiet";
     goes.textContent = t(on && keep.live && mine() ? "rtDone" : "cwSend");
     press(trains, !!keep.train);

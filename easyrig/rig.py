@@ -144,6 +144,8 @@ class SimLink:
             # On 160 m the simulated antenna does not fit, so that the stop can be tried.
             return {"": str({"RFPOWER_METER_WATTS": 100 * self.level.get("RFPOWER", 1) * full, "RFPOWER_METER": self.level.get("RFPOWER", 1) * full, "ALC": max(0, loud - 0.25),
                              "COMP_METER": loud * 12 if self.func.get("COMP") else 0, "SWR": 1.0 if loud < 0.02 else 4.6 if band == "160 m" else 1.3 + random.uniform(0, 0.1)}[arg[0]])}
+        elif name == "power2mW":
+            return {"Power mW": "25000" if arg[2] == "AM" else "100000"}
         elif name == "get_level" and arg[0] == "STRENGTH":
             self.s = max(-48, min(18, self.s + random.uniform(-6, 6) - (self.s + 14) * 0.15))
             return {"": str(round(self.s))}
@@ -182,7 +184,8 @@ class Rig(Device):
         name = (conf["maker"] + " " + conf["name"]).strip() if conf["model"] or not self.sim else "Yaesu FTDX10"
         self.state = {"status": status, "error": error, "sim": self.sim, "name": name, "caps": None,
                       "freq": 0, "band": "", "mode": "", "width": 0, "vfo": "A", "other": None, "split": False, "tx": "A", "rx": "", "ptt": False,
-                      "s": None, "meters": {}, "levels": {}, "funcs": {}}
+                      "s": None, "meters": {}, "levels": {}, "funcs": {}, "watts": None, "watts_top": None}
+        self._power_of = None
         self._note()
 
     async def stop(self):
@@ -447,6 +450,7 @@ class Rig(Device):
         freq = await self._link.ask("get_freq")  # an error here means: no contact with the radio
         self._put("freq", int(float(freq["Frequency"])))
         await self._read_mode()
+        await self._read_watts()
         for kind, name in slow:
             await self._read_slow(kind, name)
         self._put("caps", self.caps)
@@ -464,6 +468,7 @@ class Rig(Device):
                 self._put("band", band_of(self.state["freq"]))
             if not self.keyed:
                 await self._read_mode()
+                await self._read_watts()
             was = self.keyed
             ptt = await self._get("get_ptt", "PTT")
             if self.keyed and was:
@@ -502,6 +507,24 @@ class Rig(Device):
             return
         self._put("mode", got.get("Mode", ""))
         self._put("width", int(float(got.get("Passband") or 0)))
+
+    async def _read_watts(self):
+        """What the full power setting means in watts: "watts" in this mode on this band, "watts_top" without the limits of AM.
+
+        The newer Yaesus take the power in watts, there the step of the setting tells it; the table of Hamlib is wrong for
+        the FTDX10. With all others it comes from that table.
+        """
+        about, limits = (self.state["band"], self.state["mode"]), self.caps["levels"].get("RFPOWER")
+        if not limits or about == self._power_of or not self.state["freq"]:
+            return
+        self._power_of = about
+        steps = round(1 / limits["step"]) if limits.get("step") else 0
+        if self.config["rig"]["maker"] == "Yaesu" and steps in (100, 200):
+            now = top = steps
+        else:
+            now, top = [round(int(float(await self._get("power2mW 1.0 %d %s" % (self.state["freq"], mode), "Power mW") or 0)) / 1000, 1) for mode in (self.state["mode"], "USB")]
+        self._put("watts", now or top or None)
+        self._put("watts_top", top or now or None)
 
     def _own_comp(self, name):
         """Hamlib 4.7.2 sends the FTDX10 "PR;" for the speech processor, the radio wants "PR0;"."""

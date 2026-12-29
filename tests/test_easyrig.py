@@ -713,10 +713,10 @@ class SdrWorkerTest(unittest.IsolatedAsyncioTestCase):
                 for _ in range(100):
                     data = await asyncio.wait_for(lines.get(), 15)
                     start, span = struct.unpack("<dd", data[:16])
-                    if start + span / 2 == freq:
+                    levels = data[16:]
+                    peak = start + (levels.index(max(levels)) + 0.5) * span / 1024
+                    if start + span / 2 == freq and abs(peak - carrier) < 100:  # on a busy computer the first line may still be from before
                         break
-                levels = data[16:]
-                peak = start + (levels.index(max(levels)) + 0.5) * span / 1024
                 self.assertAlmostEqual(peak, carrier, delta=100)
                 self.assertGreater(max(levels) - sorted(levels)[512], 60)  # 30 dB above the noise
             self.assertEqual(receiver.state["status"], "online")
@@ -1015,6 +1015,30 @@ class SpotMapTest(unittest.TestCase):
         spot = cluster.make_spot("OE4JHW", 14025.0, "VP8LP", "", 0)
         self.assertEqual((round(spot["lat"]), round(spot["lon"]), spot["country"]), (-52, -59, "Falkland Islands"))
         self.assertIsNone(cluster.make_spot("OE4JHW", 14025.0, "OE4JHW/MM", "", 0)["lat"])
+
+
+class WattsTest(unittest.IsolatedAsyncioTestCase):
+    async def test_full_power(self):
+        """The table of Hamlib says 200 W for the FTDX10, the step of its setting tells the truth."""
+        async def tell(maker, step, mode="USB", table=None):
+            radio = rig.Rig.__new__(rig.Rig)
+            radio.config, radio.caps, radio._missing, radio.changed, radio._power_of = {"rig": {"maker": maker}}, {"levels": {"RFPOWER": {"min": 0, "max": 1, "step": step}}}, set(), asyncio.Event(), None
+            radio.state = {"band": "20 m", "mode": mode, "freq": 14205000, "watts": None, "watts_top": None}
+            answers = table or {}
+            radio._link = mock.Mock(ask=mock.AsyncMock(side_effect=lambda c: {"Power mW": str(answers[c.split()[-1]])} if answers else self.fail(c)))
+            await radio._read_watts()
+            return radio.state["watts"], radio.state["watts_top"]
+        self.assertEqual(await tell("Yaesu", 0.01), (100, 100))
+        self.assertEqual(await tell("Yaesu", 0.005), (200, 200))
+        self.assertEqual(await tell("Yaesu", 1 / 255, table={"USB": 100000}), (100, 100))
+        self.assertEqual(await tell("Icom", 0.003922, "AM", {"AM": 25000, "USB": 100000}), (25, 100))
+        self.assertEqual(await tell("Elecraft", 0.01, "USB", {"USB": 12000}), (12, 12))
+        self.assertEqual(await tell("Icom", 0.01, "USB", {"USB": 0}), (None, None))
+
+    def test_level_slides(self):
+        loud = array.array("h", level.scaled(array.array("h", [10000] * 640), 0.1, 0.2))
+        self.assertEqual((loud[0], loud[320]), (1000, 1500))
+        self.assertLess(max(b - a for a, b in zip(loud, loud[1:])), 3)
 
 
 class SendMailTest(Folder):

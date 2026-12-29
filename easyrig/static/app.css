@@ -357,6 +357,12 @@ button.awcell { cursor: pointer; }
 .awedit summary { cursor: pointer; padding: 6px 0; }
 @media (max-width: 760px) { .aw { grid-template-columns: minmax(0, 1fr); } }
 dialog.panel.lgfiles { width: min(680px, calc(100vw - 24px)); }
+.finely { display: flex; align-items: center; gap: 6px; }
+.finely input { flex: 1; min-width: 0; }
+.finely button { min-width: 34px; padding: 2px 8px; }
+.finely + .track { margin-top: 6px; }
+.lgtime { align-items: end; }
+.lgtime label { flex: 1 1 150px; }
 .lgfiles section { border-top: 1px solid var(--line); padding-top: 14px; }
 .pager[hidden] { display: none; }
 .parkrow { min-height: 28px; flex-wrap: nowrap; }

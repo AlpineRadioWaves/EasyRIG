@@ -770,7 +770,7 @@ function slimRig(onBand, open) {
     what.textContent = [rig.caps.vfos && vfoName(rig.split ? rig.tx : rig.vfo), modeName(rig.mode), rig.split && "SPLIT"].filter(Boolean).join(", ");
     if (document.activeElement !== pick) pick.value = rig.band;
     level.textContent = !rig.ptt ? (rig.caps.smeter && rig.s !== null && rig.s !== undefined ? smeterText(rig.s) : "")
-      : ["TX", watts !== undefined ? Math.round(watts) + " W" : out !== undefined && Math.round(out * 100) + " %", m.SWR !== undefined && "SWR " + m.SWR.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })].filter(Boolean).join("  ");
+      : ["TX", watts !== undefined ? Math.round(watts) + " W" : out !== undefined && powerText(out), m.SWR !== undefined && "SWR " + m.SWR.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })].filter(Boolean).join("  ");
     level.classList.toggle("error", !!rig.ptt);
     note.textContent = messageOf === "rig" ? message : "";
     note.hidden = !note.textContent;
@@ -918,7 +918,7 @@ function meters() {
   // Only what this radio reports gets a bar.
   const list = [
     has("RFPOWER_METER_WATTS") ? ["RFPOWER_METER_WATTS", t("power"), "--bad", (v) => v, (v) => Math.round(v) + " W"]
-      : has("RFPOWER_METER") && ["RFPOWER_METER", t("power"), "--bad", (v) => v * 100, (v) => Math.round(v * 100) + " %"],
+      : has("RFPOWER_METER") && ["RFPOWER_METER", t("power"), "--bad", (v) => v * 100, (v) => powerText(v)],
     has("ALC") && ["ALC", "ALC", "--accent", (v) => v * 100, (v) => Math.round(v * 100) + " %"],
     has("COMP_METER") && ["COMP_METER", t("comp"), "--blue", (v) => v * 5, (v) => Math.round(v) + " dB"],
     has("SWR") && ["SWR", "SWR", "--good", (v) => (v - 1) * 25, (v) => v.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })],
@@ -1145,10 +1145,13 @@ function knobList() {
   return list;
 }
 
+/** The power in watts as at the radio, or in percent if nobody knows how much it can. part: 0 to 1. */
+const powerText = (part, top = rig.watts) => (!top ? Math.round(part * 100) + " %" : (top < 20 ? (part * top).toLocaleString(lang, { maximumFractionDigits: 1 }) : Math.round(part * top)) + " W");
+
 function powerKnob(look) {
   const limits = rig.caps?.levels.RFPOWER;
-  return limits ? knob({ name: "RFPOWER", look, label: t("pwr"), min: limits.min, max: limits.max, step: 0.01, usable: () => true,
-    text: (v) => Math.round(v * 100) + " %", read: () => rig.levels.RFPOWER, write: (value) => ({ cmd: "level", name: "RFPOWER", value }) }) : null;
+  return limits ? knob({ name: "RFPOWER", look, label: t("pwr"), min: limits.min, max: limits.max, step: rig.watts_top > 100 ? 1 / rig.watts_top : 0.01, usable: () => true,
+    text: (v) => powerText(v), read: () => rig.levels.RFPOWER, write: (value) => ({ cmd: "level", name: "RFPOWER", value }) }) : null;
 }
 
 /** Loudness in this browser, not at the radio. */
@@ -1361,7 +1364,7 @@ function turnSlider(e, slider) {
   const step = Number(slider.step) || 1, few = (slider.max - slider.min) / step <= 25;
   if (e.timeStamp - wheeled < (few ? 110 : 30)) return; // a trackpad sends far more events than a wheel has notches
   wheeled = e.timeStamp;
-  const notch = Math.max(1, Math.round((slider.max - slider.min) / 100 / step)) * step, before = slider.value;
+  const notch = (slider.dataset.fine ? 1 : Math.max(1, Math.round((slider.max - slider.min) / 100 / step))) * step, before = slider.value;
   slider.value = Number(before) + (upwards(e) ? notch : -notch);
   if (slider.value !== before) slider.dispatchEvent(new Event("input", { bubbles: true }));
 }
@@ -1386,7 +1389,7 @@ function stationPage() {
 }
 
 function morsePage() {
-  const page = cwPage({ h, t, api, fail, store, rig, tx, cw, me, press, knob, command, powerKnob, txLeft, draft: () => draft, mine: () => logNow().call || me.station.call || "", live: (f) => live.push(f), update, options, field, here: () => tab === "cw" && me.login,
+  const page = cwPage({ h, t, api, fail, store, rig, tx, cw, me, press, knob, command, powerKnob, powerText, txLeft, draft: () => draft, mine: () => logNow().call || me.station.call || "", live: (f) => live.push(f), update, options, field, here: () => tab === "cw" && me.login,
     note: () => (messageOf === "cw" ? message : ""), goSettings: () => { tab = "settings"; setting = "tx"; draw(); } });
   return [h("main", null, rigPanel(placeBand("cw"), null, page.knobs), h("div.cwpair", null, receivePanel(), page.panel), logPanels()), side()];
 }
@@ -2300,15 +2303,28 @@ const loadWorked = async () => {
 const autoPossible = (kind) => !!kind && !!rig.caps?.meters?.includes("ALC");
 const txLevel = (kind) => (autoPossible(kind) && ft.level_auto ? ft.levels?.[`${rig.band} ${kind}`] ?? 0.1 : ft.gain);
 
+const DEEP = -40; // dB, the lowest level for sending
 /** Both levels, below the UltraBeam: for FT8 and RTTY. */
 function levelPanel(listening, sending, kind) {
   const soft = ["psk", "sstv"].includes(kind);
   const heard = h("div"), alc = h("div"), alcText = h("strong"), rxText = h("strong");
-  const slide = (key, max) => { const wanted = hold("ft" + key), s = h("input", { type: "range", min: 0, max, step: max / 100, "aria-label": t(key === "gain" ? "ftTxL" : "ftSlotRx"), oninput: () => {
-    if (key === "gain" && ft.level_auto && autoPossible(kind)) { ft.level_auto = false; ftDo("level_auto", false); update(); } // whoever takes it himself wants to do it himself
-    wanted.send(() => ({ dev: "ft", cmd: key, value: Number(s.value), log: logNow().id }));
-  } }); live.push(() => { if (!wanted.active() && ft[key] !== null) s.value = key === "gain" ? txLevel(kind) : ft[key]; }); return s; };
-  const capture = slide("capture", 100);
+  // The level for sending goes in decibels: every step then moves the ALC by the same amount, also far down where it matters.
+  const decibel = (gain) => Math.max(DEEP, 20 * Math.log10(gain || 1e-9)), dbText = h("span.quiet"), figure = () => { dbText.textContent = `${Number(volume.value).toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} dB`; };
+  const slide = (key, min, max, step) => { const wanted = hold("ft" + key), s = h("input", { type: "range", min, max, step, "aria-label": t(key === "gain" ? "ftTxL" : "ftSlotRx"), oninput: () => {
+    if (key === "gain" && ft.level_auto && autoPossible(kind)) { // whoever takes it himself wants to do it himself, from the level where it is now
+      ft.gain = 10 ** (s.value / 20);
+      ftDo("gain", ft.gain);
+      ft.level_auto = false;
+      ftDo("level_auto", false);
+      update();
+    }
+    wanted.send(() => ({ dev: "ft", cmd: key, value: key === "gain" ? 10 ** (s.value / 20) : Number(s.value), log: logNow().id }));
+    if (key === "gain") figure();
+  } }); live.push(() => { if (!wanted.active() && ft[key] !== null) s.value = key === "gain" ? decibel(txLevel(kind)) : ft[key]; if (key === "gain") figure(); }); return s; };
+  const capture = slide("capture", 0, 100, 1), volume = slide("gain", DEEP, 0, 0.1);
+  const nudge = (by) => { volume.value = Number(volume.value) + by; volume.dispatchEvent(new Event("input", { bubbles: true })); };
+  volume.dataset.fine = "1";
+  const less = h("button.b.small", { type: "button", title: "−0.1 dB", "aria-label": "−0.1 dB", onclick: () => nudge(-0.1) }, "−"), louder = h("button.b.small", { type: "button", title: "+0.1 dB", "aria-label": "+0.1 dB", onclick: () => nudge(0.1) }, "+");
   const note = h("p.hint", { role: "status" });
   const auto = h("input", { type: "checkbox", onchange: () => { if (!auto.checked) ftDo("gain", txLevel(kind)); ftDo("level_auto", auto.checked); } }), autoRow = h("label.row.autolevel", null, auto, "Auto-Level");
   live.push(() => { autoRow.hidden = !autoPossible(kind); auto.checked = !!ft.level_auto; });
@@ -2326,7 +2342,7 @@ function levelPanel(listening, sending, kind) {
     alcText.textContent = sending() ? `ALC ${Math.round(a)} %` : "";
   });
   return h("section.panel.tight", null, h("h2", null, t("ftLevels")), h("div.knob", null, h("div", null, h("span", null, t("ftSlotRx")), rxText), capture, h("div.track", null, heard)),
-    h("div.knob", null, h("div", null, h("span", null, t("ftTxL")), alcText), slide("gain", 1), h("div.track", null, alc)), autoRow, note);
+    h("div.knob", null, h("div", null, h("span", null, t("ftTxL"), " ", dbText), alcText), h("div.finely", null, less, volume, louder), h("div.track", null, alc)), autoRow, note);
 }
 
 function digitalPage() {
@@ -2479,7 +2495,7 @@ function askLog() {
 
 /** RTTY and PSK are built alike. */
 function talkTab(id, state, build, more) {
-  const page = build({ h, t, api, fail, store, rig, tx, [id]: state, me, press, command, powerKnob, txLeft, options, receiver, update, lang, draft: () => draft, mine: () => logNow().call || me.station.call || "", live: (f) => live.push(f),
+  const page = build({ h, t, api, fail, store, rig, tx, [id]: state, me, press, command, powerKnob, powerText, txLeft, options, receiver, update, lang, draft: () => draft, mine: () => logNow().call || me.station.call || "", live: (f) => live.push(f),
     here: () => tab === id && me.login, note: () => (messageOf === id ? message : ""), ...more });
   const aside = side();
   aside.append(levelPanel(() => state.on, () => state.sending, id === "rtty" ? "" : id));
@@ -2495,7 +2511,7 @@ const pskTab = () => talkTab("psk", psk, pskPage, { onText: (f) => { pskText = f
 const filter = { call: "", band: "", mode: "", start: "", end: "" };
 let logSkip = 0;
 /** Import and export in a window of their own. done: the log has new QSOs. */
-function logFiles(query, total, done) {
+function logFiles(done) {
   const may = logNow().id !== "club" || me.admin, call = logNow().call || me.station.call || "";
   const says = h("p.note", { role: "status" }), bar = progressBar(), many = (n) => n.toLocaleString(lang);
   const pick = h("button.b.main", { type: "button", onclick: () => file.click() }, t("lgPick"));
@@ -2540,23 +2556,37 @@ function logFiles(query, total, done) {
     await done();
     count();
   } });
-  const shows = h("p"), count = () => { shows.textContent = `${t("lgOutN")} ${many(total())} ${t("count")}`; };
-  count();
-  const get = (kind, name) => h("a.b", { href: `/api/log/export.${kind}?${query()}&log=${logNow().id}`, download: "" }, name);
+  // The period begins with what the logbook shows and can be changed here; the other filters stay.
+  const shows = h("strong", { role: "status" }), day = (value) => h("input.i", { type: "date", value, onchange: () => count() }), since = day(filter.start), until = day(filter.end), year = new Date().getUTCFullYear();
+  const query = () => new URLSearchParams(Object.entries({ ...filter, start: since.value, end: until.value }).filter(([, v]) => v)).toString();
+  const others = [filter.call, filter.band, filter.mode].filter(Boolean).join(", ");
+  const quick = [[t("all"), "", ""], ...[year, year - 1].map((y) => [String(y), `${y}-01-01`, `${y}-12-31`])].map(([name, a, b]) => h("button.b.small", { type: "button", onclick: () => { since.value = a; until.value = b; count(); } }, name));
+  let asked = 0;
+  const count = async () => {
+    const mine = ++asked;
+    aim();
+    try {
+      const { total } = await api("GET", `log?${query()}&log=${logNow().id}&limit=1`);
+      if (mine === asked) shows.textContent = `${many(total)} ${t("count")}`;
+    } catch (err) { if (mine === asked) shows.textContent = fail(err.message); }
+  };
+  const get = (kind, name) => h("a.b", { download: "", "data-kind": kind }, name), files = [get("adi", "ADIF"), get("csv", "CSV")];
   const contest = h("input.i", { maxlength: 40, placeholder: "CQ-WW-SSB", autocapitalize: "characters", spellcheck: "false", value: store.get("contest", "") }), sent = h("input.i", { maxlength: 40, placeholder: "#", spellcheck: "false", value: store.get("exchange", "") });
   const power = h("select.i", null, options([["", "–"], ["HIGH", "High"], ["LOW", "Low"], ["QRP", "QRP"]], ""));
   const cabrillo = get("cbr", "Cabrillo");
   const aim = () => {
     store.set("contest", contest.value);
     store.set("exchange", sent.value);
+    for (const a of files) a.href = `/api/log/export.${a.dataset.kind}?${query()}&log=${logNow().id}`;
     cabrillo.href = `/api/log/export.cbr?${query()}&log=${logNow().id}&${new URLSearchParams({ contest: contest.value, sent: sent.value, power: power.value })}`;
   };
   for (const el of [contest, sent, power]) el.addEventListener("input", aim);
-  aim();
+  count();
   const box = h("dialog.panel.lgfiles", { "aria-label": t("lgFiles"), onclose: () => box.remove() }, h("div.stack", null,
     h("div.row.apart", null, h("h2", null, `${t("logbook")}: ${t("lgFiles")}`), h("button.icon", { type: "button", title: t("wlClose"), "aria-label": t("wlClose"), onclick: () => box.close() }, "✕")),
     may && h("section.stack.close", null, h("h3", null, t("lgIn")), h("p", null, t("lgInN")), h("div.row", null, pick, file), bar.box, says),
-    h("section.stack.close", null, h("h3", null, t("lgOut")), shows, h("div.row", null, get("adi", "ADIF"), get("csv", "CSV"))),
+    h("section.stack.close", null, h("h3", null, t("lgOut")), h("p", null, t("lgOutN"), others && h("strong", null, ` ${others}`)),
+      h("div.row.lgtime", null, field(`${t("from")} (UTC)`, since), field(`${t("to")} (UTC)`, until), quick), h("p", null, shows), h("div.row", null, files)),
     h("section.stack.close", null, h("h3", null, t("lgCon")), h("div.fields", null, field("Contest", contest), field(t("lgSent"), sent), field(t("power"), power)), h("p", null, t("lgConN")),
       h("div.row", null, call ? cabrillo : h("p.warn", null, t("e_lg_own"))))));
   document.body.append(box);
@@ -2616,7 +2646,7 @@ function logPage() {
   const all = [["", t("all")]];
   api("GET", "settings").then((x) => { services = common ? x.club_services || {} : x.services; }).catch(() => {}).then(load);
   return [h("main", null, rigPanel(),
-    h("div.row.apart", null, h("div.row", null, h("h1", null, t("logbook")), logPicker()), h("button.b", { type: "button", onclick: () => logFiles(query, () => total, async () => { if (body.isConnected) await load(); }) }, t("lgFiles"))),
+    h("div.row.apart", null, h("div.row", null, h("h1", null, t("logbook")), logPicker()), h("button.b", { type: "button", onclick: () => logFiles(async () => { if (body.isConnected) await load(); }) }, t("lgFiles"))),
     h("section.panel", null, h("div.fields", null, field(t("search"), h("input.i", { type: "search", value: filter.call, oninput: later("call") })),
       field(t("band"), h("select.i", { onchange: later("band") }, options([...all, ...bands.map((b) => [b, b])], filter.band))),
       field("Mode", h("select.i", { onchange: later("mode") }, options([...all, ...["SSB", "CW", "FT8", "FT4", "FT2", "RTTY", "AM", "FM"].map((m) => [m, m])], filter.mode))),
@@ -3055,7 +3085,9 @@ function soundCard(s) {
 
 function txCard(s) {
   const c = s.tx, tick = (value) => h("input", { type: "checkbox", checked: value }), on = tick(c.enabled), limits = tick(c.limits);
-  const number = (value, min, max, step = 1) => h("input.i", { type: "number", value, min, max, step, required: true }), swr = number(c.swr, 1.5, 5, 0.1), time = number(Math.round(c.seconds / 6) / 10, 0, 60, "any"), endless = h("p.warn", null, t("txEndless")), power = number(c.power, 1, 100), slow = number(c.rtty ?? 50, 1, 100), soft = number(c.psk ?? 50, 1, 100), seen = number(c.sstv ?? 50, 1, 100);
+  const number = (value, min, max, step = 1) => h("input.i", { type: "number", value, min, max, step, required: true }), swr = number(c.swr, 1.5, 5, 0.1), time = number(Math.round(c.seconds / 6) / 10, 0, 60, "any"), endless = h("p.warn", null, t("txEndless")), top = rig.status === "online" && rig.watts_top || 0; // stored in percent, so that it also suits another radio
+  const share = (part) => number(top ? Number((part * top / 100).toFixed(top < 20 ? 1 : 0)) : part, top ? 0.1 : 1, top || 100, top ? "any" : 1), percent = (input) => (top ? Math.max(1, Math.min(100, Math.round(Number(input.value) * 100 / top))) : input.value);
+  const inWatts = (key) => (top ? t(key).replace("%", "W") : t(key)), power = share(c.power), slow = share(c.rtty ?? 50), soft = share(c.psk ?? 50), seen = share(c.sstv ?? 50);
   time.addEventListener("input", () => update());
   const bands = BANDS.map(([name]) => [name, tick(c.bands.includes(name))]), region = h("p"), warn = h("p.warn");
   live.push(() => {
@@ -3066,9 +3098,9 @@ function txCard(s) {
     warn.hidden = !warn.textContent;
   });
   return card(t("tTx"), t("save"), async () => {
-    s.tx = await api("PUT", "tx", { enabled: on.checked, swr: swr.value, seconds: time.value === "" ? "" : Math.round(Number(time.value) * 60), power: power.value, rtty: slow.value, psk: soft.value, sstv: seen.value, limits: limits.checked, bands: bands.filter(([, b]) => b.checked).map(([name]) => name) });
+    s.tx = await api("PUT", "tx", { enabled: on.checked, swr: swr.value, seconds: time.value === "" ? "" : Math.round(Number(time.value) * 60), power: percent(power), rtty: percent(slow), psk: percent(soft), sstv: percent(seen), limits: limits.checked, bands: bands.filter(([, b]) => b.checked).map(([name]) => name) });
   }, h("label.row", null, on, t("txAllow")), h("p", null, t("txN")), warn,
-  h("div.fields", null, field(t("txSwr"), swr), field(t("txTime"), time), field(t("txPower"), power), field(t("txRtty"), slow), field(t("txPsk"), soft), field(t("txSstv"), seen)), endless, h("p", null, t("txSwrN")),
+  h("div.fields", null, field(t("txSwr"), swr), field(t("txTime"), time), field(inWatts("txPower"), power), field(inWatts("txRtty"), slow), field(inWatts("txPsk"), soft), field(inWatts("txSstv"), seen)), endless, h("p", null, t("txSwrN")),
   h("h2", null, t("txBands")), h("div.row.ticks", null, bands.map(([name, b]) => h("label.row", null, b, name))), h("p", null, t("txBandsN")),
   h("label.row", null, limits, t("txLimits")), region, h("p", null, t("txLimitsN")), h("h2", null, "Yaesu FTDX10, FTDX101"), h("p", null, t("txFtdx10")));
 }

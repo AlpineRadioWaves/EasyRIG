@@ -11,6 +11,7 @@ import logging
 import time
 
 from .hamlib import RigError
+from .level import scaled
 from .tasks import end
 
 log = logging.getLogger("easyrig.textmode")
@@ -209,7 +210,7 @@ class TextMode:
 
     async def _transmit(self, before):
         loop, text = asyncio.get_running_loop(), []
-        begun, sent, left, note = loop.time(), 0, array.array("h"), ""
+        begun, sent, left, note, last = loop.time(), 0, array.array("h"), "", None
         level = self.level if self.level and self.level.active() else None
         if level:
             level.begin(self.key)
@@ -223,7 +224,8 @@ class TextMode:
                         self._cut, note = True, "rtty_gone"  # whoever wrote it cannot stop it any more
                         break
                     now = gain()
-                    self.sender.audio(self, array.array("h", [int(v * now) for v in left[:CHUNK]]).tobytes())
+                    self.sender.audio(self, scaled(left[:CHUNK], now if last is None else last, now))
+                    last = now
                     del left[:CHUNK]
                     sent += CHUNK
                     await asyncio.sleep(max(0, begun + sent / RATE - AHEAD - loop.time()))

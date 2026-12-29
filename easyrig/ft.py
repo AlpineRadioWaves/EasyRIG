@@ -18,7 +18,7 @@ import time
 from . import files, ftx
 from .bands import band_of
 from .countries import country
-from .level import AutoLevel
+from .level import AutoLevel, scaled
 from .tasks import end
 
 log = logging.getLogger("easyrig.ft")
@@ -605,14 +605,15 @@ class Digital:
     async def _play(self, samples):
         """Pass the sound on in time. False if it has been cut off."""
         loop = asyncio.get_running_loop()
-        begun, sent, auto = loop.time(), 0, self.level.active()
+        begun, sent, auto, last = loop.time(), 0, self.level.active(), None
         if auto:
             self.level.begin("ft")
         while sent < len(samples):
             if self._cut:
                 break
             gain = self.level.value() if auto and self.state["level_auto"] else self.state["gain"]
-            self.sender.audio(self, array.array("h", [int(v * gain) for v in samples[sent:sent + CHUNK]]).tobytes())
+            self.sender.audio(self, scaled(samples[sent:sent + CHUNK], gain if last is None else last, gain))
+            last = gain
             sent += CHUNK
             # A quarter of a second ahead, so that a short hiccup of this computer is not heard.
             await asyncio.sleep(max(0, begun + sent / ftx.RATE - 0.25 - loop.time()))

@@ -4,6 +4,7 @@ While something is sent, the ALC is looked at again and again. Above LIMIT the l
 ALC says nothing it goes up in small steps. What was found is kept for each band, because it differs.
 """
 
+import array
 import time
 
 LIMIT = 0.03  # more than this the ALC must not show
@@ -12,6 +13,14 @@ LOWEST, HIGHEST = 0.02, 1.0
 BLIND = 0.5  # as far as it goes if the radio shows no power
 WAIT = 0.6  # seconds until a change has gone through the sound card and the radio
 STEP, SMALL = 1.12, 1.04  # 1 dB, and close to the end
+
+
+def scaled(samples, before, after):
+    """The sound with its level. From one level to another it slides, because a jump would be heard as a click and drive the ALC."""
+    if before == after:
+        return array.array("h", [int(v * after) for v in samples]).tobytes()
+    step = (after - before) / max(1, len(samples))
+    return array.array("h", [int(v * (before + i * step)) for i, v in enumerate(samples)]).tobytes()
 
 
 class AutoLevel:
