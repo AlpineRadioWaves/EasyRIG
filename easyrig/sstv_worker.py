@@ -1,7 +1,8 @@
 """Reads pictures from the sound, in a process of its own so that nothing else has to wait.
 
 In: frames of one letter, the length (4 bytes) and the data; "A" sound (16 bit, 16000 per second), "S" begin with this mode
-although there was no header, "X" leave off. Out: a line of JSON for everything that happens.
+although there was no header, "X" leave off,
+"T" the radio was tuned and everything sounds so many Hz higher. Out: a line of JSON for everything that happens.
 """
 
 import base64
@@ -25,7 +26,9 @@ def main():
 
     def tell(events):
         for kind, *rest in events:
-            if kind == "begin":
+            if kind == "tune":
+                line = {"tune": rest[0], "off": round(rest[1])}
+            elif kind == "begin":
                 line = {"begin": rest[0]}
             elif kind == "rows":
                 line = {"row": rest[0], "rows": base64.b64encode(rest[1].tobytes()).decode()}
@@ -48,6 +51,8 @@ def main():
             tell(receiver.feed(np.frombuffer(data, "<i2")))
         elif kind == b"S":
             tell(receiver.start(data.decode()))
+        elif kind == b"T":
+            receiver.turn(float(data))
         elif kind == b"X":
             tell(receiver.stop())
 

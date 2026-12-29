@@ -1068,7 +1068,9 @@ class Server:
 
     async def put_rotor(self, request):
         try:
+            old = self.config["rotor"]
             conf = rotor.check_settings(await request.json(), self.rotors, self.sim)
+            conf["speed"] = old.get("speed") if conf["model"] == old["model"] else None  # chosen in the panel of the rotator
             if conf["enabled"]:
                 self._own_port("rotor", conf["port"])
         except (ValueError, TypeError) as err:

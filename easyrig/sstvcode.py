@@ -5,6 +5,7 @@ behind the picture some programs send their callsign (FSK ID). Every mode is des
 (a line, or two lines that share their colours); sender and receiver both work from that.
 """
 
+import collections
 import math
 import re
 
@@ -100,6 +101,7 @@ class _Wave:
 
     def __init__(self):
         self.phase, self.time, self.count = 0.0, 0.0, 0
+        self.beside = lambda: 0  # Hz, only for the invented stations
 
     def make(self, seconds, values):
         """values: the frequencies that share these seconds equally."""
@@ -109,15 +111,17 @@ class _Wave:
         self.count = end
         values = np.asarray(values, np.float64)
         hz = values[np.clip(((at - begin) / seconds * len(values)).astype(int), 0, len(values) - 1)]
-        phase = self.phase + np.cumsum(hz) * (2 * math.pi / RATE)
+        phase = self.phase + np.cumsum(hz + self.beside()) * (2 * math.pi / RATE)
         if len(phase):
             self.phase = phase[-1] % (2 * math.pi)
         return np.sin(phase)
 
 
-def pieces(mode, rgb, call=""):
+def pieces(mode, rgb, call="", beside=None):
     """The transmission piece by piece (float, -1 to 1). rgb: rows, columns, 3 (0 to 255)."""
     m, wave = MODES[mode], _Wave()
+    if beside:
+        wave.beside = beside
     code = [m.vis >> i & 1 for i in range(7)]
     head = [wave.make(0.1, [0])]
     for sec, hz in ((LEADER, 1900), (BREAK, 1200), (LEADER, 1900), (BIT, 1200), *((BIT, 1100 if b else 1300) for b in (*code, sum(code) % 2)), (BIT, 1200)):
@@ -151,9 +155,10 @@ def pieces(mode, rgb, call=""):
 # -- receiving --------------------------------------------------------------
 
 _n = np.arange(-40, 41)
-FILTER = np.sinc(2 * 850 / RATE * _n) * np.hamming(81) * 2 * 850 / RATE  # leaves 1050 to 2750 Hz around the centre
+FILTER, WIDE = (np.sinc(2 * half / RATE * _n) * np.hamming(81) * 2 * half / RATE for half in (850, 1300))  # what is left on both sides of the centre
 FRAME, HOP = 480, 80  # to look for the header: 30 ms, every 5 ms
-TONES = np.arange(1000, 2026, 25)
+TONES = np.arange(800, 2201, 25)
+FAR = 10  # so many steps of 25 Hz beside the frequency the header is still found
 _grid = np.exp(-2j * math.pi * TONES[:, None] * np.arange(FRAME) / RATE) * np.hanning(FRAME)
 CALL = re.compile(r"(?:[A-Z0-9]{1,4}/)?(?:[A-Z]{1,2}|\d[A-Z]|[A-Z]\d)\d{1,4}[A-Z]{1,4}(?:/[A-Z0-9]{1,4})?$")
 
@@ -161,15 +166,18 @@ CALL = re.compile(r"(?:[A-Z0-9]{1,4}/)?(?:[A-Z]{1,2}|\d[A-Z]|[A-Z]\d)\d{1,4}[A-Z
 class Track:
     """The sound turned into something from which the mean frequency of any stretch can be read at once."""
 
-    def __init__(self):
+    def __init__(self, off=0.0, count=0, shape=FILTER):
+        """off: so far beside the frequency is the signal that shall be read. count: number of the first sample."""
+        self.centre = self.mix = CENTRE + off
+        self.shape = shape
         self.sums, self.size = np.zeros(RATE * 30, np.complex128), 1  # only the first size of them are filled
-        self.tail, self.count, self.start, self.last = np.zeros(80), 0, 0, 0j
+        self.tail, self.count, self.start, self.last = np.zeros(80), count, count, 0j
 
     def feed(self, samples):
         x = np.concatenate([self.tail, samples])
         self.tail = x[-80:]
-        turned = x * np.exp(-2j * math.pi * 1900 / RATE * (np.arange(len(x)) + self.count - 80))
-        z = np.convolve(turned, FILTER, "valid")
+        turned = x * np.exp(-2j * math.pi * self.mix / RATE * (np.arange(len(x)) + self.count - 80))
+        z = np.convolve(turned, self.shape, "valid")
         self.count += len(samples)
         steps = z * np.conj(np.concatenate([[self.last], z[:-1]]))
         self.last = z[-1]
@@ -198,7 +206,7 @@ class Track:
         def at(x):
             i = np.minimum(x.astype(np.int64), n - 1)
             return self.sums[i] + (self.sums[i + 1] - self.sums[i]) * (x - i)
-        return CENTRE + np.angle(at(b) - at(a)) * (RATE / (2 * math.pi))
+        return self.centre + np.angle(at(b) - at(a)) * (RATE / (2 * math.pi))
 
 
 class Header:
@@ -228,8 +236,8 @@ class Header:
         if last >= begin:
             s = np.arange(begin, last + 1) - self.first
             self.done = last + 1
-            for off in range(-4, 5):  # up to 100 Hz beside
-                at = lambda rows, hz: self.rows[rows, (hz - 1000) // 25 + off]  # noqa: E731
+            for off in range(-FAR, FAR + 1):
+                at = lambda rows, hz: self.rows[rows, (hz - 800) // 25 + off]  # noqa: E731
                 lead = sum(at(s - d, 1900) for d in (6, 12, 18, 24, 30, 36, 42, 48, 54)) / 9
                 zeros, ones = (np.stack([at(s + 6 * k, hz) for k in range(1, 9)]) for hz in (1300, 1100))
                 score = (lead * 2 + at(s, 1200) + at(s + 54, 1200) + np.maximum(zeros, ones).mean(0) * 2) / 6
@@ -257,7 +265,7 @@ class Picture:
         m = self.mode
         self.rgb = np.zeros((m.height, m.width, 3), np.uint8)
         self.units, self.late, self.skew, self.level = 0, 0.0, 0.0, []
-        self.first, self.reach, self.noise = self.off, 20, 0.0
+        self.reach, self.noise = 40, 0.0
         self.edges = np.linspace(0, 1, m.width + 1)
 
     def _place(self, unit, late=None, skew=None):
@@ -298,9 +306,6 @@ class Picture:
         """From the marks: how far beside the frequency, and how much noise there is."""
         at, long = self._place(units) + self.mode.syncs[0][0] * RATE, self.mode.syncs[0][1] * RATE
         hz = self.track.hz(at + 0.1 * long, at + 0.9 * long)
-        beside = float(np.median(hz)) - SYNC
-        if abs(beside - self.first) < self.reach:
-            self.off = beside
         short = self.track.hz(at[:, None] + np.arange(8, long - 16, 8), at[:, None] + np.arange(8, long - 16, 8) + 8)
         self.noise = float(np.median(np.abs(short - np.median(hz))))
 
@@ -384,22 +389,144 @@ def read_id(track, begin, off=0.0):
     return ""
 
 
+class Tuner:
+    """Reads from the line marks, wherever in a picture, which mode this is and how far beside the frequency.
+
+    The marks are the lowest tone and come again after exactly one line. So for every mode the last seconds are laid on top of
+    each other line by line: only with the right length one place remains where the tone is low in all of them."""
+
+    LONG = 9.0  # seconds that are looked at
+    KINDS = [(m.name, m.length / (2 if m.name == "Robot 36" else 1), m.syncs[0][1]) for m in MODES.values()]
+
+    def __init__(self, count=0):
+        self.track, self.looked, self.found = Track(0, count, WIDE), count, None
+        self.raw, self.wild = np.zeros(0), 0
+
+    def feed(self, samples):
+        """True after a new look: found is (mode, Hz beside, number of lines) or None."""
+        self.track.feed(samples)
+        self.raw = np.concatenate([self.raw, samples])
+        if self.track.end - self.looked < 0.7 * RATE:
+            return False
+        self.looked = self.track.end
+        self.raw = self.raw[-12 * RATE:]
+        self.track.forget(self.track.end - 12 * RATE)
+        before, self.found = self.found, self._look()
+        if before and self.found and (before[0] != self.found[0] or abs(before[1] - self.found[1]) > 60) and not self.wild:
+            self.found, self.wild = before, 1  # once can be a mistake, at the end of a picture for example
+        else:
+            self.wild = 0
+        return True
+
+    def _exact(self, begins, mark, about):
+        """The tone of the marks. The noise does not push it to one side, because it is taken from the spectrum of all of them."""
+        n = int(mark * RATE * 0.9)
+        at = begins.round().astype(int) - (self.track.end - len(self.raw))
+        parts = np.stack([self.raw[a:a + n] for a in at if a >= 0 and a + n <= len(self.raw)])
+        tones = about + np.arange(-160, 161, 4)
+        power = (np.abs(parts @ np.exp(-2j * math.pi * np.arange(n)[:, None] * tones[None] / RATE)) ** 2).sum(0)
+        k = int(power[1:-1].argmax()) + 1
+        left, top, right = power[k - 1:k + 2]
+        return float(tones[k] + 2 * (left - right) / (left - 2 * top + right or 1))
+
+    def _look(self):
+        long = min(self.LONG, (self.track.end - 60 - self.track.start - 80) / RATE)
+        if long < 1.8:
+            return None
+        first, step = self.track.end - 60 - long * RATE, RATE / 1000
+        at = first + np.arange(int(long * 1000) - 25) * step
+        tones, best = {}, None
+        for mark in {k[2] for k in self.KINDS}:  # the mean tone over the length of a mark, every millisecond
+            wide = min(mark, 0.012) * RATE * 0.85
+            tones[mark] = self.track.hz(at, at + wide)
+        for name, line, mark in self.KINDS:
+            hz, count = tones[mark], int(long / line)
+            if count < 4:
+                continue
+            count = min(count, 24)
+            places = np.arange(int(line * 1000))
+            rows = hz[np.minimum(len(hz) - 1, (len(hz) - 1 - (np.arange(1, count + 1)[:, None] * line * 1000) + places[None]).round().astype(int).clip(0))]
+            middle = np.median(rows, 0)
+            low = int(middle.argmin())
+            spread = float(np.median(np.abs(rows[:, low] - middle[low])))
+            others = float(np.median(middle))
+            behind = float(middle[(low + int(mark * 1000) + 1) % len(middle)])
+            depth = min(others - middle[low], (behind - middle[low]) * 1.6)
+            sure = depth / (spread + 25)
+            away = np.abs((places - low + len(places) // 2) % len(places) - len(places) // 2) > mark * 1000 + 4
+            if middle[away].min() < middle[low] + 120:
+                continue  # several marks: the lines are shorter than these
+            if depth > 230 and spread < 70 and 750 < middle[low] < 1650 and (not best or sure > best[0]):
+                best = (sure, name, float(middle[low]), count, low, line, mark)
+        if not best or best[0] < 4:
+            return None
+        _, name, about, count, low, line, mark = best
+        begins = first + (len(at) - 1 - np.arange(1, count + 1) * line * 1000 + low) * step
+        return name, self._exact(begins, mark, about) - SYNC, count
+
+
 class Receiver:
-    """Sound in, events out: ("begin", mode, off), ("rows", first, rows), ("end", picture, rows, callsign)."""
+    """Sound in, events out: ("begin", mode, off), ("rows", first, rows), ("end", picture, rows, callsign), ("tune", mode, off) or ("tune", "", 0)."""
+
+    BACK = 20  # seconds of sound that are kept to begin a picture with
 
     def __init__(self):
-        self.track, self.header, self.picture, self.wait = Track(), Header(), None, None
+        self.track, self.header, self.picture, self.wait, self.tuner = Track(), Header(), None, None, Tuner()
+        self.old, self.count = collections.deque(), 0  # the sound of the last seconds: (number of the first sample, samples)
+        self.told, self.same, self.refused, self.missed = None, 0, "", 0
+
+    def _track(self, off, since):
+        """The sound from there on, read around another frequency."""
+        track = None
+        for first, samples in self.old:
+            if first + len(samples) > since:
+                track = track or Track(off, first)
+                track.feed(samples)
+        self.track = track or Track(off, self.count)
+        return self.track
+
+    def turn(self, hz):
+        """The radio was tuned, from now on everything sounds hz higher. A picture goes on as if nothing had happened."""
+        self.track.mix += hz
+        self.old.clear()
+        self.tuner, self.same = Tuner(self.count), 0
+
+    def _tuned(self):
+        """After a new look of the tuner."""
+        found, out = self.tuner.found, []
+        if found:
+            self.same = self.same + 1 if self.told and self.told[0] == found[0] and abs(self.told[1] - found[1]) < 60 else 1
+            self.missed, self.told = 0, found
+            p = self.picture
+            if p and p.mode.name == found[0]:
+                now = found[1] - (self.track.mix - self.track.centre)  # as it was before somebody tuned
+                if abs(now - p.off) < p.reach:
+                    p.off, p.reach = p.off + (now - p.off) * (0.3 if p.reach == 40 and p.units > 12 else 1), 40
+            out.append(("tune", found[0], found[1]))
+            # The beginning was missed, but the marks tell everything that is needed.
+            if not self.picture and not self.wait and self.same >= 3 and found[2] >= 5 and self.refused != found[0]:
+                out += self.start(found[0], found[1])
+        elif self.told:
+            self.missed += 1
+            if self.missed > 3:
+                self.told, self.same, self.refused = None, 0, ""
+                out.append(("tune", "", 0))
+        return out
 
     def feed(self, samples):
         samples = np.asarray(samples, np.float64)
+        self.old.append((self.count, samples))
+        self.count += len(samples)
+        while self.old[0][0] < self.count - self.BACK * RATE:
+            self.old.popleft()
         self.track.feed(samples)
-        out = []
+        out = self._tuned() if self.tuner.feed(samples) else []
         for at, mode, off in self.header.feed(samples):
             if self.wait:
                 out += self._over()
             if self.picture:  # somebody else begins
                 out += self._end()
-            self.picture = Picture(self.track, mode, at, off)
+            self.picture, self.refused = Picture(self._track(off, at - RATE), mode, at, off), ""
             out.append(("begin", mode, off))
         p = self.picture
         while p and p.ready():
@@ -415,10 +542,12 @@ class Receiver:
 
     def _end(self, whole=False):
         p, self.picture = self.picture, None
+        self.tuner, self.same = Tuner(self.count), 0  # what comes now is something new
         rows = p.finish()
         if whole:  # the callsign may follow
             self.wait = (p, p.end(), rows)
             return []
+        self.refused = p.mode.name  # until the signal is gone for a while
         # Somebody came in late: then the picture ends before all lines are there, and the callsign is somewhere behind it.
         behind = p._place(p.units) - 2 * RATE
         return [("end", p, rows, read_id(self.track, behind, p.off) if self.track.end - behind < 60 * RATE else "")]
@@ -427,23 +556,33 @@ class Receiver:
         (p, at, rows), self.wait = self.wait, None
         return [("end", p, rows, read_id(self.track, at, p.off))]
 
-    def start(self, mode):
+    def start(self, mode, off=None):
         """Without a header: the mode is known, the marks show where the lines begin. Goes back as far as there was sound."""
+        known = off is not None or self.told and self.told[0] == mode
+        off = off if off is not None else self.told[1] if known else 0.0
         out = self._over() if self.wait else self._end() if self.picture else []
+        self.refused = ""
+        self._track(off, 0)
         m = MODES[mode]
         step, sync = m.length * RATE, m.syncs[0][0] * RATE
         back = min(8, int((self.track.end - self.track.start - 100) / step))
         begin = self.track.end - 60 - back * step
-        p = Picture(self.track, mode, begin - m.first * RATE)
-        p.reach = 120  # nothing told how far beside it is
+        p = Picture(self.track, mode, begin - m.first * RATE, off)
+        p.reach = 40 if known else 500  # nothing told how far beside it is
         if back > 2:
             at = np.arange(0, step, 16)
             depth = p._depth(begin + at[None] + np.arange(back - 1)[:, None] * step).mean(0)
             p.start = begin + at[int(depth.argmax())] - sync
+            if mode == "Robot 36":  # every other line has the other colour, a short tone in it tells which
+                tone = p.start + 0.1007 * RATE + np.arange(back - 1) * step
+                if np.median(self.track.hz(tone, tone + 0.0031 * RATE)) - off > CENTRE:
+                    p.start -= step / 2
             if p.start < self.track.start + 40:
                 p.start += step
         self.picture = p
-        return [*out, ("begin", mode, 0)]
+        return [*out, ("begin", mode, off)]
 
     def stop(self):
+        if self.picture:
+            self.refused = self.picture.mode.name  # not the same one again at once
         return self._over() if self.wait else self._end() if self.picture else []

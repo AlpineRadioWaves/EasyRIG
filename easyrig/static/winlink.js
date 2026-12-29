@@ -360,7 +360,7 @@ export function winlinkPage(ctx) {
     const title = h("input.i", { maxlength: 40 }), grid = h("input.i", { maxlength: 8, spellcheck: "false", placeholder: "JN87" });
     const note = h("p", { role: "status" }, t("wlLoading")), hint = h("p.quiet"), body = h("tbody"), mine = h("div"), error = h("p.error.note", { role: "alert" }), find = h("input.i", { type: "search", placeholder: t("wlStation"), "aria-label": t("wlStation"), oninput: () => show() });
     const band = h("select.i", { "aria-label": t("band"), onchange: () => { store.set("wlband", band.value); show(); } });
-    const order = h("select.i", { "aria-label": t("wlRel"), hidden: true, onchange: () => { store.set("wlorder", order.value); show(); } }, options([["", t("wlSortRel")], ["far", t("wlSortFar")]], store.get("wlorder", "")));
+    const order = h("select.i", { "aria-label": t("wlRel"), hidden: true, onchange: () => sortBy(order.value ? "km" : "rel", !order.value) }, options([["", t("wlSortRel")], ["far", t("wlSortFar")]], ""));
     const via = h("input.i", { value: now.via || "", maxlength: 80, autocapitalize: "characters", spellcheck: "false" }), shift = h("input.i", { type: "text", inputmode: "decimal", value: now.shift ? String(now.shift) : "", placeholder: "0" }), number = (text) => Number(text.replace(",", ".").replace("\u2212", "-"));
     const widths = fm ? [["narrow", "Narrow"], ["wide", "Wide"]] : [[500, "500 Hz"], [2300, "2300 Hz"], [2750, "2750 Hz"]], width = h("select.i", null, options(widths, now.width || (fm ? "narrow" : 2300)));
     const widthOf = (modes) => (fm ? (modes.includes("WIDE") ? "wide" : "narrow") : Number(modes.match(/\d+/)?.[0] || 2300));
@@ -386,11 +386,25 @@ export function winlinkPage(ctx) {
     const grade = (r) => (typeof r.rel !== "number" ? "none" : r.rel >= 70 ? "good" : r.rel >= 30 ? "fair" : "poor");
     const chance = (r) => (typeof r.rel === "number" ? h("strong.rel." + grade(r), { title: `S/N ${r.snr} dB` }, `${r.rel} %`) : "–");
     const best = (a, b) => (b.rel ?? -1) - (a.rel ?? -1) || (b.snr ?? -999) - (a.snr ?? -999) || (a.km ?? 1e9) - (b.km ?? 1e9);
+    // A click on a heading sorts, another one turns the order round. What is not known stays at the end.
+    let sorted = { key: "", down: false };
+    try { sorted = { ...sorted, ...JSON.parse(store.get("wlsort", "") || "{}") }; } catch { /* the usual order */ }
+    const sortNow = () => (sorted.key && (rated || sorted.key !== "rel") ? sorted : rated ? { key: "rel", down: true } : { key: "km", down: false });
+    const sortBy = (key, down) => { sorted = { key, down }; store.set("wlsort", JSON.stringify(sorted)); show(); gate.scrollTop = 0; };
+    const compare = (a, b) => {
+      const { key, down } = sortNow(), turned = down ? -1 : 1;
+      if (key === "rel") return typeof a.rel !== "number" || typeof b.rel !== "number" ? best(a, b) : best(a, b) * -turned;
+      if (key === "call") return a.call.localeCompare(b.call, "en", { numeric: true }) * turned || a.khz - b.khz;
+      return ((a[key] ?? null) === null) - ((b[key] ?? null) === null) || (a[key] - b[key]) * turned || best(a, b);
+    };
     const far = (r) => (r.km === null ? "" : ctx.km(r.km)), kHz = (r) => r.khz.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 3 });
     const turn = (r) => (r.deg === null ? "" : rotor.enabled ? h("button.link", { type: "button", title: t("turn"), onclick: () => command({ dev: "rotor", cmd: "turn", value: r.deg }) }, r.deg + "°") : r.deg + "°");
     const kindOf = (r) => (vara ? widths.find(([w]) => w === of(r).width)?.[1] || "" : (r.modes || "").replace(/pactor |packet /i, ""));
     const line = (r) => h("tr", null, h("td", null, star(r)), h("td", null, h("button.link", { type: "button", title: t("wlTake"), onclick: () => take(of(r)) }, r.call), r.name ? h("div.quiet", null, r.name) : ""), h("td", null, kHz(r)), rated && h("td", null, chance(r)), h("td", null, r.grid), h("td", null, far(r)), h("td", null, turn(r)), h("td", null, kindOf(r)));
-    const head = () => h("thead", null, h("tr", null, h("th"), [t("callsign"), "kHz", ...(rated ? [t("wlRel")] : []), "Locator", t("wlFar"), t("wlDeg"), packet ? "Bd" : vara ? t("wlWidth") : "PACTOR"].map((x) => h("th", { scope: "col" }, x))));
+    const head = () => h("thead", null, h("tr", null, h("th"), [[t("callsign"), "call"], ["kHz", "khz"], ...(rated ? [[t("wlRel"), "rel"]] : []), ["Locator"], [t("wlFar"), "km"], [t("wlDeg")], [packet ? "Bd" : vara ? t("wlWidth") : "PACTOR"]].map(([x, key]) => {
+      const { key: by, down } = sortNow(), here = key && by === key;
+      return h("th", { scope: "col", "aria-sort": here ? (down ? "descending" : "ascending") : null }, key ? h("button.sorts", { type: "button", "data-sort": key, onclick: () => { sortBy(key, here ? !down : key === "rel"); table.querySelector(`[data-sort=${key}]`)?.focus({ preventScroll: true }); } }, x, h("i", { "aria-hidden": "true" }, here ? (down ? "▼" : "▲") : "")) : x);
+    })));
     const table = h("table.short"), place = h("div");
     // -- the map: one point for each station, in the colour of its best frequency
     const spots = () => {
@@ -447,12 +461,16 @@ export function winlinkPage(ctx) {
       const chart = store.get("wlview", "") === "map", scroll = gate.scrollTop;
       for (const b of views) b.setAttribute("aria-pressed", String(b.dataset.view === (chart ? "map" : "")));
       order.hidden = !rated || chart;
-      mine.replaceChildren(...(own.length ? [h("h3", null, t("wlOwn")), h("div.scroll.wlgate.few", null, h("table.short", null, head(), h("tbody", null, own.map(line))))] : []));
+      const { key, down } = sortNow();
+      const usual = key === "rel" && down ? 0 : key === "km" && !down ? 1 : 2;
+      while (order.options.length > 2) order.lastChild.remove();
+      if (usual === 2) order.append(h("option", { value: "-", hidden: true }, `${{ call: t("callsign"), khz: "kHz", rel: t("wlRel"), km: t("wlFar") }[key]} ${down ? "▼" : "▲"}`));
+      order.selectedIndex = usual;
+      mine.replaceChildren(...(own.length ? [h("h3", null, t("wlOwn")), h("div.scroll.wlgate.few", null, h("table.short", null, head(), h("tbody", null, [...own].sort(compare).map(line))))] : []));
       gate.hidden = chart;
       place.hidden = !chart;
       if (chart) { if (!map) makeMap(); paint(); return; }
-      const list = wanted();
-      if (rated && !order.value) list.sort(best);
+      const list = wanted().sort(compare);
       body.replaceChildren(...list.slice(0, 200).map(line));
       table.replaceChildren(head(), body);
       gate.scrollTop = scroll;
@@ -483,7 +501,7 @@ export function winlinkPage(ctx) {
     };
     const gate = h("div.scroll.wlgate", null, table);
     const box = h("dialog.panel.wlwrite.wlwide", { "aria-label": t("wlStation"), oncancel: (e) => { if (open && !place.hidden) { e.preventDefault(); toggle(open); } }, onclose: () => box.remove() }, h("form.stack.close", { onsubmit: (e) => { e.preventDefault(); take(typed()); } },
-      h("h2", null, t("wlStation")), h("p", null, t("wlStationN")), h("div.row.wlto", null, field(t("callsign"), call), field(t(packet || fm ? "wlKhz" : "wlFreq"), khz), vara && field(t("wlWidth"), width), (packet || fm) && field(t("wlShift"), shift), packet && field(t("wlVia"), via), h("button.b.main.low", { type: "submit" }, t("wlTake")), h("button.b.low", { type: "button", onclick: () => box.close() }, t("cancel"))), (packet || fm) && h("p", null, t("wlShiftN")),
+      h("div.row.apart", null, h("h2", null, t("wlStation")), h("button.icon", { type: "button", title: t("wlClose"), "aria-label": t("wlClose"), onclick: () => box.close() }, "✕")), h("p", null, t("wlStationN")), h("div.row.wlto", null, field(t("callsign"), call), field(t(packet || fm ? "wlKhz" : "wlFreq"), khz), vara && field(t("wlWidth"), width), (packet || fm) && field(t("wlShift"), shift), packet && field(t("wlVia"), via), h("button.b.main.low", { type: "submit" }, t("wlTake")), h("button.b.low", { type: "button", onclick: () => box.close() }, t("cancel"))), (packet || fm) && h("p", null, t("wlShiftN")),
       h("div.row.wlto", null, field(t("wlName"), title), field("Locator", grid), h("button.b.low", { type: "button", onclick: store_ }, t("wlOwnKeep"))), error, mine,
       h("div.row.apart", null, h("div.row.wlseek", null, h("div.row.two", null, views), find, band, order), h("button.b.small", { type: "button", onclick: () => get(true) }, t("wlFresh"))), note,
       gate, place, hint));

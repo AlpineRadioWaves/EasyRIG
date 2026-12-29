@@ -105,7 +105,7 @@ PSK31 and its relatives also go through the sound card, no other cable is needed
 #### SSTV
 
 1. In the settings under **Transmit and safety** set *Highest transmit power for SSTV*. A picture is full power for up to two minutes, 50 % is a good value for most radios.
-2. Open the page **SSTV**. The radio changes to DATA and to the picture frequency of the band, on 20 m that is 14230 kHz. Pictures begin by themselves. If the beginning was missed, choose the mode and press **Begin now**.
+2. Open the page **SSTV**. The radio changes to DATA and to the picture frequency of the band, on 20 m that is 14230 kHz. Pictures begin by themselves. The line **Tuning** shows how far beside the frequency you are, **Tune in** corrects it, also in the middle of a picture. Mode and offset are recognised without the beginning as well; for very weak signals choose the mode and press **Begin now**.
 3. With the **dummy load** connected send a picture in Robot 36 and test **Stop (ESC)**.
 
 With the switch *Also receive without an open browser* EasyRIG collects pictures as long as the radio stands on a picture frequency, also at 145.800 MHz for the space station.
@@ -357,7 +357,7 @@ PSK31 und seine Verwandten gehen ebenfalls über die Soundkarte, ein weiteres Ka
 #### SSTV
 
 1. In den Einstellungen unter **Senden und Schutz** die *Höchste Sendeleistung bei SSTV* festlegen. Ein Bild ist bis zu zwei Minuten lang volle Leistung, 50 % passen für die meisten Geräte.
-2. Die Seite **SSTV** öffnen. Das Gerät schaltet auf DATA und auf die Bildfrequenz des Bandes, auf 20 m ist das 14230 kHz. Bilder beginnen von selbst. Wurde der Anfang verpasst, die Betriebsart wählen und auf **Jetzt beginnen** drücken.
+2. Die Seite **SSTV** öffnen. Das Gerät schaltet auf DATA und auf die Bildfrequenz des Bandes, auf 20 m ist das 14230 kHz. Bilder beginnen von selbst. Die Zeile **Abstimmung** zeigt, wie weit man neben der Frequenz ist, **Einstellen** korrigiert es, auch mitten im Bild. Betriebsart und Ablage werden auch ohne den Anfang erkannt; bei sehr schwachen Signalen die Betriebsart wählen und auf **Jetzt beginnen** drücken.
 3. Mit angeschlossener **Dummyload** ein Bild in Robot 36 senden und **Stopp (ESC)** testen.
 
 Mit dem Schalter *Auch ohne offenen Browser empfangen* sammelt EasyRIG Bilder, solange das Gerät auf einer Bildfrequenz steht, auch auf 145,800 MHz für die Raumstation.

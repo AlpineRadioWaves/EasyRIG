@@ -9,6 +9,7 @@ import datetime
 import hashlib
 import io
 import ipaddress
+import itertools
 import json
 import math
 import termios
@@ -2594,7 +2595,7 @@ class SstvTest(RttyTest):
             wave = np.interp(np.arange(0, len(wave) - 1, speed), np.arange(len(wave)), wave)
         wave = (wave + np.random.default_rng(5).normal(0, noise, len(wave))) * 8000
         receiver = sstvcode.Receiver()
-        return [e for i in range(0, len(wave), 3200) for e in receiver.feed(wave[i:i + 3200])]
+        return [e for i in range(0, len(wave), 3200) for e in receiver.feed(wave[i:i + 3200]) if e[0] != "tune"]
 
     def test_modes(self):
         # Lines per minute from the table in the SSTV handbook.
@@ -2617,10 +2618,41 @@ class SstvTest(RttyTest):
         self.assertEqual(events[-1][0], "end")
         self.assertTrue(80 < events[-1][2] < 120, events[-1][2])  # only what was there
         receiver, wave = sstvcode.Receiver(), np.concatenate([wave[16000 * 5:], np.zeros(16000 * 14)]) * 8000 + np.random.default_rng(1).normal(0, 300, len(wave) + 16000 * 9)
-        self.assertEqual(receiver.feed(wave[:32000]), [])
+        self.assertEqual([e for e in receiver.feed(wave[:32000]) if e[0] != "tune"], [])
         self.assertEqual(receiver.start("Robot 36")[-1][:2], ("begin", "Robot 36"))
-        events = [e for i in range(32000, len(wave), 3200) for e in receiver.feed(wave[i:i + 3200])]
+        events = [e for i in range(32000, len(wave), 3200) for e in receiver.feed(wave[i:i + 3200]) if e[0] != "tune"]
         self.assertTrue(190 < events[-1][2] < 225, events[-1][2])
+
+    def test_beside_the_frequency(self):
+        """Somebody comes in the middle of a picture and is not on the frequency; then he tunes."""
+        rnd = np.random.default_rng(2)
+        for name, off in (("Robot 36", 170), ("Martin M2", -230), ("PD50", 330)):
+            sent, moved = self.picture(name), [off]
+            wave = sstvcode.pieces(name, sent, "", lambda: moved[0])
+            for _ in range(20):
+                next(wave)
+            if name == "Robot 36":  # and in the middle of a pair of lines
+                wave = itertools.chain([next(wave)[2400:]], wave)
+            receiver, events, done = sstvcode.Receiver(), [], 0
+            for piece in itertools.chain(wave, [np.zeros(16000)] * 14):
+                events += receiver.feed((piece + rnd.normal(0, 0.15, len(piece))) * 8000)
+                done += len(piece)
+                if done > 16000 * 11 and moved[0]:
+                    moved[0] = 0
+                    receiver.turn(-off)
+            told = [e for e in events if e[0] == "tune"]
+            self.assertEqual({e[1] for e in told}, {name, ""})
+            self.assertAlmostEqual(told[2][2], off, delta=20)
+            self.assertAlmostEqual(told[-4][2], 0, delta=20)
+            self.assertEqual([e[1] for e in events if e[0] == "begin"], [name])
+            kind, got, rows, call = events[-2 if events[-1][0] == "tune" else -1]
+            if kind == "end":
+                late = len(sent) - rows
+                self.assertLess(late, 70)
+                bottom = got.rgb[rows - 60:rows - 10].astype(int)  # after tuning: still the right colours
+                self.assertLess(abs(bottom[:, 20:-20] - sent[len(sent) - 60:len(sent) - 10, 20:-20]).mean(), 30, name)
+        quiet = sstvcode.Receiver()
+        self.assertEqual([e for _ in range(200) for e in quiet.feed(rnd.normal(0, 900, 16000))], [])
 
     def test_album(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(sstv, "KEEP", 3):
@@ -2659,6 +2691,12 @@ class SstvTest(RttyTest):
         await asyncio.wait_for(a._sending, 1)
         self.assertFalse(a.sender.state["on"])
         self.assertEqual(a.rig.state["levels"]["RFPOWER"], 1.0)
+        # Tuning goes the other way round in the lower sideband.
+        for mode, freq in (("PKTUSB", 14230170), ("PKTLSB", 14229830)):
+            a.rig.state.update(mode=mode, freq=14230000)
+            self.assertEqual(await a.do("tune", 172.4), "")
+            self.assertEqual(a.rig.state["freq"], freq)
+        self.assertEqual(await a.do("tune", 5000), "invalid")
         # The other one hears it, reads it in its own process and keeps it.
         await b.receive(True)
         while not b._proc:
@@ -3675,6 +3713,22 @@ class DeviceTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(turner.state["target"])
         self.assertIn("S", fake.heard)
         self.assertEqual(await turner.command({"cmd": "turn", "value": 361}), "invalid")
+        # Nobody has chosen a speed: it is left as it is at the controller.
+        self.assertEqual((turner.state["speeds"], turner.state["speed"], fake.speed), ([1, 4], None, None))
+        self.assertEqual(await turner.command({"cmd": "speed", "value": 3}), "")
+        self.assertEqual((turner.state["speed"], fake.speed, Config(self.config.dir)["rotor"]["speed"]), (3, 3, 3))
+        self.assertEqual(await turner.command({"cmd": "speed", "value": 5}), "invalid")
+
+    @unittest.skipUnless(hamlib.tool("rotctld"), "Hamlib is missing")
+    async def test_rotator_speed_after_a_restart(self):
+        fake = FakeRotator("B")
+        self.addCleanup(fake.close)
+        self.config["rotor"].update({"enabled": True, "model": 603, "maker": "Yaesu", "name": "GS-232B", "port": fake.port, "speed": 2})
+        turner = rotor.Rotor(self.config, False, self.changed)
+        turner.start()
+        self.close.append(turner)
+        await self.until(lambda: turner.state["status"] == "online")
+        self.assertEqual((turner.state["speed"], fake.speed), (2, 2))
 
     async def test_simulated_rotator_avoids_its_stop(self):
         sim = rotor.SimRotor(180)

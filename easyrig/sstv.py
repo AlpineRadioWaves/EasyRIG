@@ -19,7 +19,7 @@ from pathlib import Path
 
 from . import files, places
 from .tasks import end
-from .textmode import MODES, TextMode
+from .textmode import LOWER, MODES, TextMode
 
 log = logging.getLogger("easyrig.sstv")
 KEEP = 300  # pictures; the oldest ones go
@@ -101,12 +101,12 @@ class Sstv(TextMode):
         super().__init__(*args)
         somebody = self.present
         self.present = lambda: somebody() or self.waiting()
-        self.world = World() if self.sim and available() else None
+        self.world = World(self._beside) if self.sim and available() else None
         self.album = Album(Path(self.config.dir) / "sstv")
-        self.state.update(rx=None, done=0, pictures=0, error="" if available() else "sstv_support")
+        self.state.update(rx=None, tune=None, done=0, pictures=0, error="" if available() else "sstv_support")
         self.fresh, self.seen, self.ready = [], [], {}  # rows for the page; all rows of this picture; what the users want to send
         self._proc = self._helper = self._picture = None
-        self._calm = False
+        self._calm, self._dial = False, None
 
     # -- where pictures are sent ---------------------------------------------
 
@@ -128,6 +128,22 @@ class Sstv(TextMode):
         check_settings({"mode": value})
         if self.state["on"] and not self.state["sending"]:
             self._order(b"S", value.encode())
+
+    async def _do_tune(self, who, user, value, msg):
+        """Turns the radio so that everything sounds value Hz lower."""
+        hz, r = round(float(value) / 10) * 10, self.rig.state
+        if not 0 < abs(hz) <= 1500 or r["mode"] in FM:
+            return "invalid"
+        if self.state["sending"] or self.sender.state["on"] or r["ptt"]:
+            return "transmitting"
+        return await self.rig.command({"cmd": "freq", "value": r["freq"] + (-hz if r["mode"] in LOWER else hz)})
+
+    def _beside(self):
+        """For the simulation: how much higher the invented stations sound. They are a little beside the usual frequency."""
+        r = self.rig.state
+        usual = places.place("sstv", r["band"], self.config["station"].get("iaru") or 1)
+        beside = (usual[0] + self.world.dial - r["freq"]) * (-1 if r["mode"] in LOWER else 1) if usual else 0
+        return beside if abs(beside) < 1000 else 0
 
     async def _do_leave(self, who, user, value, msg):
         self._order(b"X")
@@ -196,6 +212,15 @@ class Sstv(TextMode):
 
     def _hear(self, samples, now):
         self._calm = False
+        r = self.rig.state
+        dial, before = (r["freq"], r["mode"]), self._dial
+        self._dial = dial
+        if before and before != dial:  # somebody tunes: the picture shall go on with the right colours
+            moved = dial[0] - before[0]
+            if before[1] == dial[1] and abs(moved) <= 1500 and dial[1] not in FM:
+                self._order(b"T", str(moved if dial[1] in LOWER else -moved).encode())
+            else:
+                self._order(b"X")
         if sys.byteorder == "big":
             samples.byteswap()
         self._order(b"A", samples.tobytes())
@@ -221,14 +246,16 @@ class Sstv(TextMode):
                 log.warning("pictures: %s", err)
             finally:
                 self._proc, self.seen = None, []
-                self._put(rx=None)
+                self._put(rx=None, tune=None)
                 if proc and proc.returncode is None:
                     proc.kill()
                     await proc.wait()
             await asyncio.sleep(5)
 
     def _event(self, e):
-        if "begin" in e:
+        if "tune" in e:
+            self._put(tune={"mode": e["tune"], "off": e["off"]} if e["tune"] else None)
+        elif "begin" in e:
             from .sstvcode import MODES as ALL
             m = ALL[e["begin"]]
             self.seen, self.fresh = [], []
@@ -254,7 +281,8 @@ class Sstv(TextMode):
 class World:
     """Stations that do not exist. They send pictures, and answer one of ours."""
 
-    def __init__(self):
+    def __init__(self, beside):
+        self.beside, self.dial = beside, 0
         self.rnd, self.wave, self.left, self.rest, self.turn = random.Random(), iter(()), collections.deque(), 3.0, 0
         self.answer = None
 
@@ -280,10 +308,11 @@ class World:
         from .sstvcode import MODES as ALL, pieces
         if self.answer:
             (call, small), self.answer = self.answer, None
-            return pieces("Robot 36", draw(ALL["Robot 36"], 3, "%s UR 595" % call, "de DL1QUV", small), "DL1QUV")
+            return pieces("Robot 36", draw(ALL["Robot 36"], 3, "%s UR 595" % call, "de DL1QUV", small), "DL1QUV", self.beside)
         self.turn += 1
         mode, call = (("Robot 36", "DL1QUV"), ("Martin M2", "SP9QLN"), ("Robot 36", "EA3QLL"), ("PD50", "G4QXU"))[self.turn % 4]
-        return pieces(mode, draw(ALL[mode], self.turn, "CQ SSTV", call), call)
+        self.dial = (0, 170, -120, 0)[self.turn % 4]
+        return pieces(mode, draw(ALL[mode], self.turn, "CQ SSTV", call), call, self.beside)
 
     def told(self, picture):
         mode, rgb, call = picture

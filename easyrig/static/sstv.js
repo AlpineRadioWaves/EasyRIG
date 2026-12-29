@@ -5,6 +5,7 @@ import { cameraView } from "/static/webcam.js";
 
 /** Kept while the page is drawn anew. */
 const keep = { shown: null, began: 0, last: "", list: [], modes: [], remove: false, back: null, inset: null, top: null, bottom: "", color: "#ffffff", mine: false, sent: 0 };
+const gone = new Map(); // pictures that are about to be deleted, with their timers
 
 const bytes = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 const load = (src) => new Promise((done, bad) => { const im = new Image(); im.onload = () => done(im); im.onerror = () => bad(new Error("picture")); im.src = src; });
@@ -34,7 +35,23 @@ export function sstvPage(ctx) {
   const mark = (hz, name) => { const m = h("div.tone.of" + (hz === 1200 ? "Space" : "Mark"), null, h("b", null, name)); m.style.left = (hz - LOW) / (HIGH - LOW) * 100 + "%"; return m; };
   receiver.tap = (block) => { if (sstv.on && !tx.on) fall.feed(block); };
   live(() => { hint.hidden = !!sstv.on; hint.textContent = t("ftOff"); });
-  const top = h("section.panel.tight", null, h("div.ftfall.stfall", null, canvas, mark(1200, "Sync"), mark(1500, t("piBlack")), mark(2300, t("piWhite")), hint));
+  const box = h("div.ftfall.stfall", { title: t("piClick"), onclick: (e) => {
+    const r = box.getBoundingClientRect(), hz = LOW + (e.clientX - r.left) / r.width * (HIGH - LOW) - 1200;
+    if (Math.abs(hz) >= 10 && Math.abs(hz) <= 1500) send("tune", hz);
+  } }, canvas, mark(1200, "Sync"), mark(1500, t("piBlack")), mark(2300, t("piWhite")), hint);
+  // Beside the frequency: the needle shows where the line marks are, the middle is right.
+  const needle = h("i"), scale = h("div.sttune", { role: "img", "aria-label": t("piTune") }, h("b"), needle, h("small", null, "−300"), h("small", null, "0"), h("small", null, "+300 Hz")), says = h("strong", { role: "status" });
+  const goto = h("button.b.small.main", { type: "button", onclick: () => { if (sstv.tune) send("tune", sstv.tune.off); } }, t("piSet"));
+  live(() => {
+    const now = sstv.on && !sstv.sending ? sstv.tune : null, off = now?.off || 0, fits = Math.abs(off) <= 25, fm = /FM/.test(rig.mode || ""), up = off > 0 !== ["PKTLSB", "LSB", "RTTY"].includes(rig.mode);
+    needle.hidden = !now;
+    needle.style.left = 50 + Math.max(-49, Math.min(49, off / 6)) + "%"; // the scale goes to 300 Hz on both sides
+    needle.className = fits ? "good" : "warn";
+    says.className = now ? (fits ? "good" : "warn") : "quiet";
+    says.textContent = !now ? t("piNoSig") : `${now.mode}: ${fits ? t("rtFits") : fm ? `${off > 0 ? "+" : "−"}${Math.abs(off)} Hz` : `${t(up ? "piUp" : "piDown")} ${Math.round(Math.abs(off) / 10) * 10} Hz`}`;
+    goto.hidden = !now || fits || fm;
+  });
+  const top = h("section.panel.tight", null, box, h("div.row.sttuner", null, h("span", null, t("piTune")), scale, says, goto));
 
   // -- receiving
   const view = h("canvas", { width: 320, height: 256, role: "img", "aria-label": t("ftSlotRx") }), line = h("div.stline", { hidden: true }), empty = h("p", null, t("piWait")), what = h("span", { role: "status" });
@@ -57,7 +74,8 @@ export function sstvPage(ctx) {
   };
   ctx.onRows((rows) => { begin(); if (sstv.rx) paint(rows); });
   const showSaved = async (entry) => {
-    if (!entry || sstv.rx) return;
+    if (sstv.rx) return;
+    if (!entry) { keep.last = ""; view.getContext("2d").clearRect(0, 0, view.width, view.height); return; }
     try {
       const im = await load("/api/sstv/picture/" + entry.id);
       if (sstv.rx) return;
@@ -82,8 +100,19 @@ export function sstvPage(ctx) {
     leaves.hidden = !rx;
     if (document.activeElement !== always) always.checked = !!sstv.always;
   });
-  const left = h("section.panel.tight", { "aria-label": t("ftSlotRx") }, h("div.row.apart", null, h("h2", null, t("ftSlotRx")), what), h("div.stview", null, view, line, empty),
-    h("div.row", null, force, starts, leaves), me.admin && h("label.row", { title: t("piNightN") }, always, t("piNight")));
+  // The picture in the large view, as soon as it is complete.
+  const shownNow = () => (sstv.rx ? null : keep.list.find((e) => e.id === keep.last));
+  const answers = h("button.b.small.main", { type: "button", onclick: () => {
+    const e = shownNow();
+    if (!e) return;
+    if (!e.call && !his()) { open(e); return; } // there somebody can write down the callsign he reads in the picture
+    answer(e);
+  } }, t("piAns")), logs = h("button.b.small", { type: "button", onclick: () => { const e = shownNow(); if (e) toLog(e); } }, t("piLog"));
+  const drops = h("button.b.small", { type: "button", onclick: () => { const e = shownNow(); if (e) remove(e); } }, t("del"));
+  const shows = h("div.stview", { onclick: () => { const e = shownNow(); if (e) open(e); } }, view, line, empty);
+  live(() => { const e = shownNow(); answers.hidden = logs.hidden = !e; drops.hidden = !e || !keep.remove; answers.disabled = !!sstv.sending; shows.classList.toggle("more", !!e); });
+  const left = h("section.panel.tight", { "aria-label": t("ftSlotRx") }, h("div.row.apart", null, h("h2", null, t("ftSlotRx")), what), h("div.stbeside", null, shows, h("div.stcol", null, force, starts, leaves, answers, logs, drops)),
+    me.admin && h("label.row", { title: t("piNightN") }, always, t("piNight")));
 
   // -- the picture to be sent
   const out = h("canvas", { width: 320, height: 256, role: "img", "aria-label": t("cwSend") }), sent = h("div.stline", { hidden: true });
@@ -138,6 +167,12 @@ export function sstvPage(ctx) {
     cq: async () => { await putInset(null); words("CQ SSTV", ["de", mine(), me.station.locator].filter(Boolean).join(" ")); },
     answer: async (entry = keep.list[0]) => { await putInset(entry); words(`${his() || entry?.call || "?"} de ${mine()}`, "UR 595"); },
     bye: async () => { await putInset(null); words(`${his() || "?"} de ${mine()}`, "TNX QSO, 73!"); },
+  };
+  const answer = async (e) => { if (e.call) take(e.call); await templates.answer(e); compose(); out.scrollIntoView({ block: "center" }); };
+  const toLog = (e) => {
+    if (e.call) take(e.call);
+    document.querySelector("form.log")?.scrollIntoView({ block: "center" });
+    document.querySelector("form.log [data-key=call]")?.focus({ preventScroll: true });
   };
   const template = (name, id) => h("button.b.small", { type: "button", onclick: async () => { await templates[id](); compose(); } }, name);
   if (keep.top === null) { keep.top = "CQ SSTV"; keep.bottom = ["de", mine(), me.station.locator].filter(Boolean).join(" "); above.value = keep.top; below.value = keep.bottom; }
@@ -226,8 +261,7 @@ export function sstvPage(ctx) {
     if (e.key === "Escape" && !document.querySelector("dialog[open]")) halt();
   };
   document.addEventListener("keydown", pressed);
-  const right = h("section.panel.tight", { "aria-label": t("cwSend") }, h("div.row.apart", null, h("h2", null, t("cwSend")), doing), locked, drop, file,
-    h("div.row", null, h("button.b.small", { type: "button", title: t("piFileN"), onclick: () => file.click() }, t("piFile")), camera, template("CQ", "cq"), template(t("piAns"), "answer"), template("73", "bye")),
+  const right = h("section.panel.tight", { "aria-label": t("cwSend") }, h("div.row.apart", null, h("h2", null, t("cwSend")), doing), locked, h("div.stbeside", null, drop, h("div.stcol", null, h("button.b.small", { type: "button", title: t("piFileN"), onclick: () => file.click() }, t("piFile")), camera, template("CQ", "cq"), template(t("piAns"), "answer"), template("73", "bye"))), file,
     h("div.sttext", null, above, below, color), h("label.row", null, inset, t("piInset")), warn, error,
     h("div.row", null, pick, goes, h("button.b.halt", { type: "button", onclick: halt }, `${t("stop")} (ESC)`)));
 
@@ -236,6 +270,20 @@ export function sstvPage(ctx) {
   let many = 12;
   const when = (e) => new Date(e.time * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC";
   const about = (e) => [when(e), e.mode, e.freq ? (e.freq / 1000).toFixed(1) + " kHz" : ""].filter(Boolean).join(", ");
+  // One click is enough. For some seconds it can be taken back, only then the picture is really deleted.
+  const there = () => keep.list.filter((e) => !gone.has(e.id));
+  const undo = h("div.row.stundo", { role: "status", hidden: true }, h("span", null, t("piGone")), h("button.b.small", { type: "button", onclick: () => { const id = [...gone.keys()].at(-1); clearTimeout(gone.get(id)); gone.delete(id); show(); if (!keep.last) showSaved(there()[0]); } }, t("piUndo")));
+  const remove = (e) => {
+    if (gone.has(e.id)) return;
+    gone.set(e.id, setTimeout(async () => {
+      try { await api("DELETE", "sstv/picture/" + e.id); keep.list = keep.list.filter((x) => x.id !== e.id); } catch (err) { tell(fail(err.message)); }
+      gone.delete(e.id);
+      show();
+    }, 7000));
+    show();
+    if (keep.last === e.id) showSaved(there()[0]);
+    update();
+  };
   const open = (e) => {
     const src = "/api/sstv/picture/" + e.id, call = h("input.i", { value: e.call, maxlength: 12, autocapitalize: "characters", autocomplete: "off", "aria-label": t("callsign"), placeholder: t("callsign") }), bad = h("p.error.note", { role: "alert" });
     const named = async () => {
@@ -245,17 +293,19 @@ export function sstvPage(ctx) {
     };
     const act = (f) => async () => { if (await named()) { box.close(); await f(); } };
     const box = h("dialog.panel.stbig", { "aria-label": about(e), onclose: () => box.remove() }, h("div.row.apart", null, h("strong", null, about(e)), h("button.b.small", { type: "button", "aria-label": t("hide"), onclick: () => { named(); box.close(); } }, "✕")),
-      h("img", { src, alt: about(e) }), h("div.row", null, call, h("button.b.main", { type: "button", onclick: act(async () => { take(e.call); await templates.answer(e); compose(); out.scrollIntoView({ block: "center" }); }) }, t("piAns")),
-        h("button.b", { type: "button", onclick: act(() => { take(e.call); document.querySelector("form.log")?.scrollIntoView({ block: "center" }); }) }, t("piLog")),
+      h("img", { src, alt: about(e) }), h("div.row", null, call, h("button.b.main", { type: "button", onclick: act(() => answer(e)) }, t("piAns")),
+        h("button.b", { type: "button", onclick: act(() => toLog(e)) }, t("piLog")),
         h("a.b", { href: src, download: `SSTV-${when(e).slice(0, 16).replace(/[ :]/g, "-")}${e.call ? "-" + e.call.replace(/\//g, "_") : ""}.jpg` }, t("piGet")),
-        keep.remove && h("button.b.danger", { type: "button", onclick: async () => { if (!confirm(t("stDelQ"))) return; try { await api("DELETE", "sstv/picture/" + e.id); box.close(); look(); } catch (err) { bad.textContent = fail(err.message); } } }, t("del"))), bad);
+        keep.remove && h("button.b.danger", { type: "button", onclick: () => { remove(e); box.close(); } }, t("del"))), bad);
     document.body.append(box);
     box.showModal();
   };
   const show = () => {
-    gallery.replaceChildren(...keep.list.slice(0, many).map((e) => h("button.stone", { type: "button", title: about(e), onclick: () => open(e) }, h("img", { src: "/api/sstv/picture/" + e.id, alt: "", loading: "lazy" }), h("span", null, `${when(e).slice(11, 16)} ${e.call || e.mode}`))));
-    count.textContent = keep.list.length ? t("piKeep") : t("piNone");
-    more.hidden = keep.list.length <= many;
+    const list = there();
+    undo.hidden = !gone.size;
+    gallery.replaceChildren(...list.slice(0, many).map((e) => h("div.stcell", null, h("button.stone", { type: "button", title: about(e), onclick: () => open(e) }, h("img", { src: "/api/sstv/picture/" + e.id, alt: "", loading: "lazy" }), h("span", null, `${when(e).slice(11, 16)} ${e.call || e.mode}`)), keep.remove && h("button.sttrash", { type: "button", title: t("del"), "aria-label": `${t("del")}: ${about(e)}`, onclick: () => remove(e) }, ctx.bin()))));
+    count.textContent = list.length ? t("piKeep") : t("piNone");
+    more.hidden = list.length <= many;
   };
   let seen = sstv.pictures;
   const look = async (fresh) => {
@@ -267,12 +317,12 @@ export function sstvPage(ctx) {
       pick.replaceChildren(...options(got.modes.map((m) => [m.id, `${m.id}, ${m.seconds} s`]), sstv.mode));
       drawn = "";
       show();
-      if (sstv.rx && !fresh) { begin(); paint(got.rows); } else if (!sstv.rx) showSaved(got.pictures[0]);
+      if (sstv.rx && !fresh) { begin(); paint(got.rows); } else if (!sstv.rx) showSaved(there()[0]);
     } catch { /* again with the next picture */ }
     update();
   };
   live(() => { if (sstv.pictures !== seen) { seen = sstv.pictures; look(true); } });
   setTimeout(look);
-  const under = h("section.panel.tight", { "aria-label": t("piGot") }, h("div.row.apart", null, h("h2", null, t("piGot")), count), gallery, more);
+  const under = h("section.panel.tight", { "aria-label": t("piGot") }, h("div.row.apart", null, h("h2", null, t("piGot")), undo, count), gallery, more);
   return { knobs: () => [ctx.powerKnob()].filter(Boolean), top, under: [h("div.pair.stpair", null, left, right), under] };
 }

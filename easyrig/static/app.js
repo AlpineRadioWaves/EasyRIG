@@ -461,7 +461,7 @@ function themeButton() {
   return button;
 }
 
-const tabButtons = () => tabs().map(([id, name]) => h("button", { type: "button", "aria-current": tab === id ? "page" : null, onclick: () => { if (tab !== id) suitMode(id); tab = id; draw(); } }, name));
+const tabButtons = () => tabs().flatMap(([id, name]) => [id === "cluster" && h("i.navline", { "aria-hidden": "true" }), h("button", { type: "button", "aria-current": tab === id ? "page" : null, onclick: () => { if (tab !== id) suitMode(id); tab = id; draw(); } }, name)].filter(Boolean));
 
 /** How much of the top row may leave the screen: nothing, or on a small one all but the tabs. */
 const topRow = new ResizeObserver(([{ target }]) => {
@@ -1625,7 +1625,7 @@ function targets(home) {
 }
 
 function rotorPanel() {
-  const at = h("span.big"), info = h("div.quiet"), body = h("div.stack.close.turner"), off = h("p"), home = coordinates(me.station.locator || "");
+  const at = h("span.big"), info = h("span.quiet.turning", { role: "status" }), body = h("div.stack.close.turner"), off = h("p"), home = coordinates(me.station.locator || "");
   const where = (deg, radius) => [100 + radius * Math.sin(deg * Math.PI / 180), 100 - radius * Math.cos(deg * Math.PI / 180)].map((x) => x.toFixed(1));
   const line = (deg, from, to, attrs) => { const [x1, y1] = where(deg, from), [x2, y2] = where(deg, to); return g("line", { x1, y1, x2, y2, ...attrs }); };
   const lobes = g("g", {}), needle = g("g", {}), aim = g("g", {}), stop = g("g", {});
@@ -1652,7 +1652,11 @@ function rotorPanel() {
   const park = h("button.park", { type: "button", hidden: true, onclick: () => turn(rotor.park) }, g("svg", { viewBox: "0 0 24 24", width: 26, height: 26, "aria-hidden": "true" },
     g("rect", { x: 1, y: 1, width: 22, height: 22, rx: 4, fill: "#1c5fc4", stroke: "#fff", "stroke-width": 1.5 }), g("path", { d: "M9 18.5V6h4.2a3.7 3.7 0 0 1 0 7.4H9", fill: "none", stroke: "#fff", "stroke-width": 2.8 })));
   const icon = (...parts) => g("svg", { viewBox: "0 0 24 24", width: 22, height: 22, fill: "none", stroke: "currentColor", "stroke-width": 2.2, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, ...parts);
-  body.append(dial, h("div.row.apart.parkrow", null, info, park),
+  // One step below the lowest means: nobody has chosen anything yet, the controller decides.
+  const slowest = () => rotor.speeds?.[0] ?? 1;
+  const speed = knob({ name: "rotspeed", look: "mini", label: t("rotSpeed"), min: 0, max: () => rotor.speeds?.[1] ?? 4, step: 1, usable: () => rotor.status === "online" && !!rotor.speeds, text: (v) => (v < slowest() ? "–" : String(v)),
+    read: () => rotor.speed ?? slowest() - 1, write: (value) => ({ dev: "rotor", cmd: "speed", value: Math.max(slowest(), Math.round(value)) }) });
+  body.append(dial, h("div.row.apart.parkrow", null, speed, park),
     h("div.places", null, targets(home).map(({ name, heading }) => h("button.b", { type: "button", title: heading + "°", onclick: () => turn(heading) }, name))),
     h("form.go", { onsubmit: (e) => { e.preventDefault(); go(); } }, field(t("degLoc"), input),
       h("button.b.sign", { type: "submit", title: t("turn"), "aria-label": t("turn") }, icon(g("path", { d: "M20 12a8 8 0 1 1-2.6-5.9" }), g("path", { d: "M20.5 2.5v4.6h-4.6" }))),
@@ -1660,13 +1664,15 @@ function rotorPanel() {
   let drawn = "";
   live.push(() => {
     const online = rotor.status === "online";
+    speed.hidden = !rotor.speeds;
+    speed.slider.min = slowest() - 1;
     park.hidden = !online || typeof rotor.park !== "number";
     park.title = `${t("rotPark")}: ${rotor.park}°`;
     body.hidden = !online;
     off.hidden = online;
-    if (!online) { off.textContent = reasonOf(rotor); at.textContent = ""; return; }
+    if (!online) { off.textContent = reasonOf(rotor); at.textContent = info.textContent = ""; return; }
     at.textContent = rotor.az + "°";
-    info.textContent = rotor.target !== null ? `${t("rotNow")} ${rotor.target}°` : rotor.moving ? t("rotMan") : "\u00a0";
+    info.textContent = rotor.target !== null ? `${t("rotNow")} ${rotor.target}°` : rotor.moving ? t("rotMan") : "";
     // The UltraBeam can turn its direction round or radiate both ways, so the lobe is not always where the boom points.
     const beam = antenna.status === "online" ? antenna.dir : 0, key = [rotor.az, rotor.target, rotor.stop, rotor.beam, beam].join();
     if (key === drawn) return;
@@ -1676,7 +1682,7 @@ function rotorPanel() {
     aim.replaceChildren(...(rotor.target === null ? [] : [line(rotor.target, 0, 74, { class: "aim" })]));
     stop.replaceChildren(line(rotor.stop, 70, 82, { class: "end" }));
   });
-  return h("section.panel.tight", { "aria-label": "Rotor" }, h("div.row.apart", null, h("h2", null, "Rotor"), at), off, body, panelNote("rotor"));
+  return h("section.panel.tight", { "aria-label": "Rotor" }, h("div.row.apart.rothead", null, h("div.row", null, h("h2", null, "Rotor"), info), at), off, body, panelNote("rotor"));
 }
 
 function antennaPanel() {
@@ -1817,8 +1823,8 @@ function logPanels() {
   });
 
   let heading = null;
-  const toDx = h("button.b.small", { type: "button", hidden: true, onclick: () => command({ dev: "rotor", cmd: "turn", value: heading }) });
-  live.push(() => { toDx.hidden = heading === null || rotor.status !== "online"; toDx.textContent = `${t("rotTo")} ${heading}°`; });
+  const toDx = h("button.b", { type: "button", hidden: true, onclick: () => command({ dev: "rotor", cmd: "turn", value: heading }) });
+  live.push(() => { toDx.hidden = !rotor.enabled; toDx.disabled = heading === null || rotor.status !== "online"; toDx.textContent = `${t("rotTo")} ${heading === null ? "–" : heading + "°"}`; });
   const describe = () => {
     heading = null;
     const name = typed(), home = coordinates(me.station.locator || ""), there = coordinates(f.locator.value.trim());
@@ -1914,12 +1920,12 @@ function logPanels() {
     e.preventDefault();
     note.textContent = "";
     clear();
-  } }, h("div.row.apart", null, h("div.row", null, h("h2", null, t("log")), logPicker()), h("div.row.about-row", null, about, toDx, links)),
+  } }, h("div.row.apart", null, h("div.row", null, h("h2", null, t("log")), logPicker()), h("div.row.about-row", null, about, links)),
   h("div.entry.first", null, field(t("callsign"), call), field(t("dateU"), day), field(t("timeU"), clock), field("Mode", mode), field(t("band"), band), field("kHz", freq),
     field("RST " + t("sentL"), rst.rst_sent), field("RST " + t("rcvdL"), rst.rst_rcvd)),
   h("div.entry.second", null, field(t("name"), f.name), field(t("place"), f.qth), field("Locator", f.locator), field(t("comment"), f.comment)),
   h("div.entry.third", null, refs.map(([key, input]) => field(key.toUpperCase(), input))),
-  h("div.row", null, h("button.b.main", { type: "submit" }, t("save")), h("button.b", { type: "button", title: "ESC", onclick: () => { note.textContent = ""; clear(); } }, t("clear")), spotButton(() => (typed() || !lastLogged ? { call: typed(), khz: Number(freq.value.replace(",", ".")), text: mode.value } : lastLogged)), note));
+  h("div.row", null, h("button.b.main", { type: "submit" }, t("save")), h("button.b", { type: "button", title: "ESC", onclick: () => { note.textContent = ""; clear(); } }, t("clear")), spotButton(() => (typed() || !lastLogged ? { call: typed(), khz: Number(freq.value.replace(",", ".")), text: mode.value } : lastLogged)), toDx, note));
 
   title.textContent = t("lastQ");
   describe();
@@ -2472,7 +2478,8 @@ function talkTab(id, state, build, more) {
   return [h("main", null, rigPanel(placeBand(id), null, page.knobs), page.top, page.under, logPanels()), aside];
 }
 const rttyTab = () => talkTab("rtty", rtty, rttyPage, { onText: (f) => { rttyText = f; } });
-const sstvTab = () => talkTab("sstv", sstv, sstvPage, { onRows: (f) => { sstvRows = f; }, cams: () => webcam.cams, log: () => logNow().id });
+const trashIcon = () => g("svg", { viewBox: "0 0 24 24", width: 15, height: 15, fill: "none", stroke: "currentColor", "stroke-width": 2.2, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, g("path", { d: "M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5" }));
+const sstvTab = () => talkTab("sstv", sstv, sstvPage, { onRows: (f) => { sstvRows = f; }, cams: () => webcam.cams, bin: () => trashIcon(), log: () => logNow().id });
 const pskTab = () => talkTab("psk", psk, pskPage, { onText: (f) => { pskText = f; }, onNews: (f) => { pskNews = f; } });
 
 // -- logbook ---------------------------------------------------------------

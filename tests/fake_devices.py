@@ -38,7 +38,8 @@ class Line:
 
 
 class FakeRotator(Line):
-    def __init__(self):
+    def __init__(self, kind="A"):
+        self.kind, self.speed = kind, None
         self.az, self.to, self.buffer = 90.0, None, b""
         super().__init__()
 
@@ -53,7 +54,9 @@ class FakeRotator(Line):
             if self.to is not None:
                 self.az += max(-40, min(40, self.to - self.az))
             if text == "C2":
-                os.write(self.master, b"+0%03d+0000\r\n" % round(self.az))
+                os.write(self.master, (b"AZ=%03d  EL=000\r\n" if self.kind == "B" else b"+0%03d+0000\r\n") % round(self.az))
+            elif re.fullmatch("X[1-4]", text):
+                self.speed = int(text[1])
             elif text.startswith("W"):
                 self.to = float(text[1:4])
             elif text == "S":
