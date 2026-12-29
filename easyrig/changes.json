@@ -1,5 +1,101 @@
 [
   {
+    "version": "0.59.0",
+    "date": "2026-12-29",
+    "notes": {
+      "de": [
+        "Vorverstärker und Abschwächer des Transceivers schalten: IPO/AMP1/AMP2 bei Yaesu, P.AMP bei Icom, PRE bei Kenwood und Elecraft; jedes Gerät zeigt nur, was es kann",
+        "Rotor: Das Park-Schild ist so groß wie der Tempo-Regler und auf gleicher Höhe",
+        "Rotor: Der Tempo-Regler fehlt nicht mehr, wenn beim Verbinden eine Antwort verloren geht"
+      ],
+      "en": [
+        "Switch preamplifier and attenuator of the transceiver: IPO/AMP1/AMP2 on Yaesu, P.AMP on Icom, PRE on Kenwood and Elecraft; every radio shows only what it has",
+        "Rotator: the parking sign is as large as the speed control and at the same height",
+        "Rotator: the speed control is no longer missing when an answer gets lost while connecting"
+      ],
+      "fr": [
+        "Préampli et atténuateur du transceiver : IPO/AMP1/AMP2 chez Yaesu, P.AMP chez Icom, PRE chez Kenwood et Elecraft ; chaque appareil ne montre que ce qu’il possède",
+        "Rotor : le panneau de parking a la taille du réglage de vitesse et la même hauteur",
+        "Rotor : le réglage de vitesse ne manque plus si une réponse se perd à la connexion"
+      ],
+      "es": [
+        "Preamplificador y atenuador del transceptor: IPO/AMP1/AMP2 en Yaesu, P.AMP en Icom, PRE en Kenwood y Elecraft; cada equipo muestra solo lo que tiene",
+        "Rotor: la señal de aparcamiento es tan grande como el control de velocidad y está a la misma altura",
+        "Rotor: el control de velocidad ya no falta si se pierde una respuesta al conectar"
+      ],
+      "pt": [
+        "Pré-amplificador e atenuador do transcetor: IPO/AMP1/AMP2 na Yaesu, P.AMP na Icom, PRE na Kenwood e Elecraft; cada equipamento mostra só o que tem",
+        "Rotor: o sinal de estacionamento tem o tamanho do controlo de velocidade e a mesma altura",
+        "Rotor: o controlo de velocidade já não falta quando se perde uma resposta ao ligar"
+      ],
+      "it": [
+        "Preamplificatore e attenuatore del ricetrasmettitore: IPO/AMP1/AMP2 su Yaesu, P.AMP su Icom, PRE su Kenwood ed Elecraft; ogni apparato mostra solo ciò che ha",
+        "Rotore: il segnale di parcheggio è grande come il controllo della velocità e alla stessa altezza",
+        "Rotore: il controllo della velocità non manca più se si perde una risposta durante la connessione"
+      ],
+      "nl": [
+        "Voorversterker en verzwakker van de transceiver schakelen: IPO/AMP1/AMP2 bij Yaesu, P.AMP bij Icom, PRE bij Kenwood en Elecraft; elk toestel toont alleen wat het heeft",
+        "Rotor: het parkeerbord is zo groot als de snelheidsregelaar en staat op gelijke hoogte",
+        "Rotor: de snelheidsregelaar ontbreekt niet meer als bij het verbinden een antwoord verloren gaat"
+      ],
+      "da": [
+        "Forforstærker og dæmper i transceiveren: IPO/AMP1/AMP2 hos Yaesu, P.AMP hos Icom, PRE hos Kenwood og Elecraft; hver radio viser kun det, den har",
+        "Rotor: parkeringsskiltet er lige så stort som hastighedsknappen og i samme højde",
+        "Rotor: hastighedsknappen mangler ikke længere, når et svar går tabt under forbindelsen"
+      ],
+      "sv": [
+        "Förförstärkare och dämpare i transceivern: IPO/AMP1/AMP2 hos Yaesu, P.AMP hos Icom, PRE hos Kenwood och Elecraft; varje radio visar bara det den har",
+        "Rotor: parkeringsskylten är lika stor som hastighetsratten och på samma höjd",
+        "Rotor: hastighetsratten saknas inte längre när ett svar går förlorat vid anslutning"
+      ],
+      "nb": [
+        "Forforsterker og demper i transceiveren: IPO/AMP1/AMP2 hos Yaesu, P.AMP hos Icom, PRE hos Kenwood og Elecraft; hver radio viser bare det den har",
+        "Rotor: parkeringsskiltet er like stort som hastighetsknappen og i samme høyde",
+        "Rotor: hastighetsknappen mangler ikke lenger når et svar går tapt under tilkobling"
+      ],
+      "cs": [
+        "Předzesilovač a útlum transceiveru: IPO/AMP1/AMP2 u Yaesu, P.AMP u Icomu, PRE u Kenwoodu a Elecraftu; každé zařízení ukazuje jen to, co má",
+        "Rotátor: parkovací značka je stejně velká jako ovladač rychlosti a ve stejné výšce",
+        "Rotátor: ovladač rychlosti už nechybí, když se při spojování ztratí odpověď"
+      ],
+      "pl": [
+        "Przedwzmacniacz i tłumik transceivera: IPO/AMP1/AMP2 w Yaesu, P.AMP w Icomie, PRE w Kenwoodzie i Elecrafcie; każde urządzenie pokazuje tylko to, co ma",
+        "Rotor: znak parkingu jest tak duży jak regulator prędkości i na tej samej wysokości",
+        "Rotor: regulator prędkości nie znika już, gdy przy łączeniu zginie odpowiedź"
+      ],
+      "hr": [
+        "Pretpojačalo i prigušnik primopredajnika: IPO/AMP1/AMP2 kod Yaesua, P.AMP kod Icoma, PRE kod Kenwooda i Elecrafta; svaki uređaj prikazuje samo ono što ima",
+        "Rotator: znak za parkiranje velik je kao regulator brzine i na istoj visini",
+        "Rotator: regulator brzine više ne nedostaje ako se pri spajanju izgubi odgovor"
+      ],
+      "hu": [
+        "Az adóvevő előerősítője és csillapítója kapcsolható: IPO/AMP1/AMP2 a Yaesunál, P.AMP az Icomnál, PRE a Kenwoodnál és az Elecraftnál; minden készülék csak azt mutatja, amije van",
+        "Forgató: a parkolótábla akkora, mint a sebességszabályzó, és azonos magasságban van",
+        "Forgató: a sebességszabályzó már nem hiányzik, ha csatlakozáskor elvész egy válasz"
+      ],
+      "ru": [
+        "Предусилитель и аттенюатор трансивера: IPO/AMP1/AMP2 у Yaesu, P.AMP у Icom, PRE у Kenwood и Elecraft; каждый аппарат показывает только то, что у него есть",
+        "Поворотное устройство: знак парковки такого же размера, как регулятор скорости, и на той же высоте",
+        "Поворотное устройство: регулятор скорости больше не пропадает, если при подключении потерялся ответ"
+      ],
+      "zh": [
+        "切换电台的前置放大器和衰减器：八重洲为 IPO/AMP1/AMP2，Icom 为 P.AMP，Kenwood 和 Elecraft 为 PRE；每台设备只显示其具备的功能",
+        "旋转器：停放标志与速度旋钮大小相同、高度一致",
+        "旋转器：连接时丢失应答不再导致速度旋钮缺失"
+      ],
+      "ja": [
+        "トランシーバーのプリアンプとアッテネーターを切り替え：八重洲は IPO/AMP1/AMP2、アイコムは P.AMP、ケンウッドと Elecraft は PRE。各機種にある機能だけを表示",
+        "ローテーター：パーキング標識を速度つまみと同じ大きさ、同じ高さに",
+        "ローテーター：接続時に応答が失われても速度つまみが消えなくなりました"
+      ],
+      "ko": [
+        "트랜시버의 프리앰프와 감쇠기 전환: Yaesu는 IPO/AMP1/AMP2, Icom은 P.AMP, Kenwood와 Elecraft는 PRE. 각 기기에 있는 기능만 표시",
+        "로테이터: 주차 표지가 속도 조절기와 같은 크기, 같은 높이",
+        "로테이터: 연결 중 응답이 유실되어도 속도 조절기가 사라지지 않음"
+      ]
+    }
+  },
+  {
     "version": "0.58.0",
     "date": "2026-12-29",
     "notes": {

@@ -111,6 +111,8 @@ def parse_caps(text):
         "widths": {m: sorted(w) for m, w in widths.items()},
         "free": sorted(set(free)),
         "bands": bands,
+        "preamp": [int(w[:-2]) for w in words("Preamp") if re.fullmatch(r"\d+dB", w)],
+        "att": [int(w[:-2]) for w in words("Attenuator") if re.fullmatch(r"\d+dB", w)],
         "baud": int(speed.group(2)) if speed else 0,
         "slow": int(speed.group(1)) if speed else 0,
     }

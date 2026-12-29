@@ -1162,9 +1162,11 @@ function controls(own) {
   const phone = tab === "station", filter = make("width", "IF", "notch");
   return h("div.zone", null, h("div.zonein", null,
     phone ? group(".voice", t("auT"), t("auIn"), [volumeKnob(), micKnob(), compKnob(), eq.button()], tx.enabled && micSwitch(), vuMeter()) : group("", t("auT"), "", [volumeKnob()]),
-    group("", t("rgT"), t("rgAt"), [...make("NR", "NB", "RF"), ...(own ? own(all) : [powerKnob()].filter(Boolean))]),
+    group("", t("rgT"), t("rgAt"), [h("div.rings", null, ...make("NR", "NB", "RF"), ...(own ? own(all) : [powerKnob()].filter(Boolean))), fronts()]),
     filter.length > 0 && h("div.filterset", null, filterCurve(filter), h("div.fieldset", null, filter))));
 }
+
+const fronts = () => { const both = [frontField("PREAMP", t("preamp"), t("preampN")), frontField("ATT", t("att"), t("attN"))].filter(Boolean); return both.length ? h("div.fronts", null, both) : null; };
 
 /** The voice of this computer: how loud, and how dense. The radio gets the finished sound. */
 const micKnob = () => knob({ name: "mic", label: t("mic"), min: 0, max: 1, step: 0.01, usable: () => mic.on, text: (v) => Math.round(v * 100) + " %", read: () => mic.gain, local: (v) => { mic.setGain(v); store.set("mic", String(v)); eq.again(); } });
@@ -1225,6 +1227,25 @@ const volumeKnob = (look) => knob({ name: "volume", look, label: t("vol"), min: 
 function soloSwitch(func, label) {
   const check = h("input", { type: "checkbox", onchange: () => command({ cmd: "func", name: func, value: check.checked }) }), box = h("div.knob.ringed", null, h("div", null, h("label", null, check, label)));
   live.push(() => { check.checked = !!rig.funcs[func]; check.disabled = !!rig.ptt; box.classList.toggle("off", !!rig.ptt); });
+  return box;
+}
+
+/** Preamplifier and attenuator of the radio, one field for each position. Yaesu calls the way without preamplifier IPO. */
+function frontField(name, label, hint) {
+  const all = rig.caps.front?.[name];
+  if (!all) return null;
+  const track = h("div.ampsteps", { role: "group", "aria-label": label }), box = h("div.front", { title: hint, hidden: true }, h("span", null, label), track);
+  let drawn = 0;
+  live.push(() => {
+    // Some radios have only one preamplifier on 2 m and above.
+    const some = name === "PREAMP" && rig.caps.front_vhf && rig.freq >= 144e6 ? all.slice(0, 2) : all, now = rig.front?.[name];
+    if (some.length !== drawn) {
+      drawn = some.length;
+      track.replaceChildren(...some.map(([value, word]) => { const b = h("button", { type: "button", onclick: () => command({ cmd: "front", name, value }) }, word === "ON" ? t("frOn") : word || t("ntOff")); b.value = value; b.classList.toggle("none", !word); return b; }));
+    }
+    box.hidden = now === undefined || now === null;
+    for (const b of track.children) { press(b, Number(b.value) === now); b.disabled = !!rig.ptt; }
+  });
   return box;
 }
 

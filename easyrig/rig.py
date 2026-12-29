@@ -52,6 +52,24 @@ VOICE_STEPS = [300, 400, 600, 850, 1100, 1200, 1500, 1650, 1800, 1950, 2100, 220
 NARROW_STEPS = [50, 100, 150, 200, 250, 300, 350, 400, 450, 500, 600, 800, 1200, 1400, 1700, 2000, 2400,
                 3000, 3200, 3500, 4000]
 
+# In front of the receiver, where the manuals differ from the usual names or from the list in Hamlib.
+PREAMPS = {1032: ("IPO1", "AMP1", "AMP2"), 3081: ("", "INT", "EXT"), 3090: ("", "ON")}  # Yaesu FTDX5000, Icom IC-9700 (EXT: on the mast), IC-905
+ONE_ON_VHF = (1051, 3085, 3070)  # FTX-1, IC-705, IC-7100: from 144 MHz on their preamp is only on or off
+
+
+def front_end(caps, model):
+    """Preamplifier and attenuator: level of Hamlib -> [value, name] of each position. An empty name means off."""
+    found, yaesu = {}, model // 1000 == 1
+    steps = caps.get("preamp") or []
+    if steps and "PREAMP" in caps["set"] and "PREAMP" in caps["get"]:
+        one = len(steps) == 1
+        names = PREAMPS.get(model) or (("IPO", "AMP") if one else ("IPO", "AMP1", "AMP2", "AMP3")) if yaesu else PREAMPS.get(model) or (("", "ON") if one else ("", "1", "2", "3"))
+        found["PREAMP"] = [list(pair) for pair in zip([0, *steps], names)]
+    steps = caps.get("att") or []
+    if steps and "ATT" in caps["set"] and "ATT" in caps["get"]:
+        found["ATT"] = [[0, ""], *([value, str(value)] for value in steps)]
+    return found
+
 
 def web_caps(caps, model=0):
     """Only what the page shows: a control the radio does not have must not appear."""
@@ -73,7 +91,7 @@ def web_caps(caps, model=0):
     return {
         "modes": caps["modes"], "bands": caps["bands"], "widths": widths,
         "levels": {k: v for k, v in levels.items() if v["max"] > v["min"]},
-        "funcs": funcs,
+        "funcs": funcs, "front": front_end(caps, model), "front_vhf": model in ONE_ON_VHF,
         "smeter": "STRENGTH" in caps["get"],
         "scope": "SPECTRUM" in caps["funcs"],  # sends its spectrum over the same line, see civ.py
         "meters": [m for m in METERS if m in caps["get"]],
@@ -98,6 +116,7 @@ class SimLink:
         self.data = {self.a: [freq, mode, self._width(mode)], self.b: [freq + 20000, mode, self._width(mode)]}
         start = {"MICGAIN": 0.45, "COMP": 0.35, "RF": 1.0, "RFPOWER": 0.8, "IF": 0, "NOTCHF": 1000, "CWPITCH": 600, "NR": 0.533, "NB": 5}
         self.level = {k: max(v["min"], min(v["max"], start[k])) for k, v in caps["levels"].items()}
+        self.level.update({k: 0 for k in caps["front"]})
         self.func = {f: int(f == "COMP") for f in caps["funcs"]}
         self.s, self.ptt, self.voice, self.rear, self.rear_ssb = -15.0, False, lambda: 0.0, 10, 50  # rear: RPORT GAIN
 
@@ -174,6 +193,7 @@ class Rig(Device):
     def __init__(self, config, sim=False):
         self.caps, self._missing, self._dirty, self._moved = None, set(), False, 0.0
         self.keyed = False  # EasyRIG itself transmits
+        self._refused = {}  # preamplifier or attenuator: when to ask for it again
         self._off = self._called = False  # simulated radio is off; EasyRIG has switched it on and waits for it
         self._hope = 0.0  # until then it may still be starting
         self._turning, self._work, self._seen = "", None, None  # "on" or "off" while it is being switched; the radio that has answered
@@ -195,7 +215,7 @@ class Rig(Device):
         name = (conf["maker"] + " " + conf["name"]).strip() if conf["model"] or not self.sim else "Yaesu FTDX10"
         self.state = {"status": status, "error": error, "sim": self.sim, "name": name, "caps": None,
                       "freq": 0, "band": "", "mode": "", "width": 0, "vfo": "A", "other": None, "split": False, "tx": "A", "rx": "", "ptt": False,
-                      "s": None, "meters": {}, "levels": {}, "funcs": {}, "watts": None, "watts_top": None, "rear": None, "rear_ssb": None,
+                      "s": None, "meters": {}, "levels": {}, "funcs": {}, "front": {}, "watts": None, "watts_top": None, "rear": None, "rear_ssb": None,
                       "power": self._power()}
         self._power_of = None
         self._note()
@@ -311,7 +331,7 @@ class Rig(Device):
             raise NoDevice("off")
         if self.sim:
             raw = hamlib.sim_radio(conf["model"] or FTDX10)["caps"]
-            self._link = SimLink(web_caps(raw, conf["model"]))
+            self._link = SimLink(web_caps(raw, conf["model"] or FTDX10))
         else:
             raw = await hamlib.model_caps(conf["model"])
             if not raw["modes"]:
@@ -325,7 +345,8 @@ class Rig(Device):
                     raise NoDevice("busy" if getattr(err, "errno", 0) == errno.EBUSY else "cable")
                 conf = {**conf, "port": self.scope.port}
             await self._launch("rigctld", conf, *(["-c", conf["civ"]] if conf["civ"] else []))
-        self.caps, self._missing, self._watched = web_caps(raw, conf["model"]), set(), None
+        self.caps, self._missing, self._watched = web_caps(raw, conf["model"] or FTDX10), set(), None
+        self._refused = {}
 
     # -- reading ----------------------------------------------------------
 
@@ -581,7 +602,7 @@ class Rig(Device):
             self.scope = None
 
     async def _poll(self):
-        slow = [("level", n) for n in self.caps["levels"]] + [("func", n) for n in self.caps["funcs"]]
+        slow = [("level", n) for n in self.caps["levels"]] + [("func", n) for n in self.caps["funcs"]] + [("front", n) for n in self.caps["front"]]
         turn = 0
         await self._recover()
         freq = await self._link.ask("get_freq")  # an error here means: no contact with the radio
@@ -705,7 +726,19 @@ class Rig(Device):
             return -1
         return min(steps, key=lambda w: abs(w - (self.state["width"] if self.state["mode"] in SSB and self.state["width"] else SSB_WIDTH)))
 
+    async def _read_front(self, name, now=False):
+        if not now and time.monotonic() < self._refused.get(name, 0):
+            return
+        value = await self._get("get_level " + name)
+        if value is None:  # perhaps only on this band; Hamlib takes long to find that out, so do not ask all the time
+            self._refused[name] = time.monotonic() + 30
+        value = None if value is None else int(float(value))
+        if self.state["front"].get(name) != value:
+            self._put("front", {**self.state["front"], name: value})
+
     async def _read_slow(self, kind, name):
+        if kind == "front":
+            return await self._read_front(name)
         own = kind == "func" and self._own_func(name)
         if own:
             if name == "MICEQ" and self.state["mode"] not in ("USB", "LSB", "AM", "AMN", "FM", "FMN"):
@@ -784,7 +817,7 @@ class Rig(Device):
             return "offline"
         if self.state["ptt"] and not (self.keyed and msg["cmd"] == "level" and msg.get("name") in ("MICGAIN", "COMP", "RFPOWER")) and not (self.keyed and msg["cmd"] == "rear") and not (self.keyed and msg["cmd"] == "func" and msg.get("name") == "MICEQ"):
             return "transmitting"
-        if self.locked() and msg["cmd"] not in ("level", "func", "notch"):
+        if self.locked() and msg["cmd"] not in ("level", "func", "notch", "front"):
             return "tx_lent"
         try:
             return await self._do(msg) or ""
@@ -844,6 +877,16 @@ class Rig(Device):
                 value = min(value, max(limits["min"], limits["max"] * self.max_power()))
             await ask("set_level %s %s" % (name, int(round(value)) if name in WHOLE else "%.3f" % value))
             self._put("levels", {**self.state["levels"], name: int(round(value)) if name in WHOLE else round(value, 3)})
+        elif kind == "front":
+            name, value = msg["name"], int(msg["value"])
+            if value not in [v for v, _ in caps["front"][name]]:
+                return "invalid"
+            try:
+                await ask("set_level %s %d" % (name, value))
+            finally:
+                # Some Icoms switch the other one off, and a radio may not take every position on every band.
+                for each in caps["front"]:
+                    await self._read_front(each, True)
         elif kind == "rear":
             name, items = ("rear_ssb", SSB_REAR) if msg.get("for") == "ssb" else ("rear", DATA_AUDIO)
             if self.state[name] is None:

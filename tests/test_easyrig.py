@@ -808,6 +808,8 @@ Simple mixer control 'Mic',0
 
     async def test_hound(self):
         """Working a Fox: call above 1000 Hz, the report on his frequency, nothing after his RR73."""
+        if (time.time() + 3) % 15 < 5:
+            await asyncio.sleep(5)  # at the start of a period the station would transmit by itself as well
         air = Air()
         one = await self.station(air, "OE4JHW", "JN87", True)
         s, sent = one.state, []
@@ -4511,6 +4513,40 @@ class DeviceTest(unittest.IsolatedAsyncioTestCase):
             self.config.save()
             self.assertEqual(Config(self.config.dir)["rotor"]["stop"], kept)
 
+    def test_front_end_of_the_makers(self):
+        radios = {r["id"]: r["caps"] for r in hamlib.devices()["radios"]}
+        names = lambda model, what: [name for _, name in rig.web_caps(radios[model], model)["front"].get(what, [])]
+        for model, amp, att in ((1042, ["IPO", "AMP1", "AMP2"], ["", "6", "12", "18"]), (1036, ["IPO", "AMP"], ["", "12"]), (1032, ["IPO1", "AMP1", "AMP2"], ["", "6", "12", "18"]),
+                                (3073, ["", "1", "2"], ["", "20"]), (3081, ["", "INT", "EXT"], ["", "10"]), (3090, ["", "ON"], ["", "20"]), (2037, ["", "ON"], ["", "12"]),
+                                (2041, [], ["", "6", "12", "18"]), (1041, [], [])):
+            self.assertEqual((names(model, "PREAMP"), names(model, "ATT")), (amp, att), model)
+        for model, caps in radios.items():
+            for what, places in rig.web_caps(caps, model)["front"].items():
+                self.assertEqual(len(places), len(caps["preamp" if what == "PREAMP" else "att"]) + 1 if model != 3090 else 2, (model, what))
+
+    async def test_switching_the_front_end(self):
+        self.config["rig"].update({"model": 3073, "maker": "Icom", "name": "IC-7300"})
+        radio = rig.Rig(self.config, True)
+        await radio._connect()
+        task = asyncio.ensure_future(radio._poll())
+        await self.until(lambda: radio.state["status"] == "online")
+        self.assertEqual(radio.state["front"], {"PREAMP": 0, "ATT": 0})
+        self.assertEqual(await radio.command({"cmd": "front", "name": "ATT", "value": 20}), "")
+        real = radio._link.ask
+
+        async def either_or(command, timeout=0):  # like the real one: the preamplifier switches the attenuator off
+            if command.startswith("set_level PREAMP"):
+                radio._link.level["ATT"] = 0
+            return await real(command, timeout)
+        radio._link.ask = either_or
+        self.assertEqual(await radio.command({"cmd": "front", "name": "PREAMP", "value": 2}), "")
+        self.assertEqual(radio.state["front"], {"PREAMP": 2, "ATT": 0})
+        for bad in ({"name": "ATT", "value": 6}, {"name": "RFPOWER", "value": 0}, {"name": "ATT"}, {"value": 0}):
+            self.assertEqual(await radio.command({"cmd": "front", **bad}), "invalid")
+        radio._link.level["PREAMP"] = 1  # switched at the radio
+        await self.until(lambda: radio.state["front"]["PREAMP"] == 1)
+        await end(task)
+
     async def test_every_model_in_the_simulation(self):
         for entry in hamlib.devices()["radios"]:
             self.config["rig"] = {**self.config["rig"], "model": entry["id"], "maker": entry["maker"], "name": entry["name"]}
@@ -6088,6 +6124,30 @@ class HamlibTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(ours.scope)
         self.assertFalse(os.path.exists(port))
 
+    async def test_radio_that_refuses_its_preamplifier(self):
+        """As on a band without one: nothing is shown, and the radio is still read often enough."""
+        folder, fake = tempfile.mkdtemp(), FakeRadio()
+        self.addCleanup(shutil.rmtree, folder, True)
+        del fake.values["PA0"], fake.values["RA0"]
+        config = Config(folder)
+        config["rig"] = {**config["rig"], "model": 1042, "maker": "Yaesu", "name": "FTDX10", "port": fake.port, "baud": 38400}
+        radio = rig.Rig(config)
+        radio.start()
+        try:
+            for _ in range(300):
+                await asyncio.sleep(0.1)
+                if radio.state["status"] == "online":
+                    break
+            await asyncio.sleep(3)
+            self.assertEqual([v for v in radio.state["front"].values() if v is not None], [])
+            for code, seen in (("2", True), ("0", False), ("2", True)):
+                fake.values["TX"] = code
+                await asyncio.sleep(2)
+                self.assertEqual(radio.state["ptt"], seen)
+        finally:
+            await radio.stop()
+            fake.close()
+
     async def test_ftdx10(self):
         """Hamlib's own FTDX10 driver, talking to a radio that only exists in software."""
         folder, fake = tempfile.mkdtemp(), FakeRadio()
@@ -6129,6 +6189,11 @@ class HamlibTest(unittest.IsolatedAsyncioTestCase):
             for on, code in ((True, "2"), (False, "1")):
                 self.assertEqual(await radio.command({"cmd": "func", "name": "MICEQ", "value": on}), "")
                 self.assertEqual((fake.values["PR1"], radio.state["funcs"]["MICEQ"]), (code, on))
+            self.assertEqual(radio.state["front"], {"PREAMP": 0, "ATT": 0})
+            for name, key, places in (("PREAMP", "PA0", (10, 20, 0)), ("ATT", "RA0", (6, 12, 18, 0))):
+                for value in places:
+                    self.assertEqual(await radio.command({"cmd": "front", "name": name, "value": value}), "")
+                    self.assertEqual((int(fake.values[key]), radio.state["front"][name]), ((places.index(value) + 1) % len(places), value))
             for value in ("auto", "manual", "auto", "off", "manual", "off"):
                 self.assertEqual(await radio.command({"cmd": "notch", "value": value}), "")
                 self.assertEqual((int(fake.values["BC0"]), int(fake.values["BP00"])), (value == "auto", value == "manual"), value)
