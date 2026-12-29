@@ -4441,6 +4441,55 @@ class DeviceTest(unittest.IsolatedAsyncioTestCase):
         sim.then -= 5
         self.assertGreater(float((await sim.ask("get_pos"))["Azimuth"]), 340)  # through north, not through south
 
+    async def test_rotator_uses_its_overlap(self):
+        conf = self.config["rotor"]
+        conf.update({"enabled": True, "model": 603, "maker": "Yaesu", "name": "GS-232B"})
+        self.assertEqual((conf["stop"], conf["overlap"]), (0, 0))
+
+        class Link:
+            def __init__(self):
+                self.told = []
+
+            async def ask(self, command, timeout=0):
+                self.told.append(command.split()[1])
+                return {}
+        for overlap, offset, high, raw, want, told in (
+                (0, 0, 450, 350, 20, "20.0"), (45, 0, 450, 350, 20, "380.0"), (45, 0, 450, 350, 0, "360.0"), (45, 0, 450, 350, 60, "60.0"),
+                (45, 0, 450, 100, 20, "20.0"), (45, 0, 450, 380, 30, "390.0"), (45, 0, 450, 380, 340, "340.0"), (45, 0, 360, 350, 20, "20.0"),
+                (45, 10, 450, 350, 20, "10.0")):
+            conf.update({"overlap": overlap, "offset": offset})
+            turner = rotor.Rotor(self.config, False, self.changed)
+            turner._reset("online")
+            turner._link, turner._low, turner._high, turner._raw = Link(), -180.0, float(high), float(raw)
+            self.assertEqual(await turner.command({"cmd": "turn", "value": want}), "")
+            self.assertEqual((turner._link.told, turner.state["target"]), ([told], want), (overlap, offset, high, raw, want))
+        sim = rotor.SimRotor(0, 45)
+        await sim.ask("set_pos 380 0")
+        sim.then -= 60
+        self.assertEqual(float((await sim.ask("get_pos"))["Azimuth"]), 380)
+
+    def test_wind_is_nobody_at_the_control_box(self):
+        def last(angles, own=lambda i: False):
+            hand, before, still, seen = rotor.ByHand(), None, -9.0, []
+            for i, az in enumerate(angles):  # every 0.4 seconds, like the polling
+                if before is None or rotor.apart(az, before) >= 0.5:
+                    still, before = i * 0.4 if before is not None else -9.0, az
+                seen.append(hand.check(az % 360, i * 0.4 - still < 2, own(i), i * 0.4))
+            return seen
+        self.assertFalse(any(last([(0, 2, 4, 1, -3, -4, -1)[i % 7] for i in range(300)])))  # swaying around north
+        self.assertFalse(any(last([100] * 10 + [103, 109, 110, 104] + [100] * 30)))  # a gust
+        turning = last([100] * 10 + [100 + 2.4 * i for i in range(30)] + [170] * 10)
+        self.assertFalse(any(turning[:18]))
+        self.assertTrue(all(turning[22:40]))
+        self.assertFalse(turning[-1])
+        self.assertFalse(any(last([100 + 2.4 * i for i in range(30)] + [172] * 10, lambda i: i < 30)))  # turned by EasyRIG
+
+    def test_end_stop_of_older_settings(self):
+        for enabled, model, kept in ((False, 0, 0), (True, 603, 180), (False, 603, 180)):
+            self.config["rotor"].update({"enabled": enabled, "model": model, "stop": 180})
+            self.config.save()
+            self.assertEqual(Config(self.config.dir)["rotor"]["stop"], kept)
+
     async def test_every_model_in_the_simulation(self):
         for entry in hamlib.devices()["radios"]:
             self.config["rig"] = {**self.config["rig"], "model": entry["id"], "maker": entry["maker"], "name": entry["name"]}
@@ -4457,6 +4506,7 @@ class DeviceTest(unittest.IsolatedAsyncioTestCase):
         good = rotor.check_settings({"enabled": True, "model": 601, "port": "/dev/ttyUSB1", "stop": "180", "beam": 60}, rotors, False)
         self.assertEqual((good["name"], good["stop"]), ("GS-232A", 180))
         self.assertIsNone(good["park"])
+        self.assertEqual((good["overlap"], rotor.check_settings({"enabled": True, "model": 601, "port": "/dev/ttyUSB1", "beam": 60, "overlap": "45"}, rotors, False)["overlap"]), (0, 45))
         for park, kept in (("", None), ("0", 0), ("90", 90), (360, 0)):
             self.assertEqual(rotor.check_settings({"enabled": True, "model": 601, "port": "/dev/ttyUSB1", "beam": 60, "park": park}, rotors, False)["park"], kept)
         with self.assertRaises(ValueError):

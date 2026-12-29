@@ -330,15 +330,27 @@ td:first-child { white-space: nowrap; }
   .guide li:not(.now) button span { display: none; }
   .gstep { padding: 16px; }
 }
-.dial { display: block; width: min(100%, 190px); margin: 0 auto; cursor: crosshair; }
-.ring { fill: var(--ground); stroke: var(--field-line); stroke-width: 1.5; }
-.mark { stroke: var(--field-line); stroke-width: 1.5; }
-.letter { fill: var(--quiet); font-size: 13px; }
-.lobe { fill: var(--accent); opacity: .22; }
-.needle { stroke: var(--accent); stroke-width: 5; stroke-linecap: round; }
-.tail { stroke: var(--field-line); stroke-width: 4; stroke-linecap: round; }
-.aim { stroke: var(--blue); stroke-width: 2.5; stroke-dasharray: 5 5; }
-.end { stroke: var(--bad); stroke-width: 4; }
+/* The dial reaches up between the name and the degrees, and down between speed and park: larger, but the panel stays as high as it was. */
+.turner { position: relative; }
+.dial { display: block; width: min(100%, 286px); aspect-ratio: 1; margin: -50px auto 0; cursor: crosshair; }
+.turner.plain > .dial { width: min(100%, 278px); }
+.chart { fill: var(--ground); stroke: var(--field-line); stroke-width: .8; }
+.lands { fill: #5b7366; stroke: #5b7366; stroke-width: .3; stroke-linejoin: round; pointer-events: none; }
+.half { fill: none; stroke: var(--quiet); stroke-width: .5; stroke-dasharray: 1.5 2.5; opacity: .5; }
+.over { fill: none; stroke: var(--accent); stroke-width: 3; opacity: .55; }
+.over.now { opacity: 1; }
+.degrees { fill: var(--quiet); font-size: 7.5px; }
+.byhand { position: absolute; left: 50%; top: 150px; transform: translateX(-50%); padding: 2px 10px; border-radius: 10px; background: var(--panel); color: var(--text); font-size: 12px; white-space: nowrap; pointer-events: none; }
+.byhand:empty { display: none; }
+.ring { fill: var(--panel); stroke: var(--field-line); stroke-width: 1; }
+.mark { stroke: var(--field-line); stroke-width: .8; }
+.mark.long { stroke: var(--quiet); stroke-width: 1.2; }
+.letter { fill: var(--text); font-size: 10px; font-weight: 700; }
+.lobe { fill: var(--accent); opacity: .24; }
+.needle { stroke: var(--accent); stroke-width: 3; stroke-linecap: round; }
+.tail { stroke: var(--quiet); stroke-width: 2.5; stroke-linecap: round; }
+.aim { stroke: var(--blue); stroke-width: 1.8; stroke-dasharray: 4 4; }
+.end { stroke: var(--bad); stroke-width: 3; }
 .hub { fill: var(--text); }
 .aw { display: grid; grid-template-columns: 218px minmax(0, 1fr); gap: 16px; align-items: start; }
 .awlist { padding: 10px; }
@@ -385,14 +397,17 @@ dialog.panel.lgfiles { width: min(680px, calc(100vw - 24px)); }
 .lgtime label { flex: 1 1 150px; }
 .lgfiles section { border-top: 1px solid var(--line); padding-top: 14px; }
 .pager[hidden] { display: none; }
-.parkrow { min-height: 28px; flex-wrap: nowrap; }
-.parkrow .mini > div:first-child { order: 1; }
+.parkrow { min-height: 28px; flex-wrap: nowrap; align-items: end; margin-top: -70px; pointer-events: none; }
+.parkrow > * { pointer-events: auto; }
+.parkrow .park { margin-left: auto; }
+.parkrow .mini { flex-direction: column-reverse; align-items: start; gap: 0; font-size: 12px; line-height: 16px; }
+.turner.plain .parkrow { margin-top: -38px; }
 .sorts { display: inline-flex; align-items: center; gap: 5px; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .sorts:hover, th[aria-sort] .sorts { color: var(--text); }
 .sorts i { min-width: 12px; font-size: 10px; font-style: normal; color: var(--accent); }
 .rothead { flex-wrap: nowrap; min-height: 34px; }
-.rothead > .row { gap: 4px 12px; }
-.turning { font-size: 14px; }
+.rotat { position: relative; }
+.turning { position: absolute; right: 0; top: 36px; font-size: 13px; line-height: 16px; white-space: nowrap; }
 .b.sign { width: 46px; padding: 0; display: inline-grid; place-items: center; }
 .park { display: block; flex: none; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 5px; background: none; line-height: 0; cursor: pointer; }
 .park:hover { filter: brightness(1.2); }
@@ -667,10 +682,18 @@ main.compact { gap: 10px; }
   .compact + aside .b { min-height: 32px; }
   .compact + aside .i { height: 32px; }
   .compact + aside .clock strong { font-size: 22px; }
-  .compact + aside .turner { display: grid; grid-template-columns: 150px 1fr; gap: 6px 14px; align-items: center; }
-  .compact + aside .turner > :not(.dial, .places) { grid-column: 1 / -1; }
-  .compact + aside .turner > .dial { width: 150px; }
+  .compact + aside .turner { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 6px 14px; align-items: center; }
+  .compact + aside .turner > .go { grid-column: 1 / -1; }
+  .compact + aside .turner > .dial { grid-row: 1 / 3; width: 200px; margin: 0; }
+  .compact + aside .turner > .byhand { left: 100px; top: 110px; font-size: 11px; }
+  .compact + aside .turner > .parkrow { grid-row: 2; grid-column: 2; margin: 0; }
+  .compact + aside .parkrow .mini { flex-direction: row-reverse; align-items: center; gap: 5px; }
+  .compact + aside .rotat { display: flex; flex-direction: row-reverse; align-items: baseline; gap: 10px; }
+  .compact + aside .turning { position: static; }
+  .compact + aside .letter { font-size: 12px; }
+  .compact + aside .degrees { font-size: 9.5px; }
   .compact + aside .turner > .places { grid-template-columns: 1fr 1fr; grid-row: 1; grid-column: 2; }
+  .compact + aside .turner > .places .b { padding: 0 2px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .compact + aside .knob input { height: 20px; }
   .compact + aside .knob .track { height: 8px; min-height: 0; }
   .compact + aside .panel > p.hint { display: none; }
@@ -943,6 +966,7 @@ html.light {
 .light .dx tbody tr.fresh { animation-name: fresh-light; }
 .light .sea { fill: #cfe2ef; }
 .light .land-area { fill: #f3f1e6; }
+.light .lands { fill: #a3bbaa; stroke: #a3bbaa; }
 .light .borders { stroke: #a3b0b5; }
 .light .night { fill: #17324d; fill-opacity: .13; }
 .light .home { stroke: #15191d; }

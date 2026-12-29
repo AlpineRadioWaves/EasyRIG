@@ -6,6 +6,7 @@ import { Spectrum } from "/static/spectrum.js";
 import { webcamPage, webcamCard } from "/static/webcam.js";
 import { Microphone } from "/static/mic.js";
 import { worldMap, wheelKey, mapX, mapY } from "/static/map.js";
+import { landAround } from "/static/azimuth.js";
 import { cwPage } from "/static/cw.js";
 import { guidePage } from "/static/guide.js";
 import { rttyPage } from "/static/rtty.js";
@@ -1693,19 +1694,23 @@ function targets(home) {
 }
 
 function rotorPanel() {
-  const at = h("span.big"), info = h("span.quiet.turning", { role: "status" }), body = h("div.stack.close.turner"), off = h("p"), home = coordinates(me.station.locator || "");
+  const at = h("span.big"), info = h("span.quiet.turning", { role: "status" }), byHand = h("span.byhand", { role: "status" }), body = h("div.stack.close.turner"), off = h("p"), home = coordinates(me.station.locator || "");
   const where = (deg, radius) => [100 + radius * Math.sin(deg * Math.PI / 180), 100 - radius * Math.cos(deg * Math.PI / 180)].map((x) => x.toFixed(1));
   const line = (deg, from, to, attrs) => { const [x1, y1] = where(deg, from), [x2, y2] = where(deg, to); return g("line", { x1, y1, x2, y2, ...attrs }); };
+  const MAP = 78, arc = (from, to, r) => { const [x1, y1] = where(from, r), [x2, y2] = where(to, r); return `M${x1} ${y1}A${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${x2} ${y2}`; };
   const lobes = g("g", {}), needle = g("g", {}), aim = g("g", {}), stop = g("g", {});
-  const letters = [["cN", 0], ["cE", 90], ["cS", 180], ["cW", 270]].map(([key, deg]) => { const [x, y] = where(deg, 90); return g("text", { x, y, "text-anchor": "middle", "dominant-baseline": "central", class: "letter" }, t(key)); });
-  const dial = g("svg", { viewBox: "0 0 200 200", class: "dial", role: "img", "aria-label": "Rotor" }, g("title", {}, t("rotN")), g("circle", { cx: 100, cy: 100, r: 76, class: "ring" }),
-    ...Array.from({ length: 12 }, (_, i) => line(i * 30, i % 3 ? 71 : 67, 76, { class: "mark" })), stop, lobes, aim, needle, g("circle", { cx: 100, cy: 100, r: 4, class: "hub" }), ...letters);
-  const lobe = (deg, faint) => { const half = rotor.beam / 2, [x1, y1] = where(deg - half, 74), [x2, y2] = where(deg + half, 74); return g("path", { d: `M100 100L${x1} ${y1}A74 74 0 ${rotor.beam > 180 ? 1 : 0} 1 ${x2} ${y2}Z`, class: faint ? "lobe faint" : "lobe" }); };
+  const letters = [["cN", 0], ["cE", 90], ["cS", 180], ["cW", 270]].map(([key, deg]) => { const [x, y] = where(deg, 84.5); return g("text", { x, y, "text-anchor": "middle", "dominant-baseline": "central", class: "letter" }, t(key)); });
+  const dial = g("svg", { viewBox: "0 0 200 200", class: "dial", role: "img", "aria-label": "Rotor" }, g("title", {}, t("rotN")), g("circle", { cx: 100, cy: 100, r: 98, class: "ring" }), g("circle", { cx: 100, cy: 100, r: MAP, class: "chart" }),
+    // The world around the station; the thin circle is half the way to the other side.
+    ...(home ? [g("g", { class: "lands", "aria-hidden": "true" }, ...landAround(home, 100, MAP).map((d) => g("path", { d, "fill-rule": "evenodd" }))), g("circle", { cx: 100, cy: 100, r: MAP / 2, class: "half" })] : []),
+    ...Array.from({ length: 72 }, (_, i) => line(i * 5, i % 6 ? (i % 2 ? 95 : 93) : 91, 98, { class: i % 6 ? "mark" : "mark long" })),
+    ...Array.from({ length: 12 }, (_, i) => i * 30).filter((deg) => deg % 90).map((deg) => { const [x, y] = where(deg, 84.5); return g("text", { x, y, "text-anchor": "middle", "dominant-baseline": "central", class: "degrees" }, String(deg)); }), stop, lobes, aim, needle, g("circle", { cx: 100, cy: 100, r: 3, class: "hub" }), ...letters);
+  const lobe = (deg, faint) => { const half = rotor.beam / 2, [x1, y1] = where(deg - half, MAP), [x2, y2] = where(deg + half, MAP); return g("path", { d: `M100 100L${x1} ${y1}A${MAP} ${MAP} 0 ${rotor.beam > 180 ? 1 : 0} 1 ${x2} ${y2}Z`, class: faint ? "lobe faint" : "lobe" }); };
   const input = h("input.i", { type: "text", autocomplete: "off", autocapitalize: "characters", maxlength: 8 });
   const turn = (deg) => command({ dev: "rotor", cmd: "turn", value: deg });
   dial.addEventListener("click", (e) => {
     const box = dial.getBoundingClientRect(), x = e.clientX - box.left - box.width / 2, y = e.clientY - box.top - box.height / 2;
-    if (Math.hypot(x, y) < box.width * 0.06) return; // the middle has no direction
+    if (Math.hypot(x, y) < box.width * 0.04 || Math.hypot(x, y) > box.width / 2) return; // the middle has no direction, the corners belong to others
     const deg = (Math.round(Math.atan2(x, -y) * 180 / Math.PI) + 360) % 360;
     input.value = "";
     turn(deg);
@@ -1724,7 +1729,7 @@ function rotorPanel() {
   const slowest = () => rotor.speeds?.[0] ?? 1;
   const speed = knob({ name: "rotspeed", look: "mini", label: t("rotSpeed"), min: 0, max: () => rotor.speeds?.[1] ?? 4, step: 1, usable: () => rotor.status === "online" && !!rotor.speeds, text: (v) => (v < slowest() ? "–" : String(v)),
     read: () => rotor.speed ?? slowest() - 1, write: (value) => ({ dev: "rotor", cmd: "speed", value: Math.max(slowest(), Math.round(value)) }) });
-  body.append(dial, h("div.row.apart.parkrow", null, speed, park),
+  body.append(dial, byHand, h("div.row.apart.parkrow", null, speed, park),
     h("div.places", null, targets(home).map(({ name, heading }) => h("button.b", { type: "button", title: heading + "°", onclick: () => turn(heading) }, name))),
     h("form.go", { onsubmit: (e) => { e.preventDefault(); go(); } }, field(t("degLoc"), input),
       h("button.b.sign", { type: "submit", title: t("turn"), "aria-label": t("turn") }, icon(g("path", { d: "M20 12a8 8 0 1 1-2.6-5.9" }), g("path", { d: "M20.5 2.5v4.6h-4.6" }))),
@@ -1733,24 +1738,27 @@ function rotorPanel() {
   live.push(() => {
     const online = rotor.status === "online";
     speed.hidden = !rotor.speeds;
+    body.classList.toggle("plain", !rotor.speeds);
     speed.slider.min = slowest() - 1;
     park.hidden = !online || typeof rotor.park !== "number";
     park.title = `${t("rotPark")}: ${rotor.park}°`;
     body.hidden = !online;
     off.hidden = online;
-    if (!online) { off.textContent = reasonOf(rotor); at.textContent = info.textContent = ""; return; }
+    if (!online) { off.textContent = reasonOf(rotor); at.textContent = info.textContent = byHand.textContent = ""; return; }
     at.textContent = rotor.az + "°";
-    info.textContent = rotor.target !== null ? `${t("rotNow")} ${rotor.target}°` : rotor.moving ? t("rotMan") : "";
+    const to = rotor.target === null ? "" : `\u2192 ${rotor.target}°`;
+    if (info.textContent !== to) { info.textContent = to; info.title = to && `${t("rotNow")} ${rotor.target}°`; }
+    byHand.textContent = to || !rotor.hand ? "" : t("rotMan");
     // The UltraBeam can turn its direction round or radiate both ways, so the lobe is not always where the boom points.
-    const beam = antenna.status === "online" ? antenna.dir : 0, key = [rotor.az, rotor.target, rotor.stop, rotor.beam, beam].join();
+    const beam = antenna.status === "online" ? antenna.dir : 0, key = [rotor.az, rotor.target, rotor.stop, rotor.overlap, rotor.over, rotor.beam, beam].join();
     if (key === drawn) return;
     drawn = key;
     lobes.replaceChildren(...(beam === 2 ? [lobe(rotor.az), lobe(rotor.az + 180)] : [lobe(rotor.az + (beam === 1 ? 180 : 0))]));
-    needle.replaceChildren(line(rotor.az, 0, 66, { class: "needle" }), line(rotor.az + 180, 0, 26, { class: "tail" }));
-    aim.replaceChildren(...(rotor.target === null ? [] : [line(rotor.target, 0, 74, { class: "aim" })]));
-    stop.replaceChildren(line(rotor.stop, 70, 82, { class: "end" }));
+    needle.replaceChildren(line(rotor.az, 0, MAP, { class: "needle" }), line(rotor.az + 180, 0, 20, { class: "tail" }));
+    aim.replaceChildren(...(rotor.target === null ? [] : [line(rotor.target, 0, 98, { class: "aim" })]));
+    stop.replaceChildren(...(rotor.overlap ? [g("path", { d: arc(rotor.stop, rotor.stop + rotor.overlap, 96.5), class: rotor.over ? "over now" : "over" })] : []), line(rotor.stop, 89, 100, { class: "end" }));
   });
-  return h("section.panel.tight", { "aria-label": "Rotor" }, h("div.row.apart.rothead", null, h("div.row", null, h("h2", null, "Rotor"), info), at), off, body, panelNote("rotor"));
+  return h("section.panel.tight", { "aria-label": "Rotor" }, h("div.row.apart.rothead", null, h("h2", null, "Rotor"), h("div.rotat", null, at, info)), off, body, panelNote("rotor"));
 }
 
 function antennaPanel() {
@@ -3140,13 +3148,13 @@ function rotorCard(s) {
   const maker = h("select.i", { onchange: () => fill() }, options(makers.map((m) => [m, m]), now.maker));
   fill(now.id);
   const port = portPicker(s.ports, c.port), baud = h("select.i", null, options([[0, t("auto")], ...[600, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 460800].map((b) => [b, b])], c.baud));
-  const stop = number(c.stop, 0, 359), offset = number(c.offset, -180, 180), beam = number(c.beam, 10, 180), park = number(c.park ?? "", 0, 360);
+  const stop = number(c.stop, 0, 359), overlap = number(c.overlap, 0, 180), offset = number(c.offset, -180, 180), beam = number(c.beam, 10, 180), park = number(c.park ?? "", 0, 360);
   const search = searcher("rotor", () => ({ model: Number(model.value) }), port, (f) => { baud.value = f.baud; return `${f.baud} Baud, ${f.az}°`; }, () => box.save());
   const rest = h("div.stack.close", { hidden: !c.enabled }, h("p", null, `${s.rotors.length} ${t("models")}`), h("div.fields", null, field(t("maker"), maker), field(t("proto"), model)), search,
     h("div.fields", null, port.box, field(t("baud"), baud)), h("p", null, t("rotNet")), me.sim && h("p", null, `${t("rotSim")} ${t("simP")}`),
-    h("div.fields", null, field(t("stopAt") + " (°)", stop), field(t("offs") + " (°)", offset), field(t("beam") + " (°)", beam), field(t("rotPark") + " (°)", park)), h("p", null, t("rotStopN")), h("p", null, t("rotParkN")));
+    h("div.fields", null, field(t("stopAt") + " (°)", stop), field(t("rotOver") + " (°)", overlap), field(t("offs") + " (°)", offset), field(t("beam") + " (°)", beam), field(t("rotPark") + " (°)", park)), h("p", null, t("rotStopN")), h("p", null, t("rotParkN")));
   const box = card("Rotor", t("saveCon"), async () => {
-    s.rotor = await api("PUT", "rotor", { enabled: on.checked, model: Number(model.value), port: port.value(), baud: Number(baud.value), stop: stop.value, offset: offset.value, beam: beam.value, park: park.value });
+    s.rotor = await api("PUT", "rotor", { enabled: on.checked, model: Number(model.value), port: port.value(), baud: Number(baud.value), stop: stop.value, overlap: overlap.value, offset: offset.value, beam: beam.value, park: park.value });
   }, h("p.again", null, t("showN")), h("label.row.ask", null, on, t("hasRotor")), rest, stateLine(rotor, () => rotor.name));
   return box;
 }

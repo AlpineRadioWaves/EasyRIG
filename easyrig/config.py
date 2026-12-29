@@ -12,7 +12,7 @@ DEFAULTS = {
     "station": {"call": "", "name": "", "qth": "", "country": "", "locator": "", "altitude": "",
                 "iaru": "", "itu": "", "cq": "", "timezone": "", "units": "km"},
     "rig": {"model": 0, "maker": "", "name": "", "port": "", "baud": 0, "civ": ""},
-    "rotor": {"enabled": False, "model": 0, "maker": "", "name": "", "port": "", "baud": 0, "stop": 180, "offset": 0, "beam": 60, "park": None, "speed": None},
+    "rotor": {"enabled": False, "model": 0, "maker": "", "name": "", "port": "", "baud": 0, "stop": 0, "overlap": 0, "offset": 0, "beam": 60, "park": None, "speed": None},
     "antenna": {"enabled": False, "ctl": "ub", "vert": False, "baud": 0, "port": "", "range": "20", "step": 50, "follow": True, "variant": 0, "offset": 0, "offset_on": False, "retracted": 0},
     "audio": {"device": ""},
     "sdr": {"enabled": False, "device": "", "name": "", "tap": "antenna", "offset": 0, "if_freq": 9000, "flip": False, "gain": -1, "antenna": "",
@@ -73,6 +73,8 @@ class Config:
                     self.data[key] = value
             if "guided" not in stored:  # in use since before there was an assistant
                 self.data["guided"] = bool(stored.get("auth")) or not setup
+        if not self.data["rotor"]["enabled"] and not self.data["rotor"]["model"]:
+            self.data["rotor"]["stop"] = 0  # never set up: older versions had 180 here
         if not self.data["sdr"]["source"]:  # there was only the SDR or nothing
             self.data["sdr"]["source"] = "sdr" if self.data["sdr"]["enabled"] else "audio"
         if self.rescued is not None:

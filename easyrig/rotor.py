@@ -18,10 +18,30 @@ def apart(a, b):
     return abs((a - b + 180) % 360 - 180)
 
 
+class ByHand:
+    """Is somebody turning at the control box? The wind also moves the antenna a little, so it has to stay clearly away from
+    where it stood, and for a while."""
+
+    ANGLE, WAIT = 6, 3.0
+
+    def __init__(self):
+        self._rest = self._since = None
+
+    def check(self, az, moved, own, now):
+        if self._rest is None or own or not moved:
+            self._rest, self._since = az, None
+        elif apart(az, self._rest) < self.ANGLE:
+            self._since = None
+        elif self._since is None:
+            self._since = now
+        return self._since is not None and now - self._since >= self.WAIT
+
+
 class SimRotor:
     """Turns with 6 degrees a second at the highest speed and never through its end stop, like a real one."""
 
-    def __init__(self, stop):
+    def __init__(self, stop, overlap=0):
+        self.overlap = overlap  # so far it can go on after a full turn
         self.stop, self.at, self.to, self.then = stop, turn(315 - stop), None, time.monotonic()
         self.speed = 4
 
@@ -41,9 +61,11 @@ class SimRotor:
         self._move()
         name, *arg = command.split()
         if name == "get_pos":
-            return {"Azimuth": str(turn(self.at + self.stop)), "Elevation": "0"}
+            at = self.at + self.stop
+            return {"Azimuth": str(at if self.stop == 0 else turn(at)), "Elevation": "0"}
         if name == "set_pos":
-            self.to = turn(float(arg[0]) - self.stop)
+            to = float(arg[0]) - self.stop
+            self.to = to if 360 <= to <= 360 + self.overlap else turn(to)
         elif name == "stop":
             self.to = None
         elif name == "dump_caps":
@@ -60,9 +82,9 @@ class Rotor(Device):
 
     def _reset(self, status, error=""):
         conf = self.config["rotor"]
-        self._elevation, self._low, self._high = 0.0, 0.0, 360.0
+        self._elevation, self._low, self._high, self._raw = 0.0, 0.0, 360.0, None
         self.state = {"enabled": conf["enabled"], "status": status, "error": error, "name": (conf["maker"] + " " + conf["name"]).strip(),
-                      "az": None, "target": None, "moving": False, "stop": conf["stop"], "beam": conf["beam"], "park": conf.get("park"),
+                      "az": None, "target": None, "moving": False, "hand": False, "stop": conf["stop"], "overlap": conf["overlap"], "over": False, "beam": conf["beam"], "park": conf.get("park"),
                       "speed": conf.get("speed"), "speeds": None}  # speeds: from and to, None if this controller has no command for it
         self._note()
 
@@ -73,7 +95,8 @@ class Rotor(Device):
     async def _connect(self):
         conf = self.config["rotor"]
         if self.sim:
-            self._link = SimRotor(conf["stop"])
+            self._link = SimRotor(conf["stop"], conf["overlap"])
+            self._high = 360.0 + conf["overlap"]
             await self._speeds()
             return
         known = next((r for r in hamlib.devices()["rotors"] if r["id"] == conf["model"]), None)
@@ -103,13 +126,14 @@ class Rotor(Device):
                 self._put("speeds", None)
 
     async def _poll(self):
-        still, last, failures = 0.0, None, 0
+        still, last, failures, by_hand = 0.0, None, 0, ByHand()
         while True:
             try:
                 got = await self._link.ask("get_pos")
-                az = turn(float(got["Azimuth"]) + self.config["rotor"]["offset"])
+                raw = float(got["Azimuth"])
+                az = turn(raw + self.config["rotor"]["offset"])
                 self._elevation = float(got.get("Elevation") or 0)
-                failures = 0
+                self._raw, failures = raw, 0
             except (RigError, KeyError, ValueError):
                 failures += 1
                 if failures >= 5 or last is None:
@@ -123,13 +147,20 @@ class Rotor(Device):
             else:
                 moved = now - still < 2
             self._put("az", round(az) % 360)
+            self._put("over", self._beyond() > 0 and raw >= 360)
             self._put("status", "online")
             target = self.state["target"]
             # Reached, or it has not moved for a while: turned off, blocked or stopped at the box.
             if target is not None and now - self._asked > 1.5 and (apart(az, target) <= 2 and not moved or now - max(still, self._asked) > 12):
                 self._put("target", None)
             self._put("moving", moved)
+            self._put("hand", by_hand.check(az, moved, self.state["target"] is not None, now))
             await asyncio.sleep(0.4 if moved or self.state["target"] is not None else 1)
+
+    def _beyond(self):
+        """Degrees the rotator can go on after a full turn. Only a controller that counts from its end stop can be told to."""
+        conf = self.config["rotor"]
+        return conf["overlap"] if turn(conf["stop"] - conf["offset"]) == 0 else 0
 
     async def command(self, msg):
         if self.state["status"] != "online" or not self._link:
@@ -146,6 +177,8 @@ class Rotor(Device):
                 # Some controllers count from -180 to 180.
                 if az > self._high and az - 360 >= self._low:
                     az -= 360
+                if self._beyond() and self._raw is not None and az + 360 <= min(self._high, 360 + self._beyond()) and abs(az + 360 - self._raw) < abs(az - self._raw):
+                    az += 360  # a little further through the stop's heading instead of nearly a full turn back
                 if not self._low <= az <= self._high:
                     return "rotor_range"
                 await self._link.ask("set_pos %.1f %.1f" % (az, self._elevation))
@@ -205,6 +238,6 @@ def check_settings(raw, rotors, sim):
     if enabled and not sim and not port:
         raise ValueError("port")
     return {"enabled": enabled, "model": model if known else 0, "maker": known["maker"] if known else "", "name": known["name"] if known else "",
-            "port": port, "baud": whole("baud", 0, 4_000_000), "stop": whole("stop", 0, 359), "offset": whole("offset", -180, 180),
+            "port": port, "baud": whole("baud", 0, 4_000_000), "stop": whole("stop", 0, 359), "overlap": whole("overlap", 0, 180), "offset": whole("offset", -180, 180),
             "beam": whole("beam", 10, 180), "park": None if raw.get("park") in (None, "") else whole("park", 0, 360) % 360,
             "speed": None if raw.get("speed") in (None, "") else whole("speed", 0, 1000)}

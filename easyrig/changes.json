@@ -1,5 +1,119 @@
 [
   {
+    "version": "0.58.0",
+    "date": "2026-12-29",
+    "notes": {
+      "de": [
+        "Rotor: größere Kompassrose mit feiner Grad-Skala und Weltkarte, gesehen vom eigenen Locator; das Panel bleibt gleich hoch",
+        "Rotor: Anschlag steht bei neuen Stationen auf 0° statt 180°",
+        "Rotor: neue Einstellung „Überlappung“; damit dreht EasyRIG über Norden weiter, statt fast eine ganze Runde zurück",
+        "Rotor: „wird am Steuergerät gedreht“ erscheint nicht mehr, wenn nur der Wind die Antenne bewegt"
+      ],
+      "en": [
+        "Rotator: larger compass with a fine degree scale and a map of the world seen from your own locator; the panel keeps its height",
+        "Rotator: the end stop of new stations is 0° instead of 180°",
+        "Rotator: new setting “Overlap”; with it EasyRIG turns on beyond north instead of nearly a full turn back",
+        "Rotator: “turned at the control box” no longer appears when only the wind moves the antenna"
+      ],
+      "fr": [
+        "Rotor : boussole plus grande avec graduation fine et carte du monde vue de votre locator ; le panneau garde sa hauteur",
+        "Rotor : la butée des nouvelles stations est à 0° au lieu de 180°",
+        "Rotor : nouveau réglage « Recouvrement » ; EasyRIG continue au-delà du nord au lieu de revenir presque d’un tour",
+        "Rotor : « tourné depuis le boîtier » n’apparaît plus quand seul le vent fait bouger l’antenne"
+      ],
+      "es": [
+        "Rotor: brújula más grande con escala fina de grados y mapa del mundo visto desde su locator; el panel conserva su altura",
+        "Rotor: el tope de las estaciones nuevas está en 0° en lugar de 180°",
+        "Rotor: nuevo ajuste «Solape»; EasyRIG sigue girando más allá del norte en vez de volver casi una vuelta entera",
+        "Rotor: «girado desde el mando» ya no aparece cuando solo el viento mueve la antena"
+      ],
+      "pt": [
+        "Rotor: bússola maior com escala fina de graus e mapa do mundo visto do seu locator; o painel mantém a altura",
+        "Rotor: o batente das novas estações está em 0° em vez de 180°",
+        "Rotor: nova definição «Sobreposição»; o EasyRIG continua para além do norte em vez de voltar quase uma volta inteira",
+        "Rotor: «rodado na caixa de controlo» já não aparece quando só o vento move a antena"
+      ],
+      "it": [
+        "Rotore: bussola più grande con scala fine dei gradi e mappa del mondo vista dal proprio locator; il pannello resta alto uguale",
+        "Rotore: il fine corsa delle nuove stazioni è a 0° invece di 180°",
+        "Rotore: nuova impostazione «Sovrapposizione»; EasyRIG prosegue oltre il nord invece di tornare indietro quasi di un giro",
+        "Rotore: «ruotato dal controller» non compare più quando è solo il vento a muovere l’antenna"
+      ],
+      "nl": [
+        "Rotor: grotere kompasroos met fijne gradenschaal en wereldkaart gezien vanaf de eigen locator; het paneel blijft even hoog",
+        "Rotor: de aanslag van nieuwe stations staat op 0° in plaats van 180°",
+        "Rotor: nieuwe instelling ‘Overlap’; EasyRIG draait door voorbij het noorden in plaats van bijna een hele slag terug",
+        "Rotor: ‘wordt op het stuurkastje gedraaid’ verschijnt niet meer als alleen de wind de antenne beweegt"
+      ],
+      "da": [
+        "Rotor: større kompas med fin gradskala og verdenskort set fra egen locator; panelet beholder sin højde",
+        "Rotor: endestoppet for nye stationer er 0° i stedet for 180°",
+        "Rotor: ny indstilling »Overlap«; EasyRIG drejer videre forbi nord i stedet for næsten en hel omgang tilbage",
+        "Rotor: »drejes fra styreboksen« vises ikke længere, når kun vinden bevæger antennen"
+      ],
+      "sv": [
+        "Rotor: större kompass med fin gradskala och världskarta sedd från egen lokator; panelen behåller sin höjd",
+        "Rotor: ändstoppet för nya stationer är 0° i stället för 180°",
+        "Rotor: ny inställning ”Överlapp”; EasyRIG vrider vidare förbi norr i stället för nästan ett helt varv tillbaka",
+        "Rotor: ”vrids från styrlådan” visas inte längre när bara vinden rör antennen"
+      ],
+      "nb": [
+        "Rotor: større kompass med fin gradskala og verdenskart sett fra egen locator; panelet beholder høyden",
+        "Rotor: endestoppet for nye stasjoner er 0° i stedet for 180°",
+        "Rotor: ny innstilling «Overlapp»; EasyRIG dreier videre forbi nord i stedet for nesten en hel runde tilbake",
+        "Rotor: «dreies fra styreboksen» vises ikke lenger når bare vinden beveger antennen"
+      ],
+      "cs": [
+        "Rotátor: větší kompas s jemnou stupnicí a mapou světa z pohledu vlastního lokátoru; panel zůstává stejně vysoký",
+        "Rotátor: koncový doraz nových stanic je 0° místo 180°",
+        "Rotátor: nové nastavení „Překrytí“; EasyRIG se otočí dál za sever místo téměř celé otáčky zpět",
+        "Rotátor: „otáčí se z ovládací skříňky“ se už nezobrazí, když anténou pohybuje jen vítr"
+      ],
+      "pl": [
+        "Rotor: większy kompas z dokładną podziałką i mapą świata widzianą z własnego lokatora; panel zachowuje wysokość",
+        "Rotor: ogranicznik nowych stacji to 0° zamiast 180°",
+        "Rotor: nowe ustawienie „Zakładka”; EasyRIG obraca dalej za północ zamiast prawie całego obrotu z powrotem",
+        "Rotor: „obracany ze sterownika” nie pojawia się już, gdy anteną porusza tylko wiatr"
+      ],
+      "hr": [
+        "Rotator: veći kompas s finom ljestvicom i kartom svijeta gledano iz vlastitog lokatora; ploča ostaje jednako visoka",
+        "Rotator: graničnik novih postaja je 0° umjesto 180°",
+        "Rotator: nova postavka „Preklapanje”; EasyRIG okreće dalje preko sjevera umjesto gotovo punog kruga natrag",
+        "Rotator: „okreće se s upravljača” više se ne pojavljuje kad antenu pomiče samo vjetar"
+      ],
+      "hu": [
+        "Forgató: nagyobb iránytű finom fokbeosztással és a saját lokátorból látott világtérképpel; a panel magassága változatlan",
+        "Forgató: új állomásoknál a végállás 180° helyett 0°",
+        "Forgató: új beállítás: „Átfedés”; az EasyRIG északon túl is továbbfordul, nem tesz majdnem teljes kört visszafelé",
+        "Forgató: „a vezérlőről forgatják” már nem jelenik meg, ha csak a szél mozgatja az antennát"
+      ],
+      "ru": [
+        "Поворотное устройство: компас крупнее, с точной шкалой и картой мира, видимой из своего локатора; высота панели прежняя",
+        "Поворотное устройство: упор у новых станций 0° вместо 180°",
+        "Поворотное устройство: новая настройка «Перекрытие»; EasyRIG поворачивает дальше за север вместо почти полного оборота назад",
+        "Поворотное устройство: «поворачивается с пульта» больше не появляется, когда антенну качает только ветер"
+      ],
+      "zh": [
+        "旋转器：罗盘更大，带精细刻度和以本台网格为中心的世界地图；面板高度不变",
+        "旋转器：新电台的限位方向为 0°，不再是 180°",
+        "旋转器：新设置“重叠角度”；EasyRIG 会越过北方继续转动，而不是几乎倒转一整圈",
+        "旋转器：仅因风吹动天线时，不再显示“正在由控制器手动转动”"
+      ],
+      "ja": [
+        "ローテーター：コンパスを拡大し、細かい角度目盛りと自局ロケーターを中心とする世界地図を追加（パネルの高さは同じ）",
+        "ローテーター：新しい局のストッパー位置は 180° ではなく 0°",
+        "ローテーター：新しい設定「オーバーラップ」。ほぼ一周戻る代わりに北を越えて回ります",
+        "ローテーター：風でアンテナがわずかに動いただけでは「コントローラーで操作中」と表示されなくなりました"
+      ],
+      "ko": [
+        "로테이터: 세밀한 각도 눈금과 내 로케이터에서 본 세계 지도가 있는 더 큰 나침반, 패널 높이는 그대로",
+        "로테이터: 새 무선국의 정지점은 180° 대신 0°",
+        "로테이터: 새 설정 ‘오버랩’. 거의 한 바퀴를 되돌아가는 대신 북쪽을 지나 계속 회전",
+        "로테이터: 바람에 안테나가 조금 움직일 때는 ‘제어기에서 회전 중’이 더 이상 표시되지 않음"
+      ]
+    }
+  },
+  {
     "version": "0.57.0",
     "date": "2026-12-29",
     "notes": {
