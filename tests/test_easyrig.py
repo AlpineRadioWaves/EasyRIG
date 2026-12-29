@@ -3673,7 +3673,7 @@ class UpdateTest(unittest.TestCase):
         for lang, text in (("en", english), ("de", german)):
             self.assertEqual(set(re.findall(r"(?<=[ `])--[a-z-]+", text)), options)
             names = (base / "static" / "lang" / (lang + ".js")).read_text("utf-8")
-            for key in ("myStation", "saveCon", "antenna", "tSnd", "access", "tlsGet", "users", "tTx", "txKey"):
+            for key in ("myStation", "saveCon", "antenna", "tSnd", "access", "tlsGet", "users", "tTx", "auT", "mic"):
                 self.assertIn("**" + json.loads(re.search(r"^  %s: (.*),$" % key, names, re.M).group(1)), text)
 
     def test_every_text_in_every_language(self):
