@@ -948,3 +948,32 @@ table.credits { min-width: 0; }
 .newset .i { flex: 1 1 220px; width: auto; }
 @container (max-width: 440px) { .rings { gap: 6px; } .ringed { min-width: 62px; } .ringed > div:first-child { font-size: 11.5px; gap: 4px; } .ringed .dialring { width: 62px; height: 62px; } }
 @media (max-width: 620px) { .eqdot circle { r: 21px; } .eqchart text { font-size: 19px; } .eqchart .eqdot text { font-size: 22px; transform: translateY(3px); } .eqcut rect { x: -17px; y: -30px; width: 34px; height: 42px; } .eqcut .grip { transform: translateY(-9px) scale(1.8); } }
+
+/* SSTV */
+.stfall { height: 84px; cursor: default; }
+.stpair > section { align-content: start; min-width: 0; }
+.stpair .i.slim { margin-left: 0; }
+.stview { position: relative; border-radius: 4px; overflow: hidden; background: #0b0d10; }
+.stview canvas { display: block; width: 100%; height: auto; max-height: 62vh; object-fit: contain; }
+.stview p { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; text-align: center; color: #cdd2d6; }
+.stline { position: absolute; left: 0; right: 0; height: 2px; background: #ffb454; pointer-events: none; }
+.sttext { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px; gap: 8px; }
+.stcolor { width: 44px; height: 100%; min-height: 36px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; background: none; cursor: pointer; }
+.stlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.stone { display: grid; gap: 5px; padding: 0; border: 0; background: none; color: var(--quiet); font-size: 13.5px; text-align: left; cursor: pointer; }
+.stone img { display: block; width: 100%; aspect-ratio: 5 / 4; object-fit: cover; border-radius: 4px; background: #0b0d10; }
+.stone:hover img, .stone:focus-visible img { outline: 2px solid var(--accent); outline-offset: 1px; }
+.stbig { width: min(900px, calc(100vw - 24px)); }
+.stbig[open], .stcams[open] { display: grid; gap: 12px; }
+.stbig img { display: block; width: 100%; max-height: 68vh; object-fit: contain; border-radius: 4px; background: #0b0d10; }
+.stbig .row .i { width: 150px; }
+.stcamrow { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; }
+.stcam { display: grid; gap: 8px; }
+
+/* Spots in the spectrum */
+.spottag.ota { color: #dcaaff; }
+.spottag small { font-size: 10px; opacity: .8; }
+.otapick { gap: 8px; }
+.otaplace { position: relative; }
+.otapop { position: absolute; z-index: 6; bottom: calc(100% + 6px); left: 0; display: grid; gap: 8px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 6px 24px rgba(0, 0, 0, .45); }
+.otapop[hidden] { display: none; }

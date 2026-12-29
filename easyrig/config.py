@@ -20,7 +20,7 @@ DEFAULTS = {
     "services": {"qrz": {"user": "", "password": ""}, "hamqth": {"user": "", "password": ""},
                  "wavelog": {"url": "", "key": "", "station": "", "stations": [], "auto": True, "stopped": ""},
                  "clublog": {"email": "", "password": "", "call": "", "key": "", "auto": True, "stopped": ""}},
-    "tx": {"enabled": False, "swr": 3.0, "seconds": 180, "power": 100, "rtty": 50, "psk": 50, "bands": [b[0] for b in BANDS], "limits": True},
+    "tx": {"enabled": False, "swr": 3.0, "seconds": 180, "power": 100, "rtty": 50, "psk": 50, "sstv": 50, "bands": [b[0] for b in BANDS], "limits": True},
     "keyer": {"port": "", "line": "dtr"},  # for telegraphy
     "cw": {"texts": [], "speed": 20, "hang": 300},  # each user has his own
     "eq": {"on": False, "name": "", "cut": 0, "bands": [[120, 0], [300, 0], [800, 0], [1800, 0], [2800, 0]], "own": []},  # each user has his own
@@ -34,6 +34,7 @@ DEFAULTS = {
     "rtty_texts": {"texts": []},  # each user has his own
     "psk": {"mode": "BPSK31", "hz": 1000, "afc": True},
     "psk_texts": {"texts": []},
+    "sstv": {"mode": "Martin M1", "always": False},  # always: receive pictures even if no page is open
     "ft": {"gain": 0.2, "level_auto": True, "levels": {}, "hold": False, "auto": True, "first": False},
     "cluster": {"enabled": False, "host": "dxcluster.oevsv.at", "port": 7300, "call": "", "password": "", "age": 15},
     "winlink": {"id": "p0", "name": "", "call": "", "password": "", "folders": [], "contacts": [], "stations": {}, "number": 1, "saved": [], "others": []},  # the profile in use, and the others

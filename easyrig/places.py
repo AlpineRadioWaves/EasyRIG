@@ -22,6 +22,9 @@ PSK = {"160 m": 1838, "80 m": 3580, "40 m": 7040, "30 m": 10142, "20 m": 14070, 
 # RTTY: shown in the lower sideband, the signals are about 2 kHz below, clear of FT4 and FT2.
 RTTY = {"160 m": 1843, "80 m": 3592, "40 m": 7047, "30 m": 10147, "20 m": 14090, "17 m": 18108, "15 m": 21085, "12 m": 24928, "10 m": 28085}
 PSK_IN, RTTY_IN = {2: {"40 m": 7070}}, {2: {"40 m": 7087}}
+# Pictures: the centres of activity in the band plans.
+SSTV = {"80 m": 3735, "40 m": 7165, "20 m": 14230, "15 m": 21340, "10 m": 28680, "6 m": 50510}
+SSTV_IN = {2: {"80 m": 3845}}
 VOICE = ("LSB", "USB", "AM", "AMN", "FM", "FMN")
 
 
@@ -36,6 +39,8 @@ def place(page, band, region=1, mode=""):
     elif page == "psk":
         khz = PSK_IN.get(region, {}).get(band) or PSK.get(band)
         khz = khz and khz + (0 if mode.endswith("31") else 2)
+    elif page == "sstv":
+        khz = SSTV_IN.get(region, {}).get(band) or SSTV.get(band)
     else:
         khz = RTTY_IN.get(region, {}).get(band) or RTTY.get(band)
     return khz and (round(khz * 1000),) * 3
@@ -51,8 +56,11 @@ async def suit(rig, page, region=1, mode="", band="", stay=False):
     there = place(page, band or now["band"], region, mode)
     if stay and there and page in ("ft", "psk") and 0 <= now["freq"] - there[0] < 3500:
         stay = False  # the spot tells the frequency of the signal, not that of the radio
+    if page == "sstv" and not band and now["mode"] in ("FM", "FMN", "PKTFM"):
+        return ""  # pictures from the space station or a repeater: everything is right as it is
     lower = band in BY_NAME and BY_NAME[band][4] == "LSB" or not band and now["band"] in BY_NAME and BY_NAME[now["band"]][4] == "LSB"
-    wanted = {"phone": ("LSB", "USB") if lower else ("USB", "LSB"), "cw": ("CW", "CWR"), "rtty": ("PKTLSB", "PKTUSB", "LSB", "USB")}.get(page, ("PKTUSB", "USB"))
+    wanted = {"phone": ("LSB", "USB") if lower else ("USB", "LSB"), "cw": ("CW", "CWR"), "rtty": ("PKTLSB", "PKTUSB", "LSB", "USB"),
+              "sstv": ("PKTLSB", "LSB") if lower else ("PKTUSB", "USB")}.get(page, ("PKTUSB", "USB"))
     fits = now["mode"] in (VOICE if page == "phone" else ("CW", "CWR") if page == "cw" else wanted[:1])
     if not band and page in ("phone", "cw") and fits and (stay or not there or there[1] <= now["freq"] <= there[2]):
         return ""

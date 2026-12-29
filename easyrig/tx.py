@@ -38,7 +38,7 @@ def check_settings(raw):
     if raw.get("seconds") in (None, "") or number("seconds", 0, 3600) and number("seconds", 0, 3600) < 10:
         raise ValueError("tx_seconds")
     return {"enabled": bool(raw.get("enabled")), "swr": round(number("swr", 1.5, 5), 1), "seconds": int(number("seconds", 0, 3600)),
-            "power": int(number("power", 1, 100)), **{k: int(number(k, 1, 100)) if raw.get(k) not in (None, "") else 50 for k in ("rtty", "psk")}, "bands": bands, "limits": bool(raw.get("limits"))}
+            "power": int(number("power", 1, 100)), **{k: int(number(k, 1, 100)) if raw.get(k) not in (None, "") else 50 for k in ("rtty", "psk", "sstv")}, "bands": bands, "limits": bool(raw.get("limits"))}
 
 
 def self_keys(output):
@@ -65,7 +65,7 @@ class Transmitter:
     def reset(self):
         """After a change of the settings."""
         c = self.config["tx"]
-        self.state.update({"enabled": c["enabled"], "swr": c["swr"], "seconds": c["seconds"], "power": c["power"], "rtty": c.get("rtty", 50), "psk": c.get("psk", 50)})
+        self.state.update({"enabled": c["enabled"], "swr": c["swr"], "seconds": c["seconds"], "power": c["power"], "rtty": c.get("rtty", 50), "psk": c.get("psk", 50), "sstv": c.get("sstv", 50)})
         for key, value in (("on", False), ("user", ""), ("left", 0), ("stop", None)):
             self.state.setdefault(key, value)
         self.changed.set()

@@ -9,6 +9,7 @@ import { worldMap, wheelKey, mapX, mapY } from "/static/map.js";
 import { cwPage } from "/static/cw.js";
 import { guidePage } from "/static/guide.js";
 import { rttyPage } from "/static/rtty.js";
+import { sstvPage } from "/static/sstv.js";
 import { pskPage } from "/static/psk.js";
 import { PROGRAMS as USED, SOURCES as DATA } from "/static/credits.js";
 import { winlinkPage, winlinkCard, modemCards, formsCard } from "/static/winlink.js";
@@ -90,7 +91,7 @@ async function api(method, path, body) {
 // -- state -----------------------------------------------------------------
 
 const app = document.getElementById("app");
-const rig = {}, rotor = {}, antenna = {}, sdr = {}, tx = {}, cluster = {}, ft = {}, winlink = {}, webcam = { cams: [] }, cw = {}, rtty = {}, psk = {};
+const rig = {}, rotor = {}, antenna = {}, sdr = {}, tx = {}, cluster = {}, ft = {}, winlink = {}, webcam = { cams: [] }, cw = {}, rtty = {}, psk = {}, sstv = {};
 let spots = [], newest = 0; // of the DX cluster
 let me = {}, tab = "station", live = [], socket = null, connected = false, capsKey = "", ticker = null;
 let message = "", messageOf = "rig", messageTimer = 0, draft = {};
@@ -314,6 +315,8 @@ function connect() {
     Object.assign(cw, data.cw);
     Object.assign(rtty, data.rtty);
     Object.assign(psk, data.psk);
+    Object.assign(sstv, data.sstv);
+    if (data.sstv_rows) sstvRows?.(data.sstv_rows);
     if (data.rtty_text) rttyText?.(data.rtty_text);
     if (data.psk_text) pskText?.(data.psk_text);
     if (data.psk_signals || data.psk_phase) pskNews?.(data);
@@ -321,7 +324,7 @@ function connect() {
     askLog();
     if (data.spots) { spots = [...data.spots.reverse(), ...spots].slice(0, 1000); newSpots?.(); }
     receiver.mute(!!tx.on || eq.quiet);
-    const key = [rig.status, JSON.stringify(rig.caps), rotor.enabled, antenna.enabled, antenna.name, sdr.enabled, sdr.scope, sdr.source, tx.enabled, cluster.enabled, JSON.stringify(webcam.cams)].join();
+    const key = [rig.status, JSON.stringify(rig.caps), rotor.enabled, antenna.enabled, antenna.name, sdr.enabled, sdr.scope, sdr.source, tx.enabled, cluster.enabled, sstv.error, JSON.stringify(webcam.cams)].join();
     if (key !== capsKey) { capsKey = key; if (!["settings", "about", "guide"].includes(tab)) draw(); else app.querySelector("header nav")?.replaceChildren(...tabButtons()); }
     update();
   };
@@ -341,12 +344,12 @@ function connect() {
 // -- frame -----------------------------------------------------------------
 
 function tabs() {
-  return [["station", t("phone")], ["cw", "CW"], ["digital", "FT8 / FT4 / FT2"], ["psk", "PSK"], ["rtty", "RTTY"], ["winlink", "Winlink"], ["cluster", "DX-Cluster"],
+  return [["station", t("phone")], ["cw", "CW"], ["digital", "FT8 / FT4 / FT2"], ["psk", "PSK"], ["rtty", "RTTY"], ["sstv", "SSTV"], ["winlink", "Winlink"], ["cluster", "DX-Cluster"],
     ["xota", "xOTA"], ["weather", t("wx")], ["log", t("logbook")], ...(webcam.cams.length ? [["webcam", "Webcam"]] : []), ["settings", t("settings")], ["about", "ABOUT"]];
 }
 
 let spotAt = 0, spotPage = ""; // the frequency that was taken from a spot, and the page that suits it
-const PAGE_OF = { station: "phone", cw: "cw", digital: "ft", psk: "psk", rtty: "rtty" };
+const PAGE_OF = { station: "phone", cw: "cw", digital: "ft", psk: "psk", rtty: "rtty", sstv: "sstv" };
 /** The radio follows the page: mode and frequency. Only when somebody opens it, and never while something transmits. */
 function suitMode(id) {
   if (!PAGE_OF[id] || rig.status !== "online" || rig.ptt || tx.on || cw.on || cw.sending) return;
@@ -472,7 +475,7 @@ function draw() {
   live = [];
   document.documentElement.lang = lang === "zh" ? "zh-Hans" : lang; // decides which form of a character is drawn
   receiver.canvas = null;
-  newSpots = ftNew = rttyText = pskText = pskNews = receiver.tap = null;
+  newSpots = ftNew = sstvRows = rttyText = pskText = pskNews = receiver.tap = null;
   setTimeout(() => receiver.watch(!!(receiver.tap || receiver.canvas || document.querySelector(".filterset")) && !!me.login));
   if (mic.wanted && !store.get("latch")) mic.press(false);
   const watched = spectrum.wanted;
@@ -486,7 +489,7 @@ function draw() {
   if (navigator.userActivation?.hasBeenActive) listen();
   if (me.guide && tab !== "guide") { tab = "guide"; guide = { step: 0 }; }
   if (tab === "webcam" && !webcam.cams.length) tab = "station"; // unplugged
-  const pages = { station: stationPage, cw: morsePage, digital: digitalPage, psk: pskTab, rtty: rttyTab, cluster: clusterPage, log: logPage, webcam: () => [h("main", null, rigPanel(), webcamPage({ h, t }, webcam.cams)), side()], weather: weatherPage, xota: xotaPage, winlink: mailPage, settings: settingsPage, about: aboutPage, guide: assistant };
+  const pages = { station: stationPage, cw: morsePage, digital: digitalPage, psk: pskTab, rtty: rttyTab, sstv: sstvTab, cluster: clusterPage, log: logPage, webcam: () => [h("main", null, rigPanel(), webcamPage({ h, t }, webcam.cams)), side()], weather: weatherPage, xota: xotaPage, winlink: mailPage, settings: settingsPage, about: aboutPage, guide: assistant };
   const status = h("span");
   live.push(() => { status.textContent = `${rig.name || "Transceiver"} ${t("st_" + (rig.status || "connecting"))}`; });
   const picker = languagePicker();
@@ -1039,7 +1042,7 @@ function transmitPanel() {
     left.classList.toggle("soon", tx.on && tx.left !== null && tx.left < 15);
     halt.hidden = !tx.on || mic.wanted; // something else transmits, for example FT8
     stay.hidden = !halt.hidden;
-    alarm.hidden = !tx.stop || ["cw", "digital", "psk", "rtty"].includes(tab); // these pages have their own
+    alarm.hidden = !tx.stop || ["cw", "digital", "psk", "rtty", "sstv"].includes(tab); // these pages have their own
     if (tx.stop) reason.textContent = t("stop_" + tx.stop.why) + (tx.stop.swr ? ` SWR ${tx.stop.swr.toLocaleString(lang, { maximumFractionDigits: 1 })}` : "");
   });
   return box;
@@ -1422,9 +1425,9 @@ function dxLine() {
   if (!dxMiddle || !sdr.fixed || Math.abs(freq - dxMiddle) > span * 0.45) dxMiddle = freq;
   const start = dxMiddle - span / 2, noise = 64;
   for (let i = 0; i < 1024; i++) levels[i] = noise + Math.random() * 5;
-  for (const s of spots) {
-    const hz = s.khz * 1000, age = now - s.time;
-    if (age > most || hz < start - 4000 || hz > start + span + 4000 || !wantedSpot(s)) continue;
+  for (const s of scopeSpots(true)) {
+    const hz = s.khz * 1000, age = s.program ? Math.min(now - s.time, most * 0.7) : now - s.time;
+    if (age > most || hz < start - 4000 || hz > start + span + 4000) continue;
     const kind = dxKind(s), wide = kind === "CW" ? 80 : kind === "PHONE" ? 2400 : /^FT/.test(s.mode) ? 2500 : 300, down = kind === "PHONE" && s.khz < 10000 && s.band !== "60 m";
     const from = Math.floor((hz - (down ? wide : 0) - start) / span * 1024), to = Math.max(from + 1, Math.ceil((hz + (down ? 0 : wide) - start) / span * 1024)), tall = (52 - 34 * age / most) * 2;
     for (let i = Math.max(0, from); i <= Math.min(1023, to); i++) levels[i] = Math.max(levels[i], noise + tall * (kind === "CW" ? 1 : 0.55 + 0.45 * Math.random()));
@@ -1440,32 +1443,72 @@ function needSpots() {
   api("GET", "spots").then((all) => { spots = all; newSpots?.(); }).catch(() => { spotsAsked = false; });
 }
 
+/** Stations of the parks, summits and so on; asked once a minute as long as somebody looks at them. */
+let otaSpots = [], otaAsked = 0;
+function needOta() {
+  if (Date.now() - otaAsked < 60000 || document.hidden) return;
+  otaAsked = Date.now();
+  api("GET", "xota").then((got) => { otaSpots = got.spots; }).catch(() => {});
+}
+/** Many are in two programs at once, for example POTA and WWFF: both references belong in the log. */
+function otaRefs(s, list) {
+  const refs = {};
+  for (const x of [s, ...list.filter((x) => x.call === s.call && x.band === s.band && Math.abs(x.khz - s.khz) < 1)]) refs[x.program] ??= x.refs.join(",");
+  return refs;
+}
+const otaPrograms = () => (store.get("otaprogs") || "").split(",").filter((p) => PROGRAMS.includes(p));
+/** What the spectrum shows: spots of the cluster by its filter, those of xOTA by program, or both. invented: they are the spectrum itself. */
+function scopeSpots(invented) {
+  const ota = store.get("otatags") === "on", dxOn = cluster.enabled && (store.get("spottags") !== "off" || invented && !ota), chosen = otaPrograms();
+  return [...(ota ? otaSpots.filter((s) => !chosen.length || chosen.includes(s.program)) : []), ...(dxOn ? spots.filter(wantedSpot).sort((a, b) => b.time - a.time) : [])];
+}
+
 /** The callsigns of the cluster over the spectrum, as far as there is room; the newest first. */
-function spotTags(box) {
+function spotTags(box, chosen) {
   const place = h("div.spottags"), shown = new Map(), LANES = 4;
   const said = {}; // the frequency and the log show that it worked
-  const make = (s) => h("button.spottag", { type: "button", onclick: (e) => { e.stopPropagation(); if (rig.status !== "online" || rig.ptt) { say(t(rig.ptt ? "e_transmitting" : "e_offline")); return; } takeSpot(s, {}, said); draw(); } }, s.call);
+  const make = (s) => h("button.spottag", { type: "button", onclick: (e) => { e.stopPropagation(); if (rig.status !== "online" || rig.ptt) { say(t(rig.ptt ? "e_transmitting" : "e_offline")); return; } takeSpot(s, s.program ? otaRefs(s, otaSpots) : {}, said); draw(); } }, s.call, s.program && h("small", null, " " + s.program.toUpperCase()));
   const arrange = () => {
     if (!spectrum.span || document.hidden) return;
     const w = box.clientWidth, oldest = Date.now() / 1000 - (cluster.age || 15) * 60, lanes = Array.from({ length: LANES }, () => []), seen = new Set(), now = new Set();
     if (spectrum.deep) for (const lane of lanes.slice(0, 2)) lane.push([0, (box.querySelector(".viewturn")?.offsetWidth || 0) + 8]); // the switch is there
-    for (const s of [...spots].sort((a, b) => b.time - a.time)) {
+    for (const s of chosen()) {
       const x = (s.khz * 1000 - spectrum.start) / spectrum.span * w;
-      if (s.time < oldest || x < 0 || x > w || seen.has(s.call) || !wantedSpot(s)) continue;
-      const wide = s.call.length * 7.4 + 12, left = x + wide > w, from = left ? x - wide : x, lane = lanes.findIndex((all) => all.every(([a, b]) => from > b + 3 || from + wide < a - 3));
+      if ((!s.program && s.time < oldest) || x < 0 || x > w || seen.has(s.call)) continue;
+      const wide = (s.call.length + (s.program ? s.program.length + 1 : 0)) * 7.4 + 12, left = x + wide > w, from = left ? x - wide : x, lane = lanes.findIndex((all) => all.every(([a, b]) => from > b + 3 || from + wide < a - 3));
       if (lane < 0) continue;
       seen.add(s.call);
-      now.add(s.id);
+      const id = s.program ? `${s.program} ${s.call} ${s.khz}` : s.id;
+      now.add(id);
       lanes[lane].push([from, from + wide]);
-      let el = shown.get(s.id);
-      if (!el) { el = make(s); shown.set(s.id, el); place.append(el); }
-      el.className = `spottag${worked.places ? " " + spotValue(s).rank : ""}${left ? " left" : ""}`;
-      el.title = `${spotKhz(s)} kHz ${s.mode}, ${s.code ? countryName(s) : s.country}\nDE ${s.de}: ${s.text}`;
+      let el = shown.get(id);
+      if (!el) { el = make(s); shown.set(id, el); place.append(el); }
+      el.className = `spottag${s.program ? " ota" : worked.places ? " " + spotValue(s).rank : ""}${left ? " left" : ""}`;
+      el.title = `${spotKhz(s)} kHz ${s.mode}, ${s.program ? `${s.program.toUpperCase()} ${s.refs.join(", ")} ${s.name}` : s.code ? countryName(s) : s.country}\nDE ${s.program ? s.by : s.de}: ${s.text}`;
       Object.assign(el.style, { left: from + "px", width: wide + "px", top: lane * 18 + "px" });
     }
     for (const [id, el] of shown) if (!now.has(id)) { el.remove(); shown.delete(id); }
   };
   const timer = setInterval(() => { if (!place.isConnected) clearInterval(timer); else arrange(); }, 200);
+  return place;
+}
+
+/** Which programs of xOTA the spectrum shows: a small window over the button. */
+function programPicker(changed) {
+  const name = () => { const now = otaPrograms(); return now.length && now.length < PROGRAMS.length ? now.map((p) => p.toUpperCase()).join(", ") : t("all"); };
+  const button = h("button.b.small", { type: "button", "aria-haspopup": "true", "aria-expanded": "false", "aria-label": t("oActivity"), title: t("oActivity"), onclick: () => (pop.hidden ? open() : shut()) }, name() + " ▾");
+  const boxes = PROGRAMS.map((p) => [p, h("input", { type: "checkbox", checked: !otaPrograms().length || otaPrograms().includes(p), onchange: () => {
+    const on = boxes.filter(([, b]) => b.checked).map(([id]) => id);
+    if (!on.length) { boxes.forEach(([, b]) => { b.checked = true; }); on.push(...PROGRAMS); } // nothing at all: that is what the other switch is for
+    store.set("otaprogs", on.length === PROGRAMS.length ? "" : on.join(","));
+    button.textContent = name() + " ▾";
+    changed();
+  } })]);
+  const pop = h("div.otapop", { hidden: true }, boxes.map(([p, b]) => h("label.row", null, b, p.toUpperCase())));
+  const outside = (e) => { if (e.type === "keydown" ? e.key === "Escape" : !place.contains(e.target)) shut(); };
+  const open = () => { pop.hidden = false; button.setAttribute("aria-expanded", "true"); document.addEventListener("pointerdown", outside); document.addEventListener("keydown", outside); };
+  const shut = () => { pop.hidden = true; button.setAttribute("aria-expanded", "false"); document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", outside); };
+  const place = h("div.otaplace", null, button, pop);
   return place;
 }
 
@@ -1479,10 +1522,14 @@ function bandView(turn) {
   spectrum.marks = passband;
   const invented = sdr.source === "dx";
   spectrum.open(invented ? dxLine : null);
-  const tagged = h("input", { type: "checkbox", checked: store.get("spottags") !== "off", onchange: () => { store.set("spottags", tagged.checked ? "" : "off"); label(); } }), withTags = h("label.row.tagged", { title: t("spTagsN") }, tagged, t("spTags"));
+  const tagged = h("input", { type: "checkbox", checked: store.get("spottags") !== "off", onchange: () => { store.set("spottags", tagged.checked ? "" : "off"); label(); } }), withTags = h("label.row.tagged", { title: t("spTagsN") }, tagged, "DX-Cluster");
+  const portable = h("input", { type: "checkbox", checked: store.get("otatags") === "on", onchange: () => { store.set("otatags", portable.checked ? "on" : ""); label(); } }), withOta = h("div.row.tagged.otapick", null, h("label.row.tagged", { title: t("spOtaN") }, portable, "xOTA"), programPicker(() => label()));
   let tags = null;
   const label = () => {
-    if (tagged.checked && cluster.enabled) { needSpots(); if (!tags) { tags = spotTags(box); box.append(tags); } }
+    withOta.lastChild.hidden = !portable.checked;
+    if (portable.checked) needOta();
+    if (tagged.checked && cluster.enabled) needSpots();
+    if (tagged.checked && cluster.enabled || portable.checked) { if (!tags) { tags = spotTags(box, () => scopeSpots()); box.append(tags); } }
     else { tags?.remove(); tags = null; }
   };
   withTags.hidden = !cluster.enabled;
@@ -1513,6 +1560,7 @@ function bandView(turn) {
   let known = "";
   const timer = setInterval(() => {
     if (!box.isConnected) { clearInterval(timer); return; }
+    if (portable.checked) needOta();
     if (spectrum.span) labels.forEach((el, i) => { el.textContent = (spectrum.at(i / 4) / 1000).toFixed(spectrum.span < 40000 ? 1 : 0); });
   }, 250);
   live.push(() => {
@@ -1523,7 +1571,7 @@ function bandView(turn) {
     hint.textContent = invented ? t("dxOff") : sdr.error ? t("e_" + sdr.error) : t("st_connecting");
     for (const b of mode) b.hidden = sdr.source === "rig" && !me.sim; // the scope of the radio always follows it
   });
-  return [box, scale, h("div.row.apart", null, h("div.row", null, spans, mode, views, withTags), h("span." + (invented ? "warn" : "quiet"), null, invented ? t("scDxS") : sdr.name))];
+  return [box, scale, h("div.row.apart", null, h("div.row", null, spans, mode, views, withTags, withOta), h("span." + (invented ? "warn" : "quiet"), null, invented ? t("scDxS") : sdr.name))];
 }
 
 function stationZone() {
@@ -1762,9 +1810,9 @@ function logPanels() {
     day.value = now.slice(0, 10).split("-").reverse().join(".");
     clock.value = now.slice(11, 19);
     if (!draft.khz && document.activeElement !== freq) freq.value = online ? (sending().freq / 1000).toFixed(2) : "";
-    if (!draft.mode) mode.value = tab === "rtty" ? "RTTY" : tab === "psk" && psk.mode ? psk.mode.replace(/^B/, "") : online ? logMode() : "";
+    if (!draft.mode) mode.value = tab === "rtty" ? "RTTY" : tab === "sstv" ? "SSTV" : tab === "psk" && psk.mode ? psk.mode.replace(/^B/, "") : online ? logMode() : "";
     band.value = !draft.khz && online && !rig.split ? rig.band || "" : bandOf(Number(freq.value.replace(",", ".")));
-    const usual = /^(CW|RTTY|Q?PSK\d+)$/.test(mode.value) ? "599" : ["FT8", "FT4", "FT2", "JS8"].includes(mode.value) ? "" : "59";
+    const usual = /^(CW|RTTY|Q?PSK\d+)$/.test(mode.value) ? "599" : ["FT8", "FT4", "FT2", "JS8"].includes(mode.value) ? "" : mode.value === "SSTV" ? "595" : "59";
     for (const key of Object.keys(rst)) if (draft[key] === undefined) rst[key].value = usual;
   });
 
@@ -1997,12 +2045,20 @@ const spotKhz = (s) => s.khz.toLocaleString(lang, { minimumFractionDigits: 1, ma
 function takeSpot(s, more, note) {
   if (rig.status !== "online" || rig.ptt) { say(t(rig.ptt ? "e_transmitting" : "e_offline")); return; }
   spotAt = Math.round(s.khz * 1000);
-  spotPage = s.mode === "CW" ? "cw" : ["PHONE", "SSB", "AM", "FM"].includes(s.mode) ? "station" : s.mode === "RTTY" ? "rtty" : /^FT/.test(s.mode) ? "digital" : /PSK/.test(s.mode) ? "psk" : "";
+  spotPage = s.mode === "CW" ? "cw" : ["PHONE", "SSB", "AM", "FM"].includes(s.mode) ? "station" : s.mode === "RTTY" ? "rtty" : /^FT/.test(s.mode) ? "digital" : /PSK/.test(s.mode) ? "psk" : s.mode === "SSTV" ? "sstv" : "";
   command({ cmd: "freq", value: spotAt });
   const mode = spotMode(s);
   if (mode && mode !== rig.mode) command({ cmd: "mode", value: mode });
   draft = { call: s.call, ...more };
   note.textContent = `${[s.call, ...Object.entries(more).map(([key, refs]) => `${key.toUpperCase()} ${refs}`)].join(", ")}, ${spotKhz(s)} kHz: ${t("dxTaken")}`;
+}
+/** Change to the page for the mode of a spot that has just been taken. */
+function goSpot(s) {
+  if (!spotPage || rig.status !== "online" || rig.ptt) return;
+  if (spotPage === "digital" && SLOT[s.mode] && ft.mode !== s.mode) ftDo("mode", s.mode);
+  command({ dev: "place", cmd: PAGE_OF[spotPage], stay: true });
+  tab = spotPage;
+  draw();
 }
 const lens = (call) => h("a.lens", { href: "https://www.qrz.com/db/" + encodeURIComponent(call), target: "_blank", rel: "noopener noreferrer", title: "QRZ.com: " + call, "aria-label": "QRZ.com: " + call, onclick: (e) => e.stopPropagation() },
   g("svg", { viewBox: "0 0 24 24", width: 15, height: 15, fill: "none", stroke: "currentColor", "stroke-width": 2.4, "stroke-linecap": "round", "aria-hidden": "true" }, g("circle", { cx: 10, cy: 10, r: 6.5 }), g("path", { d: "M15 15l6 6" })));
@@ -2036,10 +2092,8 @@ function xotaPage() {
       (!ota.text || `${s.call} ${s.refs.join(" ")} ${s.name} ${s.country} ${s.code ? countryName({ code: s.code }) : ""} ${s.text}`.toLowerCase().includes(ota.text.toLowerCase()));
   };
   const take = (s) => {
-    // Many are in two programs at once, for example POTA and WWFF: both references belong in the log.
-    const refs = {};
-    for (const x of [s, ...list.filter((x) => x.call === s.call && x.band === s.band && Math.abs(x.khz - s.khz) < 1)]) refs[x.program] ??= x.refs.join(",");
-    takeSpot(s, refs, note);
+    takeSpot(s, otaRefs(s, list), note);
+    goSpot(s);
   };
   const row = (s) => h("tr.pick" + (fresh.has(id(s)) ? ".fresh" : ""), { title: t("oTake"), onclick: () => take(s) },
     h("td", null, new Date(s.time * 1000).toISOString().slice(11, 16)), h("td", null, h("span.badge.prog." + s.program, null, s.program.toUpperCase())),
@@ -2220,7 +2274,7 @@ function clusterPage() {
 // -- FT8, FT4, FT2 -----------------------------------------------------------
 
 const SLOT = { FT8: 15, FT4: 7.5, FT2: 3.75 }, WIDE = { FT8: 50, FT4: 83, FT2: 167 };
-let rttyText = null, pskText = null, pskNews = null;
+let sstvRows = null, rttyText = null, pskText = null, pskNews = null;
 let ftLines = [], ftNew = null, ftFrom = 0, worked = { countries: new Set(), calls: new Set(), places: null };
 const ftDo = (cmd, value) => command({ dev: "ft", cmd, value, log: logNow().id });
 const digits = (ms) => new Date(ms).toISOString().slice(11, 19).replaceAll(":", "");
@@ -2234,7 +2288,7 @@ const txLevel = (kind) => (autoPossible(kind) && ft.level_auto ? ft.levels?.[`${
 
 /** Both levels, below the UltraBeam: for FT8 and RTTY. */
 function levelPanel(listening, sending, kind) {
-  const soft = kind === "psk";
+  const soft = ["psk", "sstv"].includes(kind);
   const heard = h("div"), alc = h("div"), alcText = h("strong"), rxText = h("strong");
   const slide = (key, max) => { const wanted = hold("ft" + key), s = h("input", { type: "range", min: 0, max, step: max / 100, "aria-label": t(key === "gain" ? "ftTxL" : "ftSlotRx"), oninput: () => {
     if (key === "gain" && ft.level_auto && autoPossible(kind)) { ft.level_auto = false; ftDo("level_auto", false); update(); } // whoever takes it himself wants to do it himself
@@ -2414,10 +2468,11 @@ function talkTab(id, state, build, more) {
   const page = build({ h, t, api, fail, store, rig, tx, [id]: state, me, press, command, powerKnob, txLeft, options, receiver, update, lang, draft: () => draft, mine: () => logNow().call || me.station.call || "", live: (f) => live.push(f),
     here: () => tab === id && me.login, note: () => (messageOf === id ? message : ""), ...more });
   const aside = side();
-  aside.append(levelPanel(() => state.on, () => state.sending, id === "psk" ? "psk" : ""));
+  aside.append(levelPanel(() => state.on, () => state.sending, id === "rtty" ? "" : id));
   return [h("main", null, rigPanel(placeBand(id), null, page.knobs), page.top, page.under, logPanels()), aside];
 }
 const rttyTab = () => talkTab("rtty", rtty, rttyPage, { onText: (f) => { rttyText = f; } });
+const sstvTab = () => talkTab("sstv", sstv, sstvPage, { onRows: (f) => { sstvRows = f; }, cams: () => webcam.cams, log: () => logNow().id });
 const pskTab = () => talkTab("psk", psk, pskPage, { onText: (f) => { pskText = f; }, onNews: (f) => { pskNews = f; } });
 
 // -- logbook ---------------------------------------------------------------
@@ -2894,7 +2949,7 @@ function soundCard(s) {
 
 function txCard(s) {
   const c = s.tx, tick = (value) => h("input", { type: "checkbox", checked: value }), on = tick(c.enabled), limits = tick(c.limits);
-  const number = (value, min, max, step = 1) => h("input.i", { type: "number", value, min, max, step, required: true }), swr = number(c.swr, 1.5, 5, 0.1), time = number(Math.round(c.seconds / 6) / 10, 0, 60, "any"), endless = h("p.warn", null, t("txEndless")), power = number(c.power, 1, 100), slow = number(c.rtty ?? 50, 1, 100), soft = number(c.psk ?? 50, 1, 100);
+  const number = (value, min, max, step = 1) => h("input.i", { type: "number", value, min, max, step, required: true }), swr = number(c.swr, 1.5, 5, 0.1), time = number(Math.round(c.seconds / 6) / 10, 0, 60, "any"), endless = h("p.warn", null, t("txEndless")), power = number(c.power, 1, 100), slow = number(c.rtty ?? 50, 1, 100), soft = number(c.psk ?? 50, 1, 100), seen = number(c.sstv ?? 50, 1, 100);
   time.addEventListener("input", () => update());
   const bands = BANDS.map(([name]) => [name, tick(c.bands.includes(name))]), region = h("p"), warn = h("p.warn");
   live.push(() => {
@@ -2905,9 +2960,9 @@ function txCard(s) {
     warn.hidden = !warn.textContent;
   });
   return card(t("tTx"), t("save"), async () => {
-    s.tx = await api("PUT", "tx", { enabled: on.checked, swr: swr.value, seconds: time.value === "" ? "" : Math.round(Number(time.value) * 60), power: power.value, rtty: slow.value, psk: soft.value, limits: limits.checked, bands: bands.filter(([, b]) => b.checked).map(([name]) => name) });
+    s.tx = await api("PUT", "tx", { enabled: on.checked, swr: swr.value, seconds: time.value === "" ? "" : Math.round(Number(time.value) * 60), power: power.value, rtty: slow.value, psk: soft.value, sstv: seen.value, limits: limits.checked, bands: bands.filter(([, b]) => b.checked).map(([name]) => name) });
   }, h("label.row", null, on, t("txAllow")), h("p", null, t("txN")), warn,
-  h("div.fields", null, field(t("txSwr"), swr), field(t("txTime"), time), field(t("txPower"), power), field(t("txRtty"), slow), field(t("txPsk"), soft)), endless, h("p", null, t("txSwrN")),
+  h("div.fields", null, field(t("txSwr"), swr), field(t("txTime"), time), field(t("txPower"), power), field(t("txRtty"), slow), field(t("txPsk"), soft), field(t("txSstv"), seen)), endless, h("p", null, t("txSwrN")),
   h("h2", null, t("txBands")), h("div.row.ticks", null, bands.map(([name, b]) => h("label.row", null, b, name))), h("p", null, t("txBandsN")),
   h("label.row", null, limits, t("txLimits")), region, h("p", null, t("txLimitsN")), h("h2", null, "Yaesu FTDX10, FTDX101"), h("p", null, t("txFtdx10")));
 }
@@ -3270,7 +3325,7 @@ function exportCard() {
 
 /** What restore.py names as not taken over. */
 const partNames = (skipped) => {
-  const names = { rig: "Transceiver", rotor: "Rotor", ant: t("antenna"), snd: t("tSnd"), cam: "Webcam", tx: t("tTx"), cw: "CW", eq: t("eqT"), ft: "FT8", rtty: "RTTY", psk: "PSK", me: t("myStation"), third: "Third Party Integration", wl: "Winlink", modems: "Modems", dx: "DX-Cluster", club: t("users"), mail: t("mailT") };
+  const names = { rig: "Transceiver", rotor: "Rotor", ant: t("antenna"), snd: t("tSnd"), cam: "Webcam", tx: t("tTx"), cw: "CW", eq: t("eqT"), ft: "FT8", rtty: "RTTY", psk: "PSK", sstv: "SSTV", me: t("myStation"), third: "Third Party Integration", wl: "Winlink", modems: "Modems", dx: "DX-Cluster", club: t("users"), mail: t("mailT") };
   return skipped.map((s) => names[s.part] + (s.user ? ` (${s.user === "club" ? t("clubCall") : s.user})` : "")).join(", ");
 };
 /** Everything may be different after a restart, so load the page again as soon as EasyRIG is back. */

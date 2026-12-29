@@ -24,7 +24,7 @@ from .lookup import SERVICES, Lookup
 from .origin import Origins
 from .logbook import Logbook, LogError
 from .mailbox import MailError
-from . import backup, camera, club, cluster, cw, drafts, eq, export, filters, finder, forms, places, reach, restore, psk, rtty, mail, packet, pactor, pat, rotor, sdr, sets, tx, ultrabeam, vara, winlink
+from . import backup, camera, club, cluster, cw, drafts, eq, export, filters, finder, forms, places, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, rotor, sdr, sets, tx, ultrabeam, vara, winlink
 from .rig import Rig, check_settings
 from .tasks import end
 from .system import System, characters, size
@@ -38,8 +38,8 @@ log = logging.getLogger("easyrig")
 STATIC = Path(__file__).parent / "static"
 OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset", "/api/busy"}
 # All that the users of a club station may do, everything else is for the administrator.
-FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/camera|/ws/mic|/api/(spots|lines|worked|weather|sun/\w+(/film)?|xota|settings|rtty|psk|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|draft|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
-                       r"|POST /api/(guided|spot|psk/sound|log|log/import|log/\d+/send|password|winlink/\w+)|PUT /api/(operator|targets|services|cw|eq|filters/(dx|ota)|draft/(qso|mail)|rtty|psk|log/\d+)|DELETE /api/log/\d+")
+FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/camera|/ws/mic|/api/(spots|lines|worked|weather|sun/\w+(/film)?|xota|settings|rtty|psk|sstv|sstv/picture/\d+|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|draft|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
+                       r"|POST /api/(guided|spot|psk/sound|sstv/picture|log|log/import|log/\d+/send|password|winlink/\w+)|PUT /api/(operator|targets|services|cw|eq|filters/(dx|ota)|draft/(qso|mail)|rtty|psk|sstv/picture/\d+|log/\d+)|DELETE /api/log/\d+")
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; connect-src 'self' wss:; img-src 'self' data:; "
                                "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
@@ -174,6 +174,11 @@ class Server:
         r.add_put("/api/tx", self.put_tx)
         r.add_put("/api/keyer", self.put_keyer)
         r.add_get("/api/rtty", self.get_rtty)
+        r.add_get("/api/sstv", self.get_sstv)
+        r.add_post("/api/sstv/picture", self.post_picture)
+        r.add_get(r"/api/sstv/picture/{id:\d+}", self.get_picture)
+        r.add_put(r"/api/sstv/picture/{id:\d+}", self.put_picture)
+        r.add_delete(r"/api/sstv/picture/{id:\d+}", self.delete_picture)
         r.add_put("/api/rtty", self.put_rtty)
         r.add_get("/api/psk", self.get_psk)
         r.add_put("/api/psk", self.put_psk)
@@ -271,8 +276,8 @@ class Server:
         self.ft = ft.Digital(self.config, self.sim, self.rig, self.audio, self.tx, self.rig.changed, lambda user: any(who == user for _, who in self.people.values()))
         self.ft.start()
         shared = (self.config, self.sim, self.rig, self.audio, self.tx, self.rig.changed, lambda: bool(self.people), lambda: self.ft.state["gain"], self.ft.measure)
-        self.rtty, self.psk = rtty.Rtty(*shared), psk.Psk(*shared)
-        self.psk.level = self.ft.level
+        self.rtty, self.psk, self.sstv = rtty.Rtty(*shared), psk.Psk(*shared), sstv.Sstv(*shared)
+        self.psk.level = self.sstv.level = self.ft.level
         self._receiving = asyncio.Lock()
         self.cluster = cluster.Cluster(self.config, self.sim, self.rig.changed)
         self.cluster.start()
@@ -285,12 +290,13 @@ class Server:
         self._members_lock = asyncio.Lock()
         await self._sync_members()
         await self.origins.refresh()
-        self._tasks = [asyncio.ensure_future(t) for t in (self._watch_networks(), self._broadcast(), self._housekeeping(), self._announce(), self.uploader.run(), self._clock(), self._backups(), self.cameras.watch())]
+        self._tasks = [asyncio.ensure_future(t) for t in (self._watch_networks(), self._broadcast(), self._housekeeping(), self._announce(), self.uploader.run(), self._night(), self._clock(), self._backups(), self.cameras.watch())]
         try:
             await self.done.wait()
         finally:
             await self.rtty.stop()
             await self.psk.stop()
+            await self.sstv.stop()
             await self.ft.stop()
             await self.tx.stop()  # before everything else
             await self.cw.close()
@@ -386,8 +392,11 @@ class Server:
             self.psk.signals_new = False
             if news:
                 await self._tell(news)
+            rows, self.sstv.fresh = self.sstv.fresh, []
+            if rows:  # only where they are looked at, they need some bandwidth
+                await self._tell({"sstv_rows": rows, "sstv": {"rx": self.sstv.state["rx"]}}, "sstv")
             r, p = self.rtty.state, self.psk.state
-            self.tx.look((self.ft.state["tx_hz"], ft.WIDTH[self.ft.state["mode"]]) if self.ft.state.get("on") else (r["low"] - 50, r["shift"] + 100) if r["on"] else (p["hz"] - 100, 200) if p["on"] else None)
+            self.tx.look((self.ft.state["tx_hz"], ft.WIDTH[self.ft.state["mode"]]) if self.ft.state.get("on") else (r["low"] - 50, r["shift"] + 100) if r["on"] else (p["hz"] - 100, 200) if p["on"] else (1100, 1300) if self.sstv.state["on"] else None)
             for ws, last in list(self.sockets.items()):
                 await self._push(ws, last)
             await asyncio.sleep(0.1)
@@ -395,7 +404,7 @@ class Server:
     async def _push(self, ws, last):
         diff, user = {}, self.people.get(ws, ("", ""))[1]
         mine = self.winlink if user == auth.ADMIN else getattr(self.members.get(user), "winlink", None)
-        for name, device in (*([("winlink", mine)] if mine else []), *([("webcam", self.cameras)] if self._may_look(user) else []), ("rig", self.rig), ("rotor", self.rotor), ("antenna", self.antenna), ("sdr", self.sdr), ("tx", self.tx), ("cluster", self.cluster), ("ft", self.ft), ("rtty", self.rtty), ("psk", self.psk), ("cw", self.cw)):
+        for name, device in (*([("winlink", mine)] if mine else []), *([("webcam", self.cameras)] if self._may_look(user) else []), ("rig", self.rig), ("rotor", self.rotor), ("antenna", self.antenna), ("sdr", self.sdr), ("tx", self.tx), ("cluster", self.cluster), ("ft", self.ft), ("rtty", self.rtty), ("psk", self.psk), ("sstv", self.sstv), ("cw", self.cw)):
             seen = last.setdefault(name, {})
             changed = {k: v for k, v in device.state.items() if k not in seen or seen[k] != v}
             if changed:
@@ -461,8 +470,8 @@ class Server:
     def _turn(self):
         return {"turn": {"user": self.turns.holder, "left": self.turns.left()} if self.config["club"]["on"] else None}
 
-    async def _tell(self, news=None):
-        for ws in list(self.sockets):
+    async def _tell(self, news=None, page=""):
+        for ws in [w for w in self.sockets if not page or w.get("page") == page]:
             try:
                 await asyncio.wait_for(ws.send_json(news or self._turn()), 5)
             except (ConnectionError, RuntimeError, asyncio.TimeoutError):
@@ -904,20 +913,34 @@ class Server:
     async def _receive(self, page):
         """The pages for FT8, PSK and RTTY always receive. What belongs to no open page ends when the radio goes to another one."""
         async with self._receiving:
-            decoders = {"ft": self.ft, "psk": self.psk, "rtty": self.rtty}
+            decoders = {"ft": self.ft, "psk": self.psk, "rtty": self.rtty, "sstv": self.sstv}
             shown = {ws.get("page") for ws in self.sockets}
             for name, decoder in decoders.items():
                 on = decoder.state["on"]
+                if on and name not in shown and decoder is self.sstv and self.sstv.waiting() and not shown & {"ft", "psk", "rtty"}:
+                    continue
                 if name == page and not on and decoder.state.get("possible", True):
                     await decoder.receive(True)
                 elif on and not decoder.state["sending"] and (not self.sockets or name not in shown and page in ("phone", "cw", *decoders)):
                     await decoder.receive(False)
         return ""
 
+    async def _night(self):
+        """Pictures are also received while nobody looks, if somebody wants that and the radio is where they are sent."""
+        while True:
+            await asyncio.sleep(5)
+            s, shown = self.sstv, {ws.get("page") for ws in self.sockets}
+            if "sstv" in shown or self.tx.state["on"]:
+                continue
+            wanted = s.waiting() and not shown & {"ft", "psk", "rtty"}
+            if wanted != s.state["on"] and (wanted or not self.sockets):
+                async with self._receiving:
+                    await s.receive(wanted)
+
     async def _place(self, data):
         """Somebody opened a page or chose a band there: to the frequency and the mode that belong to it."""
         page, band = str(data.get("cmd")), str(data.get("band") or "")
-        if page not in ("phone", "cw", "ft", "psk", "rtty") or band and band not in (self.rig.caps or {}).get("bands", []):
+        if page not in ("phone", "cw", "ft", "psk", "rtty", "sstv") or band and band not in (self.rig.caps or {}).get("bands", []):
             return "invalid"
         if self.rig.state["status"] != "online":
             return ""
@@ -928,7 +951,7 @@ class Server:
             return await self.rtty.command(None, "", {"cmd": "mode"})  # keeps the signal at its place
         mode = self.ft.state["mode"] if page == "ft" else self.psk.state["mode"]
         word = await places.suit(self.rig, page, self.config["station"].get("iaru") or 1, mode, band, stay)
-        if not word and page in ("ft", "psk"):
+        if not word and page in ("ft", "psk", "sstv") and self.rig.state["mode"] not in sstv.FM:
             await self.rig.wide()
         return word
 
@@ -1265,6 +1288,45 @@ class Server:
             return problem("rtty_char" if str(err) == "rtty_char" else "invalid")
         mine.config.save()
         return web.json_response(mine.config["rtty_texts"])
+
+    async def get_sstv(self, request):
+        """The pictures, what has been received of the present one, and the modes."""
+        s = self.sstv
+        return web.json_response({"pictures": s.album.list[::-1], "rows": s.seen, "modes": sstv.names() if not s.state["error"] else [], "remove": club.is_admin(self.config, request["user"])})
+
+    async def post_picture(self, request):
+        """What a user wants to send, as raw rows of red, green and blue. Nothing is transmitted by this."""
+        if self.sstv.state["error"]:
+            return problem(self.sstv.state["error"])
+        try:
+            self.sstv.prepare(request["user"], request.query.get("mode", ""), await request.read())
+        except ValueError:
+            return problem("invalid")
+        return web.json_response({})
+
+    async def get_picture(self, request):
+        path = self.sstv.album.path(request.match_info["id"])
+        if not path:
+            return problem("gone", 404)
+        return web.FileResponse(path, headers={"Content-Type": "image/jpeg", "Cache-Control": "private, max-age=31536000, immutable"})
+
+    async def put_picture(self, request):
+        """The callsign that somebody has read in the picture."""
+        call = str((await request.json()).get("call") or "").strip().upper()
+        if not sstv.CALL.fullmatch(call):
+            return problem("call")
+        try:
+            self.sstv.album.name(request.match_info["id"], call)
+        except StopIteration:
+            return problem("gone", 404)
+        return web.json_response({})
+
+    async def delete_picture(self, request):
+        try:
+            self.sstv.album.remove(request.match_info["id"])
+        except StopIteration:
+            return problem("gone", 404)
+        return web.json_response({})
 
     async def get_psk(self, request):
         return web.json_response({**self._mine(request).config["psk_texts"], "text": list(self.psk.text), "signals": self.psk.signals})
@@ -2007,6 +2069,11 @@ class Server:
                 error = await self.psk.command(ws, request["user"], data)
                 if not error and self.psk.state["mode"] != before:
                     error = await self._place({"cmd": "psk"})  # the faster ones have their place a little higher
+            elif data.get("dev") == "sstv":
+                if data["cmd"] == "set" and "always" in (data.get("value") or {}) and not club.is_admin(self.config, request["user"]):
+                    error = "admin"
+                else:
+                    error = await self.sstv.command(ws, request["user"], {**data, "call": self._on_air(request["user"], data.get("log"))[0]})
             elif data.get("dev") == "place":
                 error = await self._place(data)
             elif data.get("dev") == "page":
@@ -2029,7 +2096,7 @@ class Server:
                 except ValueError:
                     continue
                 if isinstance(data, dict) and isinstance(data.get("cmd"), str):
-                    if data.get("dev") == "antenna" or data.get("dev") in ("cw", "rtty", "psk") and data["cmd"] != "beat":  # its controller may take seconds, and STOP must not wait for that
+                    if data.get("dev") == "antenna" or data.get("dev") in ("cw", "rtty", "psk", "sstv") and data["cmd"] != "beat":  # its controller may take seconds, and STOP must not wait for that
                         slow.add(asyncio.ensure_future(run(data)))
                         slow = {task for task in slow if not task.done()}
                     else:
@@ -2039,6 +2106,7 @@ class Server:
             asyncio.get_running_loop().call_later(ALONE, lambda: asyncio.ensure_future(self._receive("")))
             self.rtty.gone(ws)
             self.psk.gone(ws)
+            self.sstv.gone(ws)
             self.sockets.pop(ws, None)
             self.people.pop(ws, None)
         return ws
@@ -2150,7 +2218,7 @@ class Server:
 
     async def _let_go(self, ws):
         """The button on that page is not pressed any more, whatever the page thinks."""
-        if ws in (self.ft, self.rtty, self.psk):
+        if ws in (self.ft, self.rtty, self.psk, self.sstv):
             ws.cut()
             return
         try:

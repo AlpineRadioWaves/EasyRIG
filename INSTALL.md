@@ -102,6 +102,14 @@ PSK31 and its relatives also go through the sound card, no other cable is needed
 2. Open the page **PSK**, the radio changes to DATA-U and to the PSK frequency of the band by itself. After some seconds *All signals* lists everybody who is heard; a click on a line tunes to it. PSK31 is called BPSK31 here, that is the usual one.
 3. With the **dummy load** connected press **F1** and let it send for a while: **Auto-Level** finds the level at which the ALC stays below 3 % and keeps it for each band. Without Auto-Level reduce the level at **Transmit** on the right until the ALC does **not move at all**. With too much level PSK gets wide and disturbs others. Switch the compressor of the radio off for data modes. Then test **Stop (ESC)** and closing the browser while transmitting.
 
+#### SSTV
+
+1. In the settings under **Transmit and safety** set *Highest transmit power for SSTV*. A picture is full power for up to two minutes, 50 % is a good value for most radios.
+2. Open the page **SSTV**. The radio changes to DATA and to the picture frequency of the band, on 20 m that is 14230 kHz. Pictures begin by themselves. If the beginning was missed, choose the mode and press **Begin now**.
+3. With the **dummy load** connected send a picture in Robot 36 and test **Stop (ESC)**.
+
+With the switch *Also receive without an open browser* EasyRIG collects pictures as long as the radio stands on a picture frequency, also at 145.800 MHz for the space station.
+
 #### RTTY
 
 EasyRIG sends RTTY as two tones through the sound card, like FT8, so it needs no other cable:
@@ -345,6 +353,14 @@ PSK31 und seine Verwandten gehen ebenfalls über die Soundkarte, ein weiteres Ka
 1. In den Einstellungen unter **Senden und Schutz** die *Höchste Sendeleistung bei PSK* festlegen, höchstens 50 %, besser weniger.
 2. Die Seite **PSK** öffnen, das Gerät schaltet selbst auf DATA-U und auf die PSK-Frequenz des Bandes. Nach einigen Sekunden stehen unter *Alle Signale* alle, die zu hören sind; ein Klick auf eine Zeile stellt darauf ein. PSK31 heißt hier BPSK31, das ist die übliche Art.
 3. Mit angeschlossener **Dummyload** auf **F1** drücken und eine Weile senden lassen: **Auto-Level** findet den Pegel, bei dem die ALC unter 3 % bleibt, und merkt ihn sich für jedes Band. Ohne Auto-Level rechts den Pegel bei **Senden** so weit zurücknehmen, dass sich die ALC **gar nicht bewegt**. Mit zu viel Pegel wird PSK breit und stört andere. Den Kompressor am Gerät für Data-Betrieb ausschalten. Danach **Stopp (ESC)** testen und während des Sendens den Browser schließen.
+
+#### SSTV
+
+1. In den Einstellungen unter **Senden und Schutz** die *Höchste Sendeleistung bei SSTV* festlegen. Ein Bild ist bis zu zwei Minuten lang volle Leistung, 50 % passen für die meisten Geräte.
+2. Die Seite **SSTV** öffnen. Das Gerät schaltet auf DATA und auf die Bildfrequenz des Bandes, auf 20 m ist das 14230 kHz. Bilder beginnen von selbst. Wurde der Anfang verpasst, die Betriebsart wählen und auf **Jetzt beginnen** drücken.
+3. Mit angeschlossener **Dummyload** ein Bild in Robot 36 senden und **Stopp (ESC)** testen.
+
+Mit dem Schalter *Auch ohne offenen Browser empfangen* sammelt EasyRIG Bilder, solange das Gerät auf einer Bildfrequenz steht, auch auf 145,800 MHz für die Raumstation.
 
 #### RTTY
 

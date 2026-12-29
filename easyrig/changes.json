@@ -1,5 +1,119 @@
 [
   {
+    "version": "0.51.0",
+    "date": "2026-12-29",
+    "notes": {
+      "de": [
+        "Neuer Tab SSTV: Bilder über Funk empfangen und senden, mit 12 Betriebsarten, automatischer Erkennung, Text, Vorlagen und Bildern von der Webcam",
+        "SSTV auf Wunsch auch ohne offenen Browser, zum Beispiel über Nacht",
+        "xOTA: Ein Klick auf eine Station wechselt in den Tab ihrer Betriebsart",
+        "Spektrum: DX-Cluster und xOTA einzeln einschaltbar, bei xOTA mit Auswahl der Programme"
+      ],
+      "en": [
+        "New tab SSTV: receive and send pictures by radio, with 12 modes, automatic detection, text, templates and pictures from the webcam",
+        "SSTV also without an open browser if you like, for example overnight",
+        "xOTA: a click on a station changes to the tab of its mode",
+        "Spectrum: DX cluster and xOTA can be switched on separately, with a choice of programs for xOTA"
+      ],
+      "fr": [
+        "Nouvel onglet SSTV : recevoir et émettre des images par radio, avec 12 modes, détection automatique, texte, modèles et images de la webcam",
+        "SSTV aussi sans navigateur ouvert, par exemple la nuit",
+        "xOTA : un clic sur une station ouvre l’onglet de son mode",
+        "Spectre : DX-Cluster et xOTA activables séparément, avec choix des programmes pour xOTA"
+      ],
+      "es": [
+        "Nueva pestaña SSTV: recibir y enviar imágenes por radio, con 12 modos, detección automática, texto, plantillas e imágenes de la webcam",
+        "SSTV también sin navegador abierto, por ejemplo durante la noche",
+        "xOTA: un clic en una estación cambia a la pestaña de su modo",
+        "Espectro: DX-Cluster y xOTA se activan por separado, con elección de programas en xOTA"
+      ],
+      "pt": [
+        "Novo separador SSTV: receber e enviar imagens por rádio, com 12 modos, deteção automática, texto, modelos e imagens da webcam",
+        "SSTV também sem navegador aberto, por exemplo durante a noite",
+        "xOTA: um clique numa estação muda para o separador do seu modo",
+        "Espectro: DX-Cluster e xOTA ligam-se em separado, com escolha dos programas em xOTA"
+      ],
+      "it": [
+        "Nuova scheda SSTV: ricevere e trasmettere immagini via radio, con 12 modi, riconoscimento automatico, testo, modelli e immagini dalla webcam",
+        "SSTV anche senza browser aperto, per esempio di notte",
+        "xOTA: un clic su una stazione passa alla scheda del suo modo",
+        "Spettro: DX-Cluster e xOTA attivabili separatamente, con scelta dei programmi per xOTA"
+      ],
+      "nl": [
+        "Nieuw tabblad SSTV: beelden via de radio ontvangen en zenden, met 12 modes, automatische herkenning, tekst, sjablonen en beelden van de webcam",
+        "SSTV desgewenst ook zonder open browser, bijvoorbeeld ’s nachts",
+        "xOTA: een klik op een station gaat naar het tabblad van de mode",
+        "Spectrum: DX-cluster en xOTA apart in te schakelen, bij xOTA met keuze van de programma’s"
+      ],
+      "da": [
+        "Ny fane SSTV: modtag og send billeder over radio, med 12 modes, automatisk genkendelse, tekst, skabeloner og billeder fra webcam",
+        "SSTV også uden åben browser, for eksempel om natten",
+        "xOTA: et klik på en station skifter til fanen for dens mode",
+        "Spektrum: DX-cluster og xOTA kan slås til hver for sig, med valg af programmer for xOTA"
+      ],
+      "sv": [
+        "Ny flik SSTV: ta emot och sänd bilder via radio, med 12 trafiksätt, automatisk igenkänning, text, mallar och bilder från webbkameran",
+        "SSTV även utan öppen webbläsare, till exempel över natten",
+        "xOTA: ett klick på en station byter till fliken för dess trafiksätt",
+        "Spektrum: DX-kluster och xOTA kan slås på var för sig, med val av program för xOTA"
+      ],
+      "nb": [
+        "Ny fane SSTV: motta og send bilder over radio, med 12 moduser, automatisk gjenkjenning, tekst, maler og bilder fra webkameraet",
+        "SSTV også uten åpen nettleser, for eksempel over natten",
+        "xOTA: et klikk på en stasjon bytter til fanen for dens modus",
+        "Spekter: DX-cluster og xOTA kan slås på hver for seg, med valg av programmer for xOTA"
+      ],
+      "cs": [
+        "Nová karta SSTV: příjem a vysílání obrázků rádiem, 12 druhů provozu, automatické rozpoznání, text, šablony a obrázky z webkamery",
+        "SSTV na přání i bez otevřeného prohlížeče, například přes noc",
+        "xOTA: kliknutí na stanici přepne na kartu jejího druhu provozu",
+        "Spektrum: DX cluster a xOTA lze zapnout zvlášť, u xOTA s výběrem programů"
+      ],
+      "pl": [
+        "Nowa karta SSTV: odbiór i nadawanie obrazów przez radio, 12 trybów, automatyczne rozpoznawanie, tekst, szablony i obrazy z kamery",
+        "SSTV na życzenie także bez otwartej przeglądarki, na przykład w nocy",
+        "xOTA: kliknięcie stacji przełącza na kartę jej emisji",
+        "Widmo: DX-cluster i xOTA włączane osobno, w xOTA z wyborem programów"
+      ],
+      "hr": [
+        "Nova kartica SSTV: primanje i slanje slika radiom, 12 načina, automatsko prepoznavanje, tekst, predlošci i slike s web-kamere",
+        "SSTV po želji i bez otvorenog preglednika, na primjer preko noći",
+        "xOTA: klik na postaju prelazi na karticu njezine vrste rada",
+        "Spektar: DX-cluster i xOTA uključuju se zasebno, kod xOTA uz izbor programa"
+      ],
+      "hu": [
+        "Új SSTV lap: képek vétele és adása rádión, 12 üzemmód, automatikus felismerés, szöveg, sablonok és webkamerás képek",
+        "SSTV kívánságra nyitott böngésző nélkül is, például éjszaka",
+        "xOTA: egy állomásra kattintva az üzemmódja lapjára vált",
+        "Spektrum: a DX-cluster és az xOTA külön kapcsolható, az xOTA-nál választható programokkal"
+      ],
+      "ru": [
+        "Новая вкладка SSTV: приём и передача изображений по радио, 12 видов, автоматическое распознавание, текст, шаблоны и снимки с веб-камеры",
+        "SSTV по желанию и без открытого браузера, например ночью",
+        "xOTA: щелчок по станции открывает вкладку её вида излучения",
+        "Спектр: DX-кластер и xOTA включаются отдельно, для xOTA можно выбрать программы"
+      ],
+      "zh": [
+        "新增 SSTV 标签页：通过无线电收发图像，支持 12 种模式、自动识别、文字、模板和摄像头图像",
+        "可选择在未打开浏览器时接收 SSTV，例如整夜接收",
+        "xOTA：点击电台会切换到其模式对应的标签页",
+        "频谱：DX 集群与 xOTA 可分别开启，xOTA 可选择项目"
+      ],
+      "ja": [
+        "新しいタブ SSTV：無線で画像を送受信。12 のモード、自動認識、文字、テンプレート、ウェブカメラの画像に対応",
+        "ブラウザーを開いていなくても SSTV を受信可能（夜間など）",
+        "xOTA：局をクリックすると、そのモードのタブに切り替わります",
+        "スペクトラム：DX クラスターと xOTA を別々に表示でき、xOTA はプログラムを選べます"
+      ],
+      "ko": [
+        "새 탭 SSTV: 무선으로 이미지를 송수신. 12가지 모드, 자동 인식, 글자, 서식, 웹캠 이미지 지원",
+        "원하면 브라우저를 열지 않아도 SSTV 수신(예: 밤새)",
+        "xOTA: 무선국을 클릭하면 해당 모드의 탭으로 전환됩니다",
+        "스펙트럼: DX 클러스터와 xOTA를 따로 켤 수 있고, xOTA는 프로그램을 선택할 수 있습니다"
+      ]
+    }
+  },
+  {
     "version": "0.50.1",
     "date": "2026-12-29",
     "notes": {

@@ -35,12 +35,13 @@ from pathlib import Path
 from unittest import mock
 
 import aiohttp
+import numpy as np
 from aiohttp import web
 
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, backup, bands, camera, camera_worker, civ, club, cluster, cw, device, drafts, export, files, filters, finder, forms, ft, ftx, hamlib, keyer, level, lookup, mail, mailbox, origin, packet, pactor, pat, places, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sdr, sdr_worker, sets, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
+from easyrig import audio, auth, backup, bands, camera, camera_worker, civ, club, cluster, cw, device, drafts, export, files, filters, finder, forms, ft, ftx, hamlib, keyer, level, lookup, mail, mailbox, origin, packet, pactor, pat, places, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import app as server
 from easyrig.app import Server
 from easyrig.bands import band_of
@@ -228,7 +229,7 @@ class SmallTest(Folder):
             self.assertEqual((count, list(array.array("h", data))), wanted)
 
     def test_transmit_settings(self):
-        good = {"enabled": True, "swr": "2,5", "seconds": 60, "power": 50, "rtty": 40, "psk": 30, "bands": ["20 m", "x"], "limits": True}
+        good = {"enabled": True, "swr": "2,5", "seconds": 60, "power": 50, "rtty": 40, "psk": 30, "sstv": 20, "bands": ["20 m", "x"], "limits": True}
         self.assertEqual(tx.check_settings(good), {**good, "swr": 2.5, "bands": ["20 m"]})
         self.assertEqual(tx.check_settings({**good, "seconds": "0"})["seconds"], 0)  # no limit, but only if it is written
         for key, value in (("swr", 1), ("swr", 9), ("seconds", 5), ("seconds", 9999), ("seconds", ""), ("seconds", None), ("seconds", -1), ("power", 0), ("power", 200), ("rtty", 0), ("rtty", 101), ("psk", 0)):
@@ -2572,6 +2573,124 @@ class PskTest(RttyTest):
         raw = base64.b64decode(made["wav"])
         self.assertEqual((raw[:4], raw[8:12], struct.unpack("<I", raw[24:28])[0], len(made["ends"])), (b"RIFF", b"WAVE", 8000, 2))
         self.assertGreater(made["ends"][1], made["ends"][0])
+
+
+class SstvTest(RttyTest):
+    """Pictures. What it has in common with RTTY uses the same station."""
+
+    test_tables = test_noise = test_settings = test_beside = test_two_stations = test_ends = test_from_the_radios_own_mode = None
+
+    @staticmethod
+    def picture(mode):
+        m = sstvcode.MODES[mode]
+        y, x = np.mgrid[0:m.height, 0:m.width]
+        rgb = np.stack([x * 255 / m.width, y * 255 / m.height, 128 + 0 * x], -1).astype(np.uint8)
+        rgb[m.height // 3:m.height // 2, m.width // 4:m.width // 2] = (230, 40, 30)
+        return rgb
+
+    def hear(self, wave, noise=0.05, speed=1.0):
+        wave = np.concatenate([np.zeros(8000), wave, np.zeros(16000 * 4)])
+        if speed != 1.0:
+            wave = np.interp(np.arange(0, len(wave) - 1, speed), np.arange(len(wave)), wave)
+        wave = (wave + np.random.default_rng(5).normal(0, noise, len(wave))) * 8000
+        receiver = sstvcode.Receiver()
+        return [e for i in range(0, len(wave), 3200) for e in receiver.feed(wave[i:i + 3200])]
+
+    def test_modes(self):
+        # Lines per minute from the table in the SSTV handbook.
+        for name, lines in {"Martin M1": 134.395, "Martin M2": 264.553, "Scottie S1": 140.115, "Scottie S2": 216.067, "Scottie DX": 57.127, "Robot 36": 400, "Robot 72": 200,
+                            "PD50": 309.151, "PD90": 170.687, "PD120": 235.997, "PD160": 149.177, "PD180": 159.101}.items():
+            m = sstvcode.MODES[name]
+            self.assertAlmostEqual(60 / m.length * m.rows, lines, 2)
+        for name in ("Robot 36", "Martin M2", "PD50", "Scottie S2"):
+            sent = self.picture(name)
+            events = self.hear(np.concatenate(list(sstvcode.pieces(name, sent, "N0ABC/P"))), speed=1.0002)
+            kind, got, rows, call = events[-1]
+            self.assertEqual((events[0][:2], kind, rows, call), (("begin", name), "end", len(sent), "N0ABC/P"))
+            self.assertLess(abs(got.rgb.astype(int) - sent).mean(), 9, name)
+            self.assertAlmostEqual(got.skew * 1e6, -200, delta=25)
+
+    def test_late_and_broken(self):
+        self.assertEqual(self.hear(np.zeros(16000 * 60), 0.5), [])
+        wave = np.concatenate(list(sstvcode.pieces("Robot 36", self.picture("Robot 36"))))
+        events = self.hear(np.concatenate([wave[:16000 * 15], np.zeros(16000 * 14)]))
+        self.assertEqual(events[-1][0], "end")
+        self.assertTrue(80 < events[-1][2] < 120, events[-1][2])  # only what was there
+        receiver, wave = sstvcode.Receiver(), np.concatenate([wave[16000 * 5:], np.zeros(16000 * 14)]) * 8000 + np.random.default_rng(1).normal(0, 300, len(wave) + 16000 * 9)
+        self.assertEqual(receiver.feed(wave[:32000]), [])
+        self.assertEqual(receiver.start("Robot 36")[-1][:2], ("begin", "Robot 36"))
+        events = [e for i in range(32000, len(wave), 3200) for e in receiver.feed(wave[i:i + 3200])]
+        self.assertTrue(190 < events[-1][2] < 225, events[-1][2])
+
+    def test_album(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(sstv, "KEEP", 3):
+            album = sstv.Album(folder)
+            for i in range(5):
+                album.add(b"picture %d" % i, freq=14230000, mode="PD50", call="", rows=256)
+            self.assertEqual(len(list(Path(folder).glob("*.jpg"))), 3)
+            last = album.list[-1]["id"]
+            album.name(last, "N0ABC")
+            self.assertEqual(sstv.Album(folder).list[-1]["call"], "N0ABC")
+            (Path(folder) / "list.json").write_text("broken")  # the pictures are there all the same
+            again = sstv.Album(folder)
+            self.assertEqual((len(again.list), again.path(last).read_bytes(), again.path("../config")), (3, b"picture 4", None))
+            again.remove(last)
+            self.assertEqual((len(sstv.Album(folder).list), again.path(last)), (2, None))
+
+    async def test_on_the_air(self):
+        a, b = await self.station("PKTUSB", sstv.Sstv), await self.station("PKTUSB", sstv.Sstv)
+        for wrong in ({"mode": "PD290"}, {"mode": None}):
+            self.assertEqual(await a.do("set", wrong), "invalid")
+        with self.assertRaises(ValueError):
+            a.prepare("n0abc", "Robot 36", b"too short")
+        user = "x"
+        sent = self.picture("Robot 36")
+        a.prepare(user, "Robot 36", sent.tobytes())
+        a.config["tx"]["seconds"] = 30
+        self.assertEqual(await a.command(a.page, user, {"cmd": "send", "call": "N0ABC"}), "sstv_long")
+        a.config["tx"]["seconds"] = 60
+        a.rig.state["mode"] = "FM"
+        self.assertEqual(await a.command(a.page, user, {"cmd": "send", "call": "N0ABC"}), "sstv_mode")
+        a.rig.state["mode"] = "PKTUSB"
+        self.assertEqual(await a.command(a.page, user, {"cmd": "send", "call": "N0ABC"}), "")
+        self.assertEqual((a.sender.power, await a.command(a.page, user, {"cmd": "send", "call": "N0ABC"})), (50, "transmitting"))
+        await asyncio.sleep(0.6)
+        a.gone(a.page)  # nobody there any more
+        await asyncio.wait_for(a._sending, 1)
+        self.assertFalse(a.sender.state["on"])
+        self.assertEqual(a.rig.state["levels"]["RFPOWER"], 1.0)
+        # The other one hears it, reads it in its own process and keeps it.
+        await b.receive(True)
+        while not b._proc:
+            await asyncio.sleep(0.05)
+        for piece in sstvcode.pieces("Robot 36", sent, "N0ABC"):
+            b._hear(array.array("h", (piece * 8000).astype(np.int16).tobytes()), 0)
+        b._hear(array.array("h", bytes(2 * 16000 * 4)), 0)
+        for _ in range(600):
+            if b.album.list:
+                break
+            await asyncio.sleep(0.05)
+        entry = b.album.list[0]
+        self.assertEqual((entry["mode"], entry["call"], entry["rows"], b.state["pictures"], b.state["rx"]), ("Robot 36", "N0ABC", 240, 1, None))
+        self.assertEqual(b.album.path(entry["id"]).read_bytes()[:3], b"\xff\xd8\xff")
+        # At night only where pictures are sent, and only if somebody wants it.
+        b.rig.state.update(status="online", freq=14230500)
+        self.assertFalse(b.waiting())
+        self.assertEqual(await b.do("set", {"always": True}), "")
+        self.assertTrue(b.waiting())
+        b.rig.state["freq"] = 14074000
+        self.assertFalse(b.waiting())
+        for one in (a, b):
+            await one.stop()
+
+    async def test_place(self):
+        self.assertEqual([places.place("sstv", band, region)[0] for band, region in (("20 m", 1), ("80 m", 1), ("80 m", 2), ("40 m", 1))], [14230000, 3735000, 3845000, 7165000])
+        self.assertIsNone(places.place("sstv", "30 m"))
+        radio = FakeRig()
+        radio.caps["modes"] += ["FM"]
+        radio.state.update(mode="FM", freq=145800000, band="2 m")
+        self.assertEqual(await places.suit(radio, "sstv"), "")
+        self.assertEqual((radio.state["mode"], radio.state["freq"]), ("FM", 145800000))  # the space station
 
 
 class ScuLanTest(unittest.IsolatedAsyncioTestCase):

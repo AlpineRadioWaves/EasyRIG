@@ -6,13 +6,13 @@ settings page. What does not pass, or does not fit to this computer, stays as it
 
 import re
 
-from . import __version__, auth, camera, club, cluster, cw, eq, filters, mail, psk, rig, rotor, rtty, sdr, tx, ultrabeam, winlink
+from . import __version__, auth, camera, club, cluster, cw, eq, filters, mail, psk, rig, rotor, rtty, sdr, sstv, tx, ultrabeam, winlink
 from .bands import BY_NAME
 from .mailbox import CALL, MailError
 from .steppir import BAUDS
 from .upload import UploadError, base_url
 
-NAMES = {"rig": "rig", "rotor": "rotor", "targets": "rotor", "antenna": "ant", "audio": "snd", "sdr": "snd", "tx": "tx", "keyer": "tx", "cw": "cw", "eq": "eq", "filters": "dx", "ft": "ft", "rtty": "rtty", "rtty_texts": "rtty", "psk": "psk", "psk_texts": "psk", "station": "me",
+NAMES = {"rig": "rig", "rotor": "rotor", "targets": "rotor", "antenna": "ant", "audio": "snd", "sdr": "snd", "tx": "tx", "keyer": "tx", "cw": "cw", "eq": "eq", "filters": "dx", "ft": "ft", "rtty": "rtty", "rtty_texts": "rtty", "psk": "psk", "psk_texts": "psk", "sstv": "sstv", "station": "me",
          "services": "third", "winlink": "wl", "modems": "modems", "cluster": "dx", "club": "club", "mail": "mail", "leave": "me", "backup": "me", "webcam": "cam", "band_memory": "rig"}
 
 
@@ -187,7 +187,7 @@ def plan(raw, main, me, *, sim, models, rotors, sounds, details, stored):
     s, missing = raw["station"], []
     station = own("", s, main)
     for key, check in (("rig", lambda v: rig.check_settings(v, models) if v.get("model") else {**main["rig"]}), ("rotor", lambda v: rotor.check_settings(v, rotors, sim)), ("antenna", lambda v: _antenna(v, main["antenna"], sim)),
-                       ("audio", sound), ("sdr", lambda v: _sdr(v, main["sdr"])), ("tx", lambda v: {**tx.check_settings(v), "enabled": False}), ("keyer", cw.check_settings), ("ft", _ft), ("rtty", rtty.check_settings), ("psk", psk.check_settings),
+                       ("audio", sound), ("sdr", lambda v: _sdr(v, main["sdr"])), ("tx", lambda v: {**tx.check_settings(v), "enabled": False}), ("keyer", cw.check_settings), ("ft", _ft), ("rtty", rtty.check_settings), ("psk", psk.check_settings), ("sstv", sstv.check_settings),
                        ("cluster", lambda v: cluster.check_settings(v, main["cluster"])), ("modems", winlink.check_modems), ("leave", lambda v: {"ask": v.get("ask") is True}), ("webcam", camera.check_settings), ("backup", lambda v: {"stick": v.get("stick") is not False}), ("mail", lambda v: mail.check_settings(v, main["mail"])),
                        ("band_memory", _memory), ("club", of_club)):
         station.update(part("", s, key, check))
