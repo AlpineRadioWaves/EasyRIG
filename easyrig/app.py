@@ -23,7 +23,7 @@ from .lookup import SERVICES, Lookup
 from .origin import Origins
 from .logbook import Logbook, LogError
 from .mailbox import MailError
-from . import club, cluster, cw, eq, export, finder, forms, places, reach, restore, psk, rtty, mail, packet, pactor, pat, rotor, sdr, sets, tx, ultrabeam, vara, winlink
+from . import club, cluster, cw, eq, export, filters, finder, forms, places, reach, restore, psk, rtty, mail, packet, pactor, pat, rotor, sdr, sets, tx, ultrabeam, vara, winlink
 from .rig import Rig, check_settings
 from .tasks import end
 from .system import System, characters, size
@@ -37,8 +37,8 @@ log = logging.getLogger("easyrig")
 STATIC = Path(__file__).parent / "static"
 OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset", "/api/busy"}
 # All that the users of a club station may do, everything else is for the administrator.
-FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/mic|/api/(spots|lines|worked|weather|sun/\w+(/film)?|xota|settings|rtty|psk|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
-                       r"|POST /api/(guided|spot|psk/sound|log|log/import|log/\d+/send|password|winlink/\w+)|PUT /api/(operator|targets|services|cw|eq|rtty|psk|log/\d+)|DELETE /api/log/\d+")
+FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/mic|/api/(spots|lines|worked|weather|sun/\w+(/film)?|xota|settings|rtty|psk|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
+                       r"|POST /api/(guided|spot|psk/sound|log|log/import|log/\d+/send|password|winlink/\w+)|PUT /api/(operator|targets|services|cw|eq|filters/(dx|ota)|rtty|psk|log/\d+)|DELETE /api/log/\d+")
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; connect-src 'self' wss:; img-src 'self' data:; "
                                "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
@@ -179,6 +179,10 @@ class Server:
         r.add_put("/api/cw", self.put_cw)
         r.add_get("/api/eq", self.get_eq)
         r.add_put("/api/eq", self.put_eq)
+        r.add_get("/api/filters", self.get_filters)
+        r.add_put("/api/filters/{kind}", self.put_filters)
+        r.add_get("/api/leave", self.get_leave)
+        r.add_put("/api/leave", self.put_leave)
         r.add_put("/api/cluster", self.put_cluster)
         r.add_get("/api/lines", self.get_lines)
         r.add_get("/api/worked", self.get_worked)
@@ -722,6 +726,8 @@ class Server:
             answer.update(station=(self if user == auth.ADMIN else self.members[user]).config["station"], user=user, admin=admin,
                           guide=not (self if user == auth.ADMIN else self.members[user]).config["guided"],
                           targets=(self if user == auth.ADMIN else self.members[user]).config["targets"])
+            if admin and self.system.requests:  # can be switched off from here
+                answer["leave"] = self.config["leave"]
             own = answer["station"]["call"]
             answer["logs"] = [{"id": b, "call": own if b == "own" else self.config["club"]["call"]} for b in self._logs(user)]
         return web.json_response(answer)
@@ -1061,8 +1067,13 @@ class Server:
             conf = sdr.check_settings(await request.json(), self.config["sdr"])
         except (ValueError, TypeError) as err:
             return problem(str(err) if str(err) in ("sdr_choose", "sdr_address") else "invalid")
+        before = self.rig.wants_scope()
         self.config["sdr"] = conf
         self.config.save()
+        await self.sdr.stop()
+        if self.rig.wants_scope() != before:  # another way to the radio
+            await self.tx.release()
+            await self.rig.restart()
         await self.sdr.restart()
         return web.json_response(conf)
 
@@ -1118,6 +1129,31 @@ class Server:
             return problem("invalid")
         mine.config.save()
         return web.json_response(mine.config["eq"])
+
+    async def get_filters(self, request):
+        return web.json_response(self._mine(request).config["filters"])
+
+    async def put_filters(self, request):
+        mine, kind = self._mine(request), request.match_info["kind"]
+        if kind not in filters.LISTS:
+            return problem("invalid")
+        try:
+            found = filters.check(kind, await request.json())
+        except (ValueError, TypeError, AttributeError, KeyError):
+            return problem("invalid")
+        mine.config["filters"] = {**mine.config["filters"], kind: found}
+        mine.config.save()
+        return web.json_response(found)
+
+    async def get_leave(self, request):
+        """What somebody should know who wants to switch off the computer: who else is there, and does he sit beside it?"""
+        others = sorted({user for token, user in self.people.values() if user != request["user"]}, key=str.casefold)
+        return web.json_response({"others": others, "local": self._where(request) == "local"})
+
+    async def put_leave(self, request):
+        self.config["leave"] = {"ask": (await request.json()).get("ask") is True}
+        self.config.save()
+        return web.json_response(self.config["leave"])
 
     async def get_rtty(self, request):
         """The texts of the user and what was received before the page was opened."""
@@ -1329,6 +1365,12 @@ class Server:
 
     async def power(self, request):
         action = request.match_info["action"]
+        if action in ("poweroff", "reboot") and self.system.requests and self.tx.state["on"]:
+            await self.tx.release()
+            for _ in range(20):  # the radio tells a moment later that it receives
+                if not self.rig.state["ptt"]:
+                    break
+                await asyncio.sleep(0.1)
         if self.rig.state["ptt"]:
             return problem("transmitting")
         if self.updater.state() in RUNNING or self.system.busy():

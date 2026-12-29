@@ -1,4 +1,4 @@
-// Spectrum and waterfall of the external SDR. Every line says which part of the band it shows, so the
+// Spectrum and waterfall of the external SDR or the radio itself. Every line says which part of the band it shows, so the
 // picture moves along when the transceiver changes its frequency.
 import { COLORS } from "/static/receiver.js";
 
@@ -28,9 +28,12 @@ export class Spectrum {
     return c;
   }
 
-  open() {
+  /** feed: draws lines of its own instead of those of the server, returns [start, span, levels]. */
+  open(feed = null) {
+    if (!feed !== !this.feed) this.hangUp();
+    this.feed = feed;
     this.wanted = true;
-    if (!this.ws) this.connect();
+    this.connect();
   }
   close() {
     this.wanted = false;
@@ -40,9 +43,12 @@ export class Spectrum {
     const ws = this.ws;
     this.ws = null;
     ws?.close();
+    clearInterval(this.timer);
+    this.timer = 0;
   }
   connect() {
-    if (!this.wanted || document.hidden || this.ws) return;
+    if (!this.wanted || document.hidden || this.ws || this.timer) return;
+    if (this.feed) { this.timer = setInterval(() => this.draw(...this.feed()), 100); return; }
     const ws = this.ws = new WebSocket(`wss://${location.host}/ws/spectrum`);
     ws.binaryType = "arraybuffer";
     ws.onmessage = (e) => {

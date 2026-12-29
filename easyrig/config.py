@@ -17,7 +17,7 @@ DEFAULTS = {
     "antenna": {"enabled": False, "ctl": "ub", "vert": False, "baud": 0, "port": "", "range": "20", "step": 50, "follow": True, "variant": 0, "offset": 0, "offset_on": False, "retracted": 0},
     "audio": {"device": ""},
     "sdr": {"enabled": False, "device": "", "name": "", "tap": "antenna", "offset": 0, "if_freq": 9000, "flip": False, "gain": -1, "antenna": "",
-            "direct": True, "span": 50000, "fixed": False},
+            "direct": True, "span": 50000, "fixed": False, "scope": True, "source": ""},  # source: see sdr.py, scope: is there a picture at all?
     "services": {"qrz": {"user": "", "password": ""}, "hamqth": {"user": "", "password": ""},
                  "wavelog": {"url": "", "key": "", "station": "", "stations": [], "auto": True, "stopped": ""},
                  "clublog": {"email": "", "password": "", "call": "", "key": "", "auto": True, "stopped": ""}},
@@ -25,6 +25,8 @@ DEFAULTS = {
     "keyer": {"port": "", "line": "dtr"},  # for telegraphy
     "cw": {"texts": [], "speed": 20, "hang": 300},  # each user has his own
     "eq": {"on": False, "name": "", "cut": 0, "bands": [[120, 0], [300, 0], [800, 0], [1800, 0], [2800, 0]], "own": []},  # each user has his own
+    "filters": {"dx": {"now": None, "name": "", "own": []}, "ota": {"now": None, "name": "", "own": []}},  # each user has his own
+    "leave": {"ask": False},  # ask an administrator who closes the page whether the computer shall be switched off
     "remote": {"enabled": False, "url": ""},  # access from outside the local network
     "rtty": {"baud": 45.45, "shift": 170, "low": 2125, "reverse": False, "afc": False},
     "rtty_texts": {"texts": []},  # each user has his own
@@ -60,6 +62,8 @@ class Config:
                     self.data[key] = value
             if "guided" not in stored:  # in use since before there was an assistant
                 self.data["guided"] = bool(stored.get("auth")) or not setup
+        if not self.data["sdr"]["source"]:  # there was only the SDR or nothing
+            self.data["sdr"]["source"] = "sdr" if self.data["sdr"]["enabled"] else "audio"
         if setup and not self.data["auth"] and not self.data["setup_code"]:
             # Whoever sets the first password must know this code.
             self.data["setup_code"] = "%06d" % secrets.randbelow(1_000_000)

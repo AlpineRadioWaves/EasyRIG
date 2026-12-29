@@ -1,4 +1,7 @@
-"""The spectrum around the transceiver's frequency from an external SDR."""
+"""The spectrum around the transceiver's frequency: from an external SDR or from the radio itself.
+
+Without either the page can draw the spots of the DX cluster, then there is nothing to do here.
+"""
 
 import asyncio
 import json
@@ -11,12 +14,14 @@ import sys
 import time
 from pathlib import Path
 
+from .civ import stretch
 from .sdr_worker import COLUMNS, FLOOR, PER_SECOND, STEP
 from .tasks import end
 
 log = logging.getLogger("easyrig.sdr")
 SPANS = [10_000, 20_000, 50_000, 100_000, 200_000, 500_000, 1_000_000, 2_000_000]
 USABLE = 0.43  # of the sample rate, to each side; the edges are damped by filters
+SOURCES = ("audio", "sdr", "rig", "dx")
 WAIT = 10  # seconds without a viewer until the receiver is switched off
 SIMULATED = [{"id": "driver=sdrplay,serial=SIM1", "name": "SDRplay RSP1A (Simulation)"}, {"id": "driver=rtlsdr,serial=SIM2", "name": "RTL-SDR Blog V4 (Simulation)"},
              {"id": "driver=airspyhf,serial=SIM3", "name": "Airspy HF+ Discovery (Simulation)"}]
@@ -40,13 +45,17 @@ async def list_devices(sim):
 
 def check_settings(raw, old):
     device = str(raw.get("device") or "").strip()
-    enabled = bool(raw.get("enabled"))
+    source = str(raw.get("source") or ("sdr" if raw.get("enabled") else "audio"))  # older files only know the SDR
+    if source not in SOURCES:
+        raise ValueError("invalid")
+    scope = bool(raw.get("scope", True))
+    enabled = scope and source != "audio"  # is there a spectrum besides that of the sound?
     if device.startswith("rtl_tcp="):
         if not re.fullmatch(r"rtl_tcp=[A-Za-z0-9.-]{1,200}:\d{1,5}", device):
             raise ValueError("sdr_address")
     elif device and not re.fullmatch(r"[A-Za-z0-9_]+=[^,=\n]{1,100}(,[A-Za-z0-9_]+=[^,=\n]{1,100}){0,4}", device):
         raise ValueError("invalid")
-    if enabled and not device:
+    if enabled and source == "sdr" and not device:
         raise ValueError("sdr_choose")
 
     def number(key, low, high):
@@ -55,7 +64,7 @@ def check_settings(raw, old):
             raise ValueError("invalid")
         return value
 
-    return {**old, "enabled": enabled, "device": device, "name": " ".join(str(raw.get("name") or "").split())[:80],
+    return {**old, "enabled": enabled, "scope": scope, "source": source, "device": device, "name": " ".join(str(raw.get("name") or "").split())[:80],
             "tap": "if" if raw.get("tap") == "if" else "antenna", "offset": number("offset", -1e6, 1e7), "if_freq": number("if_freq", 0, 1e6),
             "flip": bool(raw.get("flip")), "gain": int(number("gain", -1, 100)) if raw.get("gain") is not None else -1,
             "antenna": str(raw.get("antenna") or "")[:40], "direct": bool(raw.get("direct", True))}
@@ -96,13 +105,14 @@ class Sdr:
     def __init__(self, config, sim, rig, changed):
         self.config, self.sim, self.rig, self.changed = config, sim, rig, changed
         self._viewers, self._task, self._proc, self._idle = set(), None, None, None
-        self.state = {}
+        self.state, self._last = {}, 0.0
         self._reset("ready")
 
     def _reset(self, status, error=""):
         c = self.config["sdr"]
-        self.state = {"enabled": c["enabled"], "status": status if c["enabled"] else "unset", "error": error, "name": c["name"], "span": c["span"],
-                      "fixed": c["fixed"], "spans": SPANS, "antennas": self.state.get("antennas", []) if status == "connecting" else []}
+        self.state = {"enabled": c["enabled"], "scope": c["scope"], "source": c["source"], "status": status if c["enabled"] else "unset", "error": error,
+                      "name": {"sdr": c["name"], "rig": self.rig.state.get("name", "")}.get(c["source"], ""), "span": c["span"],
+                      "fixed": c["fixed"], "spans": SPANS[:-1] if c["source"] == "rig" else SPANS, "antennas": self.state.get("antennas", []) if status == "connecting" else []}
         self.changed.set()
 
     def _put(self, **values):
@@ -172,7 +182,11 @@ class Sdr:
             self._reset("connecting")
             error = ""
             try:
-                await (self._simulate() if self.sim else self._receive())
+                source = self.config["sdr"]["source"]
+                if source == "dx":  # the page draws it
+                    self._put(status="online")
+                    return
+                await (self._simulate() if self.sim else self._from_radio() if source == "rig" else self._receive())
             except asyncio.CancelledError:
                 raise
             except Exception as err:  # whatever happens to the receiver, the server keeps running
@@ -207,6 +221,42 @@ class Sdr:
             raise RuntimeError("sdr_crashed") from None
         finally:
             await end(steer, drain)
+
+    async def _from_radio(self):
+        """The radio sends its own scope as long as somebody looks."""
+        ordered, asked, line = None, 0.0, None
+        try:
+            while True:
+                caps, now = self.rig.state.get("caps"), time.monotonic()
+                if self.rig.state["status"] == "online" and caps and not caps.get("scope"):
+                    raise RuntimeError("sdr_norig")
+                if self.rig.scope is not line:
+                    line, ordered = self.rig.scope, None
+                if line and self.rig.state["status"] == "online":
+                    if line.show is None:
+                        line.show = self._take
+                        self._put(name=self.rig.state["name"])
+                    if ordered != self._span() or now - max(line.seen, asked) > 3:
+                        if ordered is None:
+                            begun = now
+                        ordered, asked = self._span(), now
+                        line.order(ordered)
+                    if now - max(line.seen, begun) > 12 and not self.rig.state["ptt"]:
+                        self._put(status="offline", error="sdr_rig")
+                else:
+                    self._put(status="connecting", error="")
+                await asyncio.sleep(0.2)
+        finally:
+            if line and line is self.rig.scope:
+                line.show = None
+                line.rest()
+
+    def _take(self, start, span, points):
+        if time.monotonic() - self._last < 0.8 / PER_SECOND:
+            return
+        self._last = time.monotonic()
+        self._put(status="online", error="")
+        self._show(start, span, stretch(points, COLUMNS))
 
     @staticmethod
     async def _drain(stream):

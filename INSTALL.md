@@ -70,6 +70,8 @@ Transmitting is locked at first. The very first time, connect a **dummy load** a
 4. On the page **PHONE** turn on the switch at **Computer microphone level**, hold **TRANSMIT** or the up arrow key and watch power, ALC and SWR.
 5. Pull the network cable of your PC while transmitting: the radio has to switch to receive after about one second.
 
+**Spectrum:** Under SETTINGS, **Audio and spectrum** you choose where it comes from. Icom radios with a spectrum of their own (for example IC-7300, IC-7610, IC-705, IC-9700) send it over the USB cable: choose 115200 baud, and in the menu of the radio set *CI-V USB Port* to *Unlink from [REMOTE]* and *CI-V USB Baud Rate* to 115200 or Auto.
+
 **Equalizer:** The symbol **EQ** in the section **Transmit** opens it. Best record a sample first and adjust while listening, nothing is transmitted. Then check the ALC again while transmitting into the dummy load, raised bands make the signal louder.
 
 **Yaesu FTDX10:** in SSB EasyRIG switches the audio source by itself while transmitting. Set the level in the radio menu under RADIO SETTING, MODE SSB, RPORT GAIN, so that the ALC only moves a little.
@@ -309,6 +311,8 @@ Senden ist zunächst gesperrt. Beim allerersten Mal eine **Dummyload** anschlie�
 3. Unter **Senden und Schutz** das Senden erlauben, *Höchste Sendeleistung* auf 10 % stellen und nur Bänder einschalten, für die eine Antenne da ist.
 4. Auf der Seite **PHONIE** den Schalter bei **Mikrofonpegel am Computer** einschalten, **SENDEN** oder die Pfeiltaste nach oben gedrückt halten und Leistung, ALC und SWR beobachten.
 5. Während des Sendens das Netzwerkkabel am PC ziehen: Das Gerät muss nach etwa einer Sekunde auf Empfang gehen.
+
+**Spektrum:** Unter EINSTELLUNGEN, **Audio und Spektrum** wählst du, woher es kommt. Icom-Geräte mit eigenem Spektrum (zum Beispiel IC-7300, IC-7610, IC-705, IC-9700) schicken es über das USB-Kabel: 115200 Baud wählen und im Menü des Geräts *CI-V USB Port* auf *Unlink from [REMOTE]* und *CI-V USB Baud Rate* auf 115200 oder Auto stellen.
 
 **Equalizer:** Das Symbol **EQ** im Bereich **Senden** öffnet ihn. Am besten zuerst eine Probe aufnehmen und beim Anhören einstellen, dabei wird nichts gesendet. Danach beim Senden auf die Dummyload die ALC noch einmal prüfen, angehobene Bänder machen das Signal lauter.
 

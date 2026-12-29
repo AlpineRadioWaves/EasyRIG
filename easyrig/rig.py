@@ -5,15 +5,17 @@ calls it, because the protections are there.
 """
 
 import asyncio
+import errno
 import json
 import logging
 import random
 import re
+import termios
 import time
 
-from . import hamlib
+from . import civ, hamlib
 from .bands import BY_NAME, band_of
-from .device import Device, NoDevice, valid_port
+from .device import Device, NoDevice, check_port, valid_port
 from .hamlib import RigError
 
 log = logging.getLogger("easyrig.rig")
@@ -67,6 +69,7 @@ def web_caps(caps, model=0):
         "levels": {k: v for k, v in levels.items() if v["max"] > v["min"]},
         "funcs": funcs,
         "smeter": "STRENGTH" in caps["get"],
+        "scope": "SPECTRUM" in caps["funcs"],  # sends its spectrum over the same line, see civ.py
         "meters": [m for m in METERS if m in caps["get"]],
         "vfos": bool(pair), "pair": pair, "copy": caps["copy"] and bool(pair), "both": caps["both"],
         "split": bool(pair and caps.get("split")), "dual": bool(pair and model in TWO_RECEIVERS), "watch": "DUAL_WATCH" in caps["funcs"],
@@ -168,6 +171,7 @@ class Rig(Device):
         self.locked = lambda: False  # while a modem uses the radio it has to stay where it is
         self._mark = config.dir / "transmitting"  # still there after a crash: the radio may be stuck
         self._watched = None  # how to switch the second receiver off again
+        self.scope = None  # civ.Line, as long as the spectrum comes from the radio
         super().__init__(config, sim)
 
     # -- life cycle -------------------------------------------------------
@@ -188,6 +192,10 @@ class Rig(Device):
         """Some radios do not tell whether they transmit."""
         return "get_ptt" not in self._missing
 
+    def wants_scope(self):
+        c = self.config["sdr"]
+        return c["enabled"] and c["source"] == "rig"
+
     def _wanted(self):
         return self.sim or bool(self.config["rig"]["model"])
 
@@ -200,6 +208,14 @@ class Rig(Device):
             raw = await hamlib.model_caps(conf["model"])
             if not raw["modes"]:
                 raise NoDevice("hamlib")
+            speed = conf["baud"] or raw["baud"]
+            if self.wants_scope() and "SPECTRUM" in raw["funcs"] and conf["port"].startswith("/dev/") and hasattr(termios, "B%d" % speed):
+                check_port(conf["port"])
+                try:
+                    self.scope = civ.Line(conf["port"], speed, int(conf["civ"] or "0", 0))
+                except (OSError, termios.error) as err:
+                    raise NoDevice("busy" if getattr(err, "errno", 0) == errno.EBUSY else "cable")
+                conf = {**conf, "port": self.scope.port}
             await self._launch("rigctld", conf, *(["-c", conf["civ"]] if conf["civ"] else []))
         self.caps, self._missing, self._watched = web_caps(raw, conf["model"]), set(), None
 
@@ -418,6 +434,9 @@ class Rig(Device):
                 log.error("cannot switch to receive: %s", err)
         self.keyed = False
         await super()._hang_up()
+        if self.scope:
+            self.scope.close()
+            self.scope = None
 
     async def _poll(self):
         slow = [("level", n) for n in self.caps["levels"]] + [("func", n) for n in self.caps["funcs"]]
@@ -694,8 +713,8 @@ def check_settings(raw, models):
     baud = int(raw.get("baud") or 0)
     if not 0 <= baud <= 4_000_000:
         raise ValueError("baud")
-    civ = str(raw.get("civ") or "").strip().lower().replace("0x", "").rstrip("h")
-    if civ and not re.fullmatch(r"[0-9a-f]{1,2}", civ):
+    address = str(raw.get("civ") or "").strip().lower().replace("0x", "").rstrip("h")
+    if address and not re.fullmatch(r"[0-9a-f]{1,2}", address):
         raise ValueError("civ")
     return {"model": model, "maker": known["maker"], "name": known["name"], "port": port, "baud": baud,
-            "civ": "0x" + civ.zfill(2) if civ else ""}
+            "civ": "0x" + address.zfill(2) if address else ""}

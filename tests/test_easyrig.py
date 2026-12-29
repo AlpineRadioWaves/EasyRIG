@@ -40,7 +40,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, bands, club, cluster, cw, device, export, finder, forms, ft, ftx, hamlib, keyer, level, lookup, mail, mailbox, origin, packet, pactor, pat, places, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sdr, sdr_worker, sets, steppir, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
+from easyrig import audio, auth, bands, civ, club, cluster, cw, device, export, filters, finder, forms, ft, ftx, hamlib, keyer, level, lookup, mail, mailbox, origin, packet, pactor, pat, places, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sdr, sdr_worker, sets, steppir, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import app as server
 from easyrig.app import Server
 from easyrig.bands import band_of
@@ -56,6 +56,7 @@ from fake_noaa import FakeNoaa
 from fake_xota import FakeSpots
 from fake_devices import FakeMail, FakeRotator, FakeRcu06, FakeRtlTcp, FakeSteppir, FakeUltrabeam
 from fake_ftdx10 import FTDX101, FakeRadio
+from fake_icom import FakeIcom
 from fake_ptc import FakeModem
 from fake_sculan import FakeScuLan, tool as sculan
 
@@ -304,6 +305,59 @@ class SdrTest(unittest.TestCase):
             self.assertEqual(str(caught.exception), word)
         new = sdr.check_settings({"enabled": True, "device": "driver=rtlsdr,serial=0001", "offset": "125000,5", "gain": 40}, old)
         self.assertEqual((new["offset"], new["gain"], new["span"]), (125000.5, 40, 50000))
+        self.assertEqual((new["source"], new["scope"], new["enabled"]), ("sdr", True, True))
+        for source, scope, enabled in (("audio", True, False), ("rig", True, True), ("dx", True, True), ("dx", False, False), ("sdr", False, False)):
+            new = sdr.check_settings({"source": source, "scope": scope}, old)
+            self.assertEqual((new["source"], new["enabled"]), (source, enabled))
+        with self.assertRaises(ValueError):
+            sdr.check_settings({"source": "lan"}, old)
+
+    def test_older_settings(self):
+        """Before there was a choice an SDR was on or off."""
+        with tempfile.TemporaryDirectory() as folder:
+            for enabled, source in ((True, "sdr"), (False, "audio")):
+                (Path(folder) / "config.json").write_text(json.dumps({"sdr": {"enabled": enabled, "device": "driver=rtlsdr"}}))
+                conf = Config(folder)["sdr"]
+                self.assertEqual((conf["source"], conf["scope"], conf["enabled"]), (source, True, enabled))
+
+
+class ScopeTest(unittest.TestCase):
+    """The scope of an Icom, as in the CI-V reference of the IC-7300."""
+
+    def test_parts(self):
+        scope = civ.Scope()
+        first = bytes.fromhex("000111 00 0000201400 0050020000 00".replace(" ", ""))
+        self.assertIsNone(scope.part(first))
+        for i in range(2, 11):
+            self.assertIsNone(scope.part(bytes([0, int(str(i), 16), 0x11]) + bytes([i]) * 50))
+        self.assertEqual(scope.part(bytes([0, 0x11, 0x11]) + b"\x0b" * 25), (14175000, 50000, b"".join(bytes([i]) * 50 for i in range(2, 11)) + b"\x0b" * 25))
+        # Both edges instead of the middle, and everything at once as over the network.
+        self.assertEqual(scope.part(bytes.fromhex("000101010000001400" + "0000351400" + "00") + bytes(200))[:2], (14000000, 350000))
+        self.assertIsNone(scope.part(first))
+        self.assertIsNone(scope.part(bytes([0, 3, 0x11]) + bytes(50)))  # number 2 is missing
+        self.assertIsNone(scope.part(bytes([0, 4, 0x11]) + bytes(50)))
+        self.assertIsNone(scope.part(b"\x01" + first[1:]))
+        with self.assertRaises(ValueError):
+            scope.part(b"\x00\xaa\x11")
+
+    def test_numbers(self):
+        self.assertEqual(civ.bcd(14205000, 5).hex(), "0050201400")
+        self.assertEqual(civ.unbcd(bytes.fromhex("0050201400")), 14205000)
+        wide = civ.stretch(bytes([0, 100]), 5)
+        self.assertEqual(list(wide), [40, 65, 90, 115, 140])
+
+
+class FilterTest(unittest.TestCase):
+    def test_check(self):
+        raw = {"now": {"bands": ["20 m", "20 m"], "text": " a  b "}, "name": "Nacht", "own": [{"name": " Nacht ", "to": ["EU"]}]}
+        found = filters.check("dx", raw)
+        self.assertEqual(found["now"], {"bands": ["20 m"], "modes": [], "without": [], "by": [], "to": [], "text": "a b"})
+        self.assertEqual((found["name"], found["own"][0]["name"], found["own"][0]["to"]), ("Nacht", "Nacht", ["EU"]))
+        self.assertEqual(filters.check("dx", found), found)
+        self.assertEqual(filters.check("ota", {}), {"now": None, "name": "", "own": []})
+        for bad in ({"now": {"bands": "20 m"}}, {"now": {"bands": ["<b>"]}}, {"own": [{"name": ""}]}, {"own": [{"name": "a"}, {"name": "A"}]}, {"own": [{"name": str(i)} for i in range(31)]}):
+            with self.assertRaises(ValueError, msg=bad):
+                filters.check("dx", bad)
 
 
 @unittest.skipUnless(importlib.util.find_spec("numpy"), "numpy is missing")
@@ -773,7 +827,7 @@ class RestoreTest(Folder):
         main["rotor"].update(enabled=True, model=603, maker="Yaesu", name="GS-232B", port="/dev/ttyUSB1", baud=9600)
         main["antenna"].update(enabled=True, port="/dev/ttyUSB2", offset=-50, offset_on=True, variant=2)
         main["audio"]["device"] = "plughw:CARD=CODEC"
-        main["sdr"].update(enabled=True, device="driver=rtlsdr,serial=1", name="RTL", span=200_000, fixed=True)
+        main["sdr"].update(enabled=True, source="sdr", device="driver=rtlsdr,serial=1", name="RTL", span=200_000, fixed=True)
         main["tx"].update(enabled=True, swr=2.5, power=50)
         main["keyer"].update(port="/dev/ttyUSB3", line="rts")
         main["cw"].update(speed=27)
@@ -787,6 +841,7 @@ class RestoreTest(Folder):
         main["modems"]["telnet"]["enabled"] = True
         main["remote"]["enabled"] = True
         main["targets"] = [{"name": "Süd", "to": "180"}]
+        main["filters"]["dx"] = {"now": {"bands": ["20 m"], "modes": [], "without": ["FT8"], "by": [], "to": [], "text": ""}, "name": "DX", "own": [{"name": "DX", "bands": ["20 m"], "modes": [], "without": ["FT8"], "by": [], "to": [], "text": ""}]}
         main["band_memory"] = {"20 m": {"freq": 14_200_000, "mode": "USB"}}
         main["services"]["qrz"].update(user="OE1ABC", password="qrzpass")
         main["services"]["wavelog"].update(url="https://log.example.org", key="wl123", station="2", stations=[{"id": "2", "name": "Home", "call": "OE1ABC", "active": True}])
@@ -4505,6 +4560,49 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
             await ws.send_json({"cmd": "freq", "value": 7195000})
             await line(7195000, 200000)
 
+    async def test_filters(self):
+        admin = await self.club_station()
+        await self.call(admin, "POST", "/api/users", {"name": "OE1ABC", "password": "first password"})
+        user = (await self.person("OE1ABC", "first password"))[0]
+        mine = {"now": {"bands": ["40 m"]}, "name": "Nacht", "own": [{"name": "Nacht", "bands": ["40 m"]}]}
+        self.assertEqual((await self.call(user, "PUT", "/api/filters/dx", mine))[0], 200)
+        self.assertEqual((await self.call(user, "PUT", "/api/filters/other", mine))[0], 403)
+        self.assertEqual((await self.call(user, "PUT", "/api/filters/ota", {"own": 3}))[0], 400)
+        found = (await self.call(user, "GET", "/api/filters"))[1]
+        self.assertEqual((found["dx"]["name"], found["dx"]["now"]["bands"], found["ota"]["now"]), ("Nacht", ["40 m"], None))
+        self.assertEqual((await self.call(admin, "GET", "/api/filters"))[1]["dx"]["own"], [])  # everybody has his own
+
+    async def test_leaving(self):
+        """Switching off the computer when logging out."""
+        admin = await self.club_station()
+        await self.call(admin, "POST", "/api/users", {"name": "OE1ABC", "password": "first password"})
+        user = (await self.person("OE1ABC", "first password"))[0]
+        self.assertNotIn("leave", (await self.call(admin, "GET", "/api/me"))[1])  # nothing to switch off in the simulation
+        folder = Path(tempfile.mkdtemp())
+        self.server.system.requests, self.server.system.state_dir = folder, folder / "nothing"
+        self.assertEqual((await self.call(admin, "GET", "/api/me"))[1]["leave"], {"ask": False})
+        self.assertEqual((await self.call(admin, "PUT", "/api/leave", {"ask": True}))[1], {"ask": True})
+        self.assertEqual((await self.call(admin, "GET", "/api/me"))[1]["leave"], {"ask": True})
+        for method, path in (("GET", "/api/leave"), ("PUT", "/api/leave"), ("POST", "/api/system/poweroff")):
+            self.assertEqual((await self.call(user, method, path, {}))[0], 403)
+        self.assertNotIn("leave", (await self.call(user, "GET", "/api/me"))[1])
+        self.assertEqual((await self.call(admin, "GET", "/api/leave"))[1], {"others": [], "local": True})
+        self.server.people["page"] = ("token", "OE1ABC")
+        self.assertEqual((await self.call(admin, "GET", "/api/leave"))[1]["others"], ["OE1ABC"])
+        del self.server.people["page"]
+        # A transmission ends first.
+        released = []
+
+        async def release(*_):
+            released.append(1)
+            self.server.tx.state["on"], self.server.rig.state["ptt"] = False, False
+
+        self.server.tx.state["on"], self.server.rig.state["ptt"] = True, True
+        with mock.patch.object(self.server.tx, "release", release):
+            self.assertEqual((await self.call(admin, "POST", "/api/system/poweroff"))[0], 200)
+        self.assertEqual((released, [p.name for p in folder.iterdir()]), ([1], ["poweroff"]))
+        shutil.rmtree(folder)
+
     async def test_forgotten_password(self):
         admin = await self.club_station()
         await self.call(admin, "POST", "/api/users", {"name": "OE1ABC", "password": "first password", "email": "max@example.org"})
@@ -4623,6 +4721,67 @@ class HamlibTest(unittest.IsolatedAsyncioTestCase):
         finally:
             await radio.stop()
             shutil.rmtree(folder, True)
+
+    async def test_icom_scope(self):
+        """The spectrum of an IC-7300 comes over the line that Hamlib uses, and Hamlib does not notice."""
+        radio, folder = FakeIcom(), tempfile.mkdtemp()
+        config = Config(folder)
+        config["rig"] = {"model": 3073, "maker": "Icom", "name": "IC-7300", "port": radio.port, "baud": 115200, "civ": ""}
+        config["sdr"].update(enabled=True, source="rig", span=50000)
+        ours, changed = rig.Rig(config), asyncio.Event()
+        scope = sdr.Sdr(config, False, ours, changed)
+        ours.start()
+        try:
+            for _ in range(150):
+                await asyncio.sleep(0.1)
+                if ours.state["status"] == "online":
+                    break
+            self.assertEqual((ours.state["status"], ours.state["freq"], ours.state["caps"]["scope"]), ("online", 14200000, True))
+            self.assertFalse(radio.output)  # nobody looks
+            lines = scope.listen()
+
+            async def line(start, span):
+                until = time.monotonic() + 8
+                while time.monotonic() < until:
+                    data = await asyncio.wait_for(lines.get(), 8)
+                    if struct.unpack("<dd", data[:16]) == (start, span):
+                        return data[16:]
+                self.fail("the scope does not follow")
+
+            levels = await line(14175000, 50000)
+            self.assertEqual(len(levels), 1024)
+            self.assertAlmostEqual(14175000 + (levels.index(max(levels)) + 0.5) * 50000 / 1024, 14205000, delta=150)
+            self.assertEqual(scope.state["status"], "online")
+            # Commands work as before while it is running.
+            self.assertEqual(await ours.command({"cmd": "freq", "value": 14210000}), "")
+            await line(14185000, 50000)
+            self.assertEqual((radio.freq, ours.state["status"]), (14210000, "online"))
+            self.assertEqual(await scope.command({"cmd": "span", "value": 200000}), "")
+            await line(14110000, 200000)
+            for _ in range(20):
+                self.assertTrue(ours.state["status"] == "online")
+                await asyncio.sleep(0.1)
+            scope.leave(lines)
+            await scope.stop()
+            await asyncio.sleep(0.3)
+            self.assertFalse(radio.output)
+            # The line is set up so that nothing arrives.
+            radio.scope = False
+            with mock.patch.object(sdr.time, "monotonic", lambda now=time.monotonic: now() * 20):
+                scope.listen()
+                for _ in range(60):
+                    await asyncio.sleep(0.1)
+                    if scope.state["error"]:
+                        break
+            self.assertEqual(scope.state["error"], "sdr_rig")
+            port = ours.scope.port
+        finally:
+            await scope.stop()
+            await ours.stop()
+            radio.close()
+            shutil.rmtree(folder, True)
+        self.assertIsNone(ours.scope)
+        self.assertFalse(os.path.exists(port))
 
     async def test_ftdx10(self):
         """Hamlib's own FTDX10 driver, talking to a radio that only exists in software."""

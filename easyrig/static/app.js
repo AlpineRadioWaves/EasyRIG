@@ -159,6 +159,35 @@ function goodbye(why) {
   turn = null;
   draw();
 }
+const logout = async () => { try { await api("POST", "logout"); } catch { /* already out */ } goodbye(); };
+/** An administrator can switch off the computer when he leaves. */
+async function leaveWindow() {
+  if (document.querySelector(".leavebox")) return;
+  const error = h("p.error.note", { role: "alert" }), warn = h("div.stack.close"), buttons = h("div.leaving");
+  const off = h("button.b.halt", { type: "button", onclick: async () => {
+    off.disabled = true;
+    error.textContent = "";
+    try { await api("POST", "system/poweroff"); } catch (err) { error.textContent = fail(err.message); off.disabled = false; return; }
+    box.close();
+    await logout();
+    app.replaceChildren(h("section.panel.farewell", null, h("div.brand", null, "Easy", h("span", null, "RIG")), h("p", null, t("sysOffOk")), h("p.quiet", null, t("sysOffN"))));
+  } }, t("lvOff"));
+  const box = h("dialog.panel.leavebox", { "aria-label": t("logout"), onclose: () => box.remove() }, h("h2", null, t("logout")), buttons, warn, h("p.quiet", null, t("sysOffN")), error);
+  buttons.append(h("button.b.main", { type: "button", onclick: () => { box.close(); logout(); } }, t("lvOnly")), off, h("button.b", { type: "button", onclick: () => box.close() }, t("cancel")));
+  document.body.append(box);
+  box.showModal();
+  const { others, local } = await api("GET", "leave").catch(() => ({ others: [], local: true }));
+  warn.append(...(others.length ? [h("p.warn", null, `${t("lvOthers")} ${others.join(", ")}`)] : []), ...(local ? [] : [h("p.warn", null, t("lvFar"))]));
+}
+let going = false; // the page loads itself again, nobody closes it
+const reload = () => { going = true; location.reload(); };
+// The browser only allows its own question here. Whoever then stays on the page is asked ours.
+window.addEventListener("beforeunload", (e) => {
+  if (going || !me.login || !me.leave?.ask) return;
+  e.preventDefault();
+  e.returnValue = "";
+  setTimeout(() => setTimeout(leaveWindow, 100));
+});
 /** What is left of the time for transmitting; null: there is no limit. */
 const txLeft = () => (tx.left === null ? "∞" : `${Math.floor(tx.left / 60)}:${String(tx.left % 60).padStart(2, "0")}`);
 const minutes = (seconds) => `${Math.ceil(seconds / 60)} min`;
@@ -188,6 +217,7 @@ const secondsLeft = () => (turn && turn.left !== null ? Math.max(0, turn.left - 
 function connect() {
   if (!me.login) return;
   const ws = socket = new WebSocket(`wss://${location.host}/ws`);
+  spotsAsked = false;
   ws.onopen = () => { connected = true; toldPage = ""; tellPage(); update(); };
   ws.onmessage = (e) => {
     const data = JSON.parse(e.data);
@@ -212,7 +242,7 @@ function connect() {
     askLog();
     if (data.spots) { spots = [...data.spots.reverse(), ...spots].slice(0, 1000); newSpots?.(); }
     receiver.mute(!!tx.on || eq.quiet);
-    const key = [rig.status, JSON.stringify(rig.caps), rotor.enabled, antenna.enabled, antenna.name, sdr.enabled, tx.enabled, cluster.enabled].join();
+    const key = [rig.status, JSON.stringify(rig.caps), rotor.enabled, antenna.enabled, antenna.name, sdr.enabled, sdr.scope, sdr.source, tx.enabled, cluster.enabled].join();
     if (key !== capsKey) { capsKey = key; if (!["settings", "about", "guide"].includes(tab)) draw(); }
     update();
   };
@@ -223,7 +253,7 @@ function connect() {
     setTimeout(async () => {
       const before = me.version;
       try { me = await api("GET", "me"); } catch { /* server restarts */ }
-      if (me.version !== before) { location.reload(); return; } // updated: the page itself is old now
+      if (me.version !== before) { reload(); return; } // updated: the page itself is old now
       if (me.login) connect(); else draw();
     }, 2000);
   };
@@ -369,6 +399,7 @@ function draw() {
   setTimeout(() => { if (watched && !spectrum.wanted) spectrum.close(); });
   if (!me.login) { eq.load(null); receiver.on && receiver.stop(); app.replaceChildren(...gate()); return; }
   if (tab === "guide") eq.close(); else eq.load(me.user);
+  loadFilters();
   if (navigator.userActivation?.hasBeenActive) listen();
   if (me.guide && tab !== "guide") { tab = "guide"; guide = { step: 0 }; }
   const pages = { station: stationPage, cw: morsePage, digital: digitalPage, psk: pskTab, rtty: rttyTab, cluster: clusterPage, log: logPage, weather: weatherPage, xota: xotaPage, winlink: mailPage, settings: settingsPage, about: aboutPage, guide: assistant };
@@ -383,7 +414,7 @@ function draw() {
     time.textContent = [who, left === null ? "" : `${t("left")} ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")}`].filter(Boolean).join(", ");
     time.classList.toggle("soon", left !== null && left < 300);
   });
-  const out = h("button.b", { type: "button", onclick: async () => { try { await api("POST", "logout"); } catch { /* already out */ } goodbye(); } }, t("logout"));
+  const out = h("button.b", { type: "button", onclick: () => (me.leave ? leaveWindow() : logout()) }, t("logout"));
   const lost = h("div.banner", { role: "alert" }, t("lost"));
   live.push(() => { lost.hidden = connected; });
   const top = h("header", null, h("div.brand", null, "Easy", h("span", null, "RIG")),
@@ -1235,6 +1266,7 @@ app.addEventListener("wheel", (e) => turnSlider(e, e.target.closest?.(".knob")?.
 
 /** The spectrum or the sound. */
 function receivePanel() {
+  if (sdr.scope === false) return null;
   const wide = sdr.enabled && store.get("view") !== "audio";
   const show = (view) => { store.set("view", view); draw(); };
   const heading = !sdr.enabled ? h("h2", null, t("wf")) : h("div.equal.views", { role: "group" }, [["sdr", t("spec")], ["audio", "Audio"]].map(([id, name]) =>
@@ -1281,7 +1313,60 @@ function passband() {
   return { freq: rig.freq, low: rig.freq - (up ? 0 : down ? w : w / 2), high: rig.freq + (down ? 0 : up ? w : w / 2), other: rig.caps?.vfos ? rig.other?.freq : 0 };
 }
 
-/** Spectrum of the external SDR. A click tunes the transceiver there, the mouse wheel in small steps. */
+/** Without a receiver for the whole band: the stations that are announced in the cluster as signals. The younger, the stronger. */
+let dxMiddle = 0;
+function dxLine() {
+  const span = sdr.span || 50000, freq = rig.freq || 14200000, now = Date.now() / 1000, most = (cluster.age || 15) * 60, levels = new Uint8Array(1024);
+  if (!dxMiddle || !sdr.fixed || Math.abs(freq - dxMiddle) > span * 0.45) dxMiddle = freq;
+  const start = dxMiddle - span / 2, noise = 64;
+  for (let i = 0; i < 1024; i++) levels[i] = noise + Math.random() * 5;
+  for (const s of spots) {
+    const hz = s.khz * 1000, age = now - s.time;
+    if (age > most || hz < start - 4000 || hz > start + span + 4000 || !wantedSpot(s)) continue;
+    const kind = dxKind(s), wide = kind === "CW" ? 80 : kind === "PHONE" ? 2400 : /^FT/.test(s.mode) ? 2500 : 300, down = kind === "PHONE" && s.khz < 10000 && s.band !== "60 m";
+    const from = Math.floor((hz - (down ? wide : 0) - start) / span * 1024), to = Math.max(from + 1, Math.ceil((hz + (down ? 0 : wide) - start) / span * 1024)), tall = (52 - 34 * age / most) * 2;
+    for (let i = Math.max(0, from); i <= Math.min(1023, to); i++) levels[i] = Math.max(levels[i], noise + tall * (kind === "CW" ? 1 : 0.55 + 0.45 * Math.random()));
+  }
+  return [start, span, levels];
+}
+
+let spotsAsked = false; // the older ones; new ones come by themselves
+function needSpots() {
+  if (spotsAsked || !cluster.enabled) return;
+  spotsAsked = true;
+  loadWorked();
+  api("GET", "spots").then((all) => { spots = all; newSpots?.(); }).catch(() => { spotsAsked = false; });
+}
+
+/** The callsigns of the cluster over the spectrum, as far as there is room; the newest first. */
+function spotTags(box) {
+  const place = h("div.spottags"), shown = new Map(), LANES = 4;
+  const said = {}; // the frequency and the log show that it worked
+  const make = (s) => h("button.spottag", { type: "button", onclick: (e) => { e.stopPropagation(); if (rig.status !== "online" || rig.ptt) { say(t(rig.ptt ? "e_transmitting" : "e_offline")); return; } takeSpot(s, {}, said); draw(); } }, s.call);
+  const arrange = () => {
+    if (!spectrum.span || document.hidden) return;
+    const w = box.clientWidth, oldest = Date.now() / 1000 - (cluster.age || 15) * 60, lanes = Array.from({ length: LANES }, () => []), seen = new Set(), now = new Set();
+    for (const s of [...spots].sort((a, b) => b.time - a.time)) {
+      const x = (s.khz * 1000 - spectrum.start) / spectrum.span * w;
+      if (s.time < oldest || x < 0 || x > w || seen.has(s.call) || !wantedSpot(s)) continue;
+      const wide = s.call.length * 7.4 + 12, left = x + wide > w, from = left ? x - wide : x, lane = lanes.findIndex((all) => all.every(([a, b]) => from > b + 3 || from + wide < a - 3));
+      if (lane < 0) continue;
+      seen.add(s.call);
+      now.add(s.id);
+      lanes[lane].push([from, from + wide]);
+      let el = shown.get(s.id);
+      if (!el) { el = make(s); shown.set(s.id, el); place.append(el); }
+      el.className = `spottag${worked.places ? " " + spotValue(s).rank : ""}${left ? " left" : ""}`;
+      el.title = `${spotKhz(s)} kHz ${s.mode}, ${s.code ? countryName(s) : s.country}\nDE ${s.de}: ${s.text}`;
+      Object.assign(el.style, { left: from + "px", width: wide + "px", top: lane * 18 + "px" });
+    }
+    for (const [id, el] of shown) if (!now.has(id)) { el.remove(); shown.delete(id); }
+  };
+  const timer = setInterval(() => { if (!place.isConnected) clearInterval(timer); else arrange(); }, 200);
+  return place;
+}
+
+/** Spectrum of the external SDR or the radio. A click tunes the transceiver there, the mouse wheel in small steps. */
 function bandView() {
   const box = h("div.band", { title: t("specH") }), hint = h("p"), scale = h("div.scale", { "aria-hidden": true });
   const views = [["2D", false], ["3D", true]].map(([name, deep]) => h("button.b.small", { type: "button", "aria-pressed": String(deep === (store.get("scope") === "3D")), onclick: () => { store.set("scope", name); draw(); } }, name));
@@ -1289,7 +1374,17 @@ function bandView() {
   box.classList.toggle("deep", spectrum.deep);
   box.append(...(spectrum.deep ? [spectrum.space] : [spectrum.trace, spectrum.fall]), hint);
   spectrum.marks = passband;
-  spectrum.open();
+  const invented = sdr.source === "dx";
+  spectrum.open(invented ? dxLine : null);
+  const tagged = h("input", { type: "checkbox", checked: store.get("spottags") !== "off", onchange: () => { store.set("spottags", tagged.checked ? "" : "off"); label(); } }), withTags = h("label.row.tagged", { title: t("spTagsN") }, tagged, t("spTags"));
+  let tags = null;
+  const label = () => {
+    if (tagged.checked && cluster.enabled) { needSpots(); if (!tags) { tags = spotTags(box); box.append(tags); } }
+    else { tags?.remove(); tags = null; }
+  };
+  withTags.hidden = !cluster.enabled;
+  label();
+  if (invented) needSpots();
   const step = () => (["CW", "CWR", "RTTY", "RTTYR", "PKTUSB", "PKTLSB"].includes(rig.mode) ? 10 : 100), wait = hold("freqband");
   let wanted = 0;
   const tune = (hz) => {
@@ -1321,10 +1416,11 @@ function bandView() {
     const now = JSON.stringify(sdr.spans);
     if (now !== known) { known = now; spans.replaceChildren(...options(sdr.spans.map((v) => [v, spanName(v)]), sdr.span)); }
     if (document.activeElement !== spans) spans.value = sdr.spans.includes(sdr.span) ? sdr.span : sdr.spans[sdr.spans.length - 1];
-    hint.hidden = sdr.status === "online";
-    hint.textContent = sdr.error ? t("e_" + sdr.error) : t("st_connecting");
+    hint.hidden = invented ? cluster.enabled : sdr.status === "online";
+    hint.textContent = invented ? t("dxOff") : sdr.error ? t("e_" + sdr.error) : t("st_connecting");
+    for (const b of mode) b.hidden = sdr.source === "rig" && !me.sim; // the scope of the radio always follows it
   });
-  return [box, scale, h("div.row.apart", null, h("div.row", null, spans, mode, views), h("span.quiet", null, sdr.name))];
+  return [box, scale, h("div.row.apart", null, h("div.row", null, spans, mode, views, withTags), h("span." + (invented ? "warn" : "quiet"), null, invented ? t("scDxS") : sdr.name))];
 }
 
 function stationZone() {
@@ -1723,11 +1819,64 @@ const bandOf = (khz) => (BANDS.find(([, low, high]) => khz >= low && khz <= high
 let newSpots = null; // draws the table when new ones arrive
 const CONTINENTS = ["EU", "NA", "SA", "AF", "AS", "OC", "AN"];
 const DX_BANDS = BANDS.map(([name]) => name).filter((b) => !["4 m", "23 cm"].includes(b));
-const dx = (() => {
-  const empty = { bands: [], modes: [], without: [], by: [], to: [], text: "" };
-  try { return { ...empty, ...JSON.parse(store.get("dx", "{}")) }; } catch { return empty; }
-})();
-const keepDx = () => store.set("dx", JSON.stringify(dx));
+const dx = { bands: [], modes: [], without: [], by: [], to: [], text: "" };
+const ota = { programs: [], bands: [], modes: [], conts: [], text: "" };
+/** The filters of both pages: what is chosen now, and named ones. The server keeps them for each user. */
+const filters = { dx: { now: dx, name: "", own: [], timer: 0 }, ota: { now: ota, name: "", own: [], timer: 0 } };
+let filtersOf = null;
+const sameFilter = (a, b) => Object.keys(a).every((key) => (key === "text" ? a.text === (b.text || "") : [...a[key]].sort().join() === [...(b[key] || [])].sort().join()));
+const takeFilter = (kind, from = {}) => { const now = filters[kind].now; for (const key of Object.keys(now)) now[key] = key === "text" ? from.text || "" : [...(from[key] || [])]; };
+const sendFilter = (kind) => { const { now, name, own } = filters[kind]; return api("PUT", "filters/" + kind, { now, name, own }); };
+function keepFilter(kind) {
+  const f = filters[kind], chosen = f.own.find((o) => o.name === f.name);
+  if (chosen && !sameFilter(f.now, chosen)) f.name = "";
+  f.bar?.show();
+  clearTimeout(f.timer);
+  f.timer = setTimeout(() => sendFilter(kind).catch(() => {}), 400);
+}
+async function loadFilters() {
+  if (filtersOf === me.user) return;
+  const user = filtersOf = me.user;
+  let got;
+  try { got = await api("GET", "filters"); } catch { filtersOf = null; return; }
+  if (filtersOf !== user) return;
+  for (const kind of Object.keys(filters)) {
+    let now = got[kind].now;
+    if (!now) try { now = JSON.parse(store.get(kind, "{}")); if (Object.keys(now).length) setTimeout(() => keepFilter(kind)); } catch { now = {}; } // before 0.48 the browser kept it
+    store.set(kind, "{}");
+    takeFilter(kind, now);
+    Object.assign(filters[kind], { name: got[kind].name, own: got[kind].own });
+  }
+  if (tab === "cluster" || tab === "xota") draw();
+}
+/** Choose, save and delete named filters. */
+function filterBar(kind) {
+  const f = filters[kind], pick = h("select.i.slim", { "aria-label": t("fiNone"), onchange: () => { const o = f.own.find((x) => x.name === pick.value); if (!o) return; takeFilter(kind, o); f.name = o.name; keepFilter(kind); draw(); } });
+  const name = h("input.i.slim", { maxlength: 30, required: true, placeholder: t("fiName"), "aria-label": t("fiName"), autocomplete: "off" }), note = h("span.error", { role: "alert" });
+  const save = h("button.b.small", { type: "button", onclick: () => { form.hidden = false; save.hidden = true; name.value = f.last || ""; name.focus(); name.select(); } }, t("fiSave"));
+  const shut = () => { form.hidden = true; save.hidden = false; note.textContent = ""; };
+  const form = h("form.row.filtername", { hidden: true, onkeydown: (e) => { if (e.key === "Escape") { e.preventDefault(); shut(); } }, onsubmit: async (e) => {
+    e.preventDefault();
+    const called = name.value.trim().replace(/\s+/g, " "), before = { name: f.name, own: f.own };
+    if (!called) return;
+    f.own = [...f.own.filter((o) => o.name.toLowerCase() !== called.toLowerCase()), { ...structuredClone(f.now), name: called }].sort((a, b) => a.name.localeCompare(b.name, lang));
+    f.name = f.last = called;
+    if (f.own.length > 30) { Object.assign(f, before); note.textContent = t("fiMany"); return; }
+    clearTimeout(f.timer);
+    try { await sendFilter(kind); shut(); } catch (err) { Object.assign(f, before); note.textContent = fail(err.message); }
+    bar.show();
+  } }, name, h("button.b.small.main", { type: "submit" }, t("save")), h("button.b.small", { type: "button", onclick: shut }, t("cancel")), note);
+  const drop = icon("del", t("del"), () => { if (!confirm(`${f.name}: ${t("stDelQ")}`)) return; f.own = f.own.filter((o) => o.name !== f.name); f.name = f.last = ""; keepFilter(kind); });
+  const bar = f.bar = { box: h("div.row.filterbar", null, pick, drop, save, form), show: () => {
+    if (f.name) f.last = f.name;
+    pick.hidden = !f.own.length;
+    drop.hidden = !f.name;
+    pick.replaceChildren(...options([["", t("fiNone")], ...f.own.map((o) => [o.name, o.name])], f.name));
+  } };
+  bar.show();
+  return bar.box;
+}
+const keepDx = () => keepFilter("dx");
 const dxKind = (s) => (["CW", "PHONE"].includes(s.mode) ? s.mode : "DIGI");
 function wantedSpot(s) {
   const one = (list, value) => !list.length || list.includes(value);
@@ -1773,10 +1922,6 @@ const REF_PAGE = {
   tota: (ref) => "https://wwtota.com/seznam/karta_rozhledny.php?ref=" + ref, wwff: (ref) => "https://wwff.co/directory/?showRef=" + ref,
 };
 const PROGRAMS = ["bota", "pota", "sota", "tota", "wwff"], OTA_MODES = ["CW", "SSB", "FM", "FT8", "FT4", "DIGI"];
-const ota = (() => {
-  const empty = { programs: [], bands: [], modes: [], conts: [], text: "" };
-  try { return { ...empty, ...JSON.parse(store.get("ota", "{}")) }; } catch { return empty; }
-})();
 function xotaPage() {
   let list = [], down = [], cluster = true, loaded = false, known = null, fresh = new Set();
   const rows = h("tbody"), info = h("p"), hint = h("p.quiet"), note = h("p.note.good", { role: "status" }), count = h("span.quiet");
@@ -1800,7 +1945,6 @@ function xotaPage() {
     h("td", null, h("span.call", null, lens(s.call), h("strong", null, s.call))),
     h("td", null, h("span.nation", null, s.flag && h("img.flag", { src: `/static/flags/${s.flag}.svg`, alt: "", loading: "lazy", width: 28, height: 21 }), s.code ? countryName(s) : s.country)), h("td.remark", null, s.text));
   const show = () => {
-    store.set("ota", JSON.stringify(ota));
     reset.hidden = !(ota.programs.length || ota.bands.length || ota.modes.length || ota.conts.length || ota.text);
     const found = list.filter(wanted);
     rows.replaceChildren(...found.slice(0, 300).map(row));
@@ -1821,14 +1965,14 @@ function xotaPage() {
   };
   setTimeout(load);
   const timer = setInterval(() => { if (!rows.isConnected) clearInterval(timer); else if (!document.hidden) load(); }, 60000);
-  const search = h("input.i", { type: "search", value: ota.text, placeholder: t("dxSearch"), "aria-label": t("dxSearch"), oninput: () => { ota.text = search.value.trim(); show(); } });
-  const same = (values) => values.map((x) => [x, x]);
-  const filters = h("div.filters", null, chipRow(t("oActivity"), PROGRAMS.map((p) => [p, p.toUpperCase()]), ota.programs, show),
-    h("div.beside", null, chipRow(t("band"), same(DX_BANDS), ota.bands, show), chipRow("Mode", same(OTA_MODES), ota.modes, show)), chipRow(t("oWhere"), same(CONTINENTS), ota.conts, show));
-  const reset = h("button.b.small", { type: "button", onclick: () => { for (const key of ["programs", "bands", "modes", "conts"]) ota[key].length = 0; ota.text = ""; store.set("ota", JSON.stringify(ota)); draw(); } }, t("dxReset"));
+  const search = h("input.i", { type: "search", value: ota.text, placeholder: t("dxSearch"), "aria-label": t("dxSearch"), oninput: () => { ota.text = search.value.trim(); changed(); } });
+  const same = (values) => values.map((x) => [x, x]), changed = () => { keepFilter("ota"); show(); };
+  const chosen = h("div.filters", null, chipRow(t("oActivity"), PROGRAMS.map((p) => [p, p.toUpperCase()]), ota.programs, changed),
+    h("div.beside", null, chipRow(t("band"), same(DX_BANDS), ota.bands, changed), chipRow("Mode", same(OTA_MODES), ota.modes, changed)), chipRow(t("oWhere"), same(CONTINENTS), ota.conts, changed));
+  const reset = h("button.b.small", { type: "button", onclick: () => { takeFilter("ota"); keepFilter("ota"); draw(); } }, t("dxReset"));
   show();
   const link = (name, url) => h("a", { href: url, target: "_blank", rel: "noreferrer" }, name);
-  return [h("main", null, rigPanel(), h("section.panel.tight.grow", null, h("div.row.apart", null, h("div.row", null, h("h2", null, "xOTA"), count, reset), search), filters, note, info,
+  return [h("main", null, rigPanel(), h("section.panel.tight.grow", null, h("div.row.apart", null, h("div.row", null, h("h2", null, "xOTA"), count, reset), search), filterBar("ota"), chosen, note, info,
     h("div.scroll", null, h("table.dx.ota", null, h("thead", null, h("tr", null, ["UTC", "", t("ref"), "kHz", "Mode", t("callsign"), t("ctry"), t("comment")].map((x) => h("th", { scope: "col" }, x)))), rows)),
     hint, h("p.quiet.sources", null, t("wxSrc"), " ", link("WWBOTA", "https://wwbota.org/"), ", ", link("POTA", "https://pota.app/"), ", ", link("TOTA", "https://wwtota.com/"), ", ", link("WWFF", "https://wwff.co/")))), side()];
 }
@@ -1938,13 +2082,13 @@ function clusterPage() {
   const same = (list) => list.map((x) => [x, x]);
   const lands = CONTINENTS.map((c) => [c, c]);
   const search = h("input.i", { type: "search", value: dx.text, placeholder: t("dxSearch"), "aria-label": t("dxSearch"), oninput: () => { dx.text = search.value.trim(); keepDx(); show(); } });
-  const filters = h("div.filters", { hidden: store.get("dxopen") !== "1" }, h("div.beside", null, chips(t("band"), same(DX_BANDS), dx.bands), chips("Mode", same(["CW", "PHONE", "DIGI"]), dx.modes), chips(t("dxWithout"), same(["FT8", "FT4"]), dx.without)),
+  const chosen = h("div.filters", { hidden: store.get("dxopen") !== "1" }, h("div.beside", null, chips(t("band"), same(DX_BANDS), dx.bands), chips("Mode", same(["CW", "PHONE", "DIGI"]), dx.modes), chips(t("dxWithout"), same(["FT8", "FT4"]), dx.without)),
     h("div.beside.even", null, chips(t("dxBy"), lands, dx.by), chips(t("dxTo"), lands, dx.to)));
-  const reset = h("button.b.small", { type: "button", onclick: () => { for (const key of ["bands", "modes", "without", "by", "to"]) dx[key].length = 0; dx.text = ""; keepDx(); draw(); } }, t("dxReset"));
-  const funnel = h("button.b.funnel", { type: "button", title: t("dxFilter"), "aria-label": t("dxFilter"), "aria-expanded": String(!filters.hidden), onclick: () => {
-    filters.hidden = !filters.hidden;
-    funnel.setAttribute("aria-expanded", String(!filters.hidden));
-    store.set("dxopen", filters.hidden ? "" : "1");
+  const reset = h("button.b.small", { type: "button", onclick: () => { takeFilter("dx"); keepDx(); draw(); } }, t("dxReset"));
+  const funnel = h("button.b.funnel", { type: "button", title: t("dxFilter"), "aria-label": t("dxFilter"), "aria-expanded": String(!chosen.hidden), onclick: () => {
+    chosen.hidden = !chosen.hidden;
+    funnel.setAttribute("aria-expanded", String(!chosen.hidden));
+    store.set("dxopen", chosen.hidden ? "" : "1");
   } }, g("svg", { viewBox: "0 0 24 24", width: 18, height: 18, fill: "currentColor", "aria-hidden": "true" }, g("path", { d: "M3 4h18l-7 8.500V20l-4-2v-5.500z" })), count);
   const table = h("div.scroll", null, h("table.dx", null, h("thead", null, h("tr", null, ["DE", "kHz", "DX", "", t("ctry"), "Mode", t("comment"), "UTC"].map((x) => h("th", { scope: "col" }, x)))), rows));
   const place = h("div"), list = h("button.b.small", { type: "button", onclick: () => choose("") }, t("mList")), chart = h("button.b.small", { type: "button", onclick: () => choose("map") }, t("mMap"));
@@ -1966,7 +2110,7 @@ function clusterPage() {
   const timer = setInterval(() => { if (!place.isConnected) clearInterval(timer); else if (!document.hidden) { if (map) refresh(); else show(); } }, 60000);
   if (cluster.enabled) api("GET", "spots").then((all) => { spots = all; show(); }).catch(() => {});
   const body = !cluster.enabled ? h("section.panel.grow", null, h("h1", null, "DX-CLUSTER"), h("p", null, t("dxOff")), me.admin && h("div", null, h("button.b.main", { type: "button", onclick: () => { tab = "settings"; setting = "dx"; draw(); } }, t("settings"))))
-    : h("section.panel.tight.grow", null, h("div.row.apart", null, h("div.row", null, funnel, reset, h("h2", null, "DX-Cluster"), h("div.row.two", { role: "group" }, list, chart), spotButton(() => ({ call: draft.call || "", khz: rig.status === "online" ? sending().freq / 1000 : 0, text: rig.status === "online" ? logMode() : "" }), true), status), search), filters, note, info, place);
+    : h("section.panel.tight.grow", null, h("div.row.apart", null, h("div.row", null, funnel, reset, h("h2", null, "DX-Cluster"), h("div.row.two", { role: "group" }, list, chart), spotButton(() => ({ call: draft.call || "", khz: rig.status === "online" ? sending().freq / 1000 : 0, text: rig.status === "online" ? logMode() : "" }), true), status), search), filterBar("dx"), chosen, note, info, place);
   return [h("main", null, rigPanel(), body), side()];
 }
 
@@ -2249,7 +2393,7 @@ function settingsPage() {
       ["rig", "Transceiver", () => rig.name || t("st_unset"), rigCard(s, models)],
       ["rotor", "Rotor", () => (rotor.enabled ? rotor.name || t("st_unset") : t("none")), h("div.stack", null, rotorCard(s), targetsCard())],
       ["ant", t("antenna"), () => (antenna.enabled ? antenna.name : t("none")), antennaCard(s)],
-      ["snd", t("tSnd"), () => [me.sim ? t("sim") : (s.sounds.find((d) => d.id === s.audio.device) || {}).name || t("st_unset"), sdr.enabled && sdr.name].filter(Boolean).join(", "), h("div.stack", null, soundCard(s), sdrCard(s))],
+      ["snd", t("tSnd"), () => [me.sim ? t("sim") : (s.sounds.find((d) => d.id === s.audio.device) || {}).name || t("st_unset"), sdr.enabled && (sdr.source === "dx" ? "DX-Cluster" : sdr.name)].filter(Boolean).join(", "), h("div.stack", null, soundCard(s), sdrCard(s))],
       ["tx", t("tTx"), () => (tx.enabled ? `SWR ${tx.swr.toLocaleString(lang, { minimumFractionDigits: 1 })}, ${tx.seconds ? (tx.seconds / 60).toLocaleString(lang, { maximumFractionDigits: 1 }) : "∞"} min` : t("txIsOff")), h("div.stack", null, txCard(s), keyerCard(s))],
       ["third", "Third Party Integration", accounts, h("div.stack", null, thirdPartyCard(s, "own"), s.club_services && s.club.call && thirdPartyCard(s, "club"))],
       ["wl", "Winlink", () => s.winlink.call || t("st_unset"), winlinkCard(kit, s)],
@@ -2317,7 +2461,7 @@ function assistant() {
       { name: "Transceiver", text: t("gRig"), cards: [rigCard(s, models)], keep: true },
       { name: "Rotor", text: t("gOnly"), cards: [rotorCard(s)], keep: true },
       { name: t("antenna"), text: t("gOnly"), cards: [antennaCard(s)], keep: true },
-      { name: t("tSnd"), text: t("gSnd"), cards: [soundCard(s), sdrCard(s)], choice: { question: t("gSpec"), yes: "SDR", no: t("gAudio"), more: h("button.b", { type: "button", disabled: true, title: t("gScu") }, "SCU-LAN10") },
+      { name: t("tSnd"), text: t("gSnd"), cards: [soundCard(s), sdrCard(s)],
         shown() { setting = "snd"; this.cards[1].shown(); }, gone: () => spectrum.close() },
       { name: t("rtDone"), text: t("gDoneN"), cards: [h("div.stack.close", null, line(t("callsign"), () => me.station.call), line("Transceiver", () => rig.status === "online" && rig.name), line("Rotor", () => (rotor.enabled ? rotor.name : t("none"))),
         line(t("antenna"), () => (antenna.enabled ? antenna.name : t("none"))), line(t("sound"), () => (me.sim ? t("sim") : (s.sounds.find((d) => d.id === s.audio.device) || {}).name))),
@@ -2694,7 +2838,14 @@ function clusterCard(s) {
 }
 
 function sdrCard(s) {
-  const c = s.sdr, tick = (value) => h("input", { type: "checkbox", checked: value }), on = tick(c.enabled), preview = h("div");
+  const c = s.sdr, tick = (value) => h("input", { type: "checkbox", checked: value }), on = tick(c.scope !== false), preview = h("div");
+  // Where the picture comes from. The radio itself is only offered if it can do it.
+  const from = [["audio", t("scAudio"), t("scAudioN")], ["sdr", t("sdrT")], ["lan", "SCU-LAN10", t("gScu")], ["rig", t("scRig"), t("scRigN")], ["dx", "DX-Cluster", t("scDxN")]].map(([id, name, text]) => {
+    const pick = h("input", { type: "radio", name: "source", value: id, checked: c.source === id, disabled: id === "lan", onchange: () => sort() });
+    return { id, pick, box: h("label.source" + (id === "lan" ? ".off" : ""), null, pick, h("span", null, h("strong", null, name), text && h("span.quiet", null, text))) };
+  });
+  const source = () => from.find((x) => x.pick.checked)?.id || "audio", sources = h("fieldset.sources", null, h("legend", null, t("scFrom")), from.map((x) => x.box));
+  live.push(() => { from.find((x) => x.id === "rig").box.hidden = !rig.caps?.scope && c.source !== "rig"; });
   const remote = c.device.startsWith("rtl_tcp="), number = (value) => h("input.i", { type: "number", value, step: "any" });
   const pick = h("select.i", { onchange: () => sort() }), address = h("input.i", { value: remote ? c.device.slice(8) : "", placeholder: "192.168.1.30:1234", autocomplete: "off" }), addressBox = field(t("addr1"), address);
   const fill = (list) => {
@@ -2722,7 +2873,8 @@ function sdrCard(s) {
   const flipBox = h("label.row", null, flip, t("sdrFlip")), directBox = h("label.row", null, direct, t("sdrDirect"));
   const gainText = h("strong"), gainBox = h("div.knob", null, h("div", null, h("label", null, auto, t("sdrAuto")), gainText), gain);
   const sort = () => {
-    rest.hidden = !on.checked;
+    sources.hidden = !on.checked;
+    rest.hidden = !on.checked || source() !== "sdr";
     addressBox.hidden = pick.value !== "rtl_tcp";
     offsetBox.hidden = tap.value === "if";
     middleBox.hidden = flipBox.hidden = tap.value !== "if";
@@ -2741,19 +2893,20 @@ function sdrCard(s) {
     port.replaceChildren(...options((sdr.antennas || []).map((a) => [a, a]), c.antenna));
   });
   const status = h("p");
-  live.push(() => { status.textContent = !sdr.enabled ? "" : sdr.error ? t("e_" + sdr.error) : sdr.status === "online" ? t("sdrOk") : t("st_connecting"); status.className = sdr.status === "online" ? "good" : ""; });
+  live.push(() => { status.textContent = !sdr.enabled || sdr.source === "dx" ? "" : sdr.error ? t("e_" + sdr.error) : sdr.status === "online" ? (sdr.source === "sdr" ? t("sdrOk") : "") : t("st_connecting"); status.className = sdr.status === "online" ? "good" : ""; });
   const rest = h("div.stack.close", null, h("div.fields", null, field(t("sdrDev"), pick), addressBox), h("div.row", null, search, found), directBox,
-    h("div.fields", null, field(t("sdrTap"), tap), offsetBox, middleBox, portBox), flipBox, h("p", null, t("sdrTapN")), h("p.warn", null, t("sdrWarn")), gainBox, status, preview);
+    h("div.fields", null, field(t("sdrTap"), tap), offsetBox, middleBox, portBox), flipBox, h("p", null, t("sdrTapN")), h("p.warn", null, t("sdrWarn")), gainBox);
   fill([]);
-  const box = card(t("sdrT"), t("save"), async () => {
+  const box = card(t("scT"), t("save"), async () => {
     const chosen = pick.selectedOptions[0], net = pick.value === "rtl_tcp";
-    s.sdr = Object.assign(c, await api("PUT", "sdr", { enabled: on.checked, device: net ? "rtl_tcp=" + address.value.trim() : pick.value, name: net ? "rtl_tcp " + address.value.trim() : chosen?.textContent || "",
+    s.sdr = Object.assign(c, await api("PUT", "sdr", { scope: on.checked, source: source(), device: net ? "rtl_tcp=" + address.value.trim() : pick.value, name: net ? "rtl_tcp " + address.value.trim() : chosen?.textContent || "",
       tap: tap.value, offset: offset.value, if_freq: middle.value, flip: flip.checked, direct: direct.checked, gain: auto.checked ? -1 : Number(gain.value), antenna: port.value || c.antenna }));
     show();
-  }, h("label.row.ask", null, on, t("sdrOn")), rest);
+  }, h("label.row", null, on, t("scT")), sources, rest, status, preview);
   // A small picture right here shows whether everything is right.
   const show = () => {
     preview.replaceChildren();
+    Object.assign(sdr, { enabled: c.enabled, source: c.source, scope: c.scope }); // the server says the same in a moment
     if (c.enabled && setting === "snd") preview.append(...bandView()); else spectrum.close();
     update();
   };
@@ -2983,9 +3136,14 @@ function systemCards(s) {
   if (!system.installed) return h("div.stack", null, head, updateCard(), mailCard(s), setsCard(), exportCard(), importCard()); // the rest needs what install.sh sets up
   const packages = packageCard();
   return h("div.stack", null, head, loadCard(packages.show), h("div.cols", null, updateCard(), packages.box), mailCard(s), setsCard(), h("div.cols", null, exportCard(), importCard()),
-    h("section.panel", null, h("h2", null, t("sysPower")), h("div.row", null, ask("reboot", "sysBoot"), ask("poweroff", "sysOff")), h("p", null, t("sysOffN")), note),
+    h("section.panel", null, h("h2", null, t("sysPower")), h("div.row", null, ask("reboot", "sysBoot"), ask("poweroff", "sysOff")), h("p", null, t("sysOffN")), note, me.leave && leaveSwitch()),
     h("section.panel", null, h("h2", null, "Terminal"), h("p", null, t("sysTermN")), system.terminal ? null : h("p.warn", null, t("e_sys_no")),
       h("div", null, h("a.b" + (system.terminal ? ".main" : ""), { href: "/terminal#" + lang, target: "_blank", rel: "noopener" }, t("sysTerm")))));
+}
+
+function leaveSwitch() {
+  const on = h("input", { type: "checkbox", checked: me.leave.ask, onchange: async () => { try { me.leave = await api("PUT", "leave", { ask: on.checked }); } catch (err) { on.checked = me.leave.ask; alert(fail(err.message)); } } });
+  return h("div.stack.close", null, h("label.row", null, on, t("lvAsk")), h("p", null, t("lvAskN")));
 }
 
 /** All settings as a file, with passwords only on demand. */
@@ -3012,7 +3170,7 @@ const partNames = (skipped) => {
   return skipped.map((s) => names[s.part] + (s.user ? ` (${s.user === "club" ? t("clubCall") : s.user})` : "")).join(", ");
 };
 /** Everything may be different after a restart, so load the page again as soon as EasyRIG is back. */
-const comeBack = () => setTimeout(async function back() { try { await api("GET", "me"); location.reload(); } catch { setTimeout(back, 1500); } }, 5000);
+const comeBack = () => setTimeout(async function back() { try { await api("GET", "me"); reload(); } catch { setTimeout(back, 1500); } }, 5000);
 
 /** Sets of settings on this computer: one for home, one for the station of a friend. */
 function setsCard() {

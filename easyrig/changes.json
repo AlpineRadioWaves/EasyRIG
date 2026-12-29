@@ -1,5 +1,137 @@
 [
   {
+    "version": "0.48.0",
+    "date": "2026-12-29",
+    "notes": {
+      "de": [
+        "Spektrum-Scope ein- und ausschaltbar, Quelle wählbar: Audio-Spektrum, SDR, DX-Cluster oder direkt vom Transceiver (Icom mit eigenem Spektrum)",
+        "DX-Spots als Rufzeichen im Spektrum, ein Klick übernimmt Frequenz und Rufzeichen",
+        "Filter in DX-CLUSTER und XOTA benennen und speichern, der letzte ist nach einem Neustart wieder da",
+        "Beim Abmelden kann ein Admin den Computer herunterfahren, auf Wunsch fragt EasyRIG auch beim Schließen des Browsers",
+        "Logo in ABOUT transparent und im dunklen Design beleuchtet"
+      ],
+      "en": [
+        "Spectrum scope can be switched on and off, with a choice of source: audio spectrum, SDR, DX cluster or directly from the transceiver (Icom with a spectrum of its own)",
+        "DX spots as callsigns in the spectrum, a click takes over frequency and callsign",
+        "Name and save filters in DX-CLUSTER and XOTA, the last one is back after a restart",
+        "When logging out an administrator can power off the computer, on request EasyRIG also asks when the browser is closed",
+        "Logo in ABOUT transparent, and lit from behind in the dark design"
+      ],
+      "fr": [
+        "Scope de spectre commutable, source au choix : spectre audio, SDR, DX cluster ou directement l’émetteur-récepteur (Icom avec son propre spectre)",
+        "Spots DX affichés par indicatif dans le spectre, un clic reprend fréquence et indicatif",
+        "Nommer et enregistrer les filtres dans DX-CLUSTER et XOTA, le dernier revient après un redémarrage",
+        "À la déconnexion, un administrateur peut éteindre l’ordinateur ; sur demande, EasyRIG le propose aussi à la fermeture du navigateur",
+        "Logo dans ABOUT transparent et éclairé par l’arrière en mode sombre"
+      ],
+      "es": [
+        "Scope de espectro conmutable, con fuente a elegir: espectro de audio, SDR, DX cluster o directamente el transceptor (Icom con espectro propio)",
+        "Spots DX como indicativos en el espectro, un clic toma frecuencia e indicativo",
+        "Nombrar y guardar filtros en DX-CLUSTER y XOTA, el último vuelve tras reiniciar",
+        "Al cerrar sesión un administrador puede apagar el ordenador; si se desea, EasyRIG también pregunta al cerrar el navegador",
+        "Logotipo en ABOUT transparente e iluminado por detrás en el diseño oscuro"
+      ],
+      "pt": [
+        "Scope de espectro comutável, com fonte à escolha: espectro de áudio, SDR, DX cluster ou diretamente o transceptor (Icom com espectro próprio)",
+        "Spots DX como indicativos no espectro, um clique assume frequência e indicativo",
+        "Dar nome e guardar filtros em DX-CLUSTER e XOTA, o último volta após reiniciar",
+        "Ao terminar sessão um administrador pode desligar o computador; se desejado, o EasyRIG também pergunta ao fechar o navegador",
+        "Logótipo em ABOUT transparente e iluminado por trás no tema escuro"
+      ],
+      "it": [
+        "Scope dello spettro commutabile, con fonte a scelta: spettro audio, SDR, DX cluster o direttamente il ricetrasmettitore (Icom con spettro proprio)",
+        "Spot DX come nominativi nello spettro, un clic riprende frequenza e nominativo",
+        "Dare un nome e salvare i filtri in DX-CLUSTER e XOTA, l’ultimo torna dopo un riavvio",
+        "All’uscita un amministratore può spegnere il computer; a richiesta EasyRIG lo chiede anche alla chiusura del browser",
+        "Logo in ABOUT trasparente e illuminato da dietro nel tema scuro"
+      ],
+      "nl": [
+        "Spectrumscoop aan en uit te zetten, bron naar keuze: audiospectrum, SDR, DX-cluster of rechtstreeks van de transceiver (Icom met eigen spectrum)",
+        "DX-spots als roepnamen in het spectrum, een klik neemt frequentie en roepnaam over",
+        "Filters in DX-CLUSTER en XOTA een naam geven en opslaan, het laatste is na een herstart weer actief",
+        "Bij het afmelden kan een beheerder de computer uitschakelen, desgewenst vraagt EasyRIG dat ook bij het sluiten van de browser",
+        "Logo in ABOUT transparant en in het donkere thema van achteren verlicht"
+      ],
+      "da": [
+        "Spektrumskop kan slås til og fra, kilde efter valg: audiospektrum, SDR, DX-cluster eller direkte fra transceiveren (Icom med eget spektrum)",
+        "DX-spots som kaldesignaler i spektret, et klik overtager frekvens og kaldesignal",
+        "Navngiv og gem filtre i DX-CLUSTER og XOTA, det sidste er tilbage efter en genstart",
+        "Ved log ud kan en administrator slukke computeren, og efter ønske spørger EasyRIG også, når browseren lukkes",
+        "Logo i ABOUT gennemsigtigt og belyst bagfra i det mørke tema"
+      ],
+      "sv": [
+        "Spektrumskop kan slås på och av, med valbar källa: ljudspektrum, SDR, DX-kluster eller direkt från transceivern (Icom med eget spektrum)",
+        "DX-spottar som anropssignaler i spektrumet, ett klick tar över frekvens och signal",
+        "Namnge och spara filter i DX-CLUSTER och XOTA, det senaste är tillbaka efter omstart",
+        "Vid utloggning kan en administratör stänga av datorn, och om man vill frågar EasyRIG även när webbläsaren stängs",
+        "Logotypen i ABOUT är genomskinlig och bakifrån belyst i det mörka temat"
+      ],
+      "nb": [
+        "Spektrumskop kan slås av og på, med valgfri kilde: lydspektrum, SDR, DX-cluster eller direkte fra transceiveren (Icom med eget spektrum)",
+        "DX-spotter som kallesignaler i spekteret, ett klikk overtar frekvens og kallesignal",
+        "Gi navn til og lagre filtre i DX-CLUSTER og XOTA, det siste er tilbake etter omstart",
+        "Ved utlogging kan en administrator slå av datamaskinen, og om ønskelig spør EasyRIG også når nettleseren lukkes",
+        "Logo i ABOUT gjennomsiktig og belyst bakfra i det mørke temaet"
+      ],
+      "cs": [
+        "Spektroskop lze zapnout a vypnout, zdroj na výběr: spektrum zvuku, SDR, DX cluster nebo přímo transceiver (Icom s vlastním spektrem)",
+        "DX spoty jako značky ve spektru, kliknutí převezme kmitočet i značku",
+        "Filtry v DX-CLUSTER a XOTA lze pojmenovat a uložit, poslední je po restartu zpět",
+        "Při odhlášení může správce vypnout počítač, na přání se EasyRIG zeptá i při zavření prohlížeče",
+        "Logo v ABOUT je průhledné a v tmavém vzhledu zezadu osvětlené"
+      ],
+      "pl": [
+        "Skop widma można włączać i wyłączać, źródło do wyboru: widmo audio, SDR, DX cluster lub wprost z transceivera (Icom z własnym widmem)",
+        "Spoty DX jako znaki w widmie, kliknięcie przejmuje częstotliwość i znak",
+        "Filtry w DX-CLUSTER i XOTA można nazwać i zapisać, ostatni wraca po ponownym uruchomieniu",
+        "Przy wylogowaniu administrator może wyłączyć komputer, a na życzenie EasyRIG pyta też przy zamykaniu przeglądarki",
+        "Logo w ABOUT przezroczyste, a w ciemnym motywie podświetlone od tyłu"
+      ],
+      "hr": [
+        "Spektroskop se može uključiti i isključiti, izvor po izboru: spektar zvuka, SDR, DX cluster ili izravno s primopredajnika (Icom s vlastitim spektrom)",
+        "DX spotovi kao pozivne oznake u spektru, klik preuzima frekvenciju i oznaku",
+        "Filtri u DX-CLUSTER i XOTA mogu se imenovati i spremiti, zadnji se vraća nakon ponovnog pokretanja",
+        "Pri odjavi administrator može isključiti računalo, a po želji EasyRIG pita i pri zatvaranju preglednika",
+        "Logo u ABOUT proziran i u tamnoj temi osvijetljen straga"
+      ],
+      "hu": [
+        "A spektrumszkóp ki- és bekapcsolható, a forrás választható: hangspektrum, SDR, DX-cluster vagy közvetlenül az adóvevő (saját spektrummal rendelkező Icom)",
+        "DX-spotok hívójelként a spektrumban, kattintásra átveszi a frekvenciát és a hívójelet",
+        "A DX-CLUSTER és XOTA szűrői elnevezhetők és menthetők, az utolsó újraindítás után is megmarad",
+        "Kijelentkezéskor a rendszergazda leállíthatja a számítógépet, kérésre az EasyRIG a böngésző bezárásakor is rákérdez",
+        "Az ABOUT logója átlátszó, sötét témában hátulról megvilágított"
+      ],
+      "ru": [
+        "Панораму спектра можно включать и выключать, источник на выбор: спектр звука, SDR, DX-кластер или сам трансивер (Icom с собственным спектром)",
+        "DX-споты как позывные в спектре, щелчок переносит частоту и позывной",
+        "Фильтры в DX-CLUSTER и XOTA можно называть и сохранять, последний восстанавливается после перезапуска",
+        "При выходе администратор может выключить компьютер, по желанию EasyRIG спросит и при закрытии браузера",
+        "Логотип в ABOUT прозрачный, в тёмной теме подсвечен сзади"
+      ],
+      "zh": [
+        "频谱显示可开关，来源可选：音频频谱、SDR、DX 集群或直接来自电台（自带频谱的 Icom）",
+        "DX 通报以呼号显示在频谱中，点击即采用频率和呼号",
+        "可在 DX-CLUSTER 和 XOTA 中命名并保存过滤器，重启后恢复最后使用的一个",
+        "退出登录时管理员可关闭计算机，也可设置在关闭浏览器时由 EasyRIG 询问",
+        "ABOUT 中的标志为透明，深色主题下带背光"
+      ],
+      "ja": [
+        "スペクトラムスコープのオン・オフと取得元の選択：オーディオ、SDR、DX クラスター、無線機から直接（スペクトラムを持つ Icom）",
+        "DX スポットをコールサインでスペクトラムに表示、クリックで周波数とコールサインを取り込み",
+        "DX-CLUSTER と XOTA のフィルターに名前を付けて保存、再起動後も最後のものを復元",
+        "ログアウト時に管理者がコンピューターの電源を切れます。希望すればブラウザーを閉じるときも EasyRIG が尋ねます",
+        "ABOUT のロゴを透明化、ダークテーマでは背後から照明"
+      ],
+      "ko": [
+        "스펙트럼 스코프를 켜고 끌 수 있고 출처 선택 가능: 오디오 스펙트럼, SDR, DX 클러스터 또는 무전기에서 직접(자체 스펙트럼이 있는 Icom)",
+        "DX 스폿을 호출부호로 스펙트럼에 표시, 클릭하면 주파수와 호출부호를 가져옵니다",
+        "DX-CLUSTER와 XOTA의 필터에 이름을 붙여 저장, 마지막 필터는 재시작 후에도 유지",
+        "로그아웃할 때 관리자가 컴퓨터를 끌 수 있고, 원하면 브라우저를 닫을 때도 EasyRIG가 묻습니다",
+        "ABOUT의 로고가 투명해지고 어두운 테마에서는 뒤에서 빛납니다"
+      ]
+    }
+  },
+  {
     "version": "0.47.0",
     "date": "2026-12-29",
     "notes": {
