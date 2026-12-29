@@ -1,5 +1,137 @@
 [
   {
+    "version": "0.51.2",
+    "date": "2026-12-29",
+    "notes": {
+      "de": [
+        "SSTV: „Leeren“ statt „Löschen“ neben dem großen Bild, das Bild bleibt unter „Empfangene Bilder“ erhalten",
+        "SSTV: „Antwort“ stellt gleich die Betriebsart des empfangenen Bildes ein",
+        "Logbuch: 25, 50 oder 100 QSOs pro Seite, mit Vor und Zurück",
+        "Logbuch: Import und Export in einem eigenen Fenster, mit Fortschrittsanzeige; große Dateien gehen viel schneller",
+        "Logbuch: Cabrillo (Contest-Logs) importieren und exportieren"
+      ],
+      "en": [
+        "SSTV: “Clear” instead of “Delete” beside the large picture, the picture stays under the received ones",
+        "SSTV: “Answer” also selects the mode of the received picture",
+        "Logbook: 25, 50 or 100 QSOs per page, with next and back",
+        "Logbook: import and export in a window of their own, with progress; large files are much faster",
+        "Logbook: Cabrillo (contest logs) can be imported and exported"
+      ],
+      "fr": [
+        "SSTV : « Effacer » vide seulement la grande vue, l’image reste parmi les images reçues",
+        "SSTV : la réponse utilise directement le mode de l’image reçue",
+        "Journal : 25, 50 ou 100 QSO par page, avec suivant et retour",
+        "Journal : import et export dans une fenêtre à part, avec progression ; les gros fichiers vont bien plus vite",
+        "Journal : import et export Cabrillo (journaux de contest)"
+      ],
+      "es": [
+        "SSTV: «Borrar» solo vacía la vista grande, la imagen se conserva entre las recibidas",
+        "SSTV: la respuesta usa directamente el modo de la imagen recibida",
+        "Registro: 25, 50 o 100 QSO por página, con siguiente y atrás",
+        "Registro: importar y exportar en una ventana propia, con progreso; los archivos grandes van mucho más rápido",
+        "Registro: importar y exportar Cabrillo (registros de concurso)"
+      ],
+      "pt": [
+        "SSTV: «Limpar» só esvazia a vista grande, a imagem mantém-se entre as recebidas",
+        "SSTV: a resposta usa logo o modo da imagem recebida",
+        "Registo: 25, 50 ou 100 QSO por página, com seguinte e voltar",
+        "Registo: importar e exportar numa janela própria, com progresso; ficheiros grandes são muito mais rápidos",
+        "Registo: importar e exportar Cabrillo (registos de concurso)"
+      ],
+      "it": [
+        "SSTV: «Svuota» libera solo la vista grande, l’immagine resta tra quelle ricevute",
+        "SSTV: la risposta usa subito il modo dell’immagine ricevuta",
+        "Log: 25, 50 o 100 QSO per pagina, con avanti e indietro",
+        "Log: importazione ed esportazione in una finestra propria, con avanzamento; i file grandi sono molto più veloci",
+        "Log: importazione ed esportazione Cabrillo (log di contest)"
+      ],
+      "nl": [
+        "SSTV: ‘Wissen’ maakt alleen het grote beeld leeg, de foto blijft bij de ontvangen foto’s",
+        "SSTV: het antwoord gebruikt meteen de mode van de ontvangen foto",
+        "Logboek: 25, 50 of 100 QSO’s per pagina, met verder en terug",
+        "Logboek: import en export in een eigen venster, met voortgang; grote bestanden gaan veel sneller",
+        "Logboek: Cabrillo (contestlogs) importeren en exporteren"
+      ],
+      "da": [
+        "SSTV: »Ryd« tømmer kun den store visning, billedet bliver blandt de modtagne",
+        "SSTV: svaret bruger straks det modtagne billedes mode",
+        "Logbog: 25, 50 eller 100 QSO’er pr. side, med videre og tilbage",
+        "Logbog: import og eksport i eget vindue med fremdrift; store filer går meget hurtigere",
+        "Logbog: Cabrillo (contestlogs) kan importeres og eksporteres"
+      ],
+      "sv": [
+        "SSTV: ”Rensa” tömmer bara den stora vyn, bilden finns kvar bland de mottagna",
+        "SSTV: svaret använder direkt den mottagna bildens mode",
+        "Loggbok: 25, 50 eller 100 QSO:n per sida, med nästa och tillbaka",
+        "Loggbok: import och export i eget fönster med förlopp; stora filer går mycket snabbare",
+        "Loggbok: Cabrillo (testloggar) kan importeras och exporteras"
+      ],
+      "nb": [
+        "SSTV: «Tøm» tømmer bare den store visningen, bildet blir værende blant de mottatte",
+        "SSTV: svaret bruker straks modusen til det mottatte bildet",
+        "Loggbok: 25, 50 eller 100 QSO-er per side, med neste og tilbake",
+        "Loggbok: import og eksport i eget vindu med fremdrift; store filer går mye raskere",
+        "Loggbok: Cabrillo (contestlogger) kan importeres og eksporteres"
+      ],
+      "cs": [
+        "SSTV: „Vymazat“ vyprázdní jen velký náhled, obrázek zůstane mezi přijatými",
+        "SSTV: odpověď rovnou použije režim přijatého obrázku",
+        "Deník: 25, 50 nebo 100 QSO na stránku, s tlačítky další a zpět",
+        "Deník: import a export ve vlastním okně s ukazatelem průběhu; velké soubory jsou mnohem rychlejší",
+        "Deník: import a export Cabrillo (závodní deníky)"
+      ],
+      "pl": [
+        "SSTV: „Wyczyść” opróżnia tylko duży podgląd, obraz zostaje wśród odebranych",
+        "SSTV: odpowiedź od razu używa trybu odebranego obrazu",
+        "Log: 25, 50 lub 100 QSO na stronę, z przyciskami dalej i wstecz",
+        "Log: import i eksport w osobnym oknie z postępem; duże pliki działają dużo szybciej",
+        "Log: import i eksport Cabrillo (logi zawodów)"
+      ],
+      "hr": [
+        "SSTV: „Očisti“ prazni samo veliki prikaz, slika ostaje među primljenima",
+        "SSTV: odgovor odmah koristi način rada primljene slike",
+        "Dnevnik: 25, 50 ili 100 QSO-a po stranici, s dalje i natrag",
+        "Dnevnik: uvoz i izvoz u zasebnom prozoru s prikazom napretka; velike datoteke idu mnogo brže",
+        "Dnevnik: uvoz i izvoz Cabrillo (natjecateljski dnevnici)"
+      ],
+      "hu": [
+        "SSTV: az „Ürítés” csak a nagy nézetet üríti, a kép a vett képek között marad",
+        "SSTV: a válasz rögtön a vett kép üzemmódját használja",
+        "Napló: 25, 50 vagy 100 QSO oldalanként, tovább és vissza gombbal",
+        "Napló: importálás és exportálás külön ablakban, folyamatjelzővel; a nagy fájlok sokkal gyorsabbak",
+        "Napló: Cabrillo (versenynapló) importálása és exportálása"
+      ],
+      "ru": [
+        "SSTV: «Очистить» очищает только большое окно, снимок остаётся среди принятых",
+        "SSTV: для ответа сразу выбирается режим принятого снимка",
+        "Журнал: 25, 50 или 100 QSO на странице, с переходом вперёд и назад",
+        "Журнал: импорт и экспорт в отдельном окне с ходом выполнения; большие файлы обрабатываются намного быстрее",
+        "Журнал: импорт и экспорт Cabrillo (контест-логи)"
+      ],
+      "zh": [
+        "SSTV：“清空”只清空大图区域，图片仍保留在已接收图片中",
+        "SSTV：回复时自动使用所接收图片的模式",
+        "日志：每页 25、50 或 100 条 QSO，可前后翻页",
+        "日志：导入和导出使用单独窗口并显示进度；大文件快得多",
+        "日志：可导入和导出 Cabrillo（竞赛日志）"
+      ],
+      "ja": [
+        "SSTV：「クリア」は大きな表示だけを消し、画像は受信画像に残ります",
+        "SSTV：応答時に受信画像のモードを自動で使用",
+        "ログ：1 ページ 25、50、100 件表示、前後に移動可能",
+        "ログ：インポートとエクスポートを専用ウィンドウに、進行状況も表示。大きなファイルが大幅に高速化",
+        "ログ：Cabrillo（コンテストログ）のインポートとエクスポート"
+      ],
+      "ko": [
+        "SSTV: ‘지우기’는 큰 화면만 비우며 사진은 수신 사진에 남습니다",
+        "SSTV: 응답 시 수신한 사진의 모드를 바로 사용합니다",
+        "로그북: 페이지당 QSO 25, 50, 100건, 앞뒤 이동",
+        "로그북: 별도 창에서 진행률과 함께 가져오기와 내보내기, 큰 파일이 훨씬 빨라짐",
+        "로그북: Cabrillo(콘테스트 로그) 가져오기와 내보내기"
+      ]
+    }
+  },
+  {
     "version": "0.51.1",
     "date": "2026-12-29",
     "notes": {

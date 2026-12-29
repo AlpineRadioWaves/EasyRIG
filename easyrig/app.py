@@ -212,7 +212,7 @@ class Server:
         r.add_post("/api/log", self.add_log)
         r.add_put(r"/api/log/{id:\d+}", self.edit_log)
         r.add_delete(r"/api/log/{id:\d+}", self.del_log)
-        r.add_get("/api/log/export.{kind:adi|csv}", self.export_log)
+        r.add_get("/api/log/export.{kind:adi|csv|cbr}", self.export_log)
         r.add_post("/api/log/import", self.import_log)
         r.add_get("/api/easyrig-ca.crt", self.get_ca)
         r.add_get("/api/update", self.get_update)
@@ -1917,7 +1917,8 @@ class Server:
         mine = self._book(request)
         limit = request.query.get("limit", "")
         limit = min(500, int(limit)) if re.fullmatch(r"[1-9]\d{0,3}", limit) else 500
-        total, rows = mine.log.find(limit=limit, **self._filters(request))
+        skip = request.query.get("skip", "")
+        total, rows = mine.log.find(limit=limit, skip=int(skip) if re.fullmatch(r"\d{1,8}", skip) else 0, **self._filters(request))
         return web.json_response({"total": total, "rows": rows, "stopped": mine.uploader.stopped()})
 
     async def get_call(self, request):
@@ -2016,25 +2017,59 @@ class Server:
         return web.json_response({"ok": book.log.delete(number)})
 
     async def export_log(self, request):
-        mine = self._book(request)
-        kind = request.match_info["kind"]
-        if kind == "adi":
-            text = mine.log.adif(mine.config["station"], **self._filters(request))
-        else:
-            text = mine.log.csv(**self._filters(request))
+        mine, kind, station = self._book(request), request.match_info["kind"], self._book(request).config["station"]
+        filters = self._filters(request)
+        try:
+            if kind == "adi":
+                text = await self._hash(lambda: mine.log.adif(station, **filters))
+            elif kind == "cbr":
+                more = {k: request.query.get(k, "")[:60] for k in ("contest", "sent", "power")}
+                text = await self._hash(lambda: mine.log.cabrillo(station, **more, **filters))
+            else:
+                text = await self._hash(lambda: mine.log.csv(**filters))
+        except LogError as err:
+            return problem(str(err))
         return web.Response(text=text, content_type="text/csv" if kind == "csv" else "text/plain", charset="utf-8",
-                            headers={"Content-Disposition": 'attachment; filename="easyrig-log.%s"' % kind})
+                            headers={"Content-Disposition": 'attachment; filename="easyrig-log.%s"' % ("log" if kind == "cbr" else kind)})
 
     async def import_log(self, request):
+        """Answers line by line: how far it is, and at last the result."""
         mine = self._book(request)
         if mine is self.club_book and not club.is_admin(self.config, request["user"]):
             return problem("admin", 403)
-        raw = await request.read()
+        raw = bytearray()
+        async for part in request.content.iter_chunked(1 << 18):  # large logs have more than what is allowed elsewhere
+            raw += part
+            if len(raw) > 200 * 1024 * 1024:
+                return problem("lg_large", 413)
         try:
             text = raw.decode("utf-8-sig")
         except UnicodeDecodeError:
             text = raw.decode("cp1252", "replace")
-        return web.json_response(await self._hash(mine.log.import_adif, text))
+        del raw
+        state = [0, 0]
+
+        def tell(*now):
+            state[:] = now
+
+        # The import goes on to its end even if the page is closed.
+        work = asyncio.ensure_future(self._hash(mine.log.import_text, text, tell))
+        answer = web.StreamResponse(headers={**HEADERS, "Content-Type": "application/x-ndjson", "Cache-Control": "no-store"})
+        await answer.prepare(request)
+        line = lambda data: answer.write(json.dumps(data).encode() + b"\n")
+        while not work.done():
+            await asyncio.wait([work], timeout=0.25)
+            if not work.done():
+                await line({"done": state[0], "total": state[1]})
+        try:
+            await line(work.result())
+        except LogError as err:
+            await line({"error": str(err)})
+        except Exception:
+            log.exception("import")
+            await line({"error": "other"})
+        await answer.write_eof()
+        return answer
 
     # -- live connections -------------------------------------------------
 

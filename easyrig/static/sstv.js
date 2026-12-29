@@ -4,7 +4,7 @@ import { Fall, LOW, HIGH } from "/static/digital.js";
 import { cameraView } from "/static/webcam.js";
 
 /** Kept while the page is drawn anew. */
-const keep = { shown: null, began: 0, last: "", list: [], modes: [], remove: false, back: null, inset: null, top: null, bottom: "", color: "#ffffff", mine: false, sent: 0 };
+const keep = { shown: null, cleared: 0, began: 0, last: "", list: [], modes: [], remove: false, back: null, inset: null, top: null, bottom: "", color: "#ffffff", mine: false, sent: 0 };
 const gone = new Map(); // pictures that are about to be deleted, with their timers
 
 const bytes = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
@@ -108,9 +108,9 @@ export function sstvPage(ctx) {
     if (!e.call && !his()) { open(e); return; } // there somebody can write down the callsign he reads in the picture
     answer(e);
   } }, t("piAns")), logs = h("button.b.small", { type: "button", onclick: () => { const e = shownNow(); if (e) toLog(e); } }, t("piLog"));
-  const drops = h("button.b.small", { type: "button", onclick: () => { const e = shownNow(); if (e) remove(e); } }, t("del"));
+  const drops = h("button.b.small", { type: "button", onclick: () => { keep.cleared = shownNow()?.time || 0; showSaved(); update(); } }, t("clear")); // the picture itself stays below
   const shows = h("div.stview", { onclick: () => { const e = shownNow(); if (e) open(e); } }, view, line, empty);
-  live(() => { const e = shownNow(); answers.hidden = logs.hidden = !e; drops.hidden = !e || !keep.remove; answers.disabled = !!sstv.sending; shows.classList.toggle("more", !!e); });
+  live(() => { const e = shownNow(); answers.hidden = logs.hidden = drops.hidden = !e; answers.disabled = !!sstv.sending; shows.classList.toggle("more", !!e); });
   const left = h("section.panel.tight", { "aria-label": t("ftSlotRx") }, h("div.row.apart", null, h("h2", null, t("ftSlotRx")), what), h("div.stbeside", null, shows, h("div.stcol", null, force, starts, leaves, answers, logs, drops)),
     me.admin && h("label.row", { title: t("piNightN") }, always, t("piNight")));
 
@@ -165,7 +165,11 @@ export function sstvPage(ctx) {
   };
   const templates = {
     cq: async () => { await putInset(null); words("CQ SSTV", ["de", mine(), me.station.locator].filter(Boolean).join(" ")); },
-    answer: async (entry = keep.list[0]) => { await putInset(entry); words(`${his() || entry?.call || "?"} de ${mine()}`, "UR 595"); },
+    answer: async (entry = shownNow() || there()[0]) => {
+      // The other station gets its answer in the mode that it has used.
+      if (entry && !sstv.sending && entry.mode !== sstv.mode && keep.modes.some((m) => m.id === entry.mode)) send("set", { mode: entry.mode });
+      await putInset(entry); words(`${his() || entry?.call || "?"} de ${mine()}`, "UR 595");
+    },
     bye: async () => { await putInset(null); words(`${his() || "?"} de ${mine()}`, "TNX QSO, 73!"); },
   };
   const answer = async (e) => { if (e.call) take(e.call); await templates.answer(e); compose(); out.scrollIntoView({ block: "center" }); };
@@ -271,8 +275,8 @@ export function sstvPage(ctx) {
   const when = (e) => new Date(e.time * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC";
   const about = (e) => [when(e), e.mode, e.freq ? (e.freq / 1000).toFixed(1) + " kHz" : ""].filter(Boolean).join(", ");
   // One click is enough. For some seconds it can be taken back, only then the picture is really deleted.
-  const there = () => keep.list.filter((e) => !gone.has(e.id));
-  const undo = h("div.row.stundo", { role: "status", hidden: true }, h("span", null, t("piGone")), h("button.b.small", { type: "button", onclick: () => { const id = [...gone.keys()].at(-1); clearTimeout(gone.get(id)); gone.delete(id); show(); if (!keep.last) showSaved(there()[0]); } }, t("piUndo")));
+  const there = () => keep.list.filter((e) => !gone.has(e.id)), latest = () => there().find((e) => e.time > keep.cleared); // a cleared view waits for the next picture
+  const undo = h("div.row.stundo", { role: "status", hidden: true }, h("span", null, t("piGone")), h("button.b.small", { type: "button", onclick: () => { const id = [...gone.keys()].at(-1); clearTimeout(gone.get(id)); gone.delete(id); show(); if (!keep.last) showSaved(latest()); } }, t("piUndo")));
   const remove = (e) => {
     if (gone.has(e.id)) return;
     gone.set(e.id, setTimeout(async () => {
@@ -281,7 +285,7 @@ export function sstvPage(ctx) {
       show();
     }, 7000));
     show();
-    if (keep.last === e.id) showSaved(there()[0]);
+    if (keep.last === e.id) showSaved(latest());
     update();
   };
   const open = (e) => {
@@ -317,7 +321,7 @@ export function sstvPage(ctx) {
       pick.replaceChildren(...options(got.modes.map((m) => [m.id, `${m.id}, ${m.seconds} s`]), sstv.mode));
       drawn = "";
       show();
-      if (sstv.rx && !fresh) { begin(); paint(got.rows); } else if (!sstv.rx) showSaved(there()[0]);
+      if (sstv.rx && !fresh) { begin(); paint(got.rows); } else if (!sstv.rx) showSaved(latest());
     } catch { /* again with the next picture */ }
     update();
   };

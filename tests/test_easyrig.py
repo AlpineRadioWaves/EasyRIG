@@ -84,8 +84,8 @@ class LogTest(Folder):
         other = self.dir / "b"
         other.mkdir()
         two = Logbook(other)
-        self.assertEqual(two.import_adif(text)["added"], 2)
-        self.assertEqual(two.import_adif(text)["known"], 2)
+        self.assertEqual(two.import_text(text)["added"], 2)
+        self.assertEqual(two.import_text(text)["known"], 2)
         rows = two.find()[1]
         self.assertEqual({r["call"] for r in rows}, {"OE1ABC", "DL1XYZ"})
         self.assertIn("Jörg", [r["name"] for r in rows])
@@ -97,7 +97,7 @@ class LogTest(Folder):
         other = self.dir / "b"
         other.mkdir()
         two = Logbook(other)
-        two.import_adif(log.adif({}))
+        two.import_text(log.adif({}))
         row = two.find()[1][0]
         self.assertEqual({k: row[k] for k in refs}, refs)
         self.assertEqual((row["qth"], row["country"]), ("Graz", "Austria"))
@@ -121,6 +121,55 @@ class LogTest(Folder):
     def test_bad_call(self):
         with self.assertRaises(LogError):
             clean(self.entry(call="<b>"))
+
+    def test_pages(self):
+        log = Logbook(self.dir)
+        for i in range(60):
+            log.add(self.entry(time="2026-12-24 10:%02d:12" % i))
+        pages = [log.find(limit=25, skip=skip) for skip in (0, 25, 50, 75)]
+        self.assertEqual([(total, len(rows)) for total, rows in pages], [(60, 25), (60, 25), (60, 10), (60, 0)])
+        self.assertEqual(len({r["id"] for _, rows in pages for r in rows}), 60)
+
+    def test_import_tells_how_far(self):
+        one, seen = Logbook(self.dir), []
+        for i in range(600):
+            one.add(self.entry(time="2026-12-%02d 10:%02d:12" % (1 + i // 60, i % 60)))
+        (self.dir / "b").mkdir()
+        two = Logbook(self.dir / "b")
+        self.assertEqual(two.import_text(one.adif({}), lambda *now: seen.append(now)), {"added": 600, "known": 0, "bad": 0})
+        self.assertEqual(seen, [(250, 600), (500, 600), (600, 600)])
+        with self.assertRaisesRegex(LogError, "lg_format"):
+            two.import_text("a letter")
+
+    def test_cabrillo(self):
+        log = Logbook(self.dir)
+        text = """START-OF-LOG: 3.0
+CONTEST: ANY-CONTEST
+QSO: 21042 CW 1997-11-01 2102 N5KO          3   B 74 STX K9ZO          2   A 69 IL
+QSO: 14000 PH 1999-03-06 0711 HC8N           59 700    W1AW           59 CT     0
+X-QSO: 14200 PH 1999-03-06 0713 OE4JHW 59 15 DL1ABD 59 28
+QSO: 144 PH 2026-09-05 1500 OE4JHW 59 001 JN87DQ DL1ABC/P 59 023 JN58AA
+QSO: 14074 DG 2026-09-05 1500 OE4JHW JN87 K1ABC FN42
+QSO: 7000 RY 2026-09-05 1500 OE4JHW 599 001 9A1A 599 1234 1
+QSO: 7000 broken
+END-OF-LOG:"""
+        self.assertEqual(log.import_text(text), {"added": 5, "known": 0, "bad": 1})
+        rows = {r["call"]: r for r in log.find()[1]}
+        self.assertEqual(set(rows), {"K9ZO", "W1AW", "DL1ABC/P", "K1ABC", "9A1A"})
+        portable = rows["DL1ABC/P"]
+        self.assertEqual([portable[k] for k in ("band", "mode", "rst_sent", "rst_rcvd", "locator", "comment")], ["2 m", "SSB", "59", "59", "JN58AA", "ANY-CONTEST OE4JHW, TX 001 JN87DQ, RX 023 JN58AA"])
+        self.assertEqual((rows["K1ABC"]["locator"], rows["9A1A"]["mode"], rows["K9ZO"]["rst_rcvd"]), ("FN42", "RTTY", ""))
+        # Out again: the exchanges are still there, and nothing gets in twice.
+        out = log.cabrillo({"call": "OE4JHW"}, "any", "", "LOW")
+        self.assertRegex(out, r"QSO:   144 PH 2026-09-05 1500 OE4JHW +59 001 JN87DQ DL1ABC/P +59 023 JN58AA\r\n")
+        self.assertIn("CATEGORY-POWER: LOW\r\n", out)
+        self.assertEqual(log.import_text(out)["known"], 5)
+        self.assertRegex(log.cabrillo({"call": "OE4JHW"}, "any", "#", start="2026-09-05"), r"OE4JHW +59 001 +DL1ABC/P")
+        with self.assertRaisesRegex(LogError, "lg_own"):
+            log.cabrillo({})
+        # The voice QSO is in the log as USB; the contest log only says PH.
+        log.add(self.entry(time="2026-12-24 10:11:12"))
+        self.assertEqual(log.import_text("QSO: 14200 PH 2026-12-24 1011 OE4JHW 59 1 OE1ABC 59 2")["known"], 1)
 
     def test_csv_has_no_formulas(self):
         log = Logbook(self.dir)

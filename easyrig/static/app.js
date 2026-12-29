@@ -2485,10 +2485,96 @@ const pskTab = () => talkTab("psk", psk, pskPage, { onText: (f) => { pskText = f
 // -- logbook ---------------------------------------------------------------
 
 const filter = { call: "", band: "", mode: "", start: "", end: "" };
+let logSkip = 0;
+/** Import and export in a window of their own. done: the log has new QSOs. */
+function logFiles(query, total, done) {
+  const may = logNow().id !== "club" || me.admin, call = logNow().call || me.station.call || "";
+  const says = h("p.note", { role: "status" }), bar = progressBar(), many = (n) => n.toLocaleString(lang);
+  const pick = h("button.b.main", { type: "button", onclick: () => file.click() }, t("lgPick"));
+  const run = (from) => new Promise((yes, no) => {
+    const x = new XMLHttpRequest(); // fetch does not tell how much of a file has gone out
+    let read = 0, last = {};
+    const lines = () => {
+      for (let end; (end = x.responseText.indexOf("\n", read)) >= 0; read = end + 1) {
+        last = JSON.parse(x.responseText.slice(read, end));
+        if (last.total) { bar.show(Array(2).fill(40 + last.done / last.total * 60)); says.textContent = `${t("lgRun")} ${many(last.done)} / ${many(last.total)}`; }
+      }
+    };
+    x.open("POST", "/api/" + inLog("log/import"));
+    x.upload.onprogress = (e) => { if (e.lengthComputable) { bar.show(Array(2).fill(e.loaded / e.total * 40)); says.textContent = `${t("lgUp")} ${Math.floor(e.loaded / e.total * 100)} %`; } };
+    x.onprogress = () => { if (x.status === 200) lines(); };
+    x.onerror = () => no(new Error("other"));
+    x.onload = () => {
+      if (x.status === 200) lines(); else { try { last = JSON.parse(x.responseText); } catch { last = { error: "other" }; } }
+      if (x.status === 401 && me.login) goodbye(last);
+      if ("added" in last) yes(last); else no(new Error(last.error || "other"));
+    };
+    x.send(from);
+  });
+  const file = h("input", { type: "file", accept: ".adi,.adif,.cbr,.log,.txt", hidden: true, onchange: async () => {
+    const from = file.files[0];
+    file.value = "";
+    if (!from) return;
+    pick.disabled = true;
+    says.className = "note";
+    says.textContent = t("lgUp");
+    bar.show([0, 0]);
+    try {
+      const r = await run(from);
+      says.className = "note good";
+      says.textContent = `${from.name}: ${many(r.added)} ${t("lgNew")}, ${many(r.known)} ${t("lgKnown")}, ${many(r.bad)} ${t("lgBad")}`;
+    } catch (err) {
+      says.className = "note error";
+      says.textContent = fail(err.message);
+    }
+    bar.show(null);
+    pick.disabled = false;
+    await done();
+    count();
+  } });
+  const shows = h("p"), count = () => { shows.textContent = `${t("lgOutN")} ${many(total())} ${t("count")}`; };
+  count();
+  const get = (kind, name) => h("a.b", { href: `/api/log/export.${kind}?${query()}&log=${logNow().id}`, download: "" }, name);
+  const contest = h("input.i", { maxlength: 40, placeholder: "CQ-WW-SSB", autocapitalize: "characters", spellcheck: "false", value: store.get("contest", "") }), sent = h("input.i", { maxlength: 40, placeholder: "#", spellcheck: "false", value: store.get("exchange", "") });
+  const power = h("select.i", null, options([["", "–"], ["HIGH", "High"], ["LOW", "Low"], ["QRP", "QRP"]], ""));
+  const cabrillo = get("cbr", "Cabrillo");
+  const aim = () => {
+    store.set("contest", contest.value);
+    store.set("exchange", sent.value);
+    cabrillo.href = `/api/log/export.cbr?${query()}&log=${logNow().id}&${new URLSearchParams({ contest: contest.value, sent: sent.value, power: power.value })}`;
+  };
+  for (const el of [contest, sent, power]) el.addEventListener("input", aim);
+  aim();
+  const box = h("dialog.panel.lgfiles", { "aria-label": t("lgFiles"), onclose: () => box.remove() }, h("div.stack", null,
+    h("div.row.apart", null, h("h2", null, `${t("logbook")}: ${t("lgFiles")}`), h("button.icon", { type: "button", title: t("wlClose"), "aria-label": t("wlClose"), onclick: () => box.close() }, "✕")),
+    may && h("section.stack.close", null, h("h3", null, t("lgIn")), h("p", null, t("lgInN")), h("div.row", null, pick, file), bar.box, says),
+    h("section.stack.close", null, h("h3", null, t("lgOut")), shows, h("div.row", null, get("adi", "ADIF"), get("csv", "CSV"))),
+    h("section.stack.close", null, h("h3", null, t("lgCon")), h("div.fields", null, field("Contest", contest), field(t("lgSent"), sent), field(t("power"), power)), h("p", null, t("lgConN")),
+      h("div.row", null, call ? cabrillo : h("p.warn", null, t("e_lg_own"))))));
+  document.body.append(box);
+  box.showModal();
+}
+
 function logPage() {
   const body = h("tbody"), info = h("p"), note = h("p.note", { role: "status" });
   const query = () => new URLSearchParams(Object.entries(filter).filter(([, v]) => v)).toString();
-  const links = ["adi", "csv"].map((kind) => h("a.b" + (kind === "adi" ? ".main" : ""), { download: "" }, t(kind === "adi" ? "expA" : "expC")));
+  let total = 0;
+  const size = () => ({ 50: 50, 100: 100 })[store.get("logsize")] || 25;
+  // The same row above and below the list.
+  const pagers = [0, 1].map(() => {
+    const to = (label, name, where) => { const b = h("button.b.small", { type: "button", title: name, "aria-label": name, onclick: () => { logSkip = where(); load(); } }, label); return b; };
+    const end = () => Math.floor(Math.max(0, total - 1) / size()) * size();
+    const back = [to("«", t("lgFirst"), () => 0), to("‹ " + t("gBack"), t("gBack"), () => Math.max(0, logSkip - size()))], on = [to(t("gNext") + " ›", t("gNext"), () => logSkip + size()), to("»", t("lgLast"), end)];
+    const where = h("span"), many = h("select.i.slim", { "aria-label": t("lgPer"), onchange: () => { store.set("logsize", many.value); logSkip = Math.floor(logSkip / size()) * size(); load(); } }, options([25, 50, 100].map((n) => [String(n), String(n)]), String(size())));
+    const paint = () => {
+      const n = (x) => x.toLocaleString(lang);
+      where.textContent = total ? `${n(logSkip + 1)} – ${n(Math.min(total, logSkip + size()))} / ${n(total)}` : "0";
+      for (const b of back) b.disabled = !logSkip;
+      for (const b of on) b.disabled = logSkip + size() >= total;
+      many.value = String(size());
+    };
+    return { row: h("div.row.apart.pager", null, h("div.row", null, back, where, on), h("label.row", null, many, t("lgPer"))), paint };
+  });
   let turn = 0;
   let again = 0, services = {};
   const common = logNow().id === "club"; // the logbook of the club station, everybody deletes only his own QSOs there
@@ -2501,40 +2587,33 @@ function logPage() {
     } }, `${t("upSend")} ${key === "wavelog" ? "Wavelog" : "Club Log"}`));
   const load = async () => {
     const mine = ++turn;
-    links.forEach((a, i) => { a.href = `/api/log/export.${["adi", "csv"][i]}?${query()}&log=${logNow().id}`; });
-    const data = await api("GET", "log?" + query() + "&log=" + logNow().id);
+    const data = await api("GET", `log?${query()}&log=${logNow().id}&limit=${size()}&skip=${logSkip}`);
     if (mine !== turn) return; // a newer search is on its way
+    if (!data.rows.length && logSkip) { logSkip = Math.floor(Math.max(0, data.total - 1) / size()) * size(); load(); return; } // the last page has become empty
+    total = data.total;
+    for (const p of pagers) { p.paint(); p.row.hidden = !total; }
     stop.textContent = stoppedText(data.stopped);
     stop.hidden = !stop.textContent;
     clearTimeout(again);
     if (data.rows.some((q) => Object.values(q.uploads).some(([state]) => state === "wait"))) again = setTimeout(() => { if (body.isConnected) load(); }, 3000);
-    info.textContent = data.total ? `${data.total} ${t("count")}. ${data.total > data.rows.length ? t("first500") : ""}` : t("empty");
+    info.textContent = data.total ? `${data.total.toLocaleString(lang)} ${t("count")}` : t("empty");
     body.replaceChildren(...data.rows.map((q) => h("tr", null, h("td", null, q.time.slice(0, 16)), h("th", { scope: "row" }, q.call), h("td", null, q.name),
       h("td", null, q.freq ? (q.freq / 1000).toFixed(1) : q.band), h("td", null, q.submode || q.mode), h("td", null, q.rst_sent), h("td", null, q.rst_rcvd), h("td", null, q.country), common && h("td", null, q.operator || q.owner), h("td", null, q.locator), h("td", null, REFS.concat("ref").map((k) => q[k]).filter(Boolean).join(", ")),
       h("td", null, uploadState(q)),
       h("td", null, h("div.row", null, sendTo(q), tools(q, load))))));
   };
   let timer = 0;
-  const later = (key) => (e) => { filter[key] = e.target.value; clearTimeout(timer); timer = setTimeout(load, 250); };
-  const file = h("input", { type: "file", accept: ".adi,.adif,.txt", hidden: true, onchange: async () => {
-    if (!file.files[0]) return;
-    try {
-      const r = await api("POST", inLog("log/import"), file.files[0]);
-      note.textContent = `${t("imp")} ${r.added} / ${r.known} / ${r.bad}`;
-      load();
-    } catch (err) { note.textContent = fail(err.message); }
-    file.value = "";
-  } });
+  const later = (key) => (e) => { filter[key] = e.target.value; logSkip = 0; clearTimeout(timer); timer = setTimeout(load, 250); };
   const bands = BANDS.map(([name]) => name);
   const all = [["", t("all")]];
   api("GET", "settings").then((x) => { services = common ? x.club_services || {} : x.services; }).catch(() => {}).then(load);
   return [h("main", null, rigPanel(),
-    h("div.row.apart", null, h("div.row", null, h("h1", null, t("logbook")), logPicker()), h("div.row", null, links, (!common || me.admin) && h("button.b", { type: "button", onclick: () => file.click() }, t("impA")), file)),
+    h("div.row.apart", null, h("div.row", null, h("h1", null, t("logbook")), logPicker()), h("button.b", { type: "button", onclick: () => logFiles(query, () => total, async () => { if (body.isConnected) await load(); }) }, t("lgFiles"))),
     h("section.panel", null, h("div.fields", null, field(t("search"), h("input.i", { type: "search", value: filter.call, oninput: later("call") })),
       field(t("band"), h("select.i", { onchange: later("band") }, options([...all, ...bands.map((b) => [b, b])], filter.band))),
       field("Mode", h("select.i", { onchange: later("mode") }, options([...all, ...["SSB", "CW", "FT8", "FT4", "FT2", "RTTY", "AM", "FM"].map((m) => [m, m])], filter.mode))),
       field(t("from"), h("input.i", { type: "date", value: filter.start, onchange: later("start") })), field(t("to"), h("input.i", { type: "date", value: filter.end, onchange: later("end") }))), info, stop, note),
-    h("section.panel.grow.scroll", null, h("table", null, h("thead", null, h("tr", null, [t("time"), t("callsign"), t("name"), "kHz", "Mode", t("sent"), t("rcvd"), t("ctry"), ...(common ? [t("sMe")] : []), "Locator", t("refs"), t("upCol"), ""].map((x) => h("th", { scope: "col" }, x)))), body))),
+    h("section.panel.grow.stack", null, pagers[0].row, h("div.scroll", null, h("table", null, h("thead", null, h("tr", null, [t("time"), t("callsign"), t("name"), "kHz", "Mode", t("sent"), t("rcvd"), t("ctry"), ...(common ? [t("sMe")] : []), "Locator", t("refs"), t("upCol"), ""].map((x) => h("th", { scope: "col" }, x)))), body)), pagers[1].row)),
   side()];
 }
 

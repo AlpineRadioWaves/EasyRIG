@@ -1,13 +1,14 @@
-"""Logbook in SQLite with ADIF and CSV."""
+"""Logbook in SQLite with ADIF, Cabrillo and CSV."""
 
 import csv
 import datetime
 import io
+import itertools
 import re
 import sqlite3
 from pathlib import Path
 
-from . import __version__, backup
+from . import __version__, backup, cabrillo
 from .bands import band_of
 from .countries import country
 
@@ -108,7 +109,8 @@ def from_adif(rec):
 class Logbook:
     def __init__(self, data_dir):
         self.rescued = backup.check_log(Path(data_dir) / "logbook.sqlite3")
-        self.db = sqlite3.connect(Path(data_dir) / "logbook.sqlite3", check_same_thread=False)
+        self.path = Path(data_dir) / "logbook.sqlite3"
+        self.db = sqlite3.connect(self.path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA synchronous=FULL")  # a QSO is on the disk before the page says that it is logged
@@ -173,7 +175,7 @@ class Logbook:
             self.db.execute("DELETE FROM upload WHERE qso = ?", (qso_id,))
             return self.db.execute("DELETE FROM qso WHERE id = ?", (qso_id,)).rowcount > 0
 
-    def find(self, call="", band="", mode="", start="", end="", limit=None):
+    def find(self, call="", band="", mode="", start="", end="", limit=None, skip=0):
         where, args = ["1"], []
         if call:
             where.append("instr(call, ?) > 0")
@@ -192,7 +194,7 @@ class Logbook:
             args.append(end + " 23:59:59")
         sql = " FROM qso WHERE " + " AND ".join(where)
         total = self.db.execute("SELECT count(*)" + sql, args).fetchone()[0]
-        rows = self.db.execute("SELECT *" + sql + " ORDER BY time DESC, id DESC" + (" LIMIT %d" % limit if limit else ""), args)
+        rows = self.db.execute("SELECT *" + sql + " ORDER BY time DESC, id DESC" + (" LIMIT %d OFFSET %d" % (limit, skip) if limit else ""), args)
         rows = [dict(r, uploads={}) for r in rows]
         by_id = {r["id"]: r["uploads"] for r in rows}
         for up in self.db.execute("SELECT * FROM upload" + (" WHERE qso IN (%s)" % ",".join(str(i) for i in by_id) if limit else "")):
@@ -264,14 +266,51 @@ class Logbook:
             writer.writerow([("'" + str(q[c])) if c in ("name", "qth", "country", "comment", "operator", *REFS) and str(q[c])[:1] in "=+-@" and q[c] else q[c] for c in cols])
         return out.getvalue()
 
-    def import_adif(self, text):
-        added = known = bad = 0
-        for rec in parse_adif(text):
-            try:
-                if self.add(from_adif(rec)) is None:
-                    known += 1
-                else:
-                    added += 1
-            except LogError:
-                bad += 1
-        return {"added": added, "known": known, "bad": bad}
+    def cabrillo(self, station, contest="", sent="", power="", **filters):
+        return cabrillo.write(self.find(**filters)[1][::-1], station, contest, sent, power)
+
+    def import_text(self, text, tell=lambda done, total: None):
+        """ADIF or Cabrillo. Works on a connection of its own and in steps, so the logbook can be used all the time."""
+        contest = cabrillo.is_cabrillo(text)
+        total = len(re.findall(r"^\s*QSO:" if contest else r"<eor>", text, re.I | re.M))
+        if not total:
+            raise LogError("lg_format")
+        count = {"added": 0, "known": 0, "bad": 0}
+        cols = ["time", "freq"] + TEXT
+        insert = "INSERT OR IGNORE INTO qso (%s) VALUES (%s)" % (", ".join(cols), ", ".join("?" * len(cols)))
+        db = sqlite3.connect(self.path, timeout=30)
+        try:
+            db.execute("PRAGMA synchronous=FULL")
+            # A contest log does not know USB from LSB; the QSO may be there already with more details.
+            there = {(call, minute, band, cabrillo.group(mode)) for call, minute, band, mode in
+                     db.execute("SELECT call, substr(time, 1, 16), band, mode FROM qso")} if contest else set()
+            source = cabrillo.read(text) if contest else parse_adif(text)
+            done = 0
+            while True:
+                part = list(itertools.islice(source, 250))
+                if not part:
+                    break
+                rows = []
+                for rec in part:
+                    try:
+                        if rec is None:
+                            raise LogError("line")
+                        qso = clean(rec) if contest else from_adif(rec)
+                    except LogError:
+                        count["bad"] += 1
+                        continue
+                    if (qso["call"], qso["time"][:16], qso["band"], cabrillo.group(qso["mode"])) in there:
+                        count["known"] += 1
+                    else:
+                        rows.append([qso[c] for c in cols])
+                before = db.total_changes
+                with db:
+                    db.executemany(insert, rows)
+                new = db.total_changes - before
+                count["added"] += new
+                count["known"] += len(rows) - new
+                done += len(part)
+                tell(done, max(total, done))
+        finally:
+            db.close()
+        return count

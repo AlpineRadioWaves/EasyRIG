@@ -320,6 +320,9 @@ td:first-child { white-space: nowrap; }
 .aim { stroke: var(--blue); stroke-width: 2.5; stroke-dasharray: 5 5; }
 .end { stroke: var(--bad); stroke-width: 4; }
 .hub { fill: var(--text); }
+dialog.panel.lgfiles { width: min(680px, calc(100vw - 24px)); }
+.lgfiles section { border-top: 1px solid var(--line); padding-top: 14px; }
+.pager[hidden] { display: none; }
 .parkrow { min-height: 28px; flex-wrap: nowrap; }
 .parkrow .mini > div:first-child { order: 1; }
 .sorts { display: inline-flex; align-items: center; gap: 5px; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
