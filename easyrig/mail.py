@@ -5,6 +5,7 @@ import logging
 import re
 import secrets
 import smtplib
+import socket
 import ssl
 import time
 from email.message import EmailMessage
@@ -14,12 +15,17 @@ from pathlib import Path
 log = logging.getLogger("easyrig")
 LANG = Path(__file__).parent / "static" / "lang"
 VALID = 30 * 60  # seconds
+WAIT = 10  # seconds for each address of the server
 AGAIN = 120  # at most one mail per user in this time
 TRIES = 5
 
 
 class MailError(Exception):
-    """The reason is a word that the page translates: login, network, cert or refused."""
+    """The reason is a word that the page translates, see _once. detail: what the server or the system said."""
+
+    def __init__(self, word, detail=""):
+        super().__init__(word)
+        self.detail = detail
 
 
 def is_address(text):
@@ -52,35 +58,88 @@ def check_settings(raw, old):
             "password": str(raw.get("password") or "")[:200] or (old["password"] if same else ""), "sender": sender}
 
 
-def send(conf, to, subject, body):
-    """Blocking, so call it in a thread."""
+def _once(conf, message):
+    """One attempt. Words of MailError: dns, port, silent, tls, closed (no conversation came about), login, cert, refused."""
+    context, talking = ssl.create_default_context(), False
+    try:
+        if conf["security"] == "tls":
+            server = smtplib.SMTP_SSL(conf["host"], conf["port"], timeout=WAIT, context=context)
+        else:
+            server = smtplib.SMTP(conf["host"], conf["port"], timeout=WAIT)
+        try:
+            if conf["security"] == "starttls":
+                server.starttls(context=context)
+            talking = True  # encrypted from here on
+            server.sock.settimeout(30)
+            if conf["user"]:
+                server.login(conf["user"], conf["password"])
+            server.send_message(message)
+        finally:
+            try:  # how the server says goodbye does not matter, the mail is sent or the reason is known
+                server.sock and server.sock.settimeout(3)
+                server.quit()
+            except (OSError, smtplib.SMTPException):
+                server.close()
+    except ssl.SSLCertVerificationError as err:
+        raise MailError("cert", err.verify_message) from None
+    except smtplib.SMTPAuthenticationError as err:
+        raise MailError("login", _said(err)) from None
+    except smtplib.SMTPNotSupportedError as err:
+        raise MailError("refused" if talking else "tls", str(err)) from None  # without STARTTLS nothing is sent
+    except smtplib.SMTPServerDisconnected as err:
+        raise MailError("closed" if talking else "tls", str(err)) from None
+    except smtplib.SMTPException as err:
+        raise MailError("refused", _said(err)) from None
+    except UnicodeEncodeError:
+        raise MailError("login", "ASCII") from None
+    except socket.gaierror as err:
+        raise MailError("dns", str(err.strerror or "")) from None
+    except ssl.SSLError as err:
+        raise MailError("tls", str(err.reason or "")) from None
+    except (TimeoutError, socket.timeout):
+        raise MailError("closed" if talking else "silent") from None
+    except ConnectionRefusedError:
+        raise MailError("port") from None
+    except OSError as err:
+        raise MailError("closed" if talking else "network", str(err.strerror or "")) from None
+
+
+def _said(err):
+    """What the server has answered."""
+    if isinstance(err, smtplib.SMTPRecipientsRefused):
+        code, text = next(iter(err.recipients.values()))
+    else:
+        code, text = getattr(err, "smtp_code", ""), getattr(err, "smtp_error", str(err))
+    if isinstance(text, bytes):
+        text = text.decode("utf-8", "replace")
+    return " ".join(("%s %s" % (code, text)).split())[:200]
+
+
+def ways(conf):
+    """What was entered, then the usual ways. All of them are encrypted."""
+    return list(dict.fromkeys(((conf["security"], conf["port"]), ("starttls" if conf["security"] == "tls" else "tls", conf["port"]), ("tls", 465), ("starttls", 587))))
+
+
+def send(conf, to, subject, body, search=False):
+    """Blocking, so call it in a thread. search: try the usual ports, too. Returns the settings that have worked."""
     message = EmailMessage()
     message["From"], message["To"], message["Subject"] = "EasyRIG <%s>" % conf["sender"], to, subject
     message["Date"], message["Message-ID"] = formatdate(), make_msgid(domain=conf["sender"].split("@")[1])
     message.set_content(body)
-    context = ssl.create_default_context()
-    try:
-        if conf["security"] == "tls":
-            server = smtplib.SMTP_SSL(conf["host"], conf["port"], timeout=20, context=context)
-        else:
-            server = smtplib.SMTP(conf["host"], conf["port"], timeout=20)
-        with server:
-            if conf["security"] == "starttls":
-                server.starttls(context=context)
-            if conf["user"]:
-                server.login(conf["user"], conf["password"])
-            server.send_message(message)
-    except ssl.SSLCertVerificationError:
-        raise MailError("cert") from None
-    except smtplib.SMTPAuthenticationError:
-        raise MailError("login") from None
-    except (smtplib.SMTPServerDisconnected, smtplib.SMTPConnectError):
-        raise MailError("network") from None
-    except smtplib.SMTPException as err:
-        log.warning("mail: %s", err)
-        raise MailError("refused") from None
-    except OSError:
-        raise MailError("network") from None
+    first = None
+    for security, port in ways(conf) if search else ways(conf)[:1]:
+        now = {**conf, "security": security, "port": port}
+        try:
+            _once(now, message)
+            return now
+        except MailError as err:
+            log.warning("mail: %s:%d %s: %s %s", conf["host"], port, security, err, err.detail)
+            if str(err) in ("cert", "login", "refused", "closed", "dns"):
+                raise  # this is the right door, but something else is wrong
+            first = first or err
+            if str(err) == "silent" and str(first) != "silent":
+                first = err
+    raise first
 
 
 class Codes:

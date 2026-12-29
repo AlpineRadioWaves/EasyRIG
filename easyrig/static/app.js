@@ -2739,7 +2739,7 @@ function card(title, label, action, ...content) {
   const note = h("p.note", { role: "status" });
   const save = async () => {
     try { note.textContent = (await action()) || t("saved"); note.className = "note good"; form.dirty = false; return true; }
-    catch (err) { note.textContent = fail(err.message); note.className = "note error"; return false; }
+    catch (err) { note.textContent = [fail(err.message), err.detail && `(${err.detail})`].filter(Boolean).join(" "); note.className = "note error"; return false; }
   };
   const touched = () => { form.dirty = true; };
   const form = h("form.panel", { onsubmit: (e) => { e.preventDefault(); save(); }, oninput: touched, onchange: touched }, typeof title === "string" ? h("h1", null, title) : title, content, h("div.row", null, h("button.b.main", { type: "submit" }, label)), note);
@@ -2886,13 +2886,17 @@ function mailCard(s) {
   const m = s.mail, host = text(m.host, { placeholder: "smtp.example.org" }), port = h("input.i", { type: "number", value: m.port, min: 1, max: 65535 });
   const security = h("select.i", { onchange: () => { port.value = security.value === "tls" ? 465 : 587; } }, options([["tls", "SSL/TLS"], ["starttls", "STARTTLS"]], m.security));
   const login = text(m.user), secret = h("input.i", { type: "password", autocomplete: "new-password", placeholder: m.stored ? t("tpKept") : "" }), sender = text(m.sender, { type: "email" });
-  return card(h("h2", null, t("mailT")), t("mailTest"), async () => {
+  const form = card(h("h2", null, t("mailT")), t("mailTest"), async () => {
+    form.querySelector(".note").textContent = t("mailTry");
     s.mail = await api("PUT", "mail", { host: host.value, port: port.value, security: security.value, user: login.value, password: secret.value, sender: sender.value, lang });
     secret.value = "";
     secret.placeholder = s.mail.stored ? t("tpKept") : "";
+    security.value = s.mail.security; // the server may have needed another way
+    port.value = s.mail.port;
     return s.mail.host ? `${t("mailOk")} ${s.mail.sender}` : t("saved");
   }, h("p", null, t("mailN")), h("div.fields", null, field(t("mailHost"), host), field(t("mailSec"), security), field("Port", port)),
   h("div.fields", null, field(t("tpUser"), login), field(t("pw"), visible(secret)), field(t("mailFrom"), sender)));
+  return form;
 }
 
 /** The direction buttons, for every user of his own. */

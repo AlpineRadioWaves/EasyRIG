@@ -63,6 +63,7 @@ from fake_devices import FakeMail, FakeRotator, FakeRcu06, FakeRtlTcp, FakeStepp
 from fake_ftdx10 import FTDX101, FakeRadio
 from fake_icom import FakeIcom
 from fake_ptc import FakeModem
+from fake_smtp import FakeSmtp
 from fake_sculan import FakeScuLan, tool as sculan
 
 PASSWORD = "correct horse"
@@ -1014,6 +1015,64 @@ class SpotMapTest(unittest.TestCase):
         spot = cluster.make_spot("OE4JHW", 14025.0, "VP8LP", "", 0)
         self.assertEqual((round(spot["lat"]), round(spot["lon"]), spot["country"]), (-52, -59, "Falkland Islands"))
         self.assertIsNone(cluster.make_spot("OE4JHW", 14025.0, "OE4JHW/MM", "", 0)["lat"])
+
+
+class SendMailTest(Folder):
+    def setUp(self):
+        super().setUp()
+        cert, key = self.dir / "c.pem", self.dir / "k.pem"
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", cert, "-days", "2", "-subj", "/CN=localhost",
+                        "-addext", "subjectAltName=DNS:localhost"], check=True, capture_output=True)
+        self.cert, make = (cert, key), ssl.create_default_context
+        self.known = mock.patch.object(ssl, "create_default_context", lambda: make(cafile=str(cert)))
+        self.known.start()
+        self.addCleanup(mock.patch.stopall)
+        mock.patch.object(mail, "WAIT", 1).start()
+        logging.disable(logging.WARNING)
+        self.addCleanup(logging.disable, logging.NOTSET)
+
+    def server(self, *args):
+        fake = FakeSmtp(args[0], self.cert, *args[1:])
+        self.addCleanup(fake.close)
+        return fake
+
+    def send(self, port, security, search=True, **more):
+        conf = {"host": "localhost", "port": port, "security": security, "user": "me", "password": "pw", "sender": "a@example.org", **more}
+        return mail.send(conf, "b@example.org", "Prüfung", "Grüße", search)
+
+    def test_finds_the_right_encryption(self):
+        for kind, right in (("tls", "tls"), ("plain", "starttls")):
+            for entered in ("tls", "starttls"):
+                fake = self.server(kind)
+                self.assertEqual(self.send(fake.port, entered)["security"], right, (kind, entered))
+                self.assertTrue(all(safe for safe, text in fake.said if text.startswith(("AUTH", "mail", "rcpt"))))
+                self.assertIn("AUTH", " ".join(text for _, text in fake.said))
+
+    def test_says_what_is_wrong(self):
+        def why(*args, **more):
+            with self.assertRaises(mail.MailError) as caught:
+                self.send(*args, **more)
+            return str(caught.exception), caught.exception.detail
+        fake = self.server("plain")
+        self.assertEqual(why(fake.port, "tls", False)[0], "tls")  # only the check in the settings tries other ways
+        self.assertEqual(why(self.server("silent").port, "starttls", False)[0], "tls")
+        self.assertEqual(why(1, "tls", False)[0], "port")
+        with mock.patch.object(socket, "getaddrinfo", side_effect=socket.gaierror(-2, "Name unknown")):
+            self.assertEqual(why(465, "tls"), ("dns", "Name unknown"))
+        with mock.patch.object(socket, "create_connection", side_effect=socket.timeout("timed out")):
+            self.assertEqual(why(465, "tls")[0], "silent")
+        refusing = self.server("tls", b"535 5.7.8 app password needed")
+        self.assertEqual(why(refusing.port, "tls"), ("login", "535 5.7.8 app password needed"))
+        self.known.stop()
+        self.assertEqual(why(refusing.port, "tls")[0], "cert")
+
+    def test_never_without_encryption(self):
+        fake = self.server("plain")
+        with mock.patch.object(FakeSmtp, "_talk", lambda self, line: (line.sendall(b"220 x\r\n"), line.recv(99), line.sendall(b"250 x\r\n"), self.said.append(line.recv(99)), line.close())):
+            with self.assertRaises(mail.MailError) as caught:
+                self.send(fake.port, "starttls", False)
+        self.assertEqual(str(caught.exception), "tls")
+        self.assertNotIn(b"AUTH", b"".join(fake.said))
 
 
 class MailboxTest(Folder):

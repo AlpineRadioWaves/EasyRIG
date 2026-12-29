@@ -669,9 +669,12 @@ class Server:
         if conf["host"]:
             lang = str(data.get("lang") or "en")
             try:
-                await self._hash(mail.send, dict(conf), conf["sender"], mail.text(lang, "m_test"), mail.text(lang, "m_testT"))
+                worked = await self._hash(mail.send, dict(conf), conf["sender"], mail.text(lang, "m_test"), mail.text(lang, "m_testT"), True)
             except mail.MailError as err:
-                return problem("mail_" + str(err), 502)
+                return web.json_response({"error": "mail_" + str(err), "detail": err.detail}, status=502)
+            if worked != conf and self.config["mail"] == conf:  # another port or encryption was right
+                self.config["mail"] = worked
+                self.config.save()
         return web.json_response(self._mail())
 
     def _mail(self):

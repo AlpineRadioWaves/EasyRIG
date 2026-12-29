@@ -1,5 +1,65 @@
 [
   {
+    "version": "0.53.1",
+    "date": "2026-12-29",
+    "notes": {
+      "de": [
+        "Mailserver: EasyRIG probiert die üblichen verschlüsselten Ports selbst durch und sagt genau, woran es liegt"
+      ],
+      "en": [
+        "Mail server: EasyRIG tries the usual encrypted ports by itself and tells exactly what is wrong"
+      ],
+      "fr": [
+        "Serveur de messagerie : EasyRIG essaie les ports chiffrés habituels et indique précisément la cause"
+      ],
+      "es": [
+        "Servidor de correo: EasyRIG prueba los puertos cifrados habituales e indica la causa exacta"
+      ],
+      "pt": [
+        "Servidor de e-mail: o EasyRIG experimenta as portas cifradas habituais e indica a causa exata"
+      ],
+      "it": [
+        "Server di posta: EasyRIG prova le solite porte cifrate e indica la causa esatta"
+      ],
+      "nl": [
+        "Mailserver: EasyRIG probeert zelf de gebruikelijke versleutelde poorten en noemt de precieze oorzaak"
+      ],
+      "da": [
+        "Mailserver: EasyRIG prøver selv de sædvanlige krypterede porte og angiver den præcise årsag"
+      ],
+      "sv": [
+        "E-postserver: EasyRIG provar själv de vanliga krypterade portarna och anger den exakta orsaken"
+      ],
+      "nb": [
+        "E-postserver: EasyRIG prøver selv de vanlige krypterte portene og oppgir nøyaktig årsak"
+      ],
+      "cs": [
+        "Poštovní server: EasyRIG sám zkouší obvyklé šifrované porty a přesně uvede příčinu"
+      ],
+      "pl": [
+        "Serwer poczty: EasyRIG sam próbuje zwykłych szyfrowanych portów i podaje dokładną przyczynę"
+      ],
+      "hr": [
+        "Poslužitelj e-pošte: EasyRIG sam isprobava uobičajene šifrirane portove i navodi točan uzrok"
+      ],
+      "hu": [
+        "Levelezőkiszolgáló: az EasyRIG magától kipróbálja a szokásos titkosított portokat, és megadja a pontos okot"
+      ],
+      "ru": [
+        "Почтовый сервер: EasyRIG сам пробует обычные шифрованные порты и точно указывает причину"
+      ],
+      "zh": [
+        "邮件服务器：EasyRIG 会自动尝试常用加密端口并说明具体原因"
+      ],
+      "ja": [
+        "メールサーバー：一般的な暗号化ポートを自動で試し、原因を正確に表示"
+      ],
+      "ko": [
+        "메일 서버: 일반적인 암호화 포트를 자동으로 시도하고 정확한 원인을 알려줌"
+      ]
+    }
+  },
+  {
     "version": "0.53.0",
     "date": "2026-12-29",
     "notes": {
