@@ -320,6 +320,42 @@ td:first-child { white-space: nowrap; }
 .aim { stroke: var(--blue); stroke-width: 2.5; stroke-dasharray: 5 5; }
 .end { stroke: var(--bad); stroke-width: 4; }
 .hub { fill: var(--text); }
+.aw { display: grid; grid-template-columns: 218px minmax(0, 1fr); gap: 16px; align-items: start; }
+.awlist { padding: 10px; }
+.awlist summary { display: flex; align-items: center; gap: 8px; padding: 8px 6px; color: var(--quiet); cursor: pointer; list-style: none; }
+.awlist summary::-webkit-details-marker { display: none; }
+.awlist summary::after { content: "▾"; margin-left: auto; font-size: 12px; }
+.awlist details[open] summary::after { content: "▴"; }
+.awlist button { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 7px 8px; border: 0; border-radius: 6px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.awlist button:hover { background: var(--raised); }
+.awlist button[aria-current] { background: var(--raised); color: var(--accent); font-weight: 700; }
+.awlist button span:last-child { font-weight: 400; white-space: nowrap; }
+.awsums { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 22px; }
+.awsums > div { display: grid; gap: 2px; align-content: end; }
+.awsums strong { font-size: 30px; font-weight: 500; }
+.awsums small { font-size: 15px; color: var(--quiet); }
+.awbar { display: flex; height: 9px; border-radius: 5px; background: var(--track); overflow: hidden; }
+.awbar .good { background: #2f9e58; }
+.awbar .rest { background: #3b7cc4; }
+.awtable { min-width: 0; }
+.awtable th, .awtable td { padding: 6px 3px; text-align: center; }
+.awtable tbody th:first-child { font-family: inherit; color: var(--text); }
+.awtable th:first-child { text-align: left; font-weight: 400; padding-right: 10px; overflow-wrap: anywhere; }
+.awtable .flag, .awlist .flag { width: 24px; height: 18px; margin-right: 9px; vertical-align: -4px; border-radius: 2px; }
+.awlist .flag { margin-right: 0; }
+.awtable .miss { color: var(--quiet); opacity: .75; }
+.awcell { display: inline-block; width: 28px; height: 24px; padding: 0; border: 0; border-radius: 5px; color: #fff; font: 700 13px/24px inherit; font-style: normal; text-align: center; }
+button.awcell { cursor: pointer; }
+.awcell.c { background: #23834a; }
+.awcell.w { background: #2b66a8; }
+.awkeys { gap: 8px 20px; }
+.awkeys .awcell { margin-right: 7px; }
+.awhint { border-color: var(--accent); }
+.awhint p { flex: 1 1 320px; color: var(--text); font-weight: 400; }
+.awedit label.row { display: flex; flex-flow: row nowrap; align-items: center; gap: 8px; }
+.awedit > .row { gap: 8px 18px; margin-top: 12px; }
+.awedit summary { cursor: pointer; padding: 6px 0; }
+@media (max-width: 760px) { .aw { grid-template-columns: minmax(0, 1fr); } }
 dialog.panel.lgfiles { width: min(680px, calc(100vw - 24px)); }
 .lgfiles section { border-top: 1px solid var(--line); padding-top: 14px; }
 .pager[hidden] { display: none; }

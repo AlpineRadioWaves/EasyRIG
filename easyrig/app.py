@@ -24,7 +24,7 @@ from .lookup import SERVICES, Lookup
 from .origin import Origins
 from .logbook import Logbook, LogError
 from .mailbox import MailError
-from . import backup, camera, club, cluster, cw, drafts, eq, export, filters, finder, forms, places, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, rotor, sdr, sets, tx, ultrabeam, vara, winlink
+from . import awards, backup, camera, club, cluster, cw, drafts, eq, export, filters, finder, forms, places, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, rotor, sdr, sets, tx, ultrabeam, vara, winlink
 from .rig import Rig, check_settings
 from .tasks import end
 from .system import System, characters, size
@@ -38,7 +38,7 @@ log = logging.getLogger("easyrig")
 STATIC = Path(__file__).parent / "static"
 OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset", "/api/busy"}
 # All that the users of a club station may do, everything else is for the administrator.
-FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/camera|/ws/mic|/api/(spots|lines|worked|weather|sun/\w+(/film)?|xota|settings|rtty|psk|sstv|sstv/picture/\d+|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|draft|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
+FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/camera|/ws/mic|/api/(spots|lines|worked|weather|sun/\w+(/film)?|xota|settings|rtty|psk|sstv|sstv/picture/\d+|awards(/\w+(/qsos)?)?|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|draft|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
                        r"|POST /api/(guided|spot|psk/sound|sstv/picture|log|log/import|log/\d+/send|password|winlink/\w+)|PUT /api/(operator|targets|services|cw|eq|filters/(dx|ota)|draft/(qso|mail)|rtty|psk|sstv/picture/\d+|log/\d+)|DELETE /api/log/\d+")
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; connect-src 'self' wss:; img-src 'self' data:; "
@@ -214,6 +214,9 @@ class Server:
         r.add_delete(r"/api/log/{id:\d+}", self.del_log)
         r.add_get("/api/log/export.{kind:adi|csv|cbr}", self.export_log)
         r.add_post("/api/log/import", self.import_log)
+        r.add_get("/api/awards", self.get_awards)
+        r.add_get("/api/awards/{id}", self.get_award)
+        r.add_get("/api/awards/{id}/qsos", self.get_award_qsos)
         r.add_get("/api/easyrig-ca.crt", self.get_ca)
         r.add_get("/api/update", self.get_update)
         r.add_post("/api/update/check", self.check_update)
@@ -2031,6 +2034,31 @@ class Server:
             return problem(str(err))
         return web.Response(text=text, content_type="text/csv" if kind == "csv" else "text/plain", charset="utf-8",
                             headers={"Content-Disposition": 'attachment; filename="easyrig-log.%s"' % ("log" if kind == "cbr" else kind)})
+
+    @staticmethod
+    def _award(request):
+        """What of the log counts: the kind of mode, the way of confirmation, the band."""
+        wanted = {k: request.query.get(k, "")[:20] for k in ("mode", "by", "band")}
+        return {"mode": wanted["mode"] if wanted["mode"] in ("CW", "PH", "DG") else "", "by": wanted["by"] if wanted["by"] in awards.PROOF else "both", "band": wanted["band"]}
+
+    async def get_awards(self, request):
+        mine = self._book(request)
+        return web.json_response(await self._hash(lambda: mine.log.awards.overview(mine.config["station"], **self._award(request))))
+
+    async def get_award(self, request):
+        mine, award = self._book(request), request.match_info["id"]
+        if award not in awards.BY_ID:
+            return problem("invalid", 404)
+        return web.json_response(await self._hash(lambda: mine.log.awards.one(award, mine.config["station"], **self._award(request))))
+
+    async def get_award_qsos(self, request):
+        """The QSOs behind a field of the table; without a key those that lack the information."""
+        mine, award = self._book(request), request.match_info["id"]
+        if award not in awards.BY_ID:
+            return problem("invalid", 404)
+        asked = self._award(request)
+        ids = await self._hash(lambda: mine.log.awards.qsos(award, request.query.get("key"), mine.config["station"], asked["mode"], asked["band"]))
+        return web.json_response({"total": len(ids), "rows": mine.log.rows(ids[:200])})
 
     async def import_log(self, request):
         """Answers line by line: how far it is, and at last the result."""

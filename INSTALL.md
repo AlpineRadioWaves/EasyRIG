@@ -102,6 +102,10 @@ PSK31 and its relatives also go through the sound card, no other cable is needed
 2. Open the page **PSK**, the radio changes to DATA-U and to the PSK frequency of the band by itself. After some seconds *All signals* lists everybody who is heard; a click on a line tunes to it. PSK31 is called BPSK31 here, that is the usual one.
 3. With the **dummy load** connected press **F1** and let it send for a while: **Auto-Level** finds the level at which the ALC stays below 3 % and keeps it for each band. Without Auto-Level reduce the level at **Transmit** on the right until the ALC does **not move at all**. With too much level PSK gets wide and disturbs others. Switch the compressor of the radio off for data modes. Then test **Stop (ESC)** and closing the browser while transmitting.
 
+#### Awards
+
+The page **AWARDS** counts from your logbook. For confirmations, states, zones and DOKs import a complete ADIF file once under **LOGBOOK > Import / Export**, for example an export of Wavelog; QSOs that are already there are completed and not entered twice. The report of LoTW (lotwreport.adi) can be imported the same way. By hand it is possible with the pencil of a QSO under **For awards**.
+
 #### SSTV
 
 1. In the settings under **Transmit and safety** set *Highest transmit power for SSTV*. A picture is full power for up to two minutes, 50 % is a good value for most radios.
@@ -353,6 +357,10 @@ PSK31 und seine Verwandten gehen ebenfalls über die Soundkarte, ein weiteres Ka
 1. In den Einstellungen unter **Senden und Schutz** die *Höchste Sendeleistung bei PSK* festlegen, höchstens 50 %, besser weniger.
 2. Die Seite **PSK** öffnen, das Gerät schaltet selbst auf DATA-U und auf die PSK-Frequenz des Bandes. Nach einigen Sekunden stehen unter *Alle Signale* alle, die zu hören sind; ein Klick auf eine Zeile stellt darauf ein. PSK31 heißt hier BPSK31, das ist die übliche Art.
 3. Mit angeschlossener **Dummyload** auf **F1** drücken und eine Weile senden lassen: **Auto-Level** findet den Pegel, bei dem die ALC unter 3 % bleibt, und merkt ihn sich für jedes Band. Ohne Auto-Level rechts den Pegel bei **Senden** so weit zurücknehmen, dass sich die ALC **gar nicht bewegt**. Mit zu viel Pegel wird PSK breit und stört andere. Den Kompressor am Gerät für Data-Betrieb ausschalten. Danach **Stopp (ESC)** testen und während des Sendens den Browser schließen.
+
+#### Awards
+
+Der Tab **AWARDS** rechnet aus deinem Logbuch. Für Bestätigungen, Staaten, Zonen und DOKs einmal eine vollständige ADIF-Datei unter **LOGBUCH > Import / Export** importieren, zum Beispiel einen Export aus Wavelog. Vorhandene QSOs werden ergänzt und nicht doppelt eingetragen. Der Bericht von LoTW (lotwreport.adi) lässt sich genauso importieren. Von Hand geht es mit dem Stift bei einem QSO unter **Für Awards**.
 
 #### SSTV
 

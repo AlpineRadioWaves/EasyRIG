@@ -43,6 +43,7 @@ sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
 from easyrig import audio, auth, backup, bands, camera, camera_worker, civ, club, cluster, cw, device, drafts, export, files, filters, finder, forms, ft, ftx, hamlib, keyer, level, lookup, mail, mailbox, origin, packet, pactor, pat, places, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
+from easyrig import awards
 from easyrig import app as server
 from easyrig.app import Server
 from easyrig.bands import band_of
@@ -136,7 +137,7 @@ class LogTest(Folder):
             one.add(self.entry(time="2026-12-%02d 10:%02d:12" % (1 + i // 60, i % 60)))
         (self.dir / "b").mkdir()
         two = Logbook(self.dir / "b")
-        self.assertEqual(two.import_text(one.adif({}), lambda *now: seen.append(now)), {"added": 600, "known": 0, "bad": 0})
+        self.assertEqual(two.import_text(one.adif({}), lambda *now: seen.append(now)), {"added": 600, "known": 0, "filled": 0, "bad": 0})
         self.assertEqual(seen, [(250, 600), (500, 600), (600, 600)])
         with self.assertRaisesRegex(LogError, "lg_format"):
             two.import_text("a letter")
@@ -153,7 +154,7 @@ QSO: 14074 DG 2026-09-05 1500 OE4JHW JN87 K1ABC FN42
 QSO: 7000 RY 2026-09-05 1500 OE4JHW 599 001 9A1A 599 1234 1
 QSO: 7000 broken
 END-OF-LOG:"""
-        self.assertEqual(log.import_text(text), {"added": 5, "known": 0, "bad": 1})
+        self.assertEqual(log.import_text(text), {"added": 5, "known": 0, "filled": 0, "bad": 1})
         rows = {r["call"]: r for r in log.find()[1]}
         self.assertEqual(set(rows), {"K9ZO", "W1AW", "DL1ABC/P", "K1ABC", "9A1A"})
         portable = rows["DL1ABC/P"]
@@ -170,6 +171,52 @@ END-OF-LOG:"""
         # The voice QSO is in the log as USB; the contest log only says PH.
         log.add(self.entry(time="2026-12-24 10:11:12"))
         self.assertEqual(log.import_text("QSO: 14200 PH 2026-12-24 1011 OE4JHW 59 1 OE1ABC 59 2")["known"], 1)
+
+    def adif(self, *fields):
+        return "<EOH>" + "".join("<%s:%d>%s" % (k, len(v), v) for k, v in fields) + "<EOR>"
+
+    def test_import_completes(self):
+        log = Logbook(self.dir)
+        log.add(self.entry(call="W1AW", name="", time="2026-12-24 10:11:12"))
+        what = [("CALL", "W1AW"), ("QSO_DATE", "20261224"), ("TIME_ON", "101100"), ("BAND", "20m"), ("MODE", "SSB")]
+        more = [("NAME", "Hiram"), ("DXCC", "291"), ("COUNTRY", "ANYTHING"), ("STATE", "CT"), ("CQZ", "5"), ("COMMENT", "x"), ("QSL_RCVD", "Y"), ("EQSL_QSL_RCVD", "N")]
+        self.assertEqual(log.import_text(self.adif(*what, *more)), {"added": 0, "known": 1, "filled": 1, "bad": 0})
+        # A report of LoTW: only the kind of mode, and QSL_RCVD means LoTW.
+        report = [*what[:4], ("MODE", "PHONE"), ("APP_LoTW_RXQSL", "2026-12-25"), ("QSL_RCVD", "Y")]
+        self.assertEqual(log.import_text(self.adif(*report[:4], ("MODE", "SSB"), *report[5:]))["filled"], 1)
+        self.assertEqual(log.import_text(self.adif(*what, *more))["filled"], 0)
+        row = log.find()[1][0]
+        self.assertEqual([row[k] for k in ("submode", "name", "country", "state", "cqz", "confirmed", "comment")], ["USB", "Hiram", "United States", "CT", "5", "LC", ""])
+        text = log.adif({})
+        for part in ("<STATE:2>CT", "<LOTW_QSL_RCVD:1>Y", "<QSL_RCVD:1>Y", "<DXCC:3>291"):
+            self.assertIn(part, text)
+
+    def test_awards(self):
+        self.assertEqual(len(awards.NUMBER), 340)
+        for call, wanted in {"OE4JHW/P": "OE4", "N8BJQ/KH9": "KH9", "PA/N8BJQ": "PA0", "XEFTJW": "XE0", "W1AW/4": "W4", "LY1000A": "LY1000", "3DA0RS": "3DA0", "HG19X": "HG19", "DL/OE4JHW": "DL0"}.items():
+            self.assertEqual(awards.prefix(call), wanted)
+        log, home = Logbook(self.dir), {"call": "OE4JHW", "locator": "JN87DQ"}
+        add = lambda call, minute, **more: log.add(self.entry(call=call, time="2026-12-24 10:%02d:00" % minute, **more))
+        add("W1AW", 1, state="DC", confirmed="L")
+        add("W1AW", 2, freq=7100000, state="ct")
+        add("W2ABC", 3)
+        add("IT9ABC", 4, state="PA", confirmed="E")
+        add("DL1ABC", 5, dok="C01", locator="JO31AA", sat="RS-44")
+        add("OE1ABC/MM", 6)
+        add("HB9ABC", 7, state="ZH", pota="CH-0001,CH-0002")
+        got = {a["id"]: a for a in log.awards.overview(home)["awards"]}
+        want = {"dxcc": (4, 1, 340, 0), "was": (2, 1, 50, 1), "wae": (3, 0, 73, 0), "waip": (1, 0, 110, 0), "dok": (1, 0, 0, 0), "dl": (1, 0, 40, 0), "pota": (2, 0, 0, 0), "h26": (1, 0, 26, 0), "waz": (3, 1, 40, 1), "rover": (3, 0, 25, 0)}
+        self.assertEqual({k: tuple(got[k][x] for x in ("worked", "confirmed", "total", "unknown")) for k in want}, want)
+        was = log.awards.one("was", home)
+        self.assertEqual({r["key"]: r["cells"] for r in was["rows"] if r["cells"]}, {"CT": {"40 m": [1, 0]}, "MD": {"20 m": [1, 1]}})
+        self.assertEqual(len(was["rows"]), 50)
+        self.assertEqual({a["id"]: a["confirmed"] for a in log.awards.overview(home, by="any")["awards"]}["waip"], 1)
+        self.assertEqual(log.awards.overview(home, band="40 m")["awards"][0]["worked"], 1)
+        self.assertEqual([r["call"] for r in log.rows(log.awards.qsos("was", None, home))], ["W2ABC"])
+        # A change of the log is seen at once.
+        lacking = log.awards.qsos("was", None, home)[0]
+        log.update(lacking, {"state": "NY", "confirmed": "C"})
+        self.assertEqual({a["id"]: (a["worked"], a["confirmed"], a["unknown"]) for a in log.awards.overview(home)["awards"]}["was"], (3, 2, 0))
 
     def test_csv_has_no_formulas(self):
         log = Logbook(self.dir)

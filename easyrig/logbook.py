@@ -4,13 +4,15 @@ import csv
 import datetime
 import io
 import itertools
+import json
 import re
 import sqlite3
 from pathlib import Path
 
 from . import __version__, backup, cabrillo
+from .awards import Awards
 from .bands import band_of
-from .countries import country
+from .countries import by_name, country
 
 # our column -> ADIF field
 FIELDS = {"call": "CALL", "name": "NAME", "band": "BAND", "mode": "MODE", "submode": "SUBMODE",
@@ -20,10 +22,19 @@ FIELDS = {"call": "CALL", "name": "NAME", "band": "BAND", "mode": "MODE", "submo
 # ADIF has no fields of their own for these; they share SIG and SIG_INFO.
 SIGS = {"bota": "WWBOTA", "tota": "TOTA"}
 REFS = ("iota", "sota", "wwff", "pota", "bota", "tota", "ref")
-TEXT = list(FIELDS) + ["bota", "tota", "ref", "owner"]  # owner: the EasyRIG user, in the log of a club station
+# For the awards. confirmed: L (LoTW), C (card), E (eQSL), Q (QRZ.com)
+MORE = {"dxcc": "DXCC", "state": "STATE", "cnty": "CNTY", "cqz": "CQZ", "ituz": "ITUZ", "dok": "DARC_DOK", "sat": "SAT_NAME", "prop": "PROP_MODE", "region": "REGION",
+        "grids": "VUCC_GRIDS", "mygrid": "MY_GRIDSQUARE"}
+PROOFS = {"L": "LOTW_QSL_RCVD", "C": "QSL_RCVD", "E": "EQSL_QSL_RCVD", "Q": "QRZCOM_QSO_DOWNLOAD_STATUS"}
+TEXT = list(FIELDS) + ["bota", "tota", "ref", "owner"] + list(MORE) + ["sig", "confirmed"]  # owner: the EasyRIG user, in the log of a club station
+# What an import adds to a QSO that is there already, but only where nothing stands yet.
+FILL = ["name", "qth", "locator", *REFS, *MORE, "sig"]
 ADIF_MODE = {"LSB": ("SSB", "LSB"), "USB": ("SSB", "USB"), "CWR": ("CW", ""), "RTTYR": ("RTTY", ""),
              "AMN": ("AM", ""), "FMN": ("FM", ""), "FT4": ("MFSK", "FT4"), "FT2": ("MFSK", "FT2"),
              **{m: ("PSK", m) for m in ("PSK31", "PSK63", "PSK125", "QPSK31", "QPSK63")}}
+
+
+ENTITY = {number: name for name, number in json.loads((Path(__file__).parent / "awards.json").read_text("utf-8"))["dxcc"].items()}  # DXCC number: name
 
 
 class LogError(ValueError):
@@ -60,9 +71,22 @@ def clean(entry, now=None):
     qso["mode"], qso["submode"] = mode, qso["submode"].upper()
     for key in ("locator", "operator") + REFS:
         qso[key] = qso[key].upper()
-    if not qso["country"]:
-        qso["country"] = (country(qso["call"]) or {}).get("name", "")
+    for key in MORE:
+        qso[key] = qso[key].upper()
+    qso["sig"] = qso["sig"].upper()
+    if qso["sat"] and not qso["prop"]:
+        qso["prop"] = "SAT"
+    qso["confirmed"] = "".join(c for c in PROOFS if c in qso["confirmed"].upper())
+    for key, most in (("dxcc", 999), ("cqz", 40), ("ituz", 90)):
+        qso[key] = str(int(qso[key])) if re.fullmatch(r"\d{1,3}", qso[key]) and 0 < int(qso[key]) <= most else ""
+    qso["country"] = name_of(qso)
     return qso
+
+
+def name_of(qso):
+    """The country as we call it; other programs have other names for it."""
+    given = qso["country"]
+    return ENTITY.get(int(qso["dxcc"] or 0)) or (given if by_name(given) else (country(qso["call"]) or {}).get("name", "") or given)
 
 
 def parse_adif(text):
@@ -96,6 +120,12 @@ def from_adif(rec):
     column = {"WWBOTA": "bota", "BOTA": "bota", "TOTA": "tota", "POTA": "pota", "SOTA": "sota", "WWFF": "wwff"}.get(kind, "ref")
     entry[column] = entry.get(column) or rec.get("SIG_INFO", "")
     entry["tota"] = entry.get("tota") or rec.get("APP_EASYRIG_TOTA", "")
+    if column == "ref":
+        entry["sig"] = kind
+    entry.update({col: rec.get(name, "") for col, name in MORE.items()})
+    lotw = any(name.startswith("APP_LOTW_") for name in rec)  # in a report of LoTW, QSL_RCVD means LoTW
+    proven = {("L" if lotw and c == "C" else c) for c, name in PROOFS.items() if rec.get(name, "").upper() in ("Y", "V")}
+    entry["confirmed"] = "".join(sorted(proven))
     try:
         entry["freq"] = round(float(rec.get("FREQ") or 0) * 1e6)
     except ValueError:
@@ -112,6 +142,7 @@ class Logbook:
         self.path = Path(data_dir) / "logbook.sqlite3"
         self.db = sqlite3.connect(self.path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
+        self.awards = Awards(self.path)
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA synchronous=FULL")  # a QSO is on the disk before the page says that it is logged
         with self.db:
@@ -121,6 +152,11 @@ class Logbook:
             for column in TEXT:  # a logbook from an older version
                 if column not in there:
                     self.db.execute("ALTER TABLE qso ADD COLUMN %s TEXT NOT NULL DEFAULT ''" % column)
+            if "confirmed" not in there:  # names of countries as other programs write them, from earlier imports
+                for row in self.db.execute("SELECT DISTINCT call, country FROM qso").fetchall():
+                    new = name_of({"call": row["call"], "country": row["country"], "dxcc": ""})
+                    if new != row["country"]:
+                        self.db.execute("UPDATE qso SET country = ? WHERE call = ? AND country = ?", (new, row["call"], row["country"]))
             self.db.execute("CREATE INDEX IF NOT EXISTS qso_time ON qso(time)")
             self.db.execute("CREATE TABLE IF NOT EXISTS upload (qso INTEGER NOT NULL, service TEXT NOT NULL, state TEXT NOT NULL, "
                             "detail TEXT NOT NULL DEFAULT '', PRIMARY KEY (qso, service))")
@@ -137,6 +173,7 @@ class Logbook:
         return cur.lastrowid if cur.rowcount else None
 
     def close(self):
+        self.awards.close()
         self.db.close()
 
     def update(self, qso_id, changes):
@@ -152,6 +189,9 @@ class Logbook:
             entry["mode"] = old["mode"]
         if str(entry["call"]).strip().upper() != old["call"]:
             entry["country"] = ""  # looked up again
+            for key in ("dxcc", "cqz", "ituz"):
+                if key not in changes or changes[key] == old[key]:
+                    entry[key] = ""
         if not entry["time"]:
             raise LogError("time")
         new = clean(entry)
@@ -165,6 +205,15 @@ class Logbook:
             except sqlite3.IntegrityError:
                 raise LogError("known") from None
         return {**new, "id": qso_id}
+
+    def rows(self, ids):
+        """The QSOs with these numbers, in the same order."""
+        marks = ",".join(str(int(i)) for i in ids)
+        found = {r["id"]: dict(r, uploads={}) for r in self.db.execute("SELECT * FROM qso WHERE id IN (%s)" % marks)}
+        for up in self.db.execute("SELECT * FROM upload WHERE qso IN (%s)" % marks):
+            if up["qso"] in found:
+                found[up["qso"]]["uploads"][up["service"]] = [up["state"], up["detail"]]
+        return [found[i] for i in ids if i in found]
 
     def owner(self, qso_id):
         row = self.db.execute("SELECT owner FROM qso WHERE id = ?", (qso_id,)).fetchone()
@@ -236,8 +285,10 @@ class Logbook:
             if sig == "bota":
                 rec.append(field("APP_EASYRIG_TOTA", q["tota"]))
         else:
-            rec.append(field("SIG_INFO", q["ref"]))
-        rec += [field("STATION_CALLSIGN", station.get("call", "")), field("MY_GRIDSQUARE", station.get("locator", ""))]
+            rec += [field("SIG", q["sig"]), field("SIG_INFO", q["ref"])]
+        rec += [field(name, q[col]) for col, name in MORE.items() if col != "mygrid"]
+        rec += [field(name, "Y") for c, name in PROOFS.items() if c in q["confirmed"]]
+        rec += [field("STATION_CALLSIGN", station.get("call", "")), field("MY_GRIDSQUARE", q["mygrid"] or station.get("locator", ""))]
         return "".join(rec) + "<EOR>"
 
     def adif(self, station, **filters):
@@ -252,7 +303,7 @@ class Logbook:
 
     def waiting(self, service):
         """The oldest QSO that still has to go to this service."""
-        row = self.db.execute("SELECT qso.* FROM upload JOIN qso ON qso.id = upload.qso WHERE service = ? AND state = 'wait' ORDER BY time, id LIMIT 1", (service,)).fetchone()
+        row = self.db.execute("SELECT qso.* FROM upload JOIN qso ON qso.id = upload.qso WHERE upload.service = ? AND upload.state = 'wait' ORDER BY qso.time, qso.id LIMIT 1", (service,)).fetchone()
         return dict(row) if row else None
 
     def csv(self, **filters):
@@ -275,15 +326,11 @@ class Logbook:
         total = len(re.findall(r"^\s*QSO:" if contest else r"<eor>", text, re.I | re.M))
         if not total:
             raise LogError("lg_format")
-        count = {"added": 0, "known": 0, "bad": 0}
-        cols = ["time", "freq"] + TEXT
-        insert = "INSERT OR IGNORE INTO qso (%s) VALUES (%s)" % (", ".join(cols), ", ".join("?" * len(cols)))
+        count = {"added": 0, "known": 0, "filled": 0, "bad": 0}
         db = sqlite3.connect(self.path, timeout=30)
+        db.row_factory = sqlite3.Row
         try:
             db.execute("PRAGMA synchronous=FULL")
-            # A contest log does not know USB from LSB; the QSO may be there already with more details.
-            there = {(call, minute, band, cabrillo.group(mode)) for call, minute, band, mode in
-                     db.execute("SELECT call, substr(time, 1, 16), band, mode FROM qso")} if contest else set()
             source = cabrillo.read(text) if contest else parse_adif(text)
             done = 0
             while True:
@@ -295,22 +342,41 @@ class Logbook:
                     try:
                         if rec is None:
                             raise LogError("line")
-                        qso = clean(rec) if contest else from_adif(rec)
+                        # A contest log and LoTW do not know USB from LSB, and call digital modes just that.
+                        rows.append((clean(rec), True) if contest else (from_adif(rec), any(k.startswith("APP_LOTW_") for k in rec)))
                     except LogError:
                         count["bad"] += 1
-                        continue
-                    if (qso["call"], qso["time"][:16], qso["band"], cabrillo.group(qso["mode"])) in there:
-                        count["known"] += 1
-                    else:
-                        rows.append([qso[c] for c in cols])
-                before = db.total_changes
                 with db:
-                    db.executemany(insert, rows)
-                new = db.total_changes - before
-                count["added"] += new
-                count["known"] += len(rows) - new
+                    for qso, rough in rows:
+                        count[self._merge(db, qso, rough)] += 1
                 done += len(part)
                 tell(done, max(total, done))
         finally:
             db.close()
+        count["known"] += count["filled"]  # these were there, too
         return count
+
+    @staticmethod
+    def _merge(db, qso, rough):
+        """Puts a QSO into the log, or adds to the one that is there what it did not know."""
+        there = db.execute("SELECT * FROM qso WHERE call = ? AND substr(time, 1, 16) = ? AND band = ?", (qso["call"], qso["time"][:16], qso["band"])).fetchall()
+        same = lambda r: r["mode"] == qso["mode"] and r["submode"] == qso["submode"]
+        near = lambda r: r["mode"] == qso["mode"] and not (r["submode"] and qso["submode"])
+        kind = lambda r: rough and cabrillo.group(r["mode"]) == cabrillo.group(qso["mode"])
+        old = next((r for test in (same, near, kind) for r in there if test(r)), None)
+        if not old:
+            cols = ["time", "freq"] + TEXT
+            db.execute("INSERT INTO qso (%s) VALUES (%s)" % (", ".join(cols), ", ".join("?" * len(cols))), [qso[c] for c in cols])
+            return "added"
+        new = {key: qso[key] for key in FILL if qso[key] and not old[key]}
+        if len(qso["locator"]) > len(old["locator"]) and qso["locator"].startswith(old["locator"]):
+            new["locator"] = qso["locator"]
+        proven = "".join(c for c in PROOFS if c in old["confirmed"] + qso["confirmed"])
+        if proven != old["confirmed"]:
+            new["confirmed"] = proven
+        if "dxcc" in new and qso["country"] != old["country"]:
+            new["country"] = qso["country"]
+        if not new:
+            return "known"
+        db.execute("UPDATE qso SET %s WHERE id = ?" % ", ".join(k + " = ?" for k in new), [*new.values(), old["id"]])
+        return "filled"

@@ -20,6 +20,8 @@ export const PROGRAMS = [
 ];
 export const SOURCES = [
   ["Country Files", "DXCC, CQ, ITU", "Jim Reisert AD1C", "https://www.country-files.com"],
+  ["Wavelog", "Awards", "DF2ET, DJ7NT, HB9HIL, LA8AJA, Peter Goodhall", "https://github.com/wavelog/wavelog"],
+  ["hamradiolog-net/spec", "ADIF, DXCC", "Weekend Software, LLC", "https://github.com/hamradiolog-net/spec"],
   ["Natural Earth, world-atlas", "DX-Cluster, Winlink", "Natural Earth, Mike Bostock", "https://www.naturalearthdata.com/"],
   ["Space Weather Prediction Center", "SFI, Kp, foF2, SSN", "NOAA", "https://www.swpc.noaa.gov/"],
   ["Solar Dynamics Observatory", "SDO/AIA, SDO/HMI", "NASA/SDO and the AIA, EVE, and HMI science teams", "https://sdo.gsfc.nasa.gov/"],

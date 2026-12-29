@@ -10,6 +10,7 @@ import { cwPage } from "/static/cw.js";
 import { guidePage } from "/static/guide.js";
 import { rttyPage } from "/static/rtty.js";
 import { sstvPage } from "/static/sstv.js";
+import { awardsPage } from "/static/awards.js";
 import { pskPage } from "/static/psk.js";
 import { PROGRAMS as USED, SOURCES as DATA } from "/static/credits.js";
 import { winlinkPage, winlinkCard, modemCards, formsCard } from "/static/winlink.js";
@@ -345,7 +346,7 @@ function connect() {
 
 function tabs() {
   return [["station", t("phone")], ["cw", "CW"], ["digital", "FT8 / FT4 / FT2"], ["psk", "PSK"], ["rtty", "RTTY"], ["sstv", "SSTV"], ["winlink", "Winlink"], ["cluster", "DX-Cluster"],
-    ["xota", "xOTA"], ["weather", t("wx")], ["log", t("logbook")], ...(webcam.cams.length ? [["webcam", "Webcam"]] : []), ["settings", t("settings")], ["about", "ABOUT"]];
+    ["xota", "xOTA"], ["weather", t("wx")], ["log", t("logbook")], ["awards", "Awards"], ...(webcam.cams.length ? [["webcam", "Webcam"]] : []), ["settings", t("settings")], ["about", "ABOUT"]];
 }
 
 let spotAt = 0, spotPage = ""; // the frequency that was taken from a spot, and the page that suits it
@@ -489,7 +490,7 @@ function draw() {
   if (navigator.userActivation?.hasBeenActive) listen();
   if (me.guide && tab !== "guide") { tab = "guide"; guide = { step: 0 }; }
   if (tab === "webcam" && !webcam.cams.length) tab = "station"; // unplugged
-  const pages = { station: stationPage, cw: morsePage, digital: digitalPage, psk: pskTab, rtty: rttyTab, sstv: sstvTab, cluster: clusterPage, log: logPage, webcam: () => [h("main", null, rigPanel(), webcamPage({ h, t }, webcam.cams)), side()], weather: weatherPage, xota: xotaPage, winlink: mailPage, settings: settingsPage, about: aboutPage, guide: assistant };
+  const pages = { station: stationPage, cw: morsePage, digital: digitalPage, psk: pskTab, rtty: rttyTab, sstv: sstvTab, cluster: clusterPage, log: logPage, awards: awardsTab, webcam: () => [h("main", null, rigPanel(), webcamPage({ h, t }, webcam.cams)), side()], weather: weatherPage, xota: xotaPage, winlink: mailPage, settings: settingsPage, about: aboutPage, guide: assistant };
   const status = h("span");
   live.push(() => { status.textContent = `${rig.name || "Transceiver"} ${t("st_" + (rig.status || "connecting"))}`; });
   const picker = languagePicker();
@@ -784,7 +785,7 @@ function rigPanel(onBand, fold, own) {
       me.admin && h("div", null, h("button.b.main", { type: "button", onclick: () => { tab = "settings"; setting = "rig"; draw(); } }, t("goSet"))));
   }
   fold ||= "fold." + tab; // each page remembers it for itself
-  const folded = store.get(fold, ["wlfold", "fold.webcam"].includes(fold) ? "1" : "") === "1"; // these pages need the height
+  const folded = store.get(fold, ["wlfold", "fold.webcam", "fold.awards"].includes(fold) ? "1" : "") === "1"; // these pages need the height
   const flip = h("button.b.small.flip", { type: "button", "aria-expanded": String(!folded), onclick: () => { store.set(fold, folded ? "" : "1"); draw(); app.querySelector(".flip")?.focus(); } }, `${t(folded ? "unfold" : "fold")} ${folded ? "▾" : "▴"}`);
   if (folded) return slimRig(onBand, flip);
   const caps = rig.caps, note = h("p.error.note", { role: "status" });
@@ -1777,18 +1778,24 @@ function editQso(q, after) {
   const follow = () => { const b = bandOf(Number(freq.value.replace(",", "."))); if (b) band.value = b; band.disabled = !!b; };
   freq.addEventListener("input", follow);
   follow();
+  // What only the awards need.
+  const a = { state: text("state", { maxlength: 8, autocapitalize: "characters" }), cnty: text("cnty"), dok: text("dok", { maxlength: 12, autocapitalize: "characters" }), cqz: text("cqz", { inputmode: "numeric", maxlength: 2 }), ituz: text("ituz", { inputmode: "numeric", maxlength: 2 }), sat: text("sat", { maxlength: 20, placeholder: "QO-100" }) };
+  const proof = ["L", "C", "E", "Q"].map((c) => [c, h("input", { type: "checkbox", checked: (q.confirmed || "").includes(c) })]);
+  const extra = h("details.awedit", { open: Object.keys(a).some((k) => q[k]) || !!q.confirmed }, h("summary", null, t("awFor")), h("div.fields", null, field(t("awState"), a.state), field("County / JCC", a.cnty), field("DOK", a.dok), field("CQ", a.cqz), field("ITU", a.ituz), field(t("awSat"), a.sat)),
+    h("div.row", null, h("span", null, t("awConf") + ":"), proof.map(([c, box]) => h("label.row", null, box, proofs({ confirmed: c })))));
   const note = h("p.error.note", { role: "alert" });
   const sent = Object.values(q.uploads).some(([state]) => state === "ok");
   const box = h("dialog.panel", { "aria-label": t("edit"), onclose: () => box.remove() }, h("form.stack.close.log", { onsubmit: async (e) => {
     e.preventDefault();
-    const now = { ...Object.fromEntries(Object.entries(f).map(([key, input]) => [key, input.value])), band: band.value, mode: mode.value,
-      time: `${day.value} ${clock.value.length === 5 ? clock.value + ":00" : clock.value}`, freq: freq.value === khz ? q.freq : Math.round(Number(freq.value.replace(",", ".")) * 1000) || 0 };
+    const now = { ...Object.fromEntries(Object.entries({ ...f, ...a }).map(([key, input]) => [key, input.value])), band: band.value, mode: mode.value,
+      time: `${day.value} ${clock.value.length === 5 ? clock.value + ":00" : clock.value}`, freq: freq.value === khz ? q.freq : Math.round(Number(freq.value.replace(",", ".")) * 1000) || 0,
+      confirmed: proof.filter(([, box]) => box.checked).map(([c]) => c).join(""), prop: a.sat.value.trim() ? "SAT" : q.prop === "SAT" ? "" : q.prop };
     try { await api("PUT", inLog("log/" + q.id), now); box.close(); after(); } catch (err) { note.textContent = fail(err.message); }
   } }, h("h2", null, `${t("edit")}: ${q.call}`),
   h("div.entry.first", null, field(t("callsign"), f.call), field(t("dateU"), day), field(t("timeU"), clock), field("Mode", mode), field(t("band"), band), field("kHz", freq),
     field("RST " + t("sentL"), f.rst_sent), field("RST " + t("rcvdL"), f.rst_rcvd)),
   h("div.entry.second", null, field(t("name"), f.name), field(t("place"), f.qth), field("Locator", f.locator), field(t("comment"), f.comment)),
-  h("div.entry.third", null, REFS.map((key) => field(key.toUpperCase(), f[key])), f.ref && field("REF", f.ref)),
+  h("div.entry.third", null, REFS.map((key) => field(key.toUpperCase(), f[key])), f.ref && field("REF", f.ref)), extra,
   sent && h("p", null, t("editSent")), note,
   h("div.row", null, h("button.b.main", { type: "submit" }, t("save")), h("button.b", { type: "button", onclick: () => box.close() }, t("cancel")))));
   document.body.append(box);
@@ -2522,7 +2529,7 @@ function logFiles(query, total, done) {
     try {
       const r = await run(from);
       says.className = "note good";
-      says.textContent = `${from.name}: ${many(r.added)} ${t("lgNew")}, ${many(r.known)} ${t("lgKnown")}, ${many(r.bad)} ${t("lgBad")}`;
+      says.textContent = `${from.name}: ${many(r.added)} ${t("lgNew")}, ${many(r.known)} ${t("lgKnown")}${r.filled ? ` (${many(r.filled)} ${t("lgFill")})` : ""}, ${many(r.bad)} ${t("lgBad")}`;
     } catch (err) {
       says.className = "note error";
       says.textContent = fail(err.message);
@@ -2616,6 +2623,14 @@ function logPage() {
     h("section.panel.grow.stack", null, pagers[0].row, h("div.scroll", null, h("table", null, h("thead", null, h("tr", null, [t("time"), t("callsign"), t("name"), "kHz", "Mode", t("sent"), t("rcvd"), t("ctry"), ...(common ? [t("sMe")] : []), "Locator", t("refs"), t("upCol"), ""].map((x) => h("th", { scope: "col" }, x)))), body)), pagers[1].row)),
   side()];
 }
+
+// -- awards ----------------------------------------------------------------
+
+const proofs = (q) => [["L", "LoTW"], ["C", t("awCard")], ["E", "eQSL"], ["Q", "QRZ.com"]].filter(([c]) => (q.confirmed || "").includes(c)).map(([, name]) => name).join(", ");
+const awardsTab = () => [h("main", null, rigPanel(), awardsPage({ h, t, api, fail, store, lang, options, field, inLog, countryName, logPicker,
+  flag: (code) => h("img.flag", { src: `/static/flags/${code}.svg`, alt: "", loading: "lazy", width: 24, height: 18 }), toLog: () => { tab = "log"; draw(); },
+  qsoLine: (q, after) => h("tr", null, h("td", null, q.time.slice(0, 16)), h("th", { scope: "row" }, q.call), h("td", null, q.freq ? (q.freq / 1000).toFixed(1) : q.band), h("td", null, q.submode || q.mode), h("td", null, q.country), h("td", null, q.locator),
+    h("td", null, [q.state, q.cnty, q.dok && "DOK " + q.dok, q.sat, ...REFS.concat("ref").map((k) => q[k])].filter(Boolean).join(", ")), h("td", null, proofs(q)), h("td", null, tools(q, after))) })), side()];
 
 // -- settings --------------------------------------------------------------
 

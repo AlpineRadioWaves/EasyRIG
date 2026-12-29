@@ -1,5 +1,101 @@
 [
   {
+    "version": "0.52.0",
+    "date": "2026-12-29",
+    "notes": {
+      "de": [
+        "Neuer Tab AWARDS mit 32 Awards: DXCC, WAZ, ITU, WAC, WAE, WPX, VUCC, xOTA, Satellit und Länder-Awards wie WAS, DOK oder H26, mit Stand je Band und dem, was noch fehlt",
+        "Import: Bestätigungen (LoTW, Karte, eQSL, QRZ.com), Staaten, Zonen, DOK und Satelliten werden übernommen; vorhandene QSOs werden ergänzt. Dafür die ADIF-Datei einmal neu importieren",
+        "QSO bearbeiten: Angaben für Awards und Bestätigungen von Hand eintragen"
+      ],
+      "en": [
+        "New tab AWARDS with 32 awards: DXCC, WAZ, ITU, WAC, WAE, WPX, VUCC, xOTA, satellite and national awards such as WAS, DOK or H26, with the state for each band and what is still missing",
+        "Import: confirmations (LoTW, card, eQSL, QRZ.com), states, zones, DOK and satellites are taken over; QSOs that are there are completed. Import the ADIF file once more for this",
+        "Edit QSO: information for awards and confirmations by hand"
+      ],
+      "fr": [
+        "Nouvel onglet AWARDS avec 32 diplômes, l’état par bande et ce qui manque encore",
+        "Import : confirmations, États, zones, DOK et satellites sont repris, les QSO présents complétés ; importez pour cela le fichier ADIF encore une fois",
+        "Modifier un QSO : données pour diplômes et confirmations à la main"
+      ],
+      "es": [
+        "Nueva pestaña AWARDS con 32 diplomas, el estado por banda y lo que aún falta",
+        "Importar: se toman confirmaciones, estados, zonas, DOK y satélites y se completan los QSO existentes; importe para ello el archivo ADIF otra vez",
+        "Editar QSO: datos para diplomas y confirmaciones a mano"
+      ],
+      "pt": [
+        "Novo separador AWARDS com 32 diplomas, o estado por banda e o que ainda falta",
+        "Importar: são lidas confirmações, estados, zonas, DOK e satélites e completados os QSO existentes; importe para isso o ficheiro ADIF mais uma vez",
+        "Editar QSO: dados para diplomas e confirmações à mão"
+      ],
+      "it": [
+        "Nuova scheda AWARDS con 32 diplomi, lo stato per banda e ciò che manca",
+        "Importazione: conferme, stati, zone, DOK e satelliti vengono ripresi e i QSO presenti completati; importare di nuovo il file ADIF",
+        "Modifica QSO: dati per i diplomi e conferme a mano"
+      ],
+      "nl": [
+        "Nieuw tabblad AWARDS met 32 awards, de stand per band en wat nog ontbreekt",
+        "Import: bevestigingen, staten, zones, DOK en satellieten worden overgenomen en aanwezige QSO’s aangevuld; importeer daarvoor het ADIF-bestand nog een keer",
+        "QSO bewerken: gegevens voor awards en bevestigingen met de hand"
+      ],
+      "da": [
+        "Ny fane AWARDS med 32 awards, status pr. bånd og hvad der endnu mangler",
+        "Import: bekræftelser, stater, zoner, DOK og satellitter overtages, og QSO’er suppleres; importér ADIF-filen igen",
+        "Redigér QSO: oplysninger til awards og bekræftelser i hånden"
+      ],
+      "sv": [
+        "Ny flik AWARDS med 32 diplom, läget per band och vad som saknas",
+        "Import: bekräftelser, stater, zoner, DOK och satelliter tas med och QSO:n kompletteras; importera ADIF-filen en gång till",
+        "Redigera QSO: uppgifter för diplom och bekräftelser för hand"
+      ],
+      "nb": [
+        "Ny fane AWARDS med 32 diplomer, status per bånd og hva som mangler",
+        "Import: bekreftelser, stater, soner, DOK og satellitter tas med, og QSO-er utfylles; importer ADIF-filen på nytt",
+        "Rediger QSO: opplysninger for diplomer og bekreftelser for hånd"
+      ],
+      "cs": [
+        "Nová karta AWARDS s 32 diplomy, stavem podle pásem a tím, co ještě chybí",
+        "Import: přebírají se potvrzení, státy, zóny, DOK a družice a doplňují se existující QSO; importujte proto soubor ADIF ještě jednou",
+        "Úprava QSO: údaje pro diplomy a potvrzení ručně"
+      ],
+      "pl": [
+        "Nowa karta AWARDS z 32 dyplomami, stanem na pasmach i tym, czego jeszcze brakuje",
+        "Import: przejmowane są potwierdzenia, stany, strefy, DOK i satelity, a istniejące QSO uzupełniane; zaimportuj plik ADIF jeszcze raz",
+        "Edycja QSO: dane do dyplomów i potwierdzenia ręcznie"
+      ],
+      "hr": [
+        "Nova kartica AWARDS s 32 diplome, stanjem po opsezima i onim što još nedostaje",
+        "Uvoz: preuzimaju se potvrde, države, zone, DOK i sateliti, a postojeći QSO-i dopunjuju; za to ponovno uvezite ADIF datoteku",
+        "Uređivanje QSO-a: podaci za diplome i potvrde ručno"
+      ],
+      "hu": [
+        "Új AWARDS lap 32 diplomával, sávonkénti állással és azzal, ami még hiányzik",
+        "Import: igazolások, államok, zónák, DOK és műholdak átvétele, a meglévő QSO-k kiegészítése; ehhez importálja újra az ADIF-fájlt",
+        "QSO szerkesztése: diplomaadatok és igazolások kézzel"
+      ],
+      "ru": [
+        "Новая вкладка AWARDS: 32 диплома, состояние по диапазонам и чего ещё не хватает",
+        "Импорт: переносятся подтверждения, штаты, зоны, DOK и спутники, имеющиеся QSO дополняются; для этого импортируйте файл ADIF ещё раз",
+        "Правка QSO: данные для дипломов и подтверждения вручную"
+      ],
+      "zh": [
+        "新标签页 AWARDS：32 种奖状，显示各波段状态和尚缺项目",
+        "导入：读取确认信息、州省、分区、DOK 和卫星，并补充已有 QSO；请为此重新导入一次 ADIF 文件",
+        "编辑 QSO：可手动填写奖状信息和确认"
+      ],
+      "ja": [
+        "新しいタブ AWARDS：32 のアワードをバンド別の状況と不足分とともに表示",
+        "インポート：確認情報、州、ゾーン、DOK、衛星を取り込み、既存の QSO を補完。ADIF ファイルをもう一度インポートしてください",
+        "QSO 編集：アワード用の情報と確認を手入力"
+      ],
+      "ko": [
+        "새 탭 AWARDS: 32개 어워드의 밴드별 현황과 부족한 항목 표시",
+        "가져오기: 확인 정보, 주, 존, DOK, 위성을 읽고 기존 QSO를 보완합니다. ADIF 파일을 한 번 더 가져오세요",
+        "QSO 편집: 어워드 정보와 확인을 직접 입력"
+      ]
+    }
+  },
+  {
     "version": "0.51.2",
     "date": "2026-12-29",
     "notes": {
