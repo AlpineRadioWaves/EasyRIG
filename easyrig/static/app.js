@@ -3,6 +3,7 @@ import english from "/static/lang/en.js";
 import { Receiver, TOP } from "/static/receiver.js";
 import { Fall, LOW, HIGH } from "/static/digital.js";
 import { Spectrum } from "/static/spectrum.js";
+import { webcamPage, webcamCard } from "/static/webcam.js";
 import { Microphone } from "/static/mic.js";
 import { worldMap, wheelKey, mapX, mapY } from "/static/map.js";
 import { cwPage } from "/static/cw.js";
@@ -89,7 +90,7 @@ async function api(method, path, body) {
 // -- state -----------------------------------------------------------------
 
 const app = document.getElementById("app");
-const rig = {}, rotor = {}, antenna = {}, sdr = {}, tx = {}, cluster = {}, ft = {}, winlink = {}, cw = {}, rtty = {}, psk = {};
+const rig = {}, rotor = {}, antenna = {}, sdr = {}, tx = {}, cluster = {}, ft = {}, winlink = {}, webcam = { cams: [] }, cw = {}, rtty = {}, psk = {};
 let spots = [], newest = 0; // of the DX cluster
 let me = {}, tab = "station", live = [], socket = null, connected = false, capsKey = "", ticker = null;
 let message = "", messageOf = "rig", messageTimer = 0, draft = {};
@@ -159,6 +160,7 @@ function goodbye(why) {
   setting = "me";
   winlinkPage.open = null;
   turn = null;
+  webcam.cams = [];
   draw();
 }
 const logout = async () => { try { await api("POST", "logout"); } catch { /* already out */ } goodbye(); };
@@ -304,6 +306,7 @@ function connect() {
     Object.assign(rotor, data.rotor);
     Object.assign(antenna, data.antenna);
     Object.assign(sdr, data.sdr);
+    Object.assign(webcam, data.webcam);
     Object.assign(tx, data.tx);
     Object.assign(cluster, data.cluster);
     Object.assign(ft, data.ft);
@@ -318,8 +321,8 @@ function connect() {
     askLog();
     if (data.spots) { spots = [...data.spots.reverse(), ...spots].slice(0, 1000); newSpots?.(); }
     receiver.mute(!!tx.on || eq.quiet);
-    const key = [rig.status, JSON.stringify(rig.caps), rotor.enabled, antenna.enabled, antenna.name, sdr.enabled, sdr.scope, sdr.source, tx.enabled, cluster.enabled].join();
-    if (key !== capsKey) { capsKey = key; if (!["settings", "about", "guide"].includes(tab)) draw(); }
+    const key = [rig.status, JSON.stringify(rig.caps), rotor.enabled, antenna.enabled, antenna.name, sdr.enabled, sdr.scope, sdr.source, tx.enabled, cluster.enabled, JSON.stringify(webcam.cams)].join();
+    if (key !== capsKey) { capsKey = key; if (!["settings", "about", "guide"].includes(tab)) draw(); else app.querySelector("header nav")?.replaceChildren(...tabButtons()); }
     update();
   };
   ws.onclose = async () => {
@@ -339,7 +342,7 @@ function connect() {
 
 function tabs() {
   return [["station", t("phone")], ["cw", "CW"], ["digital", "FT8 / FT4 / FT2"], ["psk", "PSK"], ["rtty", "RTTY"], ["winlink", "Winlink"], ["cluster", "DX-Cluster"],
-    ["xota", "xOTA"], ["weather", t("wx")], ["log", t("logbook")], ["settings", t("settings")], ["about", "ABOUT"]];
+    ["xota", "xOTA"], ["weather", t("wx")], ["log", t("logbook")], ...(webcam.cams.length ? [["webcam", "Webcam"]] : []), ["settings", t("settings")], ["about", "ABOUT"]];
 }
 
 let spotAt = 0, spotPage = ""; // the frequency that was taken from a spot, and the page that suits it
@@ -455,6 +458,8 @@ function themeButton() {
   return button;
 }
 
+const tabButtons = () => tabs().map(([id, name]) => h("button", { type: "button", "aria-current": tab === id ? "page" : null, onclick: () => { if (tab !== id) suitMode(id); tab = id; draw(); } }, name));
+
 /** How much of the top row may leave the screen: nothing, or on a small one all but the tabs. */
 const topRow = new ResizeObserver(([{ target }]) => {
   const nav = target.querySelector("nav"), small = getComputedStyle(nav).flexWrap === "nowrap", all = target.offsetHeight, stays = small ? nav.offsetHeight + 8 : all;
@@ -480,7 +485,8 @@ function draw() {
   if (tab !== "guide") greet();
   if (navigator.userActivation?.hasBeenActive) listen();
   if (me.guide && tab !== "guide") { tab = "guide"; guide = { step: 0 }; }
-  const pages = { station: stationPage, cw: morsePage, digital: digitalPage, psk: pskTab, rtty: rttyTab, cluster: clusterPage, log: logPage, weather: weatherPage, xota: xotaPage, winlink: mailPage, settings: settingsPage, about: aboutPage, guide: assistant };
+  if (tab === "webcam" && !webcam.cams.length) tab = "station"; // unplugged
+  const pages = { station: stationPage, cw: morsePage, digital: digitalPage, psk: pskTab, rtty: rttyTab, cluster: clusterPage, log: logPage, webcam: () => [h("main", null, rigPanel(), webcamPage({ h, t }, webcam.cams)), side()], weather: weatherPage, xota: xotaPage, winlink: mailPage, settings: settingsPage, about: aboutPage, guide: assistant };
   const status = h("span");
   live.push(() => { status.textContent = `${rig.name || "Transceiver"} ${t("st_" + (rig.status || "connecting"))}`; });
   const picker = languagePicker();
@@ -498,7 +504,7 @@ function draw() {
   const lost = h("div.banner", { role: "alert" }, t("lost"));
   live.push(() => { lost.hidden = connected; });
   const top = h("header", null, h("div.brand", null, "Easy", h("span", null, "RIG")),
-      h("nav", { hidden: tab === "guide" }, tabs().map(([id, name]) => h("button", { type: "button", "aria-current": tab === id ? "page" : null, onclick: () => { if (tab !== id) suitMode(id); tab = id; draw(); } }, name))),
+      h("nav", { hidden: tab === "guide" }, tabButtons()),
       h("div.status", null, me.sim && h("span.tag", null, t("sim")), status, h("span.who", { title: `${t("inAs")} ${me.user}` }, h("span", null, `${t("inAs")} `), h("strong", null, me.user)), time, soundButton(), themeButton(), picker, out));
   app.replaceChildren(top, lost,
     h("div.page", null, ...pages[tab]()), ...(tx.enabled && tab !== "guide" ? [transmitPanel()] : []));
@@ -775,7 +781,7 @@ function rigPanel(onBand, fold, own) {
       me.admin && h("div", null, h("button.b.main", { type: "button", onclick: () => { tab = "settings"; setting = "rig"; draw(); } }, t("goSet"))));
   }
   fold ||= "fold." + tab; // each page remembers it for itself
-  const folded = store.get(fold, fold === "wlfold" ? "1" : "") === "1"; // the page for mail needs its height
+  const folded = store.get(fold, ["wlfold", "fold.webcam"].includes(fold) ? "1" : "") === "1"; // these pages need the height
   const flip = h("button.b.small.flip", { type: "button", "aria-expanded": String(!folded), onclick: () => { store.set(fold, folded ? "" : "1"); draw(); app.querySelector(".flip")?.focus(); } }, `${t(folded ? "unfold" : "fold")} ${folded ? "▾" : "▴"}`);
   if (folded) return slimRig(onBand, flip);
   const caps = rig.caps, note = h("p.error.note", { role: "status" });
@@ -1251,27 +1257,28 @@ function filterCurve(fields) {
   const part = (label) => fields.find((f) => f.slider?.getAttribute("aria-label") === label)?.slider, seeks = fields.find((f) => f.auto);
   const width = part(t("flt")), shift = part("Shift"), notch = part("Notch");
   const canvas = h("canvas", { role: "img", "aria-label": t("flt"), title: t("curveN") }), sound = new Float32Array(512), bars = new Float32Array(56);
-  let held = null, top = 4000;
+  let held = null, view = { from: 0, span: 4400 }; // what the picture shows: always as much on both sides of the middle
   const shape = () => {
     const steps = rig.caps.widths[rig.mode] || [], w = (width && hold("width").active() && steps[width.value]) || rig.width || 0;
     const flat = !/^(USB|LSB|CW|RTTY|PKTUSB|PKTLSB)/.test(rig.mode); // AM and FM: the sound begins at zero
     const middle = /^CW/.test(rig.mode) ? rig.levels.CWPITCH || 600 : /^RTTY/.test(rig.mode) ? 2210 : 1500, moved = shift ? Number(shift.value) : 0;
-    const low = flat ? 0 : Math.max(0, middle + moved - w / 2), high = flat ? w / 2 : middle + moved + w / 2;
-    if (!held) top = [1600, 3200, 4000, 5000, 6500].find((f) => f >= high * 1.12) || 8000;
-    return { steps, flat, middle, moved, low, high, w, notch: notch && !notch.disabled ? Number(notch.value) : null };
+    const centre = flat ? 0 : middle, low = centre + moved - w / 2, high = centre + moved + w / 2; // with AM and FM the carrier is in the middle and the sound on both sides
+    if (!held) { const span = Math.max(flat ? 13000 : /^(CW|RTTY)/.test(rig.mode) ? 1600 : 4400, w * 1.35); view = { from: centre - span / 2, span }; }
+    return { steps, flat, middle: centre, moved, low, high, w, notch: notch && !notch.disabled ? Number(notch.value) : null };
   };
   const draw = () => {
     const box = canvas.getBoundingClientRect(), scale = window.devicePixelRatio || 1, W = Math.round(box.width * scale), H = Math.round(box.height * scale);
     if (!W || !H) return;
     if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
-    const now = shape(), c = canvas.getContext("2d"), look = getComputedStyle(canvas), color = (name) => look.getPropertyValue(name).trim(), X = (f) => f / top * W, base = H * 0.88, roof = H * 0.14;
+    const now = shape(), c = canvas.getContext("2d"), look = getComputedStyle(canvas), color = (name) => look.getPropertyValue(name).trim(), { from, span } = view, X = (f) => (f - from) / span * W, base = H * 0.88, roof = H * 0.14;
     c.clearRect(0, 0, W, H);
     if (receiver.live && !rig.ptt) {
       receiver.fft(receiver.last[0], sound);
-      const inside = Array.from(sound).filter((_, i) => i * 15.625 >= now.low && i * 15.625 <= now.high).sort((a, b) => a - b), floor = Math.max(-95, inside[inside.length >> 2] ?? -95);
+      const inside = Array.from(sound).filter((_, i) => i * 15.625 >= (now.flat ? 0 : now.low) && i * 15.625 <= now.high).sort((a, b) => a - b), floor = Math.max(-95, inside[inside.length >> 2] ?? -95);
       for (let i = 0; i < bars.length; i++) {
-        let loud = -120;
-        for (let k = Math.floor(i * top / bars.length / 15.625); k <= (i + 1) * top / bars.length / 15.625 && k < sound.length; k++) loud = Math.max(loud, sound[k]);
+        let loud = -120, ends = [from + i * span / bars.length, from + (i + 1) * span / bars.length];
+        if (now.flat) ends = ends.map(Math.abs).sort((a, b) => a - b);
+        for (let k = Math.max(0, Math.floor(ends[0] / 15.625)); k <= ends[1] / 15.625 && k < sound.length; k++) loud = Math.max(loud, sound[k]);
         const want = Math.max(0, Math.min(1, (loud - floor - 4) / 38));
         bars[i] += (want - bars[i]) * (want > bars[i] ? 0.6 : 0.25);
       }
@@ -1281,9 +1288,22 @@ function filterCurve(fields) {
     bars.forEach((v, i) => c.fillRect((i + 0.15) * W / bars.length, base - v * (base - roof), W / bars.length * 0.7, v * (base - roof)));
     c.globalAlpha = 1;
     if (!now.w) return;
-    const slope = top * 0.035, dip = top * 0.018;
+    const slope = span * 0.035, dip = span * 0.018;
+    // The middle, so that a shift can be seen.
     c.beginPath();
-    if (now.low > 0) { c.moveTo(X(Math.max(0, now.low - slope)), base); c.lineTo(X(now.low), roof); } else c.moveTo(0, roof);
+    c.setLineDash([3 * scale, 3 * scale]);
+    c.moveTo(W / 2, roof - 9 * scale);
+    c.lineTo(W / 2, base);
+    c.strokeStyle = color("--quiet");
+    c.globalAlpha = 0.45;
+    c.lineWidth = scale;
+    c.stroke();
+    c.setLineDash([]);
+    c.globalAlpha = 1;
+    c.beginPath();
+    c.moveTo(0, base);
+    c.lineTo(X(now.low - slope), base);
+    c.lineTo(X(now.low), roof);
     if (now.notch !== null && now.notch > now.low && now.notch < now.high) { c.lineTo(X(Math.max(now.low, now.notch - dip)), roof); c.lineTo(X(now.notch), base - 2 * scale); c.lineTo(X(Math.min(now.high, now.notch + dip)), roof); }
     c.lineTo(X(now.high), roof);
     c.lineTo(X(now.high + slope), base);
@@ -1296,12 +1316,12 @@ function filterCurve(fields) {
     c.fillStyle = color("--heard");
     c.fillRect(X(now.low), H - 7 * scale, X(now.high) - X(now.low), 4 * scale);
   };
-  const place = (e) => { const box = canvas.getBoundingClientRect(); return [(e.clientX - box.left) / box.width * top, 9 / box.width * top]; };
+  const place = (e) => { const box = canvas.getBoundingClientRect(); return [view.from + (e.clientX - box.left) / box.width * view.span, 9 / box.width * view.span]; };
   /** What lies under the pointer. */
   const under = (e) => {
     const now = shape(), [f, near] = place(e);
     if (now.notch !== null && now.notch > now.low && now.notch < now.high && Math.abs(f - now.notch) < near) return "notch";
-    if (width && !width.disabled && (Math.abs(f - now.high) < near || (!now.flat && Math.abs(f - now.low) < near))) return "width";
+    if (width && !width.disabled && (Math.abs(f - now.high) < near || Math.abs(f - now.low) < near)) return "width";
     return shift && !shift.disabled && f > now.low && f < now.high ? "shift" : "";
   };
   const set = (slider, value) => { const before = slider.value; slider.value = value; if (slider.value !== before) { slider.dispatchEvent(new Event("input", { bubbles: true })); draw(); } };
@@ -1318,7 +1338,7 @@ function filterCurve(fields) {
     if (held.what === "notch") set(notch, held.notch + f - held.from);
     else if (held.what === "shift") set(shift, held.shift + f - held.from);
     else {
-      const want = 2 * Math.abs(f - (now.flat ? 0 : now.middle + now.moved));
+      const want = 2 * Math.abs(f - now.middle - now.moved);
       set(width, now.steps.reduce((best, w, i, all) => (Math.abs(w - want) < Math.abs(all[best] - want) ? i : best), 0));
     }
   });
@@ -2474,6 +2494,7 @@ function settingsPage() {
       ["rotor", "Rotor", () => (rotor.enabled ? rotor.name || t("st_unset") : t("none")), h("div.stack", null, rotorCard(s), targetsCard())],
       ["ant", t("antenna"), () => (antenna.enabled ? antenna.name : t("none")), antennaCard(s)],
       ["snd", t("tSnd"), () => [me.sim ? t("sim") : (s.sounds.find((d) => d.id === s.audio.device) || {}).name || t("st_unset"), sdr.enabled && (sdr.source === "dx" ? "DX-Cluster" : sdr.name)].filter(Boolean).join(", "), h("div.stack", null, soundCard(s), sdrCard(s))],
+      ["cam", "Webcam", () => webcam.cams.map((c) => c.name).join(", ") || t("none"), webcamCard({ h, t, api, fail, options, field, card, club: me.club })],
       ["tx", t("tTx"), () => (tx.enabled ? `SWR ${tx.swr.toLocaleString(lang, { minimumFractionDigits: 1 })}, ${tx.seconds ? (tx.seconds / 60).toLocaleString(lang, { maximumFractionDigits: 1 }) : "∞"} min` : t("txIsOff")), h("div.stack", null, txCard(s), keyerCard(s))],
       ["third", "Third Party Integration", accounts, h("div.stack", null, thirdPartyCard(s, "own"), s.club_services && s.club.call && thirdPartyCard(s, "club"))],
       ["wl", "Winlink", () => s.winlink.call || t("st_unset"), winlinkCard(kit, s)],
@@ -2497,7 +2518,7 @@ function settingsPage() {
     side.replaceChildren(...pages.map(([id, name, value]) => {
       const now = h("span.quiet");
       live.push(() => { now.textContent = value(); });
-      return h("button", { type: "button", onclick: () => show(id) }, h("span", null, name), now);
+      return h("button", { type: "button", onclick: () => { show(id); if (scrollY > 0) scrollTo(0, 0); } }, h("span", null, name), now);
     }));
     body.replaceChildren(...pages.map(([, , , page]) => page));
     show(pages.some(([id]) => id === setting) ? setting : "me");
@@ -3246,7 +3267,7 @@ function exportCard() {
 
 /** What restore.py names as not taken over. */
 const partNames = (skipped) => {
-  const names = { rig: "Transceiver", rotor: "Rotor", ant: t("antenna"), snd: t("tSnd"), tx: t("tTx"), cw: "CW", eq: t("eqT"), ft: "FT8", rtty: "RTTY", psk: "PSK", me: t("myStation"), third: "Third Party Integration", wl: "Winlink", modems: "Modems", dx: "DX-Cluster", club: t("users"), mail: t("mailT") };
+  const names = { rig: "Transceiver", rotor: "Rotor", ant: t("antenna"), snd: t("tSnd"), cam: "Webcam", tx: t("tTx"), cw: "CW", eq: t("eqT"), ft: "FT8", rtty: "RTTY", psk: "PSK", me: t("myStation"), third: "Third Party Integration", wl: "Winlink", modems: "Modems", dx: "DX-Cluster", club: t("users"), mail: t("mailT") };
   return skipped.map((s) => names[s.part] + (s.user ? ` (${s.user === "club" ? t("clubCall") : s.user})` : "")).join(", ");
 };
 /** Everything may be different after a restart, so load the page again as soon as EasyRIG is back. */

@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+import contextlib
 import copy
 import json
 import logging
@@ -23,7 +24,7 @@ from .lookup import SERVICES, Lookup
 from .origin import Origins
 from .logbook import Logbook, LogError
 from .mailbox import MailError
-from . import backup, club, cluster, cw, drafts, eq, export, filters, finder, forms, places, reach, restore, psk, rtty, mail, packet, pactor, pat, rotor, sdr, sets, tx, ultrabeam, vara, winlink
+from . import backup, camera, club, cluster, cw, drafts, eq, export, filters, finder, forms, places, reach, restore, psk, rtty, mail, packet, pactor, pat, rotor, sdr, sets, tx, ultrabeam, vara, winlink
 from .rig import Rig, check_settings
 from .tasks import end
 from .system import System, characters, size
@@ -37,7 +38,7 @@ log = logging.getLogger("easyrig")
 STATIC = Path(__file__).parent / "static"
 OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset", "/api/busy"}
 # All that the users of a club station may do, everything else is for the administrator.
-FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/mic|/api/(spots|lines|worked|weather|sun/\w+(/film)?|xota|settings|rtty|psk|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|draft|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
+FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/camera|/ws/mic|/api/(spots|lines|worked|weather|sun/\w+(/film)?|xota|settings|rtty|psk|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|draft|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
                        r"|POST /api/(guided|spot|psk/sound|log|log/import|log/\d+/send|password|winlink/\w+)|PUT /api/(operator|targets|services|cw|eq|filters/(dx|ota)|draft/(qso|mail)|rtty|psk|log/\d+)|DELETE /api/log/\d+")
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; connect-src 'self' wss:; img-src 'self' data:; "
@@ -232,6 +233,9 @@ class Server:
         r.add_get("/ws", self.ws_state)
         r.add_get("/ws/audio", self.ws_audio)
         r.add_get("/ws/spectrum", self.ws_spectrum)
+        r.add_get("/ws/camera", self.ws_camera)
+        r.add_get("/api/webcam", self.get_webcam)
+        r.add_put("/api/webcam", self.put_webcam)
         r.add_get("/ws/mic", self.ws_mic)
         r.add_static("/static/", STATIC)
         return app
@@ -259,6 +263,7 @@ class Server:
         self.rotors = hamlib.devices()["rotors"]
         self.antenna = ultrabeam.Ultrabeam(self.config, self.sim, self.rig, self.rig.changed)
         self.sdr = sdr.Sdr(self.config, self.sim, self.rig, self.rig.changed)
+        self.cameras = camera.Cameras(self.config, self.sim, self.rig.changed)
         self.tx = tx.Transmitter(self.config, self.sim, self.rig, self.antenna, self.audio, self.rig.changed)
         self.tx.ended = self._let_go
         self.cw = cw.Cw(self.config, self.sim, self.rig, self.tx, self.rig.changed)
@@ -280,7 +285,7 @@ class Server:
         self._members_lock = asyncio.Lock()
         await self._sync_members()
         await self.origins.refresh()
-        self._tasks = [asyncio.ensure_future(t) for t in (self._watch_networks(), self._broadcast(), self._housekeeping(), self._announce(), self.uploader.run(), self._clock(), self._backups())]
+        self._tasks = [asyncio.ensure_future(t) for t in (self._watch_networks(), self._broadcast(), self._housekeeping(), self._announce(), self.uploader.run(), self._clock(), self._backups(), self.cameras.watch())]
         try:
             await self.done.wait()
         finally:
@@ -297,6 +302,7 @@ class Server:
                 await member.close()
             await self.audio.close()
             await self.sdr.stop()
+            await self.cameras.stop()
             await self.cluster.stop()
             for device in (self.antenna, self.rotor, self.rig):
                 await device.stop()
@@ -389,7 +395,7 @@ class Server:
     async def _push(self, ws, last):
         diff, user = {}, self.people.get(ws, ("", ""))[1]
         mine = self.winlink if user == auth.ADMIN else getattr(self.members.get(user), "winlink", None)
-        for name, device in (*([("winlink", mine)] if mine else []), ("rig", self.rig), ("rotor", self.rotor), ("antenna", self.antenna), ("sdr", self.sdr), ("tx", self.tx), ("cluster", self.cluster), ("ft", self.ft), ("rtty", self.rtty), ("psk", self.psk), ("cw", self.cw)):
+        for name, device in (*([("winlink", mine)] if mine else []), *([("webcam", self.cameras)] if self._may_look(user) else []), ("rig", self.rig), ("rotor", self.rotor), ("antenna", self.antenna), ("sdr", self.sdr), ("tx", self.tx), ("cluster", self.cluster), ("ft", self.ft), ("rtty", self.rtty), ("psk", self.psk), ("cw", self.cw)):
             seen = last.setdefault(name, {})
             changed = {k: v for k, v in device.state.items() if k not in seen or seen[k] != v}
             if changed:
@@ -2068,6 +2074,57 @@ class Server:
             self.people.pop(ws, None)
             await end(task)
             await self.audio.leave(queue)
+        return ws
+
+    def _may_look(self, user):
+        return club.is_admin(self.config, user) or self.config["webcam"]["users"]
+
+    async def get_webcam(self, request):
+        await self.cameras.look()
+        return web.json_response(self.cameras.listed())
+
+    async def put_webcam(self, request):
+        try:
+            conf = camera.check_settings(await request.json())
+        except (ValueError, TypeError, AttributeError):
+            return problem("invalid")
+        await self.cameras.configure(conf)
+        for ws, last in self.sockets.items():
+            if not self._may_look(self.people.get(ws, ("", ""))[1]) and last.pop("webcam", None):
+                asyncio.ensure_future(self._no_camera(ws))
+        return web.json_response(self.cameras.listed())
+
+    async def _no_camera(self, ws):
+        """It may no longer be seen by this user, so its tab goes away."""
+        with contextlib.suppress(ConnectionError, RuntimeError):
+            await ws.send_json({"webcam": {"cams": []}})
+
+    async def ws_camera(self, request):
+        """The pictures of one camera, each a JPEG. As soon as nobody is connected here, the camera is switched off."""
+        ws = web.WebSocketResponse(heartbeat=15, max_msg_size=1024, compress=False)
+        await ws.prepare(request)
+        self._arrive(ws, request)
+        source = self.cameras.camera(request.query.get("id")) if self._may_look(request["user"]) else None
+        if not source:
+            self.people.pop(ws, None)
+            await ws.close()
+            return ws
+        pictures = source.listen()
+
+        async def pump():
+            while self._may_look(request["user"]) and self.cameras.camera(source.name) is source:
+                what = await pictures.get()
+                await (ws.send_json({"error": what}) if isinstance(what, str) else ws.send_bytes(what))
+            await ws.close()
+
+        task = asyncio.ensure_future(pump())
+        try:
+            async for _ in ws:
+                pass
+        finally:
+            self.people.pop(ws, None)
+            source.leave(pictures)
+            await end(task)
         return ws
 
     async def ws_spectrum(self, request):

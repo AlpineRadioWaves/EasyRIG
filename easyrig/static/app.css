@@ -233,6 +233,9 @@ header nav button { text-transform: uppercase; }
 .setup .body { flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; }
 .setup .body > .panel { flex: 1; padding: 24px 28px; }
 .setup .body h1 ~ h2 { margin-top: 10px; }
+/* The list stays where it is while the page beside it scrolls; if the window is too low, it scrolls by itself. */
+@media (min-width: 621px) { .setup .side { position: sticky; top: calc(var(--head, 70px) + 16px); align-self: flex-start; max-height: calc(100vh - var(--head, 70px) - 32px); overflow-y: auto; scrollbar-width: thin; } .setup .side button { flex: none; } }
+@media (min-width: 621px) and (max-width: 1079px) { .setup .side { max-height: calc(100vh - var(--head, 70px) - 32px - var(--send, 0px)); } }
 .stack { display: flex; flex-direction: column; gap: 16px; }
 @media (max-width: 620px) {
   .setup .side { flex: 1 1 100%; min-width: 0; flex-direction: row; overflow-x: auto; }
@@ -377,6 +380,18 @@ dialog.leavebox { width: min(460px, calc(100vw - 24px)); }
 .leavebox[open] { display: grid; gap: 14px; }
 .leaving { display: grid; gap: 10px; }
 .b.theme.off { color: var(--bad-text); }
+/* WEBCAM */
+.cams { display: grid; gap: 16px; }
+.cams.two:not(:has(.large)) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); }
+.cams:has(.large) { grid-template-columns: minmax(0, 1fr); }
+.cams:has(.large) > .large { order: -1; }
+.cams:has(.large) > :not(.large) { width: min(100%, 320px); }
+.cam { position: relative; background: #0b0d0f; border-radius: 6px; overflow: hidden; }
+.cam.more { cursor: pointer; }
+.cam canvas { display: block; width: 100%; height: auto; max-height: 78vh; object-fit: contain; }
+.cam p { position: absolute; inset: 0; display: grid; place-items: center; padding: 0 16px; text-align: center; color: #c3c9ce; background: rgba(11, 13, 15, .8); }
+.preview { width: min(100%, 360px); }
+.camset + .camset { padding-top: 16px; border-top: 1px solid var(--line); }
 dialog.newsbox { width: min(620px, calc(100vw - 24px)); }
 .newsbox[open] { display: grid; gap: 12px; }
 .newsbox .changes { max-height: 45vh; overflow-y: auto; }

@@ -40,7 +40,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, backup, bands, civ, club, cluster, cw, device, drafts, export, files, filters, finder, forms, ft, ftx, hamlib, keyer, level, lookup, mail, mailbox, origin, packet, pactor, pat, places, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sdr, sdr_worker, sets, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
+from easyrig import audio, auth, backup, bands, camera, camera_worker, civ, club, cluster, cw, device, drafts, export, files, filters, finder, forms, ft, ftx, hamlib, keyer, level, lookup, mail, mailbox, origin, packet, pactor, pat, places, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sdr, sdr_worker, sets, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import app as server
 from easyrig.app import Server
 from easyrig.bands import band_of
@@ -507,6 +507,80 @@ class StickTest(Folder):
         shutil.rmtree(folder)
         folder.symlink_to(self.dir)
         self.assertEqual(stick.fill(str(source), str(mount)), "failed")
+
+
+@unittest.skipUnless(shutil.which("gcc") and Path("/usr/include/linux/videodev2.h").exists(), "needs a C compiler and the header of the kernel")
+class CameraTest(unittest.IsolatedAsyncioTestCase):
+    """With a camera that is built from the header of the kernel, see fake_camera.c."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = Path(tempfile.mkdtemp())
+        subprocess.run(["gcc", "-shared", "-fPIC", "-o", cls.dir / "cam.so", Path(__file__).parent / "fake_camera.c", "-ldl"], check=True)
+        cls.env = {"LD_PRELOAD": str(cls.dir / "cam.so"), "FAKE_CAMERA_LOG": str(cls.dir / "log")}
+        (cls.dir / "v4l" / "by-id").mkdir(parents=True)
+        for n in (6, 7, 8, 9):
+            (cls.dir / ("video%d" % n)).touch()
+        (cls.dir / "v4l" / "by-id" / "usb-C270").symlink_to("../../video7")
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir)
+
+    def test_list(self):
+        """Only USB cameras: 6 has no pictures, 9 belongs to the computer. Too small and too large sizes are left out."""
+        out = subprocess.run([sys.executable, "-c", "import sys, json; from easyrig import camera_worker as w; print(json.dumps(w.cameras(sys.argv[1])))", self.dir], env={**os.environ, **self.env},
+                             cwd=Path(easyrig.__file__).parent.parent, capture_output=True, text=True, check=True).stdout
+        sizes = [[160, 90], [320, 240], [640, 480], [1280, 720]]
+        self.assertEqual(json.loads(out), [{"id": str(self.dir / "v4l/by-id/usb-C270"), "model": "HD Webcam C270", "sizes": sizes}, {"id": str(self.dir / "video8"), "model": "Old Cam", "sizes": sizes}])
+
+    async def test_pictures(self):
+        config = Config(tempfile.mkdtemp())
+        hub, log_ = camera.Cameras(config, False, asyncio.Event()), self.dir / "log"
+        with mock.patch.dict(os.environ, self.env), mock.patch.object(camera, "WAIT", 0.2):
+            for name, end_, format_ in (("video7", b"\xff\xd9", "MJPG"), ("video8", b"\xff\xd9", "YUYV")):
+                if name == "video8" and not importlib.util.find_spec("PIL"):
+                    continue
+                log_.write_text("")
+                hub.found = [{"id": str(self.dir / name), "model": "x", "sizes": [[640, 480]]}]
+                hub.show()
+                one = hub.camera(str(self.dir / name))
+                self.assertIsNone(hub.camera("/dev/video0"))
+                pictures, second = one.listen(), one.listen()
+                for _ in range(3):
+                    data = await asyncio.wait_for(pictures.get(), 10)
+                    self.assertEqual((data[:2], data[-2:]), (b"\xff\xd8", end_))
+                self.assertEqual(second.qsize(), 1)  # who does not fetch them gets no pile of old ones
+                self.assertEqual(log_.read_text().split("\n")[:3], ["fmt 640x480 " + format_, "fps 5/1", "on"])
+                one.leave(pictures)
+                await asyncio.sleep(0.5)
+                self.assertNotIn("off", log_.read_text())  # somebody is still looking
+                one.leave(second)
+                await asyncio.sleep(1)
+                self.assertIn("off", log_.read_text())
+                self.assertIsNone(one._proc)
+            os.environ["FAKE_CAMERA_FULL"] = "1"
+            pictures = one.listen()
+            self.assertEqual(await asyncio.wait_for(pictures.get(), 10), "cam_usb")
+            await hub.stop()
+
+    def test_structures(self):
+        """The numbers of the requests contain the sizes of the structures."""
+        words = "QUERYCAP ENUM_FMT S_FMT REQBUFS QUERYBUF QBUF DQBUF STREAMON STREAMOFF S_PARM ENUM_FRAMESIZES".split()
+        (self.dir / "n.c").write_text("#include <stdio.h>\n#include <sys/time.h>\n#include <linux/videodev2.h>\nint main() {%s}" % "".join('printf("%%lu ", (unsigned long)VIDIOC_%s);' % w for w in words))
+        subprocess.run(["gcc", "-o", self.dir / "n", self.dir / "n.c"], check=True)
+        real = subprocess.run([self.dir / "n"], capture_output=True, text=True).stdout.split()
+        self.assertEqual([int(n) for n in real], [getattr(camera_worker, w.replace("ENUM_FRAME", "FRAME")) for w in words])
+
+
+class CameraSettingsTest(unittest.TestCase):
+    def test_check(self):
+        good = {"on": True, "name": " Shack ", "size": [640, 480], "fps": 5, "turn": True}
+        for name in ("/dev/video0", "/dev/v4l/by-id/usb-046d_C270-video-index0", "sim1"):
+            self.assertEqual(camera.check_settings({"cams": {name: good}}), {"users": False, "cams": {name: {**good, "name": "Shack"}}})
+        for name, bad in (("/etc/passwd", good), ("/dev/v4l/by-id/../../sda", good), ("/dev/video0", {**good, "fps": 60}), ("/dev/video0", {**good, "size": [99999, 1]}), ("/dev/video0", {**good, "size": [640]})):
+            with self.assertRaises(ValueError):
+                camera.check_settings({"cams": {name: bad}})
 
 
 class FilterTest(unittest.TestCase):
@@ -4772,6 +4846,49 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((found["data"], found["page"]), ({"call": "JA1XYZ"}, "a1"))
         self.assertEqual((await self.call(admin, "GET", "/api/draft"))[1], {})
         self.assertEqual((await self.call(user, "PUT", "/api/draft/other", {}))[0], 403)
+
+    async def test_webcam(self):
+        admin = await self.club_station()
+        await self.call(admin, "POST", "/api/users", {"name": "OE1ABC", "password": "first password"})
+        user = (await self.person("OE1ABC", "first password"))[0]
+        found = (await self.call(admin, "GET", "/api/webcam"))[1]
+        self.assertEqual(([c["id"] for c in found["cams"]], found["users"]), (["sim1", "sim2"], False))
+        for method in ("GET", "PUT"):
+            self.assertEqual((await self.call(user, method, "/api/webcam", {}))[0], 403)
+
+        async def state(http):
+            async with http.ws_connect(self.base + "/ws") as ws:
+                while True:
+                    data = json.loads((await ws.receive(timeout=5)).data)
+                    if "rig" in data:  # everything at once
+                        return data.get("webcam")
+
+        async def look(http, which="sim1"):
+            async with http.ws_connect(self.base + "/ws/camera?id=" + which) as ws:
+                return (await ws.receive(timeout=5)).data
+
+        running = self.server.cameras.running
+        self.assertEqual([c["id"] for c in (await state(admin))["cams"]], ["sim1", "sim2"])
+        self.assertIsNone(await state(user))
+        self.assertEqual((await look(admin))[:2], b"\xff\xd8")
+        self.assertNotIsInstance(await look(user), bytes)  # only administrators
+        self.assertNotIsInstance(await look(admin, "/dev/video0"), bytes)
+        await asyncio.sleep(camera.WAIT + 0.5)
+        self.assertIsNone(running["sim1"]._task)  # nobody looks: switched off
+        cams = {"sim1": {"on": False}, "sim2": {"on": True, "name": "Mast", "turn": True}}
+        await self.call(admin, "PUT", "/api/webcam", {"users": True, "cams": cams})
+        self.assertEqual((await state(user))["cams"], [{"id": "sim2", "name": "Mast", "turn": True}])
+        self.assertEqual((await look(user, "sim2"))[:2], b"\xff\xd8")
+        self.assertNotIsInstance(await look(admin, "sim1"), bytes)
+        # Taken back while somebody is looking.
+        async with user.ws_connect(self.base + "/ws/camera?id=sim2") as ws:
+            self.assertIsInstance((await ws.receive(timeout=5)).data, bytes)
+            await self.call(admin, "PUT", "/api/webcam", {"users": False, "cams": cams})
+            for _ in range(5):
+                if (await ws.receive(timeout=5)).type != aiohttp.WSMsgType.BINARY:
+                    break
+            else:
+                self.fail("still sees something")
 
     async def test_leaving(self):
         """Switching off the computer when logging out."""

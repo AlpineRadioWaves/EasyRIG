@@ -99,7 +99,7 @@ install_packages() {
 install_sdr() {
   local module wanted=()
   step packages "Unterstützung für SDR-Empfänger installieren" "Installing the support for SDR receivers"
-  for module in python3-numpy python3-soapysdr soapysdr-module-{rtlsdr,airspy,airspyhf,hackrf,lms7,bladerf,plutosdr,redpitaya,rfspace,remote}; do
+  for module in python3-numpy python3-pil python3-soapysdr soapysdr-module-{rtlsdr,airspy,airspyhf,hackrf,lms7,bladerf,plutosdr,redpitaya,rfspace,remote}; do
     if [ -n "$(apt-cache madison "$module" 2>/dev/null)" ]; then wanted+=("$module"); fi
   done
   if ! apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends "${wanted[@]}" >"$TMP/output" 2>&1 </dev/null; then
@@ -256,7 +256,7 @@ install_app() {
   /usr/bin/python3 -m compileall -q $BASE/app.new
 
   id easyrig >/dev/null 2>&1 || useradd --system --home-dir $DATA --no-create-home --shell /usr/sbin/nologin easyrig
-  usermod -aG dialout,audio,plugdev easyrig
+  usermod -aG dialout,audio,plugdev,video easyrig # video: webcams
   install -d -o easyrig -g easyrig -m 700 $DATA
 
   # ModemManager takes USB serial adapters for modems and disturbs the CAT connection.

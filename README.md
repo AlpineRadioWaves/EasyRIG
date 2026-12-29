@@ -29,6 +29,7 @@ Remote control of an amateur radio station in the browser: a Raspberry Pi (or an
 | Space weather: rating of the HF bands for the own location, solar and geomagnetic values, history and 27-day forecast, data from NOAA SWPC; live pictures and 48-hour film of the sun, courtesy of NASA/SDO and the AIA, EVE, and HMI science teams | |
 | Warning close to and beyond the band limits, depending on the mode | |
 | DX cluster with filters that can be saved, as a list or as a world map with grey line, sun and moon; new countries, bands and modes in colour; a click tunes the radio and takes over the callsign; spotting a station yourself | |
+| One or two USB webcams to keep an eye on the station; pictures are only transmitted while somebody looks | |
 | Safe against power failures: everything is on the disk at once, a daily backup for 7 days, damaged files are replaced by the last good copy; an additional copy on a USB stick | |
 | Spectrum and waterfall or a 3D picture from an external SDR that follows the transceiver: everything with a SoapySDR driver (RTL-SDR, SDRplay, Airspy, HackRF, LimeSDR, Pluto ...) or rtl_tcp in the network; also from Icom radios with a spectrum of their own, or drawn from the spots of the DX cluster; callsigns of the spots over the picture | |
 | HTTPS with a self-signed certificate, password login | |

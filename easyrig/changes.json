@@ -1,5 +1,119 @@
 [
   {
+    "version": "0.50.0",
+    "date": "2026-12-29",
+    "notes": {
+      "de": [
+        "Neuer Tab WEBCAM: ein bis zwei USB-Kameras im Blick, nur für Admins oder auf Wunsch für alle. Übertragen wird nur, solange der Tab offen ist, aufgenommen wird nichts",
+        "EINSTELLUNGEN bekommen den Punkt „Webcam“ mit Name, Auflösung, Bildern pro Sekunde und Drehen",
+        "Die Filterkurve steht in der Mitte, beide Flanken sind immer zu sehen, ein Shift verschiebt sie sichtbar",
+        "In den EINSTELLUNGEN bleibt die Liste links beim Scrollen stehen"
+      ],
+      "en": [
+        "New tab WEBCAM: keep an eye on one or two USB cameras, only for administrators or, if you like, for everybody. Pictures are only transmitted while the tab is open, nothing is recorded",
+        "SETTINGS get the item “Webcam” with name, resolution, pictures per second and turning",
+        "The filter curve is centred, both edges can always be seen, and a shift moves it visibly",
+        "In the SETTINGS the list on the left stays in place while scrolling"
+      ],
+      "fr": [
+        "Nouvel onglet WEBCAM : une ou deux caméras USB à surveiller, pour les administrateurs seulement ou pour tous si souhaité. L’image n’est transmise que si l’onglet est ouvert, rien n’est enregistré",
+        "Les RÉGLAGES ont un point « Webcam » avec nom, résolution, images par seconde et rotation",
+        "La courbe du filtre est centrée, les deux flancs restent visibles et un décalage la déplace visiblement",
+        "Dans les RÉGLAGES, la liste de gauche reste en place pendant le défilement"
+      ],
+      "es": [
+        "Nueva pestaña WEBCAM: una o dos cámaras USB a la vista, solo para administradores o para todos si se desea. Solo se transmite mientras la pestaña está abierta y no se graba nada",
+        "Los AJUSTES incluyen «Webcam» con nombre, resolución, imágenes por segundo y giro",
+        "La curva del filtro está centrada, se ven siempre ambos flancos y un shift la desplaza de forma visible",
+        "En los AJUSTES la lista de la izquierda se queda fija al desplazarse"
+      ],
+      "pt": [
+        "Novo separador WEBCAM: uma ou duas câmaras USB à vista, só para administradores ou para todos, se desejado. Só há transmissão com o separador aberto e nada é gravado",
+        "As DEFINIÇÕES têm o ponto «Webcam» com nome, resolução, imagens por segundo e rotação",
+        "A curva do filtro está centrada, veem-se sempre os dois flancos e um shift desloca-a visivelmente",
+        "Nas DEFINIÇÕES a lista à esquerda fica no lugar ao deslizar"
+      ],
+      "it": [
+        "Nuova scheda WEBCAM: una o due telecamere USB sott’occhio, solo per gli amministratori o, se si vuole, per tutti. Si trasmette solo finché la scheda è aperta e non si registra nulla",
+        "Le IMPOSTAZIONI hanno la voce «Webcam» con nome, risoluzione, immagini al secondo e rotazione",
+        "La curva del filtro è centrata, entrambi i fianchi sono sempre visibili e uno shift la sposta visibilmente",
+        "Nelle IMPOSTAZIONI l’elenco a sinistra resta fermo durante lo scorrimento"
+      ],
+      "nl": [
+        "Nieuw tabblad WEBCAM: een of twee USB-camera’s in beeld, alleen voor beheerders of desgewenst voor iedereen. Er wordt alleen verzonden zolang het tabblad open is en niets opgenomen",
+        "INSTELLINGEN krijgen het punt ‘Webcam’ met naam, resolutie, beelden per seconde en draaien",
+        "De filtercurve staat in het midden, beide flanken zijn altijd zichtbaar en een shift verschuift hem zichtbaar",
+        "In de INSTELLINGEN blijft de lijst links staan bij het scrollen"
+      ],
+      "da": [
+        "Ny fane WEBCAM: hold øje med et eller to USB-kameraer, kun for administratorer eller efter ønske for alle. Der overføres kun, mens fanen er åben, og intet optages",
+        "INDSTILLINGER får punktet »Webcam« med navn, opløsning, billeder pr. sekund og drejning",
+        "Filterkurven står i midten, begge flanker kan altid ses, og et shift flytter den synligt",
+        "I INDSTILLINGER bliver listen til venstre stående, når der rulles"
+      ],
+      "sv": [
+        "Ny flik WEBCAM: håll koll på en eller två USB-kameror, bara för administratörer eller om du vill för alla. Bilden överförs bara medan fliken är öppen och inget spelas in",
+        "INSTÄLLNINGAR får punkten ”Webcam” med namn, upplösning, bilder per sekund och vridning",
+        "Filterkurvan står i mitten, båda flankerna syns alltid och ett shift flyttar den synligt",
+        "I INSTÄLLNINGAR står listan till vänster kvar vid rullning"
+      ],
+      "nb": [
+        "Ny fane WEBCAM: hold øye med ett eller to USB-kameraer, bare for administratorer eller om ønskelig for alle. Det overføres bare mens fanen er åpen, og ingenting tas opp",
+        "INNSTILLINGER får punktet «Webcam» med navn, oppløsning, bilder per sekund og dreiing",
+        "Filterkurven står i midten, begge flankene er alltid synlige, og et shift flytter den synlig",
+        "I INNSTILLINGER blir listen til venstre stående ved rulling"
+      ],
+      "cs": [
+        "Nová záložka WEBCAM: jedna nebo dvě USB kamery na očích, jen pro správce, na přání pro všechny. Přenáší se jen při otevřené záložce a nic se nenahrává",
+        "NASTAVENÍ mají bod „Webcam“ s názvem, rozlišením, snímky za sekundu a otočením",
+        "Křivka filtru je uprostřed, oba boky jsou vždy vidět a shift ji viditelně posune",
+        "V NASTAVENÍ zůstává seznam vlevo při posouvání na místě"
+      ],
+      "pl": [
+        "Nowa karta WEBCAM: jedna lub dwie kamery USB na oku, tylko dla administratorów albo na życzenie dla wszystkich. Obraz jest przesyłany tylko przy otwartej karcie i nic nie jest nagrywane",
+        "USTAWIENIA mają punkt „Webcam” z nazwą, rozdzielczością, liczbą obrazów na sekundę i obrotem",
+        "Krzywa filtra stoi pośrodku, oba zbocza są zawsze widoczne, a shift wyraźnie ją przesuwa",
+        "W USTAWIENIACH lista po lewej pozostaje na miejscu podczas przewijania"
+      ],
+      "hr": [
+        "Nova kartica WEBCAM: jedna ili dvije USB kamere na oku, samo za administratore ili po želji za sve. Prenosi se samo dok je kartica otvorena i ništa se ne snima",
+        "POSTAVKE imaju stavku „Webcam“ s nazivom, razlučivošću, slikama u sekundi i okretanjem",
+        "Krivulja filtra je u sredini, oba boka uvijek su vidljiva, a shift je vidljivo pomiče",
+        "U POSTAVKAMA popis lijevo ostaje na mjestu pri pomicanju"
+      ],
+      "hu": [
+        "Új WEBCAM lap: egy vagy két USB-kamera szem előtt, csak rendszergazdáknak vagy kívánságra mindenkinek. Csak nyitott lapnál megy át kép, és semmi sem kerül felvételre",
+        "A BEÁLLÍTÁSOK új pontja a „Webcam”: név, felbontás, kép másodpercenként és elforgatás",
+        "A szűrőgörbe középen áll, mindkét oldala mindig látszik, és a shift láthatóan elmozdítja",
+        "A BEÁLLÍTÁSOKBAN a bal oldali lista görgetéskor a helyén marad"
+      ],
+      "ru": [
+        "Новая вкладка WEBCAM: одна или две USB-камеры под присмотром, только для администраторов или, по желанию, для всех. Передача идёт, только пока вкладка открыта, ничего не записывается",
+        "В НАСТРОЙКАХ появился пункт «Webcam»: название, разрешение, кадры в секунду и поворот",
+        "Кривая фильтра стоит по центру, оба склона всегда видны, а сдвиг заметно её перемещает",
+        "В НАСТРОЙКАХ список слева остаётся на месте при прокрутке"
+      ],
+      "zh": [
+        "新增 WEBCAM 标签页：可查看一到两个 USB 摄像头，仅限管理员，也可开放给所有人。仅在标签页打开时传输，不录像",
+        "设置中新增“Webcam”：名称、分辨率、每秒图像数和旋转",
+        "滤波器曲线居中显示，两侧边沿始终可见，移频时会明显偏移",
+        "设置中左侧列表在滚动时保持不动"
+      ],
+      "ja": [
+        "新しいタブ WEBCAM：USB カメラ 1～2 台を確認できます。管理者のみ、希望すれば全員に公開。タブを開いている間だけ送信し、録画はしません",
+        "設定に「Webcam」を追加：名前、解像度、1 秒あたりの画像数、回転",
+        "フィルター曲線を中央に配置。両側の傾斜が常に見え、シフトすると目に見えて動きます",
+        "設定の左側リストはスクロールしても固定"
+      ],
+      "ko": [
+        "새 탭 WEBCAM: USB 카메라 1~2대를 볼 수 있습니다. 관리자 전용이며 원하면 모두에게 공개. 탭이 열려 있을 때만 전송하고 녹화하지 않습니다",
+        "설정에 ‘Webcam’ 추가: 이름, 해상도, 초당 이미지 수, 회전",
+        "필터 곡선이 가운데에 놓이고 양쪽 경사가 항상 보이며, 시프트하면 눈에 띄게 움직입니다",
+        "설정에서 스크롤해도 왼쪽 목록이 그대로 있습니다"
+      ]
+    }
+  },
+  {
     "version": "0.49.0",
     "date": "2026-12-29",
     "notes": {
