@@ -109,21 +109,29 @@ class Rotor(Device):
     async def _speeds(self):
         """Can the controller turn at different speeds? What was chosen before counts again. As long as nobody has chosen
         anything, it stays as it is set at the controller, because most of them do not tell."""
-        try:
-            got = await self._link.ask("dump_caps")
-        except RigError:
+        for wait in (0.5, 1, 2, 0):
+            try:
+                got = await self._link.ask("dump_caps")
+                break
+            except RigError:
+                await asyncio.sleep(wait)
+        else:
             return
         found = re.search(r"\bSPEED\((\d+)\.\.(\d+)/", got.get("Set level", ""))
         if not found or int(found[1]) >= int(found[2]):
             return
         low, high = int(found[1]), int(found[2])
+        # From here on it is shown: one lost command on the way must not take it away.
         self._put("speeds", [low, high])
         speed = self.config["rotor"].get("speed")
-        if speed is not None:
+        if speed is None:
+            return
+        for wait in (0.5, 1, 0):
             try:
                 await self._link.ask("set_level SPEED %d" % max(low, min(high, speed)))
+                break
             except RigError:
-                self._put("speeds", None)
+                await asyncio.sleep(wait)
 
     async def _poll(self):
         still, last, failures, by_hand = 0.0, None, 0, ByHand()

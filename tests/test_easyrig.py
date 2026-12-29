@@ -4434,6 +4434,27 @@ class DeviceTest(unittest.IsolatedAsyncioTestCase):
         await self.until(lambda: turner.state["status"] == "online")
         self.assertEqual((turner.state["speed"], fake.speed), (2, 2))
 
+    async def test_rotator_speed_is_shown_whenever_there_is_one(self):
+        class Link:
+            def __init__(self, lost, level="SPEED(1..4/1)"):
+                self.lost, self.level, self.told = list(lost), level, []
+
+            async def ask(self, command, timeout=0):
+                self.told.append(command)
+                if self.lost and command.startswith(self.lost[0]):
+                    self.lost.pop(0)
+                    raise rotor.RigError(-5)
+                return {"Set level": self.level}
+        self.config["rotor"]["speed"] = 3
+        for link, speeds, last in ((Link([]), [1, 4], "set_level SPEED 3"), (Link(["dump", "dump"]), [1, 4], "set_level SPEED 3"),
+                                   (Link(["set", "set", "set"]), [1, 4], "set_level SPEED 3"), (Link([], ""), None, "dump_caps")):
+            turner = rotor.Rotor(self.config, False, self.changed)
+            turner._reset("online")
+            turner._link = link
+            with mock.patch("asyncio.sleep", mock.AsyncMock()):
+                await turner._speeds()
+            self.assertEqual((turner.state["speeds"], link.told[-1]), (speeds, last))
+
     async def test_simulated_rotator_avoids_its_stop(self):
         sim = rotor.SimRotor(180)
         self.assertEqual(float((await sim.ask("get_pos"))["Azimuth"]), 315)
