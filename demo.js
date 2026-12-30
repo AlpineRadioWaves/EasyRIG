@@ -43,6 +43,7 @@
     rows = A.log.map((q) => ({ ...Object.fromEntries(A.columns.map((c) => [c, ""])), uploads: {}, ...q }));
     const shift = Math.floor((Date.now() - Date.parse(rows[0].time.replace(" ", "T") + "Z")) / 86400000) * 86400000; // the latest one was today or yesterday
     for (const q of rows) q.time = new Date(Date.parse(q.time.replace(" ", "T") + "Z") + shift).toISOString().slice(0, 19).replace("T", " ");
+    rows.forEach((q, i) => { q.uploads = i < 2 ? {} : i < 4 ? { lotw: ["ok", ""] } : i === 5 ? { lotw: ["ok", ""], wavelog: ["ok", ""], clublog: ["changed", ""] } : { lotw: ["ok", ""], wavelog: ["ok", ""], clublog: ["ok", ""] }; });
     const young = (list) => { const last = Math.max(...list.map((x) => x.time)); for (const x of list) x.time += now() - last - 20; };
     young(A.answers.spots.spots || A.answers.spots);
     if (A.answers.xota.spots.length) young(A.answers.xota.spots);
@@ -388,6 +389,23 @@
     return { at: now() - 240, place: true, today: day(0), bands: [["80m-40m", "fair", "good"], ["30m-20m", "good", "fair"], ["17m-15m", "good", "poor"], ["12m-10m", "fair", "poor"]], ssn: 84, flux: 134, a: 7, kp: 2, storm: "quiet", noise: "S0-S1",
       wind: 412, bz: -1.4, xray: "B8.1", euv: 142, protons: 0.3, electrons: 1240, fof2: 7.4, muf: 24.8, power: 14, oval: 63, trend };
   }
+  /** Invented, but it fits the time of the day. */
+  function localWeather() {
+    const hour = Math.floor(now() / 3600) * 3600, zone = 3600, warm = (t) => 7 + 4 * Math.sin((((t + zone) / 3600 % 24) - 9) / 24 * 2 * Math.PI) + 1.5 * Math.sin(t / 90000), light = (t) => { const h = (t + zone) / 3600 % 24; return h > 7 && h < 18 ? 1 : 0; };
+    const codes = [2, 3, 3, 61, 80, 3, 2, 1, 0, 0, 1, 2, 3, 45, 3, 2], code = (t) => codes[Math.floor(t / 3600) % codes.length], wind = (t) => 11 + 6 * Math.sin(t / 21000), wet = (t) => ([61, 80].includes(code(t)) ? 75 : 10);
+    const at = (t) => ({ time: t, temp: warm(t), rain: wet(t) > 50 ? 0.8 : 0, code: code(t), wind: wind(t), from: (220 + 50 * Math.sin(t / 40000) + 360) % 360, gusts: wind(t) * 1.9, day: light(t) });
+    const midnight = Math.floor((now() + zone) / 86400) * 86400 - zone, kinds = [2, 61, 80, 3, 71, 1, 0, 2, 95, 3];
+    return { place: [47.69, 16.29], asked: Math.floor(now()) - 200, offset: zone, now: { ...at(hour), feels: warm(hour) - 2.5, humidity: 74, clouds: 60, pressure: 1018 },
+      hours: Array.from({ length: 26 }, (_, i) => ({ ...at(hour + i * 3600), chance: wet(hour + i * 3600), dew: warm(hour) - 4, sight: 21000, uv: light(hour + i * 3600) * 1.4 })),
+      days: kinds.map((c, i) => ({ time: midnight + i * 86400, code: c, high: 11 + 3 * Math.sin(i * 1.3), low: 3 + 2.5 * Math.sin(i * 0.9), chance: [61, 80, 71, 95].includes(c) ? 60 + i * 4 : 5, rain: 1, uv: 2, gusts: 30 })), air: { aqi: 27, pm10: 16, pm25: 9, ozone: 52, no2: 12 } };
+  }
+  const middle = (grid) => { const s = grid.toUpperCase(); return /^[A-R]{2}\d\d/.test(s) ? [(s.charCodeAt(1) - 65) * 10 - 90 + Number(s[3]) + 0.5, (s.charCodeAt(0) - 65) * 20 - 180 + Number(s[2]) * 2 + 1] : null; };
+  const SERVICES = ["wavelog", "clublog", "lotw"];
+  /** Nothing goes anywhere: it only looks as if. */
+  function pretend(list) {
+    for (const q of list) if (!["ok", "wait"].includes(q.uploads.wavelog?.[0])) { q.uploads = { ...q.uploads, wavelog: ["wait", ""] }; setTimeout(() => { q.uploads = { ...q.uploads, wavelog: ["ok", ""] }; }, 2000); }
+    return {};
+  }
   const sun = (wave) => {
     const [a, b] = { 304: ["#ff8a3c", "#7a1d08"], 171: ["#ffd75e", "#6b4a07"], "094": ["#7dff9a", "#0d4a22"], hmi: ["#fff3d6", "#d9a441"] }[wave] || ["#e8b36a", "#5a3412"];
     const spots = [[210, 200, 26], [330, 290, 34], [270, 350, 18], [180, 300, 14], [350, 190, 20]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${wave === "hmi" ? "#5b3a10" : "#fff"}" opacity=".${wave === "hmi" ? 6 : 35}" filter="url(#f)"/>`).join("");
@@ -475,7 +493,10 @@
     if (path.startsWith("net/")) { const error = stepNet(path.slice(4), body); if (error) return { error }; const { seen: _, ...got } = showNet(); return got; }
     const id = Number((path.match(/^log\/(\d+)$/) || [])[1]);
     if (method === "GET") {
-      if (path === "log") return log(query);
+      if (path === "log") return { ...log(query), services: SERVICES };
+      if (path === "local") return localWeather();
+      if (path === "local/rain") return { time: Math.floor(now() / 600) * 600 - 600, zoom: 5, x: 16, y: 10 };
+      if (path === "worked/grids") { const calls = new Set(query.get("calls").split(",")); return Object.fromEntries(rows.filter((q) => calls.has(q.call) && q.locator && middle(q.locator)).map((q) => [q.call, middle(q.locator)])); }
       if (path === "awards") return { ...A.overview, awards: A.sums.map((a) => { const { rows: _, bands: __, ...sum } = award(a.id, query); return sum; }) };
       const m = path.match(/^awards\/([^/]+)(\/qsos)?$/);
       if (m) return award(m[1], query, !!m[2]);
@@ -497,6 +518,9 @@
       if (heard[path]) return { ...got, ...kept[path], text: heard[path] };
       return kept[path] && !Array.isArray(got) ? { ...got, ...kept[path] } : got;
     }
+    if (path === "log/send") return pretend(rows.filter((q) => body.ids.includes(q.id)));
+    const one = path.match(/^log\/(\d+)\/send$/);
+    if (one) return body.service === "wavelog" ? pretend(rows.filter((q) => q.id === Number(one[1]))) : { error: "demo" };
     if (path === "log" && method === "POST") {
       if (!/^[A-Z0-9/]{3,20}$/.test(body.call || "") || !/\d/.test(body.call)) return { error: "call" };
       enter(body);
