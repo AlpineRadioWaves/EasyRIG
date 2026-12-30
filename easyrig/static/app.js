@@ -1963,7 +1963,7 @@ function logPanels() {
   const fill = (log, base, search) => {
     none.hidden = log.rows.length > 0;
     rows.replaceChildren(...log.rows.map((q) => h("tr", null, h("td", null, q.time.slice(0, 16)), h("th", { scope: "row" }, q.call), h("td", null, q.name), h("td", null, q.band),
-      h("td", null, q.submode || q.mode), h("td", null, q.rst_sent), h("td", null, q.rst_rcvd), h("td", null, REFS.concat("ref").map((k) => q[k]).filter(Boolean).join(", ")), h("td", null, q.comment), h("td", null, uploadState(q)), h("td", null, tools(q, history)))));
+      h("td", null, q.submode || q.mode), h("td", null, q.rst_sent), h("td", null, q.rst_rcvd), h("td", null, REFS.concat("ref").map((k) => q[k]).filter(Boolean).join(", ")), h("td", null, q.comment), h("td", null, h("div.row.sends", null, uploads(q, log.services, history), tools(q, history))))));
     stop.textContent = stoppedText(log.stopped);
     stop.hidden = !stop.textContent;
     clearTimeout(again);
@@ -2045,7 +2045,7 @@ function logPanels() {
   describe();
   history();
   const past = h("div.stack.close", null, stop, none, h("div.scroll", null, h("table.short", null, h("thead", null, h("tr", null,
-    [t("time"), t("callsign"), t("name"), t("band"), "Mode", t("sent"), t("rcvd"), t("refs"), t("comment"), t("upCol"), ""].map((x) => h("th", { scope: "col" }, x)))), rows))), flip = h("button.b.small", { type: "button", onclick: () => { store.set("lastq", past.hidden ? "" : "1"); shut(); } });
+    [t("time"), t("callsign"), t("name"), t("band"), "Mode", t("sent"), t("rcvd"), t("refs"), t("comment"), ""].map((x) => h("th", { scope: "col" }, x)))), rows))), flip = h("button.b.small", { type: "button", onclick: () => { store.set("lastq", past.hidden ? "" : "1"); shut(); } });
   const recent = h("section.panel.tight", null, h("div.row.apart", null, title, flip), past);
   const shut = () => { past.hidden = store.get("lastq") === "1"; recent.classList.toggle("grow", !past.hidden); flip.textContent = `${t(past.hidden ? "unfold" : "fold")} ${past.hidden ? "▾" : "▴"}`; flip.setAttribute("aria-expanded", String(!past.hidden)); };
   shut();
@@ -2825,15 +2825,9 @@ function logPage() {
     return { row: h("div.row.apart.pager", null, h("div.row", null, back, where, on), h("label.row", null, many, t("lgPer"))), paint };
   });
   let turn = 0;
-  let again = 0, services = {};
+  let again = 0;
   const common = logNow().id === "club"; // the logbook of the club station, everybody deletes only his own QSOs there
   const stop = h("p.error", { role: "alert", hidden: true });
-  // By hand: an older QSO, one that was refused, or one from the simulation.
-  const sendTo = (q) => ["wavelog", "clublog", "lotw"].filter((key) => services[key]?.ready && !["ok", "wait"].includes((q.uploads[key] || [])[0]) && !(me.sim && key !== "wavelog")).map((key) =>
-    h("button.b.small", { type: "button", onclick: async () => {
-      try { await api("POST", inLog(`log/${q.id}/send`), { service: key }); note.textContent = ""; } catch (err) { note.textContent = fail(err.message); }
-      load();
-    } }, `${t("upSend")} ${{ wavelog: "Wavelog", clublog: "Club Log", lotw: "LoTW" }[key]}`));
   const load = async () => {
     const mine = ++turn;
     const data = await api("GET", `log?${query()}&log=${logNow().id}&limit=${size()}&skip=${logSkip}`);
@@ -2848,21 +2842,20 @@ function logPage() {
     info.textContent = data.total ? `${data.total.toLocaleString(lang)} ${t("count")}` : t("empty");
     body.replaceChildren(...data.rows.map((q) => h("tr", null, h("td", null, q.time.slice(0, 16)), h("th", { scope: "row" }, q.call), h("td", null, q.name),
       h("td", null, q.freq ? (q.freq / 1000).toFixed(1) : q.band), h("td", null, q.submode || q.mode), h("td", null, q.rst_sent), h("td", null, q.rst_rcvd), h("td", null, q.country), common && h("td", null, q.operator || q.owner), h("td", null, q.locator), h("td", null, REFS.concat("ref").map((k) => q[k]).filter(Boolean).join(", ")),
-      h("td", null, uploadState(q)),
-      h("td", null, h("div.row", null, sendTo(q), tools(q, load))))));
+      h("td", null, h("div.row.sends", null, uploads(q, data.services, load, (words) => { note.textContent = words; }), tools(q, load))))));
   };
   let timer = 0;
   const later = (key) => (e) => { filter[key] = e.target.value; logSkip = 0; clearTimeout(timer); timer = setTimeout(load, 250); };
   const bands = BANDS.map(([name]) => name);
   const all = [["", t("all")]];
-  api("GET", "settings").then((x) => { services = common ? x.club_services || {} : x.services; }).catch(() => {}).then(load);
+  load();
   return [h("main", null, rigPanel(),
     h("div.row.apart", null, h("div.row", null, h("h1", null, t("logbook")), logPicker()), h("button.b", { type: "button", onclick: () => logFiles(async () => { if (body.isConnected) await load(); }) }, t("lgFiles"))),
     h("section.panel", null, h("div.fields", null, field(t("search"), h("input.i", { type: "search", value: filter.call, oninput: later("call") })),
       field(t("band"), h("select.i", { onchange: later("band") }, options([...all, ...bands.map((b) => [b, b])], filter.band))),
       field("Mode", h("select.i", { onchange: later("mode") }, options([...all, ...["SSB", "CW", "FT8", "FT4", "FT2", "RTTY", "AM", "FM"].map((m) => [m, m])], filter.mode))),
       field(t("from"), h("input.i", { type: "date", value: filter.start, onchange: later("start") })), field(t("to"), h("input.i", { type: "date", value: filter.end, onchange: later("end") }))), info, stop, note),
-    h("section.panel.grow.stack", null, pagers[0].row, h("div.scroll", null, h("table", null, h("thead", null, h("tr", null, [t("time"), t("callsign"), t("name"), "kHz", "Mode", t("sent"), t("rcvd"), t("ctry"), ...(common ? [t("sMe")] : []), "Locator", t("refs"), t("upCol"), ""].map((x) => h("th", { scope: "col" }, x)))), body)), pagers[1].row)),
+    h("section.panel.grow.stack", null, pagers[0].row, h("div.scroll", null, h("table", null, h("thead", null, h("tr", null, [t("time"), t("callsign"), t("name"), "kHz", "Mode", t("sent"), t("rcvd"), t("ctry"), ...(common ? [t("sMe")] : []), "Locator", t("refs"), ""].map((x) => h("th", { scope: "col" }, x)))), body)), pagers[1].row)),
   side()];
 }
 
@@ -2897,7 +2890,7 @@ function settingsPage() {
       ["snd", t("tSnd"), () => [me.sim ? t("sim") : (s.sounds.find((d) => d.id === s.audio.device) || {}).name || t("st_unset"), sdr.enabled && (sdr.source === "dx" ? "DX-Cluster" : sdr.name)].filter(Boolean).join(", "), h("div.stack", null, soundCard(s), sdrCard(s))],
       ["cam", "Webcam", () => webcam.cams.map((c) => c.name).join(", ") || t("none"), webcamCard({ h, t, api, fail, options, field, card, club: me.club })],
       ["tx", t("tTx"), () => (tx.enabled ? `SWR ${tx.swr.toLocaleString(lang, { minimumFractionDigits: 1 })}, ${tx.seconds ? (tx.seconds / 60).toLocaleString(lang, { maximumFractionDigits: 1 }) : "∞"} min` : t("txIsOff")), h("div.stack", null, txCard(s), keyerCard(s))],
-      ["third", "Third Party Integration", accounts, h("div.stack", null, thirdPartyCard(s, "own"), lotwCard(kit, s, "own"), s.club_services && s.club.call && [thirdPartyCard(s, "club"), lotwCard(kit, s, "club")])],
+      ["third", "Third Party Integration", accounts, thirdPages(kit, s)],
       ["wl", "Winlink", () => s.winlink.call || t("st_unset"), winlinkCard(kit, s)],
       ["modems", "Modems", () => [s.modems.telnet.enabled && "Telnet", s.modems.pactor.enabled && "PACTOR", s.modems.varahf.enabled && "VARA HF", s.modems.varafm.enabled && "VARA FM", s.modems.packet.enabled && "Packet"].filter(Boolean).join(", ") || t("none"), h("div.stack", null, modemCards(kit, s), formsCard(kit))],
       ["dx", "DX-Cluster", () => (s.cluster.enabled ? s.cluster.host : cluster.enabled ? t("sim") : t("none")), clusterCard(s)],
@@ -3449,6 +3442,25 @@ function sdrCard(s) {
   return box;
 }
 
+/** The own accounts and those of the common logbook, one of them at a time. */
+function thirdPages(kit, s) {
+  const own = h("div.stack", null, thirdPartyCard(s, "own"), lotwCard(kit, s, "own"));
+  if (!s.club_services || !s.club.call) return own;
+  const club = h("div.stack", null, h("p.quiet", null, t("tpClub")), thirdPartyCard(s, "club"), lotwCard(kit, s, "club"));
+  const show = (common) => { own.hidden = common; club.hidden = !common; press(one, !common); press(two, common); };
+  const one = h("button.b.small", { type: "button", onclick: () => show(false) }, `${t("lOwn")} (${s.station.call || me.user})`);
+  const two = h("button.b.small", { type: "button", onclick: () => show(true) }, `${t("lClub1")} (${s.club.call})`);
+  const swap = h("div.row.netswap", { role: "group", "aria-label": t("logbook") }, one, two);
+  // Of no use while everybody has only an own logbook, unless something is entered there.
+  live.push(() => {
+    const c = s.club_services;
+    swap.hidden = !(s.club.users.some((u) => u.log !== "own") || c.qrz.stored || c.hamqth.stored || c.wavelog.ready || c.clublog.ready || c.lotw.stored || c.lotw.ready);
+    if (swap.hidden) show(false);
+  });
+  show(false);
+  return h("div.stack", null, swap, own, club);
+}
+
 const SERVICES = { qrz: "QRZ.com", hamqth: "HamQTH", wavelog: "Wavelog / Cloudlog", clublog: "Club Log", lotw: "LoTW" };
 /** Named as in Wavelog, in every language. */
 function thirdPartyCard(s, kind) { // own, club: the common logbook, ask: only QRZ.com and HamQTH
@@ -3461,15 +3473,16 @@ function thirdPartyCard(s, kind) { // own, club: the common logbook, ask: only Q
   const now = s[part];
   const callbook = Object.fromEntries(["qrz", "hamqth"].map((key) => [key, { user: text(now[key].user, { maxlength: 60 }), password: secret() }]));
   const wavelog = { url: text(now.wavelog.url, { placeholder: "https://log.example.org", inputmode: "url" }), key: secret(), station: h("select.i"), auto: tick(now.wavelog.auto) };
-  const clublog = { email: text(now.clublog.email, { type: "text", inputmode: "email" }), password: secret(), call: text(now.clublog.call || call, { maxlength: 20, autocapitalize: "characters" }), key: secret(), auto: tick(now.clublog.auto) };
+  const clublog = { call: text(now.clublog.call || call, { maxlength: 20, autocapitalize: "characters" }), token: secret(), auto: tick(now.clublog.auto) };
+  const old = h("p.warn", { hidden: true }, t("s_clnew"));
   const location = field(t("tpLoc"), wavelog.station);
   const show = () => {
     const kept = (input, stored) => { input.value = ""; input.placeholder = stored ? t("tpKept") : ""; };
     for (const key of ["qrz", "hamqth"]) kept(callbook[key].password, s[part][key].stored);
     const w = s[part].wavelog, c = s[part].clublog;
     kept(wavelog.key, w.stored);
-    kept(clublog.password, c.stored);
-    kept(clublog.key, c.key_stored);
+    kept(clublog.token, c.stored);
+    old.hidden = !c.old;
     wavelog.url.value = w.url || wavelog.url.value;
     wavelog.station.replaceChildren(...options(w.stations.map((x) => [x.id, [x.name, x.call].filter(Boolean).join(", ")]), w.station));
     location.hidden = !w.stations.length;
@@ -3490,14 +3503,32 @@ function thirdPartyCard(s, kind) { // own, club: the common logbook, ask: only Q
     update();
   }, h("p", null, t("tpN")), account("qrz"), account("hamqth"),
   kind !== "ask" && [h("h2", null, SERVICES.wavelog), h("div.fields", null, field(t("tpUrl"), wavelog.url), field(t("tpKey"), wavelog.key), location), send(wavelog.auto), h("p", null, t("tpWl")), results.wavelog,
-  h("h2", null, SERVICES.clublog), h("div.fields", null, field(t("tpMail"), clublog.email), field(t("tpApp"), clublog.password), field(t("callsign"), clublog.call), field(t("tpKey"), clublog.key)), send(clublog.auto), h("p", null, t("tpCl")), results.clublog],
+  h("h2", null, SERVICES.clublog), h("div.fields", null, field(t("callsign"), clublog.call), field("API-Token", clublog.token)), old, send(clublog.auto), h("p", null, t("tpCl")), results.clublog],
   me.sim && kind !== "ask" && h("p", null, t("tpSim")), h("p", null, `${t("tpStore")} ${t("tpDel")}`));
 }
 
-/** Where a QSO has been sent, for the tables. */
-function uploadState(q) {
-  return Object.entries(q.uploads).map(([service, [state, detail]]) =>
-    h("div" + (["rejected", "changed"].includes(state) ? ".error" : state === "ok" ? ".good" : ".quiet"), null, `${{ wavelog: "Wavelog", clublog: "Club Log", lotw: "LoTW" }[service] || service}: ${t("u_" + state)}${detail ? " (" + detail + ")" : ""}`));
+/** Where a QSO has been sent: a tick, or a button to send it by hand. */
+const SENDS = { lotw: "LoTW", wavelog: "Wavelog", clublog: "Clublog" };
+const SIGNS = {
+  up: [["M7 18.500a4.500 4.500 0 0 1-.6-8.960A6 6 0 0 1 18 8.600a5 5 0 0 1-.5 9.900"], ["M12 21v-8.500M8.500 15.500L12 12l3.500 3.500"]],
+  ok: [["M12 1.500a10.500 10.500 0 1 0 0 21a10.500 10.500 0 1 0 0-21z", "disc"], ["M7 12.500l3.500 3.500L17 9", "tick"]],
+  wait: [["M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z"], ["M12 7.500V12l3 2"]],
+  bad: [["M12 3.500L2.500 20h19z"], ["M12 10v4.500M12 17.300v.01"]],
+};
+function uploads(q, ready, after, tell) {
+  return Object.entries(SENDS).filter(([key]) => q.uploads[key] || (ready || []).includes(key)).map(([key, name]) => {
+    const [state, detail] = q.uploads[key] || [], kind = !state ? "up" : state === "ok" || state === "wait" ? state : "bad";
+    const may = !["ok", "wait"].includes(kind) && (ready || []).includes(key) && !(me.sim && key !== "wavelog");
+    const says = state ? `${name}: ${t("u_" + state)}${detail ? ` (${detail})` : ""}` : `${t("upSend")} ${name}`;
+    return h("button.b.small.send." + kind, { type: "button", title: says, "aria-label": `${says}, ${q.call}`, "aria-disabled": may ? null : "true", onclick: async () => {
+      if (!may) return;
+      if (kind === "bad" && !confirm(`${q.call}, ${says}\n\n${t("upSend")} ${name}?`)) return;
+      let words = "";
+      try { await api("POST", inLog(`log/${q.id}/send`), { service: key }); } catch (err) { words = fail(err.message); }
+      if (tell) tell(words); else if (words) alert(words);
+      after();
+    } }, name, g("svg", { viewBox: "0 0 24 24", width: 16, height: 16, fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, ...SIGNS[kind].map(([d, part]) => g("path", { d, class: part || "" }))));
+  });
 }
 const stoppedText = (stopped) => Object.entries(stopped).map(([service, detail]) => `${SERVICES[service]}: ${t("upStop")} (${detail})`).join(" ");
 

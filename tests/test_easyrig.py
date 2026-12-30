@@ -1626,7 +1626,7 @@ class RestoreTest(Folder):
         main["band_memory"] = {"20 m": {"freq": 14_200_000, "mode": "USB"}}
         main["services"]["qrz"].update(user="OE1ABC", password="qrzpass")
         main["services"]["wavelog"].update(url="https://log.example.org", key="wl123", station="2", stations=[{"id": "2", "name": "Home", "call": "OE1ABC", "active": True}])
-        main["services"]["clublog"].update(email="a@example.org", password="clubpass", call="OE1ABC", key="k1")
+        main["services"]["clublog"].update(call="OE1ABC", token="cl_clubpass")
         main["winlink"].update(call="OE1ABC", password="wlpass", folders=[{"id": "f0a1b2c3d", "name": "Notfunk"}], contacts=[{"name": "Eva", "address": "OE2EVA"}],
                                stations={"varahf": {"call": "OE3XYZ", "khz": 3580.0, "width": 2300}}, number=12, name="Privat",
                                saved=[{"id": "s0a1b2c3d", "modem": "pactor", "name": "Nacht", "grid": "JN78sb", "station": {"call": "OE3XEC", "khz": 3608.5}}],
@@ -1690,7 +1690,7 @@ class RestoreTest(Folder):
         self.assertEqual(report["missing"], [])
         restore.apply(found, old, stored)
         self.assertEqual((old["services"]["qrz"]["password"], old["services"]["wavelog"]["key"], old["cluster"]["password"]), ("", "", ""))
-        self.assertEqual((old["services"]["clublog"]["password"], old["services"]["clublog"]["key"], old["mail"]["password"], old["winlink"]["password"]), ("clubpass", "k1", "mailpass", "wlpass"))
+        self.assertEqual((old["services"]["clublog"]["token"], old["mail"]["password"], old["winlink"]["password"]), ("cl_clubpass", "mailpass", "wlpass"))
         self.assertTrue(auth.check_password("user Max", club.find_user(old, "Max")))
         self.assertTrue(auth.check_password("admin of old", old["auth"]))
         self.assertIn("token", old["remembered"])
@@ -3876,6 +3876,7 @@ class FakeLogs:
 
     def __init__(self):
         self.wavelog, self.clublog, self.clubcode, self.down, self.rights = [], [], (200, "QSO OK"), False, "rw"
+        self.agents, self.sent, self.apicode = [], [], None
 
     async def auth(self, request):
         if request.match_info["key"] != "wl-good":
@@ -3903,6 +3904,31 @@ class FakeLogs:
         q = await request.post()
         self.clublog.append(dict(q))
         return web.Response(status=self.clubcode[0], text=self.clubcode[1])
+
+    def let_in(self, request):
+        """Club Log wants the callsign of the user in the name of the program, and the token of the account."""
+        self.agents.append(request.headers["User-Agent"])
+        if self.apicode:
+            return web.Response(status=self.apicode[0], text=self.apicode[1], headers=self.apicode[2])
+        if not self.agents[-1].endswith(" (OE1ABC)"):
+            return web.Response(status=403, text="<html><title>403 Forbidden</title><h1>403 Forbidden</h1><hr>nginx</html>")
+        if request.headers.get("Authorization") != "Bearer cl_good":
+            return web.json_response({"status": "error", "message": "Unknown token"}, status=401)
+
+    async def api_usage(self, request):
+        return self.let_in(request) or web.json_response({"day": {}})
+
+    async def api_qso(self, request):
+        no = self.let_in(request)
+        q = await request.json()
+        self.sent.append(q)
+        if no:
+            return no
+        if "BAD" in q["adif"]:
+            return web.json_response({"status": "rejected", "message": "Invalid band"}, status=422)
+        if "DUP" in q["adif"]:
+            return web.json_response({"status": "duplicate", "qsoid": 5}, status=200)
+        return web.json_response({"status": "added", "qsoid": 7, "test_mode": False}, status=201)
 
 
 class FakeLotw:
@@ -4071,12 +4097,14 @@ class UploadTest(unittest.IsolatedAsyncioTestCase):
         app.router.add_get("/index.php/api/station_info/{key}", self.fake.stations)
         app.router.add_post("/index.php/api/qso", self.fake.qso)
         app.router.add_post("/club", self.fake.club)
+        app.router.add_get("/api/v1/me/usage", self.fake.api_usage)
+        app.router.add_post("/api/v1/qso", self.fake.api_qso)
         self.runner = web.AppRunner(app)
         await self.runner.setup()
         port = device.free_port()
         await web.TCPSite(self.runner, "127.0.0.1", port).start()
         self.url = "http://127.0.0.1:%d" % port
-        for name, value in (("CLUBLOG", self.url + "/club"), ("PACE", {"wavelog": 0, "clublog": 0}), ("RETRY", (0.2,))):
+        for name, value in (("CLUBLOG", self.url + "/club"), ("CLUBAPI", self.url + "/api/v1"), ("PACE", {"wavelog": 0, "clublog": 0}), ("RETRY", (0.2,))):
             patch = mock.patch.object(upload, name, value)
             patch.start()
             self.addCleanup(patch.stop)
@@ -4095,7 +4123,7 @@ class UploadTest(unittest.IsolatedAsyncioTestCase):
 
     def both(self, **club):
         return {"wavelog": {"url": self.url + "/index.php/", "key": "wl-good"},
-                "clublog": {"email": "a@example.org", "password": "app", "call": "oe1abc", "key": "k", **club}}
+                "clublog": {"call": "oe1abc", "token": "cl_good", **club}}
 
     def qso(self, call="DL1ABC", **more):
         new = self.log.add({"call": call, "freq": 14205000, "mode": "USB", "name": "Jörg", "qth": "Köln", **more})
@@ -4113,13 +4141,14 @@ class UploadTest(unittest.IsolatedAsyncioTestCase):
         self.fail(self.states())
 
     async def test_both(self):
-        self.assertEqual(await self.up.save(self.both()), {"wavelog": "ok", "clublog": "stored"})
+        self.assertEqual(await self.up.save(self.both()), {"wavelog": "ok", "clublog": "ok"})
         self.assertEqual(self.config["services"]["wavelog"]["station"], "7")  # own callsign, active
         self.qso()
         await self.until(lambda: self.states()["DL1ABC"] == {"wavelog": "ok", "clublog": "ok"})
         self.assertIn("<NAME:4>Jörg", self.fake.wavelog[0][1])  # characters
-        self.assertIn("<NAME:5>Jörg", self.fake.clublog[0]["adif"])  # bytes
-        self.assertEqual(self.fake.clublog[0]["callsign"], "OE1ABC")
+        self.assertIn("<NAME:5>Jörg", self.fake.sent[0]["adif"])  # bytes
+        self.assertEqual((self.fake.sent[0]["call"], self.fake.clublog), ("OE1ABC", []))
+        self.assertEqual(self.up.usable(), ["wavelog", "clublog"])
 
     async def test_answers(self):
         await self.up.save({"wavelog": self.both()["wavelog"]})
@@ -4138,18 +4167,52 @@ class UploadTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_clublog_stops_after_refusal(self):
         await self.up.save({"clublog": self.both()["clublog"]})
-        self.fake.clubcode = (403, "Invalid login")
+        self.fake.apicode = (403, "<html><h1>403 Forbidden</h1>nginx</html>", {})
         self.qso()
         self.qso("DL2ABC")
         await self.until(lambda: self.up.stopped())
         await asyncio.sleep(0.5)
-        self.assertEqual(len(self.fake.clublog), 1)  # or Club Log blocks the address
-        self.assertEqual(self.up.stopped(), {"clublog": "Invalid login"})
-        self.assertEqual(Config(self.dir)["services"]["clublog"]["stopped"], "Invalid login")  # also after a restart
-        self.assertEqual(await self.up.save({"clublog": {**self.both()["clublog"], "password": ""}}), {"clublog": "stopped"})
-        self.fake.clubcode = (200, "QSO OK")
-        await self.up.save({"clublog": self.both(password="right")["clublog"]})
+        self.assertEqual(len(self.fake.sent), 1)  # or Club Log blocks the address
+        self.assertIn("403", self.up.stopped()["clublog"])
+        self.assertTrue(Config(self.dir)["services"]["clublog"]["stopped"])  # also after a restart
+        self.assertEqual(await self.up.save({"clublog": {"call": "OE1ABC", "token": ""}}), {"clublog": "clblock"})
+        self.assertTrue(self.up.stopped())
+        self.fake.apicode = None
+        self.assertEqual(await self.up.save({"clublog": {"call": "OE1ABC", "token": ""}}), {"clublog": "ok"})
         await self.until(lambda: self.states() == {"DL1ABC": {"clublog": "ok"}, "DL2ABC": {"clublog": "ok"}})
+
+    async def test_clublog_answers(self):
+        self.assertEqual(await self.up.save({"clublog": self.both(token="cl_wrong")["clublog"]}), {"clublog": "cltoken"})
+        self.assertTrue(self.up.stopped())
+        self.assertEqual(await self.up.save({"clublog": self.both()["clublog"]}), {"clublog": "ok"})
+        self.assertEqual(self.fake.agents[-1], "EasyRIG/%s (OE1ABC)" % upload.__version__)
+        self.assertNotIn("cl_good", str(self.up.info()))
+        self.qso("OE9DUP")
+        self.qso("OE9BAD")
+        await self.until(lambda: self.states() == {"OE9DUP": {"clublog": "ok"}, "OE9BAD": {"clublog": "rejected"}})
+
+    async def test_clublog_waits_as_long_as_told(self):
+        await self.up.save({"clublog": self.both()["clublog"]})
+        self.fake.apicode = (429, "{}", {"Retry-After": "2"})
+        self.qso()
+        await self.until(lambda: self.fake.sent)
+        await asyncio.sleep(1)
+        self.fake.apicode = None
+        self.assertEqual((len(self.fake.sent), self.states()["DL1ABC"], self.up.stopped()), (1, {"clublog": "wait"}, {}))
+        await self.until(lambda: self.states()["DL1ABC"] == {"clublog": "ok"})
+
+    async def test_clublog_from_before(self):
+        """Whoever still has password and key: used as long as Club Log takes them, and the page asks for a token."""
+        old = self.config["services"]["clublog"]
+        self.config["services"]["clublog"] = {**old, "email": "a@example.org", "password": "app", "call": "OE1ABC", "key": "k"}
+        self.assertTrue(self.up.info()["clublog"]["old"])
+        self.qso()
+        await self.until(lambda: self.states()["DL1ABC"] == {"clublog": "ok"})
+        self.assertEqual((self.fake.clublog[0]["callsign"], self.fake.sent), ("OE1ABC", []))
+        self.assertEqual(await self.up.save({"clublog": {"call": "OE1ABC", "token": ""}}), {"clublog": "clnew"})
+        self.assertEqual(await self.up.save({"clublog": self.both()["clublog"]}), {"clublog": "ok"})
+        now = self.config["services"]["clublog"]
+        self.assertEqual((now["email"], now["password"], now["key"], self.up.info()["clublog"]["old"]), ("", "", "", False))
 
     async def test_checks(self):
         async def word(**conf):
@@ -4165,7 +4228,7 @@ class UploadTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.config["services"]["wavelog"]["station"], "3")
         self.assertEqual(await word(key=""), "ok")  # kept
         self.assertEqual(await word(url=self.url.replace("127.0.0.1", "localhost"), key=""), "key")  # but not for another server
-        self.assertEqual((await self.up.save({"clublog": {"email": "OE1ABC", "password": "x", "call": "OE1ABC", "key": "k"}}))["clublog"], "email")
+        self.assertEqual((await self.up.save({"clublog": {"call": "OE1ABC", "token": "k"}}))["clublog"], "cltoken")
         text = str(self.up.info())
         self.assertNotIn("wl-good", text)
 
@@ -4175,7 +4238,7 @@ class UploadTest(unittest.IsolatedAsyncioTestCase):
         await self.up.save(self.both())
         new = self.qso()
         await asyncio.sleep(0.3)
-        self.assertEqual((self.states()["DL1ABC"], self.fake.wavelog, self.fake.clublog), ({}, [], []))
+        self.assertEqual((self.states()["DL1ABC"], self.fake.wavelog, self.fake.agents), ({}, [], []))
         with self.assertRaises(upload.UploadError):
             self.up.send(new, "clublog")
         self.up.send(new, "wavelog")

@@ -8,126 +8,180 @@
         "E-Mail-Versand: Lehnt GMX oder Gmail die Anmeldung ab, sagt EasyRIG jetzt, was im Konto eingeschaltet werden muss; App-Passwörter mit Leerzeichen und Passwörter mit Umlauten funktionieren",
         "Einstellungen: Der Reiter „Meine Station“ heißt jetzt „Mein Account“",
         "Benutzer: neues Feld „Name“, eigene Panels für „Neuer Benutzer“ und „Angelegte Benutzer“",
-        "Logbuch: ADIF per E-Mail senden, an die eigene oder eine beliebige Adresse"
+        "Logbuch: ADIF per E-Mail senden, an die eigene oder eine beliebige Adresse",
+        "Club Log: Anmeldung mit persönlichem API-Token, API-Schlüssel und Application Password sind nicht mehr nötig; behebt „403 Forbidden“",
+        "Third Party Integration: Zugänge für eigenes Logbuch und Klubstation nicht mehr untereinander, sondern zum Umschalten",
+        "Logbuch: für LoTW, Wavelog und Club Log je ein Knopf, grüner Haken = übertragen, Wolke = noch senden; die Spalte „Übertragen“ entfällt"
       ],
       "en": [
         "Net: a station is checked out with a sign for leaving (door with arrow) instead of the red X",
         "Sending email: if GMX or Gmail refuses the login, EasyRIG now says what has to be switched on in the account; app passwords with spaces and passwords with accented letters work",
         "Settings: the tab “My station” is now called “My account”",
         "Users: new field “Name”, separate panels for “New user” and “Existing users”",
-        "Logbook: send ADIF by email, to your own or any other address"
+        "Logbook: send ADIF by email, to your own or any other address",
+        "Club Log: sign in with a personal API token, API key and application password are no longer needed; fixes “403 Forbidden”",
+        "Third Party Integration: accounts for the own logbook and the club station can be switched instead of being listed twice",
+        "Logbook: one button each for LoTW, Wavelog and Club Log, green tick = sent, cloud = still to send; the column for it is gone"
       ],
       "fr": [
         "Net : une station se désinscrit avec un symbole de sortie (porte et flèche) au lieu de la croix rouge",
         "Envoi d’e-mails : si GMX ou Gmail refuse la connexion, EasyRIG indique ce qu’il faut activer dans le compte ; les mots de passe d’application avec espaces et ceux avec accents fonctionnent",
         "Réglages : l’onglet « Ma station » s’appelle maintenant « Mon compte »",
         "Utilisateurs : nouveau champ « Nom », panneaux séparés « Nouvel utilisateur » et « Utilisateurs existants »",
-        "Carnet : envoyer l’ADIF par e-mail, à sa propre adresse ou à une autre"
+        "Carnet : envoyer l’ADIF par e-mail, à sa propre adresse ou à une autre",
+        "Club Log : accès avec un jeton API personnel, clé API et mot de passe d’application ne sont plus nécessaires ; corrige « 403 Forbidden »",
+        "Third Party Integration : accès du journal personnel et de la station de club à commuter, plus en double",
+        "Journal : un bouton par service LoTW, Wavelog et Club Log, coche verte = envoyé, nuage = à envoyer ; la colonne correspondante disparaît"
       ],
       "es": [
         "Rueda: una estación se da de baja con un símbolo de salida (puerta con flecha) en lugar de la X roja",
         "Envío de correo: si GMX o Gmail rechaza el acceso, EasyRIG dice qué hay que activar en la cuenta; funcionan las contraseñas de aplicación con espacios y las que llevan acentos",
         "Ajustes: la pestaña «Mi estación» se llama ahora «Mi cuenta»",
         "Usuarios: nuevo campo «Nombre», paneles separados «Nuevo usuario» y «Usuarios existentes»",
-        "Log: enviar ADIF por correo, a la dirección propia o a otra"
+        "Log: enviar ADIF por correo, a la dirección propia o a otra",
+        "Club Log: acceso con token API personal, ya sin clave API ni contraseña de aplicación; corrige «403 Forbidden»",
+        "Third Party Integration: los accesos del libro propio y de la estación de club se conmutan, ya no aparecen dobles",
+        "Libro: un botón para LoTW, Wavelog y Club Log, marca verde = enviado, nube = por enviar; desaparece la columna"
       ],
       "pt": [
         "Rede: a saída de uma estação tem agora um símbolo de sair (porta com seta) em vez do X vermelho",
         "Envio de e-mail: se o GMX ou o Gmail recusar o acesso, o EasyRIG diz o que ativar na conta; funcionam palavras-passe de aplicação com espaços e com acentos",
         "Definições: o separador «A minha estação» chama-se agora «A minha conta»",
         "Utilizadores: novo campo «Nome», painéis separados «Novo utilizador» e «Utilizadores existentes»",
-        "Log: enviar ADIF por e-mail, para o próprio endereço ou outro"
+        "Log: enviar ADIF por e-mail, para o próprio endereço ou outro",
+        "Club Log: acesso com token API pessoal, sem chave API nem palavra-passe de aplicação; corrige «403 Forbidden»",
+        "Third Party Integration: acessos do livro próprio e da estação de clube comutáveis, já não em duplicado",
+        "Livro: um botão para LoTW, Wavelog e Club Log, visto verde = enviado, nuvem = por enviar; a coluna desaparece"
       ],
       "it": [
         "Net: una stazione si toglie con un simbolo di uscita (porta con freccia) invece della X rossa",
         "Invio e-mail: se GMX o Gmail rifiuta l’accesso, EasyRIG dice cosa attivare nell’account; funzionano le password per le app con spazi e quelle con lettere accentate",
         "Impostazioni: la scheda «La mia stazione» ora si chiama «Il mio account»",
         "Utenti: nuovo campo «Nome», pannelli separati «Nuovo utente» e «Utenti esistenti»",
-        "Log: inviare l’ADIF per e-mail, al proprio indirizzo o a un altro"
+        "Log: inviare l’ADIF per e-mail, al proprio indirizzo o a un altro",
+        "Club Log: accesso con token API personale, senza più chiave API e password per le app; corregge «403 Forbidden»",
+        "Third Party Integration: accessi del registro personale e della stazione di club commutabili, non più doppi",
+        "Registro: un pulsante ciascuno per LoTW, Wavelog e Club Log, spunta verde = inviato, nuvola = da inviare; la colonna sparisce"
       ],
       "nl": [
         "Net: een station afmelden gaat nu met een teken voor verlaten (deur met pijl) in plaats van de rode X",
         "E-mail verzenden: weigert GMX of Gmail de aanmelding, dan zegt EasyRIG wat in het account aan moet; app-wachtwoorden met spaties en wachtwoorden met accenten werken",
         "Instellingen: het tabblad ‘Mijn station’ heet nu ‘Mijn account’",
         "Gebruikers: nieuw veld ‘Naam’, aparte panelen ‘Nieuwe gebruiker’ en ‘Bestaande gebruikers’",
-        "Logboek: ADIF per e-mail verzenden, naar het eigen of een ander adres"
+        "Logboek: ADIF per e-mail verzenden, naar het eigen of een ander adres",
+        "Club Log: aanmelden met een persoonlijk API-token, zonder API-sleutel en app-wachtwoord; verhelpt ‘403 Forbidden’",
+        "Third Party Integration: toegangen voor eigen logboek en clubstation omschakelbaar, niet meer dubbel",
+        "Logboek: één knop voor LoTW, Wavelog en Club Log, groen vinkje = verzonden, wolk = nog te verzenden; de kolom vervalt"
       ],
       "da": [
         "Net: en station meldes ud med et symbol for at forlade (dør med pil) i stedet for det røde X",
         "E-mail: afviser GMX eller Gmail login, siger EasyRIG nu, hvad der skal slås til i kontoen; app-adgangskoder med mellemrum og adgangskoder med særlige bogstaver virker",
         "Indstillinger: fanen »Min station« hedder nu »Min konto«",
         "Brugere: nyt felt »Navn«, egne paneler »Ny bruger« og »Oprettede brugere«",
-        "Logbog: send ADIF som e-mail til egen eller en anden adresse"
+        "Logbog: send ADIF som e-mail til egen eller en anden adresse",
+        "Club Log: login med personligt API-token, uden API-nøgle og app-adgangskode; retter »403 Forbidden«",
+        "Third Party Integration: skift mellem adgange for egen logbog og klubstation, ikke længere dobbelt",
+        "Logbog: en knap til hver af LoTW, Wavelog og Club Log, grønt flueben = sendt, sky = mangler; kolonnen er væk"
       ],
       "sv": [
         "Nät: en station avanmäls med en symbol för att lämna (dörr med pil) i stället för det röda X:et",
         "E-post: om GMX eller Gmail nekar inloggningen säger EasyRIG nu vad som måste slås på i kontot; applösenord med mellanslag och lösenord med å, ä, ö fungerar",
         "Inställningar: fliken ”Min station” heter nu ”Mitt konto”",
         "Användare: nytt fält ”Namn”, egna paneler ”Ny användare” och ”Befintliga användare”",
-        "Loggbok: skicka ADIF som e-post till egen eller valfri adress"
+        "Loggbok: skicka ADIF som e-post till egen eller valfri adress",
+        "Club Log: inloggning med personlig API-token, utan API-nyckel och applösenord; åtgärdar ”403 Forbidden”",
+        "Third Party Integration: växla mellan konton för egen loggbok och klubbstation, inte längre dubbelt",
+        "Loggbok: en knapp var för LoTW, Wavelog och Club Log, grön bock = skickat, moln = ej skickat; kolumnen är borta"
       ],
       "nb": [
         "Nett: en stasjon meldes ut med et symbol for å forlate (dør med pil) i stedet for den røde X-en",
         "E-post: avviser GMX eller Gmail innloggingen, sier EasyRIG nå hva som må slås på i kontoen; app-passord med mellomrom og passord med spesielle bokstaver virker",
         "Innstillinger: fanen «Min stasjon» heter nå «Min konto»",
         "Brukere: nytt felt «Navn», egne paneler «Ny bruker» og «Opprettede brukere»",
-        "Loggbok: send ADIF som e-post til egen eller en annen adresse"
+        "Loggbok: send ADIF som e-post til egen eller en annen adresse",
+        "Club Log: innlogging med personlig API-token, uten API-nøkkel og app-passord; retter «403 Forbidden»",
+        "Third Party Integration: veksle mellom tilganger for egen loggbok og klubbstasjon, ikke lenger dobbelt",
+        "Loggbok: én knapp hver for LoTW, Wavelog og Club Log, grønn hake = sendt, sky = ikke sendt; kolonnen er borte"
       ],
       "cs": [
         "Kroužek: stanice se odhlašuje značkou odchodu (dveře se šipkou) místo červeného X",
         "Odesílání e-mailů: když GMX nebo Gmail odmítne přihlášení, EasyRIG řekne, co v účtu zapnout; fungují hesla aplikací s mezerami i hesla s diakritikou",
         "Nastavení: karta „Moje stanice“ se teď jmenuje „Můj účet“",
         "Uživatelé: nové pole „Jméno“, samostatné panely „Nový uživatel“ a „Založení uživatelé“",
-        "Deník: poslat ADIF e-mailem na vlastní nebo jinou adresu"
+        "Deník: poslat ADIF e-mailem na vlastní nebo jinou adresu",
+        "Club Log: přihlášení osobním tokenem API, bez klíče API a hesla aplikace; odstraňuje „403 Forbidden“",
+        "Third Party Integration: přístupy vlastního deníku a klubové stanice se přepínají, už nejsou dvakrát",
+        "Deník: po jednom tlačítku pro LoTW, Wavelog a Club Log, zelená fajfka = odesláno, mrak = neodesláno; sloupec odpadá"
       ],
       "pl": [
         "Kółko: stację wymeldowuje się znakiem wyjścia (drzwi ze strzałką) zamiast czerwonego X",
         "Wysyłanie poczty: gdy GMX lub Gmail odrzuca logowanie, EasyRIG mówi, co włączyć na koncie; działają hasła do aplikacji ze spacjami i hasła z polskimi znakami",
         "Ustawienia: karta „Moja stacja” nazywa się teraz „Moje konto”",
         "Użytkownicy: nowe pole „Imię”, osobne panele „Nowy użytkownik” i „Istniejący użytkownicy”",
-        "Log: wysyłanie ADIF e-mailem na własny lub dowolny adres"
+        "Log: wysyłanie ADIF e-mailem na własny lub dowolny adres",
+        "Club Log: logowanie osobistym tokenem API, bez klucza API i hasła aplikacji; usuwa „403 Forbidden”",
+        "Third Party Integration: konta własnego dziennika i stacji klubowej są przełączane, a nie podwójne",
+        "Dziennik: po jednym przycisku dla LoTW, Wavelog i Club Log, zielony znak = wysłano, chmura = do wysłania; kolumna znika"
       ],
       "hr": [
         "Mreža: postaja se odjavljuje znakom za izlaz (vrata sa strelicom) umjesto crvenog X",
         "Slanje e-pošte: ako GMX ili Gmail odbije prijavu, EasyRIG kaže što treba uključiti u računu; rade lozinke aplikacija s razmacima i lozinke s dijakritičkim znakovima",
         "Postavke: kartica „Moja postaja” sada se zove „Moj račun”",
         "Korisnici: novo polje „Ime”, odvojene ploče „Novi korisnik” i „Postojeći korisnici”",
-        "Dnevnik: slanje ADIF-a e-poštom na vlastitu ili bilo koju adresu"
+        "Dnevnik: slanje ADIF-a e-poštom na vlastitu ili bilo koju adresu",
+        "Club Log: prijava osobnim API tokenom, bez API ključa i lozinke aplikacije; ispravlja „403 Forbidden”",
+        "Third Party Integration: pristupi za vlastiti dnevnik i klupsku postaju mijenjaju se prekidačem, više nisu dvostruki",
+        "Dnevnik: po jedan gumb za LoTW, Wavelog i Club Log, zelena kvačica = poslano, oblak = još poslati; stupac otpada"
       ],
       "hu": [
         "Kör: az állomás kijelentkeztetése a piros X helyett kilépés jellel történik (ajtó nyíllal)",
         "E-mail küldése: ha a GMX vagy a Gmail elutasítja a bejelentkezést, az EasyRIG megmondja, mit kell bekapcsolni a fiókban; a szóközös alkalmazásjelszavak és az ékezetes jelszavak is működnek",
         "Beállítások: a „Saját állomás” lap neve most „Saját fiók”",
         "Felhasználók: új „Név” mező, külön panel: „Új felhasználó” és „Meglévő felhasználók”",
-        "Napló: ADIF küldése e-mailben a saját vagy bármely címre"
+        "Napló: ADIF küldése e-mailben a saját vagy bármely címre",
+        "Club Log: belépés személyes API-tokennel, API-kulcs és alkalmazásjelszó nélkül; javítja a „403 Forbidden” hibát",
+        "Third Party Integration: a saját napló és a klubállomás hozzáférései átválthatók, nem duplán láthatók",
+        "Napló: egy-egy gomb a LoTW, Wavelog és Club Log számára, zöld pipa = elküldve, felhő = még küldendő; az oszlop megszűnt"
       ],
       "ru": [
         "Круглый стол: уход станции отмечается знаком выхода (дверь со стрелкой) вместо красного X",
         "Отправка почты: если GMX или Gmail отклоняет вход, EasyRIG подсказывает, что включить в аккаунте; работают пароли приложений с пробелами и пароли с нелатинскими буквами",
         "Настройки: вкладка «Моя станция» теперь называется «Мой аккаунт»",
         "Пользователи: новое поле «Имя», отдельные панели «Новый пользователь» и «Созданные пользователи»",
-        "Журнал: отправка ADIF по почте на свой или любой адрес"
+        "Журнал: отправка ADIF по почте на свой или любой адрес",
+        "Club Log: вход по личному токену API, без ключа API и пароля приложения; исправляет «403 Forbidden»",
+        "Third Party Integration: учётные записи своего журнала и клубной станции переключаются, а не показаны дважды",
+        "Журнал: по кнопке для LoTW, Wavelog и Club Log, зелёная галочка = отправлено, облако = не отправлено; столбец убран"
       ],
       "zh": [
         "网络：电台退出按钮由红色 X 改为“离开”符号（带箭头的门）",
         "发送邮件：若 GMX 或 Gmail 拒绝登录，EasyRIG 会说明需在账户中开启什么；支持带空格的应用专用密码和含非英文字母的密码",
         "设置：标签“我的电台”现改名为“我的账户”",
         "用户：新增“姓名”栏，“新用户”和“已有用户”分为独立面板",
-        "日志：通过电子邮件将 ADIF 发送到自己或任意地址"
+        "日志：通过电子邮件将 ADIF 发送到自己或任意地址",
+        "Club Log：使用个人 API 令牌登录，不再需要 API 密钥和应用密码；修复“403 Forbidden”",
+        "Third Party Integration：个人日志与俱乐部电台的账户改为切换显示，不再重复",
+        "日志：LoTW、Wavelog、Club Log 各一个按钮，绿色对勾＝已上传，云＝未上传；取消原来的列"
       ],
       "ja": [
         "ネット：局の退出ボタンを赤い X から退出の記号（矢印付きのドア）に変更",
         "メール送信：GMX や Gmail がログインを拒否した場合、アカウントで有効にすべき項目を表示。空白入りのアプリパスワードや英字以外を含むパスワードにも対応",
         "設定：タブ「自局」の名前を「マイアカウント」に変更",
         "ユーザー：項目「名前」を追加し、「新しいユーザー」と「登録済みユーザー」を別のパネルに",
-        "ログブック：ADIF を自分または任意のアドレスにメールで送信"
+        "ログブック：ADIF を自分または任意のアドレスにメールで送信",
+        "Club Log：個人用 API トークンでログイン。API キーとアプリパスワードは不要になり、「403 Forbidden」を解消",
+        "Third Party Integration：自分のログブックとクラブ局のアカウントを二重表示せず切り替え式に",
+        "ログブック：LoTW、Wavelog、Club Log に各 1 ボタン。緑のチェック＝送信済み、雲＝未送信。専用の列は廃止"
       ],
       "ko": [
         "네트: 무선국 체크아웃 버튼이 빨간 X 대신 나가기 기호(화살표가 있는 문)로 변경",
         "이메일 보내기: GMX나 Gmail이 로그인을 거부하면 계정에서 켜야 할 항목을 알려 줌. 공백이 있는 앱 비밀번호와 특수 문자가 든 비밀번호도 작동",
         "설정: 탭 ‘내 무선국’의 이름이 ‘내 계정’으로 변경",
         "사용자: ‘이름’ 항목 추가, ‘새 사용자’와 ‘등록된 사용자’를 별도 패널로 분리",
-        "로그북: ADIF를 본인 또는 임의의 주소로 이메일 전송"
+        "로그북: ADIF를 본인 또는 임의의 주소로 이메일 전송",
+        "Club Log: 개인 API 토큰으로 로그인, API 키와 앱 비밀번호 불필요, ‘403 Forbidden’ 해결",
+        "Third Party Integration: 내 로그북과 클럽 무선국 계정을 중복 표시 대신 전환",
+        "로그북: LoTW, Wavelog, Club Log마다 버튼 하나, 녹색 체크 = 전송됨, 구름 = 미전송; 전송 열 삭제"
       ]
     }
   },

@@ -8,7 +8,7 @@ from .club import UserConfig, folder
 
 NEVER = ("guided", "remembered", "setup_code", "set", "rescued")  # who has them could log in
 ACCOUNT = ("salt", "iterations", "hash")
-SECRET = ("password", "key")
+SECRET = ("password", "key", "token")
 
 
 def without_secrets(value):

@@ -2000,7 +2000,8 @@ class Server:
         limit = min(500, int(limit)) if re.fullmatch(r"[1-9]\d{0,3}", limit) else 500
         skip = request.query.get("skip", "")
         total, rows = mine.log.find(limit=limit, skip=int(skip) if re.fullmatch(r"\d{1,8}", skip) else 0, **self._filters(request))
-        return web.json_response({"total": total, "rows": rows, "stopped": mine.uploader.stopped()})
+        return web.json_response({"total": total, "rows": rows, "stopped": mine.uploader.stopped(),
+                                  "services": mine.uploader.usable()})
 
     async def get_call(self, request):
         """What is known about a callsign while it is being typed."""

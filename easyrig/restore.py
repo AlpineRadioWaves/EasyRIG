@@ -47,7 +47,7 @@ def _services(raw, old):
     if (email and not re.fullmatch(r"[^@\s]+@[^@\s]+", email)) or (call and not re.fullmatch(r"[A-Z0-9/]{3,20}", call)):
         raise ValueError("invalid")
     new["clublog"] = {"email": email, "password": email and (str(r.get("password") or "")[:200] or (o["password"] if email == o["email"] else "")), "call": call,
-                      "key": line(r.get("key"), 100) or o["key"], "auto": bool(r.get("auto", True)), "stopped": ""}
+                      "token": line(r.get("token"), 200) or (o["token"] if call == o["call"] else ""), "key": line(r.get("key"), 100) or o["key"], "auto": bool(r.get("auto", True)), "stopped": ""}
     r, o = raw.get("lotw") or {}, old["lotw"]
     user, state = line(r.get("user"), 60), line(r.get("state"), 4).upper()
     if state and not re.fullmatch(r"[A-Z0-9]{1,4}", state):

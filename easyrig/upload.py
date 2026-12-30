@@ -20,7 +20,8 @@ from .lotw import Lotw, LotwError
 
 log = logging.getLogger("easyrig")
 SERVICES = ("wavelog", "clublog")
-CLUBLOG = "https://clublog.org/realtime.php"
+CLUBLOG = "https://clublog.org/realtime.php"  # the old way, for those who have not entered a token yet
+CLUBAPI = "https://clublog.org/api/v1"
 PACE = {"wavelog": 1, "clublog": 10}  # seconds between two QSOs; Club Log wants no batches here
 RETRY = (30, 120, 600, 1800)
 
@@ -30,7 +31,7 @@ class UploadError(Exception):
 
     def __init__(self, word, detail=""):
         super().__init__(word)
-        self.word, self.detail = word, detail
+        self.word, self.detail, self.wait = word, detail, 0  # wait: seconds the service asks for
 
 
 def plain(text):
@@ -50,10 +51,11 @@ def base_url(text):
     return text
 
 
-async def request(method, url, **how):
+async def request(method, url, call="", **how):
+    """call: Club Log only lets in programs that name the callsign of their user."""
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30), trust_env=True,
-                                         headers={"User-Agent": "EasyRIG/" + __version__}) as http:
+                                         headers={"User-Agent": "EasyRIG/" + __version__ + (" (%s)" % call if call else "")}) as http:
             async with http.request(method, url, allow_redirects=False, **how) as answer:
                 raw = b""
                 async for part in answer.content.iter_chunked(65536):
@@ -62,6 +64,10 @@ async def request(method, url, **how):
                         raise UploadError("answer")
                 if answer.status in (301, 302, 303, 307, 308):
                     raise UploadError("redirect")
+                if answer.status == 429:
+                    err = UploadError("network", plain(raw.decode("utf-8", "replace")))
+                    err.wait = min(86400, int(answer.headers.get("Retry-After", "0")) if answer.headers.get("Retry-After", "").isdigit() else 0)
+                    raise err
                 return answer.status, raw.decode("utf-8", "replace")
     except aiohttp.ClientSSLError:
         raise UploadError("cert") from None
@@ -116,8 +122,51 @@ async def send_wavelog(conf, record):
     return ""
 
 
+def club_error(text):
+    """What Club Log says; its firewall answers with a web page instead."""
+    try:
+        said = json.loads(text)
+        return plain(said.get("message") or (said.get("error") if isinstance(said.get("error"), str) else "") or said.get("status") or "")
+    except (ValueError, AttributeError):
+        return plain(text)
+
+
+async def clublog_check(conf):
+    """Is the token valid?"""
+    status, text = await request("GET", CLUBAPI + "/me/usage", conf["call"], headers={"Authorization": "Bearer " + conf["token"]})
+    if status == 401:
+        raise UploadError("cltoken")
+    if status == 403:
+        raise UploadError("clblock")
+    if status != 200:
+        raise UploadError("network")
+
+
+async def send_clubapi(conf, record):
+    status, text = await request("POST", CLUBAPI + "/qso", conf["call"], headers={"Authorization": "Bearer " + conf["token"]}, json={"call": conf["call"], "adif": record})
+    said = club_error(text)
+    if status in (200, 201):
+        try:
+            answer = json.loads(text)
+            state, warning = answer.get("status"), plain(answer.get("warning") or "")
+        except (ValueError, AttributeError):
+            raise UploadError("network") from None
+        if state == "rejected":
+            raise UploadError("rejected", said)
+        if answer.get("test_mode"):
+            raise UploadError("rejected", said or "test mode")  # nothing is stored with such a token
+        return warning
+    if status in (401, 403, 404):  # never again before something is corrected, or Club Log blocks the address
+        raise UploadError("stop", ("%d %s" % (status, said)).strip())
+    if status < 500:
+        raise UploadError("rejected", said or str(status))
+    raise UploadError("network", said)
+
+
 async def send_clublog(conf, record):
-    status, text = await request("POST", CLUBLOG, data={
+    if conf["token"]:
+        return await send_clubapi(conf, record)
+    status, text = await request("POST", CLUBLOG, conf["call"], data={
         "email": conf["email"], "password": conf["password"], "callsign": conf["call"], "adif": record, "api": conf["key"]})
     said = plain(text)
     if status == 200:
@@ -148,14 +197,18 @@ class Uploader:
 
     def ready(self, service):
         c = self.conf(service)
-        return bool(c["url"] and c["key"] and c["station"]) if service == "wavelog" else bool(c["email"] and c["password"] and c["call"] and c["key"])
+        return bool(c["url"] and c["key"] and c["station"]) if service == "wavelog" else bool(c["call"] and (c["token"] or c["email"] and c["password"] and c["key"]))
 
     def info(self):
         """For the settings page, without the secrets."""
         w, c = self.conf("wavelog"), self.conf("clublog")
         return {"wavelog": {"url": w["url"], "stored": bool(w["key"]), "station": w["station"], "stations": w["stations"], "auto": w["auto"], "ready": self.ready("wavelog")},
-                "clublog": {"email": c["email"], "stored": bool(c["password"]), "call": c["call"], "key_stored": bool(c["key"]), "auto": c["auto"], "ready": self.ready("clublog")},
+                "clublog": {"call": c["call"], "stored": bool(c["token"]), "old": self.ready("clublog") and not c["token"], "auto": c["auto"], "ready": self.ready("clublog")},
                 "lotw": self.lotw.info()}
+
+    def usable(self):
+        """The services a QSO can be sent to."""
+        return [s for s in SERVICES if self.ready(s)] + (["lotw"] if self.lotw.ready() else [])
 
     def stopped(self):
         return {s: self.conf(s)["stopped"] for s in SERVICES if self.conf(s)["stopped"]}
@@ -216,20 +269,33 @@ class Uploader:
         self.config["services"]["wavelog"] = conf
 
         new, old = data.get("clublog") or {}, self.stored("clublog")
-        email = text("email")
-        if email:
-            same = email == old["email"]
-            conf = {"email": email, "password": str(new.get("password") or "")[:200] or (old["password"] if same else ""),
-                    "call": text("call", 20).upper(), "key": text("key", 100) or old["key"], "auto": bool(new.get("auto", True)), "stopped": ""}
-            if conf == {**old, "stopped": "", "auto": conf["auto"]}:
-                conf["stopped"] = old["stopped"]  # nothing corrected, so a refused login stays refused
-            self.config["services"]["clublog"] = conf
-            result["clublog"] = ("email" if not re.fullmatch(r"[^@\s]+@[^@\s]+", email) else "call" if not re.fullmatch(r"[A-Z0-9/]{3,20}", conf["call"])
-                                 else "missing" if not self.ready("clublog") else "stopped" if conf["stopped"] else "stored")
-            if result["clublog"] in ("email", "call"):
-                conf[result["clublog"]] = ""
+        call, token = text("call", 20).upper(), text("token", 200)
+        if not call:
+            self.config["services"]["clublog"] = {**dict.fromkeys(old, ""), "auto": True}
+        elif not re.fullmatch(r"[A-Z0-9/]{3,20}", call):
+            result["clublog"] = "call"
+        elif token and not re.fullmatch(r"cl_[\x21-\x7e]{4,190}", token):
+            result["clublog"] = "cltoken"
         else:
-            self.config["services"]["clublog"] = {"email": "", "password": "", "call": "", "key": old["key"], "auto": True, "stopped": ""}
+            conf = {**old, "call": call, "token": token or old["token"], "auto": bool(new.get("auto", True))}
+            if conf["token"]:
+                conf.update(email="", password="", key="")  # what the old way needed
+            if token:
+                conf["stopped"] = ""
+            if not conf["token"]:
+                same = self.ready("clublog") and call == old["call"]
+                result["clublog"] = "clnew" if same or old["email"] else "clmissing"
+            elif self.sim:
+                conf["stopped"], result["clublog"] = "", "stored"
+            else:
+                try:
+                    await clublog_check(conf)
+                    conf["stopped"], result["clublog"] = "", "ok"
+                except UploadError as err:
+                    result["clublog"] = err.word
+                    if err.word in ("cltoken", "clblock"):
+                        conf["stopped"] = "401" if err.word == "cltoken" else "403"
+            self.config["services"]["clublog"] = conf
         self.config.save()
         self._free, self._trouble = dict.fromkeys(SERVICES, 0), dict.fromkeys(SERVICES, 0)
         self.wake()
@@ -275,7 +341,7 @@ class Uploader:
         except UploadError as err:
             log.warning("%s: %s %s", service, err.word, err.detail)
             if err.word == "network":
-                self._free[service] = time.monotonic() + RETRY[min(self._trouble[service], len(RETRY) - 1)]
+                self._free[service] = time.monotonic() + max(err.wait, RETRY[min(self._trouble[service], len(RETRY) - 1)])
                 self._trouble[service] += 1
             elif err.word == "stop":
                 current = self.stored(service)
