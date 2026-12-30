@@ -1680,6 +1680,20 @@ function stationZone() {
   catch { return undefined; } // this browser does not know the zone
 }
 
+let zoneTools = null; // the map of the time zones and what belongs to it, loaded when it is needed first
+const zoneCode = async () => (zoneTools = zoneTools || await import("/static/timemap.js"));
+async function zoneWindow() {
+  const { timeMap } = await zoneCode();
+  if (document.querySelector("dialog.tzbox")) return;
+  const map = timeMap({ h, g, t, lang, zone: stationZone(), home: () => coordinates(me.station.locator || "") });
+  const box = h("dialog.panel.tzbox", { "aria-label": t("tzMap"), onclose: () => box.remove() }, h("div.stack.close", null,
+    h("div.row.apart", null, h("h2", null, t("tzMap")), h("button.icon", { type: "button", title: t("wlClose"), "aria-label": t("wlClose"), onclick: () => box.close() }, "✕")), map.box,
+    h("p.quiet", null, `${wheelKey(lang)} + ${t("mWheel")}`)));
+  document.body.append(box);
+  box.showModal();
+  map.start();
+}
+
 function side() {
   const utc = h("strong"), local = h("strong"), utcDay = h("div.quiet"), localDay = h("div.quiet");
   const day = { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" };
@@ -1693,7 +1707,8 @@ function side() {
   tick();
   clearInterval(ticker);
   ticker = setInterval(() => { tick(); update(); }, 1000);
-  return h("aside", null, h("section.panel.clock", { "aria-label": t("clock") },
+  const open = () => zoneWindow().catch(() => {});
+  return h("aside", null, h("section.panel.clock", { "aria-label": `${t("clock")}, ${t("tzMap")}`, title: t("tzMap"), role: "button", tabindex: 0, onclick: open, onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } } },
     h("div", null, h("div.quiet", null, "UTC"), utc, utcDay), h("div", null, h("div.quiet", null, t("localT")), local, localDay)),
     rotor.enabled && rotorPanel(), antenna.enabled && antennaPanel());
 }
@@ -1937,23 +1952,44 @@ function logPanels() {
   });
 
   let heading = null;
-  const toDx = h("button.b", { type: "button", hidden: true, onclick: () => command({ dev: "rotor", cmd: "turn", value: heading }) });
-  live.push(() => { toDx.hidden = !rotor.enabled; toDx.disabled = heading === null || rotor.status !== "online"; toDx.textContent = `${t("rotTo")} ${heading === null ? "–" : heading + "°"}`; });
+  // Both ways around the earth.
+  const turns = [["Short path", 0], ["Long path", 180]].map(([name, more]) => {
+    const way = () => (heading + more) % 360, b = h("button.b", { type: "button", hidden: true, onclick: () => command({ dev: "rotor", cmd: "turn", value: way() }) });
+    live.push(() => { b.hidden = !rotor.enabled; b.disabled = heading === null || rotor.status !== "online"; b.textContent = `${name} ${heading === null ? "–" : way() + "°"}`; b.title = heading === null ? "" : `${t("rotTo")} ${way()}°`; });
+    return b;
+  });
+  // The time where the other station is; without a locator that of its country or call area.
+  let zone = "", sure = false;
+  const time = h("span");
+  live.push(() => {
+    time.hidden = !zone;
+    if (!zone) return;
+    const now = new Date(), day = (z) => now.toLocaleDateString("en-CA", { timeZone: z });
+    time.textContent = `${sure ? "" : "≈ "}${t("hisTime")} ${now.toLocaleTimeString("en-GB", { timeZone: zone, hourCycle: "h23", hour: "2-digit", minute: "2-digit" })}${day(zone) === day(stationZone()) ? "" : ` (${now.toLocaleDateString(lang, { timeZone: zone, weekday: "short" })})`}`;
+    time.title = `${zone}, ${zoneTools.utcName(zoneTools.ahead(zone, now))}`;
+  });
   const describe = () => {
     heading = null;
-    const name = typed(), home = coordinates(me.station.locator || ""), there = coordinates(f.locator.value.trim());
+    const name = typed(), home = coordinates(me.station.locator || ""), there = coordinates(f.locator.value.trim()), near = there || (country?.at ? { lat: country.at[0], lon: country.at[1] } : country);
+    zone = "";
+    sure = !!there;
+    if (name.length > 2 && near && typeof near.lat === "number") {
+      if (!zoneTools) zoneCode().then(describe, () => {});
+      else { const z = zoneTools.zoneAt(near.lat, near.lon); if (zoneTools.ahead(z) !== null) zone = z; }
+    }
     for (const a of links) { a.hidden = name.length < 3; a.href = a.dataset.url + encodeURIComponent(name); }
     const parts = [];
     if (country) parts.push(h("strong.tag.land", null, countryName(country)), h("span", null, `CQ ${country.cq}, ITU ${country.itu}`));
     else if (name.length > 2) parts.push(h("span", null, t("noC")));
     if (name.length > 2 && (country || there)) {
       if (home) {
-        const way = path(home, there || country);
+        const way = path(home, near);
         heading = way.heading;
         const miles = me.station.units === "mi";
         parts.push(h("span", { title: there ? null : t("short") }, `${there ? "" : "≈ "}${way.heading}°, ${Math.round(miles ? way.km / 1.609344 : way.km).toLocaleString(lang)} ${miles ? "mi" : "km"}`));
       } else parts.push(h("span", null, t("noLoc")));
     }
+    parts.push(time);
     if (source) parts.push(h("span", null, source));
     about.replaceChildren(...parts);
     update();
@@ -2039,7 +2075,7 @@ function logPanels() {
     field("RST " + t("sentL"), rst.rst_sent), field("RST " + t("rcvdL"), rst.rst_rcvd)),
   h("div.entry.second", null, field(t("name"), f.name), field(t("place"), f.qth), field("Locator", f.locator), field(t("comment"), f.comment)),
   h("div.entry.third", null, refs.map(([key, input]) => field(key.toUpperCase(), input))),
-  h("div.row", null, h("button.b.main", { type: "submit" }, t("save")), h("button.b", { type: "button", title: "ESC", onclick: () => { note.textContent = ""; clear(); } }, t("clear")), spotButton(() => (typed() || !lastLogged ? { call: typed(), khz: Number(freq.value.replace(",", ".")), text: mode.value } : lastLogged)), toDx, note));
+  h("div.row", null, h("button.b.main", { type: "submit" }, t("save")), h("button.b", { type: "button", title: "ESC", onclick: () => { note.textContent = ""; clear(); } }, t("clear")), spotButton(() => (typed() || !lastLogged ? { call: typed(), khz: Number(freq.value.replace(",", ".")), text: mode.value } : lastLogged)), ...turns, note));
 
   title.textContent = t("lastQ");
   describe();

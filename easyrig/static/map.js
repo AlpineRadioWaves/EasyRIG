@@ -47,6 +47,7 @@ export function worldMap({ h, g }, label, home, pick) {
     minus.disabled = !zoomed();
     if (wide !== view.w) { wide = view.w; view.resized?.(); }
     arrange();
+    view.moved?.();
   };
   /** Zoom so that the point under the pointer stays where it is. */
   const zoom = (by, u = 0.5, v = 0.5) => {
@@ -96,7 +97,7 @@ export function worldMap({ h, g }, label, home, pick) {
       // On the usual side, or on the other one if something is in the way.
       const long = who.textContent.length * 8 * k, sides = x > 900 ? [-1, 1] : [1, -1];
       const areas = sides.map((side) => { const left = side < 0 ? x - 10 * k - long : x + 10 * k; return [left, y - 6 * k, left + long, y + 6 * k]; });
-      const at = areas.findIndex((area) => !taken.some((o) => o[0] < area[2] && o[2] > area[0] && o[1] < area[3] && o[3] > area[1])), free = at >= 0, area = areas[at];
+      const at = areas.findIndex((area) => area[0] >= 0 && area[2] <= 1000 && !taken.some((o) => o[0] < area[2] && o[2] > area[0] && o[1] < area[3] && o[3] > area[1])), free = at >= 0, area = areas[at];
       who.setAttribute("x", 10 * sides[free ? at : 0]);
       who.setAttribute("text-anchor", sides[free ? at : 0] < 0 ? "end" : "start");
       who.style.display = free ? "" : "none";

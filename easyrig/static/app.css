@@ -1186,3 +1186,15 @@ td:has(> .sends) { padding-left: 4px; padding-right: 0; }
 .send[aria-disabled] { cursor: default; }
 .dot.about .spot { stroke-dasharray: 2.2 1.8; stroke: #fff; fill-opacity: .75; }
 .maplegend i.about { border: 2px dashed var(--quiet); width: 9px; height: 9px; }
+.clock { cursor: pointer; }
+.clock:hover, .clock:focus-visible { box-shadow: inset 0 0 0 1px var(--field-line); }
+dialog.panel.tzbox { width: min(1500px, calc(100vw - 24px), max(700px, calc((100vh - 260px) / .44))); }
+.tzhead { min-height: 44px; }
+.tzhead .i { width: 260px; }
+.tztime { color: var(--accent); font-variant-numeric: tabular-nums; }
+.zones .borders { stroke: #20262b; stroke-opacity: .75; }
+.zones .night { fill-opacity: .13; }
+.city .spot { fill: #d3232e; stroke: #fff; stroke-width: .8; }
+.city.open .spot { fill: var(--accent); }
+.tzstrip { display: grid; grid-template-columns: repeat(24, minmax(38px, 1fr)); overflow-x: auto; border-radius: 6px; }
+.tzstrip div { display: grid; justify-items: center; padding: 4px 0; color: #101418; font-size: 13px; line-height: 1.3; }

@@ -2011,7 +2011,9 @@ class Server:
         call = request.query.get("call", "").upper()
         if not re.fullmatch(r"[A-Z0-9/]{1,20}", call):
             return problem("call")
-        return web.json_response({"country": country(call), "known": mine.log.known(call) if len(call) > 2 else {}})
+        there = country(call)
+        area = there and cluster.locate(call, there, "")  # better than the middle of a large country
+        return web.json_response({"country": {**there, "at": area[:2]} if area else there, "known": mine.log.known(call) if len(call) > 2 else {}})
 
     async def get_lookup(self, request):
         """The same from QRZ.com and HamQTH; slower, so the page asks separately."""

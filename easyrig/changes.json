@@ -13,7 +13,9 @@
         "Third Party Integration: Zugänge für eigenes Logbuch und Klubstation nicht mehr untereinander, sondern zum Umschalten",
         "Logbuch: für LoTW, Wavelog und Club Log je ein Knopf, grüner Haken = übertragen, Wolke = noch senden; die Spalte „Übertragen“ entfällt",
         "Logbuch: An alle Dienste übertragen, für alle QSOs der Seite",
-        "DX-Cluster-Karte: beim Hineinzoomen teilen sich die Punkte bis zu einzelnen Stationen mit Rufzeichen"
+        "DX-Cluster-Karte: beim Hineinzoomen teilen sich die Punkte bis zu einzelnen Stationen mit Rufzeichen",
+        "QSO loggen: Ortszeit, Rotor per Knopf über Short path oder Long path",
+        "Zeitzonenkarte: Klick auf die Uhr öffnet sie"
       ],
       "en": [
         "Net: a station is checked out with a sign for leaving (door with arrow) instead of the red X",
@@ -25,7 +27,9 @@
         "Third Party Integration: accounts for the own logbook and the club station can be switched instead of being listed twice",
         "Logbook: one button each for LoTW, Wavelog and Club Log, green tick = sent, cloud = still to send; the column for it is gone",
         "Logbook: “Send to all services”, for all QSOs of the page",
-        "DX cluster map: zooming in divides the points down to single stations with callsigns"
+        "DX cluster map: zooming in divides the points down to single stations with callsigns",
+        "Log a QSO: Local time there, turn the rotator by short path or long path",
+        "Time zone map: click the clock to open it"
       ],
       "fr": [
         "Net : une station se désinscrit avec un symbole de sortie (porte et flèche) au lieu de la croix rouge",
@@ -37,7 +41,9 @@
         "Third Party Integration : accès du journal personnel et de la station de club à commuter, plus en double",
         "Journal : un bouton par service LoTW, Wavelog et Club Log, coche verte = envoyé, nuage = à envoyer ; la colonne correspondante disparaît",
         "Journal: Envoyer à tous les services, pour tous les QSO de la page",
-        "Carte DX-Cluster : en zoomant, les points se divisent jusqu’aux stations avec indicatif"
+        "Carte DX-Cluster : en zoomant, les points se divisent jusqu’aux stations avec indicatif",
+        "QSO: Heure locale, rotor par Short path ou Long path",
+        "Carte des fuseaux horaires: cliquer sur l’horloge"
       ],
       "es": [
         "Rueda: una estación se da de baja con un símbolo de salida (puerta con flecha) en lugar de la X roja",
@@ -49,7 +55,9 @@
         "Third Party Integration: los accesos del libro propio y de la estación de club se conmutan, ya no aparecen dobles",
         "Libro: un botón para LoTW, Wavelog y Club Log, marca verde = enviado, nube = por enviar; desaparece la columna",
         "Libro: Enviar a todos los servicios, para todos los QSO de la página",
-        "Mapa del DX-Cluster: al ampliar, los puntos se dividen hasta estaciones con indicativo"
+        "Mapa del DX-Cluster: al ampliar, los puntos se dividen hasta estaciones con indicativo",
+        "QSO: Hora local, rotor por Short path o Long path",
+        "Mapa de husos horarios: clic en el reloj"
       ],
       "pt": [
         "Rede: a saída de uma estação tem agora um símbolo de sair (porta com seta) em vez do X vermelho",
@@ -61,7 +69,9 @@
         "Third Party Integration: acessos do livro próprio e da estação de clube comutáveis, já não em duplicado",
         "Livro: um botão para LoTW, Wavelog e Club Log, visto verde = enviado, nuvem = por enviar; a coluna desaparece",
         "Livro: Enviar a todos os serviços, para todos os QSO da página",
-        "Mapa do DX-Cluster: ao ampliar, os pontos dividem-se até às estações com indicativo"
+        "Mapa do DX-Cluster: ao ampliar, os pontos dividem-se até às estações com indicativo",
+        "QSO: Hora local, rotor por Short path ou Long path",
+        "Mapa de fusos horários: clicar no relógio"
       ],
       "it": [
         "Net: una stazione si toglie con un simbolo di uscita (porta con freccia) invece della X rossa",
@@ -73,7 +83,9 @@
         "Third Party Integration: accessi del registro personale e della stazione di club commutabili, non più doppi",
         "Registro: un pulsante ciascuno per LoTW, Wavelog e Club Log, spunta verde = inviato, nuvola = da inviare; la colonna sparisce",
         "Registro: Invia a tutti i servizi, per tutti i QSO della pagina",
-        "Mappa DX-Cluster: ingrandendo, i punti si dividono fino alle singole stazioni con nominativo"
+        "Mappa DX-Cluster: ingrandendo, i punti si dividono fino alle singole stazioni con nominativo",
+        "QSO: Ora locale, rotore via Short path o Long path",
+        "Mappa dei fusi orari: clic sull’orologio"
       ],
       "nl": [
         "Net: een station afmelden gaat nu met een teken voor verlaten (deur met pijl) in plaats van de rode X",
@@ -85,7 +97,9 @@
         "Third Party Integration: toegangen voor eigen logboek en clubstation omschakelbaar, niet meer dubbel",
         "Logboek: één knop voor LoTW, Wavelog en Club Log, groen vinkje = verzonden, wolk = nog te verzenden; de kolom vervalt",
         "Logboek: Naar alle diensten verzenden, voor alle QSO’s van de pagina",
-        "DX-clusterkaart: bij inzoomen splitsen de punten tot losse stations met roepnaam"
+        "DX-clusterkaart: bij inzoomen splitsen de punten tot losse stations met roepnaam",
+        "QSO: Plaatselijke tijd, rotor via Short path of Long path",
+        "Tijdzonekaart: klik op de klok"
       ],
       "da": [
         "Net: en station meldes ud med et symbol for at forlade (dør med pil) i stedet for det røde X",
@@ -97,7 +111,9 @@
         "Third Party Integration: skift mellem adgange for egen logbog og klubstation, ikke længere dobbelt",
         "Logbog: en knap til hver af LoTW, Wavelog og Club Log, grønt flueben = sendt, sky = mangler; kolonnen er væk",
         "Logbog: Send til alle tjenester, for alle sidens QSO’er",
-        "DX-clusterkort: ved zoom deler punkterne sig ned til enkelte stationer med kaldesignal"
+        "DX-clusterkort: ved zoom deler punkterne sig ned til enkelte stationer med kaldesignal",
+        "QSO: Lokal tid, rotor ad Short path eller Long path",
+        "Tidszonekort: klik på uret"
       ],
       "sv": [
         "Nät: en station avanmäls med en symbol för att lämna (dörr med pil) i stället för det röda X:et",
@@ -109,7 +125,9 @@
         "Third Party Integration: växla mellan konton för egen loggbok och klubbstation, inte längre dubbelt",
         "Loggbok: en knapp var för LoTW, Wavelog och Club Log, grön bock = skickat, moln = ej skickat; kolumnen är borta",
         "Loggbok: Skicka till alla tjänster, för alla QSO på sidan",
-        "DX-klusterkarta: vid inzoomning delas punkterna upp till enskilda stationer med anropssignal"
+        "DX-klusterkarta: vid inzoomning delas punkterna upp till enskilda stationer med anropssignal",
+        "QSO: Lokal tid, rotor via Short path eller Long path",
+        "Tidszonskarta: klicka på klockan"
       ],
       "nb": [
         "Nett: en stasjon meldes ut med et symbol for å forlate (dør med pil) i stedet for den røde X-en",
@@ -121,7 +139,9 @@
         "Third Party Integration: veksle mellom tilganger for egen loggbok og klubbstasjon, ikke lenger dobbelt",
         "Loggbok: én knapp hver for LoTW, Wavelog og Club Log, grønn hake = sendt, sky = ikke sendt; kolonnen er borte",
         "Loggbok: Send til alle tjenester, for alle QSO-er på siden",
-        "DX-clusterkart: ved zooming deles punktene ned til enkeltstasjoner med kallesignal"
+        "DX-clusterkart: ved zooming deles punktene ned til enkeltstasjoner med kallesignal",
+        "QSO: Lokal tid, rotor via Short path eller Long path",
+        "Tidssonekart: klikk på klokken"
       ],
       "cs": [
         "Kroužek: stanice se odhlašuje značkou odchodu (dveře se šipkou) místo červeného X",
@@ -133,7 +153,9 @@
         "Third Party Integration: přístupy vlastního deníku a klubové stanice se přepínají, už nejsou dvakrát",
         "Deník: po jednom tlačítku pro LoTW, Wavelog a Club Log, zelená fajfka = odesláno, mrak = neodesláno; sloupec odpadá",
         "Deník: Odeslat všem službám, pro všechna QSO stránky",
-        "Mapa DX clusteru: při přiblížení se body dělí až na jednotlivé stanice se značkou"
+        "Mapa DX clusteru: při přiblížení se body dělí až na jednotlivé stanice se značkou",
+        "QSO: Místní čas, rotor přes Short path nebo Long path",
+        "Mapa časových pásem: kliknutím na hodiny"
       ],
       "pl": [
         "Kółko: stację wymeldowuje się znakiem wyjścia (drzwi ze strzałką) zamiast czerwonego X",
@@ -145,7 +167,9 @@
         "Third Party Integration: konta własnego dziennika i stacji klubowej są przełączane, a nie podwójne",
         "Dziennik: po jednym przycisku dla LoTW, Wavelog i Club Log, zielony znak = wysłano, chmura = do wysłania; kolumna znika",
         "Dziennik: Wyślij do wszystkich serwisów, dla wszystkich QSO strony",
-        "Mapa DX-Cluster: po przybliżeniu punkty dzielą się aż do pojedynczych stacji ze znakiem"
+        "Mapa DX-Cluster: po przybliżeniu punkty dzielą się aż do pojedynczych stacji ze znakiem",
+        "QSO: Czas miejscowy, rotor drogą Short path lub Long path",
+        "Mapa stref czasowych: kliknij zegar"
       ],
       "hr": [
         "Mreža: postaja se odjavljuje znakom za izlaz (vrata sa strelicom) umjesto crvenog X",
@@ -157,7 +181,9 @@
         "Third Party Integration: pristupi za vlastiti dnevnik i klupsku postaju mijenjaju se prekidačem, više nisu dvostruki",
         "Dnevnik: po jedan gumb za LoTW, Wavelog i Club Log, zelena kvačica = poslano, oblak = još poslati; stupac otpada",
         "Dnevnik: Pošalji svim servisima, za sve veze stranice",
-        "Karta DX-Clustera: približavanjem se točke dijele do pojedinih postaja s oznakom"
+        "Karta DX-Clustera: približavanjem se točke dijele do pojedinih postaja s oznakom",
+        "QSO: Lokalno vrijeme, rotor preko Short path ili Long path",
+        "Karta vremenskih zona: klik na sat"
       ],
       "hu": [
         "Kör: az állomás kijelentkeztetése a piros X helyett kilépés jellel történik (ajtó nyíllal)",
@@ -169,7 +195,9 @@
         "Third Party Integration: a saját napló és a klubállomás hozzáférései átválthatók, nem duplán láthatók",
         "Napló: egy-egy gomb a LoTW, Wavelog és Club Log számára, zöld pipa = elküldve, felhő = még küldendő; az oszlop megszűnt",
         "Napló: Küldés minden szolgáltatásnak, az oldal összes QSO-jához",
-        "DX-Cluster térkép: nagyításkor a pontok egyes állomásokra bomlanak hívójellel"
+        "DX-Cluster térkép: nagyításkor a pontok egyes állomásokra bomlanak hívójellel",
+        "QSO: Helyi idő, rotor Short path vagy Long path irányba",
+        "Időzóna-térkép: kattintás az órára"
       ],
       "ru": [
         "Круглый стол: уход станции отмечается знаком выхода (дверь со стрелкой) вместо красного X",
@@ -181,7 +209,9 @@
         "Third Party Integration: учётные записи своего журнала и клубной станции переключаются, а не показаны дважды",
         "Журнал: по кнопке для LoTW, Wavelog и Club Log, зелёная галочка = отправлено, облако = не отправлено; столбец убран",
         "Журнал: Отправить во все службы, для всех QSO страницы",
-        "Карта DX-кластера: при увеличении точки делятся до отдельных станций с позывными"
+        "Карта DX-кластера: при увеличении точки делятся до отдельных станций с позывными",
+        "QSO: Местное время, поворот антенны Short path или Long path",
+        "Карта часовых поясов: щелчок по часам"
       ],
       "zh": [
         "网络：电台退出按钮由红色 X 改为“离开”符号（带箭头的门）",
@@ -193,7 +223,9 @@
         "Third Party Integration：个人日志与俱乐部电台的账户改为切换显示，不再重复",
         "日志：LoTW、Wavelog、Club Log 各一个按钮，绿色对勾＝已上传，云＝未上传；取消原来的列",
         "日志: 上传到所有服务, 适用于本页所有 QSO",
-        "DX 集群地图：放大时各点会逐步拆分为带呼号的单个电台"
+        "DX 集群地图：放大时各点会逐步拆分为带呼号的单个电台",
+        "QSO: 当地时间, 旋转器可选 Short path 或 Long path",
+        "时区地图: 点击时钟打开"
       ],
       "ja": [
         "ネット：局の退出ボタンを赤い X から退出の記号（矢印付きのドア）に変更",
@@ -205,7 +237,9 @@
         "Third Party Integration：自分のログブックとクラブ局のアカウントを二重表示せず切り替え式に",
         "ログブック：LoTW、Wavelog、Club Log に各 1 ボタン。緑のチェック＝送信済み、雲＝未送信。専用の列は廃止",
         "ログブック: すべてのサービスに送信, ページ内の全 QSO が対象",
-        "DX クラスターの地図：拡大すると点が個々の局（コールサイン付き）まで分かれます"
+        "DX クラスターの地図：拡大すると点が個々の局（コールサイン付き）まで分かれます",
+        "QSO: 現地時刻, ローテーターを Short path / Long path で回転",
+        "タイムゾーン地図: 時計をクリック"
       ],
       "ko": [
         "네트: 무선국 체크아웃 버튼이 빨간 X 대신 나가기 기호(화살표가 있는 문)로 변경",
@@ -217,7 +251,9 @@
         "Third Party Integration: 내 로그북과 클럽 무선국 계정을 중복 표시 대신 전환",
         "로그북: LoTW, Wavelog, Club Log마다 버튼 하나, 녹색 체크 = 전송됨, 구름 = 미전송; 전송 열 삭제",
         "로그북: 모든 서비스로 전송, 페이지의 모든 QSO 대상",
-        "DX 클러스터 지도: 확대하면 점이 호출부호가 있는 개별 무선국까지 나뉩니다"
+        "DX 클러스터 지도: 확대하면 점이 호출부호가 있는 개별 무선국까지 나뉩니다",
+        "QSO: 현지 시각, 로테이터 Short path / Long path 회전",
+        "시간대 지도: 시계 클릭"
       ]
     }
   },
