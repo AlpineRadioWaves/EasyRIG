@@ -9,7 +9,7 @@ Remote control of an amateur radio station in the browser: a Raspberry Pi (or an
 | Works now | Planned |
 |---|---|
 | CAT control for all transceivers supported by Hamlib 4.7.2; the page only shows what the connected radio can do | |
-| FT8, FT4 and FT2 with automatic sequence as in WSJT-X, Hound, SuperHound and Fox for DXpeditions, two windows, marks for new countries, asks before logging; Auto-Level keeps the ALC below 3 % (tested with simulated radios only) | |
+| FT8, FT4 and FT2 with automatic sequence as in WSJT-X, Hound, SuperHound and Fox for DXpeditions, two windows, marks for new countries, asks before logging; Auto-Level keeps the ALC below 5 % (tested with simulated radios only) | |
 | Ultrabeam (old controller and RCU-06) and SteppIR (SDA 100, SDA 2000): follows the transceiver, moves by hand in steps of 25, 50 and 100 kHz, offset for ice on the antenna | |
 | An assistant for the first setup, for the administrator and for each user; finds the port of the radio by itself (tested with a simulated FTDX10) | |
 | Dark and light theme, 18 languages, top row always in sight | |
@@ -17,6 +17,7 @@ Remote control of an amateur radio station in the browser: a Raspberry Pi (or an
 | Load, updates, restart, power off and a terminal for the computer, sets of settings to save and load (home, at a friend’s), export and import of all settings, in the settings under SYSTEM | |
 | Both VFOs and split; at radios with a second receiver (FTDX101, IC-7610, TS-990S and others) they are called MAIN and SUB, can be switched on together and sound in stereo, MAIN left and SUB right | |
 | Telegraphy: typed text and texts on F1 to F8 with callsign, name and report from the log, sidetone and practice in the browser, the arrow keys as paddle or straight key; stop at once with ESC; keys the radio through RTS or DTR of a serial port | Decoding received CW, a real paddle |
+| CW decoder: reads the strongest or a chosen signal with its speed, tuning help with waterfall and scale, "Zero in" puts the radio exactly on the signal, a click on a callsign puts it into the log | |
 | PSK31, PSK63, PSK125, QPSK31 and QPSK63: a list of all signals in the passband, picture of the phase, AFC, texts on F1 to F8, sending while typing, own power limit; sent as tones in the data mode of the radio (tested against fldigi in both directions, not on the air yet) | |
 | RTTY with 45.45, 50 and 75 baud: waterfall, tuning cross, click on a signal, AFC, texts on F1 to F8, sending while typing, own power limit; sent as tones (AFSK) in the data mode of the radio (tested between two simulated stations and against minimodem, not on the air yet) | Keying the RTTY mode of the radio (FSK) |
 | FreeDV: digital voice with RADE V2, receiving, with callsign, SNR and tuning help; built on the Pi during the installation from the sources of the FreeDV project | Transmitting |

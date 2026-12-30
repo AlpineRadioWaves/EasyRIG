@@ -28,7 +28,7 @@ from .origin import Origins
 from .localweather import LocalWeather
 from .logbook import Logbook, LogError
 from .mailbox import MailError
-from . import awards, backup, camera, club, cluster, cw, drafts, eq, export, filters, finder, forms, freedv, net, places, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, rotor, sculan, sdr, sets, tx, ultrabeam, vara, winlink
+from . import awards, backup, camera, club, cluster, cw, cwread, drafts, eq, export, filters, finder, forms, freedv, net, places, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, rotor, sculan, sdr, sets, tx, ultrabeam, vara, winlink
 from .rig import Rig, check_settings
 from .tasks import end
 from .system import System, characters, size
@@ -306,6 +306,7 @@ class Server:
         shared = (self.config, self.sim, self.rig, self.audio, self.tx, self.rig.changed, lambda: bool(self.people), lambda: self.ft.state["gain"], self.ft.measure)
         self.rtty, self.psk, self.sstv = rtty.Rtty(*shared), psk.Psk(*shared), sstv.Sstv(*shared)
         self.psk.level = self.sstv.level = self.ft.level
+        self.cwread = cwread.CwReader(self.config, self.sim, self.rig, self.audio, self.tx, self.rig.changed)
         self.freedv = freedv.FreeDV(self.sim, self.rig, self.audio, self.tx, self.rig.changed)
         self._receiving = asyncio.Lock()
         self.cluster = cluster.Cluster(self.config, self.sim, self.rig.changed)
@@ -327,6 +328,7 @@ class Server:
             await self.psk.stop()
             await self.sstv.stop()
             await self.freedv.stop()
+            await self.cwread.stop()
             await self.ft.stop()
             await self.tx.stop()  # before everything else
             await self.cw.close()
@@ -434,7 +436,7 @@ class Server:
     async def _push(self, ws, last):
         diff, user = {}, self.people.get(ws, ("", ""))[1]
         mine = self.winlink if user == auth.ADMIN else getattr(self.members.get(user), "winlink", None)
-        for name, device in (*([("winlink", mine)] if mine else []), *([("webcam", self.cameras)] if self._may_look(user) else []), ("rig", self.rig), ("rotor", self.rotor), ("antenna", self.antenna), ("sdr", self.sdr), ("tx", self.tx), ("cluster", self.cluster), ("ft", self.ft), ("rtty", self.rtty), ("psk", self.psk), ("sstv", self.sstv), ("freedv", self.freedv), ("cw", self.cw)):
+        for name, device in (*([("winlink", mine)] if mine else []), *([("webcam", self.cameras)] if self._may_look(user) else []), ("rig", self.rig), ("rotor", self.rotor), ("antenna", self.antenna), ("sdr", self.sdr), ("tx", self.tx), ("cluster", self.cluster), ("ft", self.ft), ("rtty", self.rtty), ("psk", self.psk), ("sstv", self.sstv), ("freedv", self.freedv), ("cwread", self.cwread), ("cw", self.cw)):
             seen = last.setdefault(name, {})
             changed = {k: v for k, v in device.state.items() if k not in seen or seen[k] != v}
             if changed:
@@ -968,7 +970,7 @@ class Server:
     async def _receive(self, page):
         """The pages for FT8, PSK and RTTY always receive. What belongs to no open page ends when the radio goes to another one."""
         async with self._receiving:
-            decoders = {"ft": self.ft, "psk": self.psk, "rtty": self.rtty, "sstv": self.sstv, "freedv": self.freedv}
+            decoders = {"ft": self.ft, "psk": self.psk, "rtty": self.rtty, "sstv": self.sstv, "freedv": self.freedv, "cw": self.cwread}
             shown = {ws.get("page") for ws in self.sockets}
             for name, decoder in decoders.items():
                 on = decoder.state["on"]
@@ -976,7 +978,7 @@ class Server:
                     continue
                 if name == page and not on and decoder.state.get("possible", True):
                     await decoder.receive(True)
-                elif on and not decoder.state["sending"] and (not self.sockets or name not in shown and page in ("phone", "cw", *decoders)):
+                elif on and not decoder.state["sending"] and (not self.sockets or name not in shown and page in ("phone", *decoders)):
                     await decoder.receive(False)
         return ""
 
@@ -2369,6 +2371,8 @@ class Server:
         async def run(data):
             if data.get("dev") == "cw":
                 error = await self.cw.command(ws, request["user"], {**data, "near": ws["where"] == "local"})
+            elif data.get("dev") == "cwread":
+                error = await self.cwread.command(data)
             elif data.get("dev") == "rtty":
                 error = await self.rtty.command(ws, request["user"], data)
             elif data.get("dev") == "psk":
@@ -2403,7 +2407,7 @@ class Server:
                 except ValueError:
                     continue
                 if isinstance(data, dict) and isinstance(data.get("cmd"), str):
-                    if data.get("dev") == "antenna" or data.get("dev") in ("cw", "rtty", "psk", "sstv") and data["cmd"] != "beat":  # its controller may take seconds, and STOP must not wait for that
+                    if data.get("dev") == "antenna" or data.get("dev") in ("cw", "cwread", "rtty", "psk", "sstv") and data["cmd"] != "beat":  # its controller may take seconds, and STOP must not wait for that
                         slow.add(asyncio.ensure_future(run(data)))
                         slow = {task for task in slow if not task.done()}
                     else:

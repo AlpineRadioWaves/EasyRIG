@@ -4,12 +4,14 @@ export const LOW = 200, HIGH = 3000;
 const RATE = 16000, SIZE = 4096, EVERY = 5; // one line every 0.2 seconds
 
 export class Fall {
-  constructor(canvas, slot) {
+  constructor(canvas, slot, low = LOW, high = HIGH) {
+    this.low = low;
+    this.high = high;
     this.canvas = canvas;
     this.slot = slot; // length of a period in seconds, for the lines between them; null: no lines
     this.fft = makeFFT(SIZE);
     this.last = new Float32Array(SIZE);
-    this.bins = new Float32Array(Math.ceil(HIGH / RATE * SIZE) + 2);
+    this.bins = new Float32Array(Math.ceil(high / RATE * SIZE) + 2);
     this.floor = -70;
     this.count = 0;
     this.period = 0;
@@ -20,7 +22,7 @@ export class Fall {
     this.last.set(block, SIZE - block.length);
     if (++this.count % EVERY || document.hidden) return;
     this.fft(this.last, this.bins);
-    const g = this.canvas.getContext("2d"), w = this.canvas.width, h = this.canvas.height, first = LOW / RATE * SIZE, span = (HIGH - LOW) / RATE * SIZE;
+    const g = this.canvas.getContext("2d"), w = this.canvas.width, h = this.canvas.height, first = this.low / RATE * SIZE, span = (this.high - this.low) / RATE * SIZE;
     const sorted = this.bins.slice(first).sort();
     this.floor += (sorted[sorted.length >> 1] - this.floor) * 0.1;
     g.drawImage(this.canvas, 0, 0, w, h - 1, 0, 1, w, h - 1);

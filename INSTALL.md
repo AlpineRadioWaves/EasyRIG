@@ -37,7 +37,7 @@ The first installation takes several minutes, because Hamlib is built. At the en
 
 Plug everything in by USB and switch it on **before** the first login. An assistant then guides you through these steps. You can skip each of them, and start the assistant again in the settings under **My account**. Everything is also found in the settings:
 
-1. **My station:** callsign, locator and IARU region. The rating of the bands under Propagation needs the locator, the warning at the band limits the region.
+1. **My account:** callsign, locator and IARU region. The rating of the bands under Propagation needs the locator, the warning at the band limits the region.
 2. **Transceiver:** choose manufacturer and model and press **Find port**. EasyRIG asks the free USB ports one after the other, which can take up to two minutes. Unplug any interface that keys the PTT through a serial port first. If nothing is found, choose port and baud rate yourself and press **Save and connect**.
 3. **Rotor** and **Antenna:** only if you have them. **Find port** works here, too, after the transceiver has been set up: EasyRIG only asks for direction or status, nothing moves. Boxes that never answer have to be chosen by hand. With a parking position the rotator panel shows a sign P that turns there. **End stop** is 0° for most rotators. Enter the **Overlap** (often 45°) only if your rotator has one and the control box is set to 450°: EasyRIG then turns on beyond north if that is the shorter way. For the cable of the antenna see [Ultrabeam and SteppIR](#ultrabeam-and-steppir).
 4. **Audio and spectrum:** choose the sound card, and an external SDR if you have one.
@@ -116,6 +116,8 @@ EasyRIG keys the radio like a morse key, through the line DTR or RTS of a serial
 2. In the settings under **Transmit and safety**, at **CW keying**, choose the "Standard COM Port" (usually the entry with `if01`) and the same line. If the radio is in CW, press **Connect keying** on the page **CW**; EasyRIG briefly changes to another mode for that.
 3. Open the page **CW**, the radio changes to CW by itself. Type a text and press **Send**. Then test **Stop (ESC)** and closing the browser while transmitting: the radio has to switch to receive.
 
+**Reading along:** the field **Receive** shows the text of the strongest signal. The scale says whether the signal is higher or lower than the pitch of the radio; **Zero in** puts the radio exactly on it. A click into the waterfall reads another signal, **Strongest signal** goes back. The decoder needs a few seconds to find the speed. A click on a callsign puts it into the log form.
+
 **Keying by hand:** on the page **CW** choose at **Keys ← →** *Paddle* (iambic A or B) or *Straight key*. You hear the sidetone at once, the radio follows a little later (a buffer of 0.05 seconds in your own network and 0.15 from outside, more on a bad connection), so that the network does not spoil your rhythm. Try it with **Practice** first. If the connection breaks while the key is down, the key comes up after less than half a second.
 
 When the port is opened the radio may send a short pulse in CW, so EasyRIG only opens it in other modes and keeps it open. BK-IN OFF at the radio does **not** prevent transmitting through USB; for practice without a signal use the switch **Practice**. Radios with only one USB port for CAT and keying (such as the IC-7300) are not supported for CW yet, unless they get a separate keying interface.
@@ -126,7 +128,7 @@ PSK31 and its relatives also go through the sound card, no other cable is needed
 
 1. In the settings under **Transmit and safety** set *Highest power with PSK*, at most 50 %, better less.
 2. Open the page **PSK**, the radio changes to DATA-U and to the PSK frequency of the band by itself. After some seconds *All signals* lists everybody who is heard; a click on a line tunes to it. PSK31 is called BPSK31 here, that is the usual one.
-3. With the **dummy load** connected press **F1** and let it send for a while: **Auto-Level** finds the level at which the ALC stays below 3 % and keeps it for each band. Without Auto-Level reduce the level at **Transmit** on the right until the ALC does **not move at all**. With too much level PSK gets wide and disturbs others. Switch the compressor of the radio off for data modes. Then test **Stop (ESC)** and closing the browser while transmitting.
+3. With the **dummy load** connected press **F1** and let it send for a while: **Auto-Level** finds the level at which the ALC stays below 5 % and keeps it for each band. Without Auto-Level reduce the level at **Transmit** on the right until the ALC does **not move at all**. With too much level PSK gets wide and disturbs others. Switch the compressor of the radio off for data modes. Then test **Stop (ESC)** and closing the browser while transmitting.
 
 #### LoTW
 
@@ -176,7 +178,7 @@ The **xOTA** page fetches BOTA, POTA, TOTA and WWFF from the internet by itself.
 1. The clock of the computer has to be right to within a second. Raspberry Pi OS and the others take the time from the internet; `timedatectl` shows whether that works.
 2. On the FT8/4/2 page choose the mode and the band. EasyRIG sets the usual frequency and DATA-U. Decoding starts by itself.
 3. At the radio the audio for DATA has to come from USB, as for WSJT-X. **Yaesu FTDX10, FTDX101:** RADIO SETTING, MODE PSK/DATA, DATA MOD SOURCE: REAR, REAR SELECT: USB.
-4. Into a dummy load press **Tune** two or three times: **Auto-Level** finds the level at which the ALC stays below 3 % and keeps it for each band. If the radio does not tell its ALC, set the level by hand so that the ALC just begins to move.
+4. Into a dummy load press **Tune** two or three times: **Auto-Level** finds the level at which the ALC stays below 5 % and keeps it for each band. If the radio does not tell its ALC, set the level by hand so that the ALC just begins to move.
 5. A double click on a station starts the QSO. When it is complete, EasyRIG asks whether to log it.
 
 Transmitting ends by itself when nobody has the page open, after six minutes without any input, and when the other station answers somebody else.
@@ -341,7 +343,7 @@ Die erste Installation dauert einige Minuten, weil Hamlib gebaut wird. Am Ende z
 
 Alles **vor** der ersten Anmeldung per USB anstecken und einschalten. Ein Assistent führt dann durch die folgenden Schritte. Jeder lässt sich überspringen, und in den Einstellungen unter **Mein Account** kannst du den Assistenten neu starten. Alles steht auch in den Einstellungen:
 
-1. **Meine Station:** Rufzeichen, Locator und IARU-Region. Die Bewertung der Bänder unter Funkwetter braucht den Locator, die Warnung an den Bandgrenzen die Region.
+1. **Mein Account:** Rufzeichen, Locator und IARU-Region. Die Bewertung der Bänder unter Funkwetter braucht den Locator, die Warnung an den Bandgrenzen die Region.
 2. **Transceiver:** Hersteller und Modell wählen und auf **Anschluss suchen** klicken. EasyRIG fragt nacheinander die freien USB-Anschlüsse ab, das kann bis zu zwei Minuten dauern. Ein Interface, das die PTT über einen seriellen Anschluss tastet, vorher abstecken. Wird nichts gefunden, Anschluss und Baudrate selbst wählen und auf **Speichern und verbinden** klicken.
 3. **Rotor** und **Antenne:** nur, wenn vorhanden. **Anschluss suchen** geht auch hier, sobald der Transceiver eingerichtet ist: EasyRIG fragt nur nach Richtung oder Status, dabei bewegt sich nichts. Steuergeräte, die nie antworten, bitte von Hand wählen. Mit einer Parkposition zeigt das Rotor-Panel ein Schild P, das dorthin dreht. Der **Anschlag** ist bei den meisten Rotoren 0°. Die **Überlappung** (oft 45°) nur eintragen, wenn der Rotor eine hat und das Steuergerät auf 450° eingestellt ist: EasyRIG dreht dann über Norden weiter, wenn das der kürzere Weg ist. Zum Kabel der Antenne siehe [Ultrabeam und SteppIR](#ultrabeam-und-steppir).
 4. **Audio und Spektrum:** die Soundkarte wählen, und ein externes SDR, falls du eines hast.
@@ -420,6 +422,8 @@ EasyRIG tastet das Funkgerät wie eine Morsetaste, über die Leitung DTR oder RT
 2. In den Einstellungen unter **Senden und Schutz** bei **CW-Tastung** den „Standard COM Port“ wählen (meist der Eintrag mit `if01`) und dieselbe Leitung. Steht das Gerät auf CW, auf der Seite **CW** auf **Tastung verbinden** klicken; EasyRIG stellt dafür kurz auf eine andere Betriebsart um.
 3. Die Seite **CW** öffnen, das Gerät schaltet selbst auf CW. Einen Text eingeben und auf **Senden** klicken. Danach **Stopp (ESC)** testen und während des Sendens den Browser schließen: Das Gerät muss auf Empfang gehen.
 
+**Mitlesen:** Das Feld **Empfang** zeigt den Text des stärksten Signals. Die Skala zeigt, ob das Signal höher oder tiefer liegt als die Tonhöhe des Geräts; **Einpfeifen** stellt das Funkgerät genau darauf ein. Ein Klick in den Wasserfall liest ein anderes Signal, **Stärkstes Signal** geht zurück. Der Decoder braucht ein paar Sekunden, bis er das Tempo kennt. Ein Klick auf ein Rufzeichen übernimmt es ins Log-Fenster.
+
 **Von Hand geben:** Auf der Seite **CW** bei **Tasten ← →** *Paddle* (Iambic A oder B) oder *Handtaste* wählen. Den Mithörton hörst du sofort, das Funkgerät folgt etwas später (ein Puffer von 0,05 Sekunden im eigenen Netz und 0,15 von außen, bei schlechter Verbindung mehr), damit das Netz deinen Rhythmus nicht verzerrt. Zuerst mit **Üben** ausprobieren. Bricht die Verbindung bei gedrückter Taste ab, geht die Taste in weniger als einer halben Sekunde hoch.
 
 Beim Öffnen des Anschlusses kann das Gerät in CW einen kurzen Impuls senden, deshalb öffnet EasyRIG ihn nur in anderen Betriebsarten und hält ihn dann offen. BK-IN OFF am Gerät verhindert das Senden über USB **nicht**; zum Üben ohne Signal gibt es den Schalter **Üben**. Geräte mit nur einem USB-Anschluss für CAT und Tastung (etwa der IC-7300) werden für CW noch nicht unterstützt, außer mit einem eigenen Interface für die Tastung.
@@ -430,7 +434,7 @@ PSK31 und seine Verwandten gehen ebenfalls über die Soundkarte, ein weiteres Ka
 
 1. In den Einstellungen unter **Senden und Schutz** die *Höchste Sendeleistung bei PSK* festlegen, höchstens 50 %, besser weniger.
 2. Die Seite **PSK** öffnen, das Gerät schaltet selbst auf DATA-U und auf die PSK-Frequenz des Bandes. Nach einigen Sekunden stehen unter *Alle Signale* alle, die zu hören sind; ein Klick auf eine Zeile stellt darauf ein. PSK31 heißt hier BPSK31, das ist die übliche Art.
-3. Mit angeschlossener **Dummyload** auf **F1** drücken und eine Weile senden lassen: **Auto-Level** findet den Pegel, bei dem die ALC unter 3 % bleibt, und merkt ihn sich für jedes Band. Ohne Auto-Level rechts den Pegel bei **Senden** so weit zurücknehmen, dass sich die ALC **gar nicht bewegt**. Mit zu viel Pegel wird PSK breit und stört andere. Den Kompressor am Gerät für Data-Betrieb ausschalten. Danach **Stopp (ESC)** testen und während des Sendens den Browser schließen.
+3. Mit angeschlossener **Dummyload** auf **F1** drücken und eine Weile senden lassen: **Auto-Level** findet den Pegel, bei dem die ALC unter 5 % bleibt, und merkt ihn sich für jedes Band. Ohne Auto-Level rechts den Pegel bei **Senden** so weit zurücknehmen, dass sich die ALC **gar nicht bewegt**. Mit zu viel Pegel wird PSK breit und stört andere. Den Kompressor am Gerät für Data-Betrieb ausschalten. Danach **Stopp (ESC)** testen und während des Sendens den Browser schließen.
 
 #### LoTW
 
@@ -480,7 +484,7 @@ Die Seite **xOTA** holt BOTA, POTA, TOTA und WWFF selbst aus dem Internet. SOTA-
 1. Die Uhr des Computers muss auf eine Sekunde genau gehen. Raspberry Pi OS und die anderen holen sich die Zeit aus dem Internet; `timedatectl` zeigt, ob das klappt.
 2. Auf der Seite FT8/4/2 Betriebsart und Band wählen. EasyRIG stellt die übliche Frequenz und DATA-U ein. Das Dekodieren beginnt von selbst.
 3. Am Funkgerät muss der Ton für DATA von USB kommen, wie bei WSJT-X. **Yaesu FTDX10, FTDX101:** RADIO SETTING, MODE PSK/DATA, DATA MOD SOURCE: REAR, REAR SELECT: USB.
-4. An der Dummyload zwei- oder dreimal auf **Abstimmen** drücken: **Auto-Level** findet den Pegel, bei dem die ALC unter 3 % bleibt, und merkt ihn sich für jedes Band. Meldet das Gerät seine ALC nicht, den Pegel von Hand so einstellen, dass die ALC gerade erst ausschlägt.
+4. An der Dummyload zwei- oder dreimal auf **Abstimmen** drücken: **Auto-Level** findet den Pegel, bei dem die ALC unter 5 % bleibt, und merkt ihn sich für jedes Band. Meldet das Gerät seine ALC nicht, den Pegel von Hand so einstellen, dass die ALC gerade erst ausschlägt.
 5. Ein Doppelklick auf eine Station startet das QSO. Ist es fertig, fragt EasyRIG, ob es ins Log soll.
 
 Das Senden endet von selbst, wenn niemand mehr die Seite offen hat, nach sechs Minuten ohne Eingabe und wenn die Gegenstation jemand anderem antwortet.

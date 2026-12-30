@@ -24,6 +24,7 @@ DEFAULTS = {
                  "lotw": {"user": "", "password": "", "auto": False, "state": "", "since": "", "since_call": "", "synced": 0, "stopped": ""}},  # auto: off, Wavelog may do that already
     "tx": {"enabled": False, "swr": 3.0, "seconds": 180, "power": 100, "rtty": 50, "psk": 50, "sstv": 50, "bands": [b[0] for b in BANDS], "limits": True},
     "keyer": {"port": "", "line": "dtr"},  # for telegraphy
+    "cwread": {"lower": {}},  # for a model of radio: is a higher tone a lower frequency?
     "cw": {"texts": [], "speed": 20, "hang": 300},  # each user has his own
     "eq": {"on": False, "name": "", "cut": 0, "bands": [[120, 0], [300, 0], [800, 0], [1800, 0], [2800, 0]], "own": []},  # each user has his own
     "filters": {"dx": {"now": None, "name": "", "own": []}, "ota": {"now": None, "name": "", "own": []}},  # each user has his own

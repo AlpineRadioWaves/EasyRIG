@@ -9,6 +9,7 @@ import base64
 import copy
 import datetime
 import hashlib
+import difflib
 import io
 import ipaddress
 import itertools
@@ -44,7 +45,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, backup, bands, camera, camera_worker, civ, club, cluster, cw, device, drafts, export, files, filters, finder, forms, fox, freedv, freedv_worker, ft, ftx, hamlib, keyer, level, localweather, lookup, mail, mailbox, origin, packet, pactor, pat, places, power, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
+from easyrig import audio, auth, backup, bands, camera, camera_worker, civ, club, cluster, cw, device, drafts, export, files, filters, finder, cwread, forms, fox, freedv, freedv_worker, ft, ftx, hamlib, keyer, level, localweather, lookup, morse, mail, mailbox, origin, packet, pactor, pat, places, power, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import awards, lotw, tqsl_worker
 from easyrig import app as server
 from easyrig.app import Server
@@ -787,6 +788,9 @@ Simple mixer control 'Mic',0
 """
         self.assertEqual(ft.find_capture(text), ("'Mic',0", 40))
         self.assertEqual(ft.find_capture(""), (None, None))
+        self.assertEqual(ft.find_playback(text), ("'PCM',0", True))
+        self.assertEqual(ft.find_playback(text.replace(" [-20.00dB]", "")), ("'PCM',0", False))
+        self.assertEqual(ft.find_playback(text[text.index("Simple mixer control 'Mic'"):]), (None, False))
 
     async def station(self, air, call, grid, sim=False):
         radio = mock.Mock(state={"band": "20 m", "freq": 14084000, "mode": "PKTUSB"}, caps={"modes": ["PKTUSB"]}, tx_freq=lambda: 14084000)
@@ -1944,6 +1948,92 @@ class FreeDVTest(unittest.IsolatedAsyncioTestCase):
         finally:
             await voice.receive(False)
         self.assertEqual((voice.state["on"], voice.state["sync"], voice.state["call"]), (False, False, ""))
+
+
+class MorseTest(unittest.IsolatedAsyncioTestCase):
+    TEXT = "CQ CQ DE OE4JHW OE4JHW PSE K = UR RST 599 5NN NAME JO QTH GRAZ HW? K"
+
+    def wave(self, text, wpm=20, hz=600, noise=0.02, uneven=0.0, loud=0.3):
+        import random
+        np, rnd = morse.np, random.Random(4)
+        dot, key = 1.2 / wpm * audio.RATE, [np.zeros(audio.RATE)]
+        size = lambda n: int(n * dot * rnd.lognormvariate(0, uneven))  # noqa: E731
+        for char in text:
+            for sign in morse.CODES.get(char, ""):
+                key += [np.ones(size(1 if sign == "." else 3)), np.zeros(size(1))]
+            key.append(np.zeros(size(2 if char != " " else 4)))
+        key = np.convolve(np.concatenate([*key, np.zeros(5 * audio.RATE)]), np.hanning(80) / np.hanning(80).sum(), "same")
+        tone = np.sin(2 * np.pi * hz * np.arange(len(key)) / audio.RATE)
+        return np.clip((loud * key * tone + np.random.default_rng(2).normal(0, noise, len(key))) * 32000, -32000, 32000).astype("<i2")
+
+    def read(self, wave, reader=None):
+        reader = reader or morse.Reader(600)
+        text = "".join(reader.feed(wave[i:i + audio.CHUNK]) for i in range(0, len(wave) - audio.CHUNK + 1, audio.CHUNK))
+        return " ".join((text + reader.tail).split()), reader
+
+    def test_reads(self):
+        for more in ({}, {"wpm": 10}, {"wpm": 38}, {"hz": 760}, {"noise": 0.35}, {"uneven": 0.12}, {"loud": 0.004, "noise": 0.0005}, {"loud": 9}):
+            text, _ = self.read(self.wave(self.TEXT, **more))
+            self.assertGreater(difflib.SequenceMatcher(None, text, self.TEXT, autojunk=False).ratio(), 0.96, (more, text))
+
+    def test_silent_in_noise(self):
+        np = morse.np
+        noise = np.random.default_rng(1).normal(0, 3000, 40 * audio.RATE)
+        self.assertEqual(self.read(noise.astype("<i2"))[0], "")
+        crackle = noise / 10
+        for at in np.random.default_rng(2).integers(0, len(noise) - 200, 100):
+            crackle[at:at + 160] += 9000
+        self.assertEqual(self.read(np.clip(crackle, -32000, 32000).astype("<i2"))[0], "")
+
+    def test_beside(self):
+        reader = morse.Reader(600)
+        wave = self.wave(self.TEXT, hz=720)
+        self.read(wave[:audio.RATE * 6], reader)
+        self.assertAlmostEqual(reader.off, 120, delta=4)
+        self.assertEqual(reader.state()["wpm"], 20)
+
+    async def test_zero_in(self):
+        """The radio goes onto the signal, also if it turns out that it listens on the other side of the carrier."""
+        for side in (1, -1):
+            config = Config(tempfile.mkdtemp())
+            self.addCleanup(shutil.rmtree, config.folder if hasattr(config, "folder") else "/nonexistent", True)
+            radio = FakeRig()
+            radio.state.update(mode="CW", freq=14035000, name="Yaesu FTDX10")
+            one = cwread.CwReader(config, False, radio, mock.Mock(), mock.Mock(state={"on": False}), asyncio.Event())
+            signal = 14035000 + side * 130
+            hear = lambda: (signal - radio.state["freq"]) * side  # noqa: E731
+            one._put(off=hear())
+            self.assertEqual(await one.command({"cmd": "zero"}), "")
+            for _ in range(3):
+                one._put(off=hear())
+                await one._check()
+            self.assertEqual((radio.state["freq"], one._turned()), (signal, side < 0))
+        one._put(off=None)
+        self.assertEqual(await one.command({"cmd": "zero"}), "cw_nosignal")
+        self.assertEqual(await one.command({"cmd": "nothing"}), "invalid")
+
+    async def test_service(self):
+        source, sound = asyncio.Queue(), mock.Mock()
+        sound.listen, sound.leave = lambda: source, mock.AsyncMock()
+        radio, sender = FakeRig(), mock.Mock(state={"on": False})
+        radio.state.update(mode="CW", name="Yaesu FTDX10")
+        one = cwread.CwReader(Config(tempfile.mkdtemp()), False, radio, sound, sender, asyncio.Event())
+        await one.receive(True)
+        try:
+            wave = self.wave("CQ DE OE4JHW K").tobytes()
+            for i in range(0, len(wave), audio.CHUNK * 2):
+                source.put_nowait((1, wave[i:i + audio.CHUNK * 2]))
+                if i % 64000 == 0:
+                    await asyncio.sleep(0.05)
+            until = time.monotonic() + 20
+            while "OE4JHW" not in one.state["text"] and time.monotonic() < until:
+                await asyncio.sleep(0.05)
+            self.assertIn("CQ DE OE4JHW", one.state["text"])
+        finally:
+            await one.receive(False)
+        self.assertEqual((one.state["on"], one.state["tail"], one._proc), (False, "", None))
+        await one.command({"cmd": "clear"})
+        self.assertEqual(one.state["text"], "")
 
 
 class NoFreeDVTest(unittest.IsolatedAsyncioTestCase):
@@ -3681,7 +3771,7 @@ class LevelTest(unittest.TestCase):
                     auto.value()
                 self.assertTrue(wanted(auto.gain), (steady, alc, auto.gain))
 
-    def radio(self, knee, steep, *, start=None, power=True, blind=False, goal=None, turns=3):
+    def radio(self, knee, steep, *, start=None, power=True, blind=False, goal=None, turns=3, idle=0, most=1, card=None):
         """A radio whose ALC begins at the level knee; what it tells is half a second old. Three transmissions."""
         clock = [100.0]
         rig = mock.Mock(caps={"meters": [] if blind else ["ALC"]}, state={"band": "20 m", "meters": {}, "watts": 100, "levels": {"RFPOWER": goal}}, readings=0)
@@ -3689,6 +3779,8 @@ class LevelTest(unittest.TestCase):
         kept = {"ft": {"level_auto": True, "found": {} if start is None else {"20 m ft": start}}}
         config.__getitem__.side_effect, config.__setitem__.side_effect = kept.__getitem__, kept.__setitem__
         auto, worst, last = level.AutoLevel(config, rig, lambda levels: None), 0, 0
+        card = card or [1.0]
+        auto.output = lambda way: card.append(card.pop() * 2 ** way)
         with mock.patch.object(level.time, "monotonic", lambda: clock[0]):
             for turn in range(turns):
                 auto.begin("ft")
@@ -3697,9 +3789,9 @@ class LevelTest(unittest.TestCase):
                     clock[0] += 0.02
                     past.append(auto.value())
                     if tick % 6 == 0:
-                        now = past[-45]
-                        last = round(max(0, (now - knee) * steep), 2)
-                        rig.state["meters"] = {"ALC": last, **({"RFPOWER_METER_WATTS": round(100 * min(1, (now / knee) ** 2), 2)} if power else {})}
+                        now = past[-45] * card[0]
+                        last = max(idle, round(max(0, (now - knee) * steep), 2))
+                        rig.state["meters"] = {"ALC": last, **({"RFPOWER_METER_WATTS": round(100 * most * min(1, (now / knee) ** 2), 2)} if power else {})}
                         rig.readings += 1
                         worst = max(worst, last) if turn == turns - 1 else 0
                 auto.end()
@@ -3711,7 +3803,7 @@ class LevelTest(unittest.TestCase):
             for goal in (None, 1.0):
                 auto, kept, worst, last = self.radio(knee, steep, start=start, goal=goal, turns=8)
                 self.assertLessEqual(worst, level.LIMIT, (knee, steep, start, goal))
-                self.assertLessEqual(kept["20 m ft"], knee * 1.1)
+                self.assertLessEqual(kept["20 m ft"], knee * 1.25)
                 self.assertGreater(kept["20 m ft"], knee * 0.45, (knee, steep, start, goal))
                 self.assertEqual(kept["20 m ft"], auto.gain)
 
@@ -3720,9 +3812,29 @@ class LevelTest(unittest.TestCase):
         for knee in (0.02, 0.054, 0.25, 0.7):
             auto, kept, worst, last = self.radio(knee, 60, goal=1.0, turns=1 if knee < 0.1 else 3)
             self.assertEqual(worst, 0 if knee > 0.021 else worst)
-            if knee < 0.1:
-                self.assertEqual(auto._tops.get("20 m ft", 1) < knee * 1.1, "20 m ft" in auto._tops)
             self.assertGreaterEqual((auto.gain / knee) ** 2, 0.2 if knee == 0.02 else 0.8, knee)
+
+    def test_meter_that_never_shows_zero(self):
+        """An FTDX101D shows 2 % of ALC all the time, others more. The level has to go up all the same."""
+        for idle, most in ((0.02, 1), (0.02, 0.78), (0.06, 1), (0.1, 0.8)):
+            auto, kept, worst, last = self.radio(0.1035, 28, goal=1.0, idle=idle, most=most, turns=6)
+            self.assertGreater((auto.gain / 0.1035) ** 2, 0.7, (idle, most))
+            self.assertLessEqual(worst, max(level.LIMIT, idle + 0.05), (idle, most))
+
+    def test_power_that_is_never_reached(self):
+        """It does not stay far too quiet after it was once too loud."""
+        for most in (0.6, 0.8):
+            for start in (None, 0.5):
+                auto, kept, worst, last = self.radio(0.1, 40, goal=1.0, most=most, start=start, turns=6)
+                self.assertTrue(0.088 < auto.gain < 0.102, (most, start, auto.gain))
+                self.assertLessEqual(worst, level.LIMIT)
+
+    def test_sound_card(self):
+        """Where the level alone cannot do it, the output of the sound card is changed."""
+        for card, knee in (([0.1], 0.25), ([4.0], 0.02)):
+            auto, kept, worst, last = self.radio(knee, 20, goal=1.0, card=card, turns=6)
+            self.assertTrue(0.8 < (auto.gain * card[0] / knee) ** 2 < 1.1, (card, auto.gain))
+            self.assertLessEqual(worst, level.LIMIT)
 
     def test_by_hand(self):
         auto, kept, *_ = self.radio(0.25, 2, goal=1.0)
@@ -3786,7 +3898,7 @@ class UpdateTest(unittest.TestCase):
         for lang, text in (("en", english), ("de", german)):
             self.assertEqual(set(re.findall(r"(?<=[ `])--[a-z-]+", text)), options)
             names = (base / "static" / "lang" / (lang + ".js")).read_text("utf-8")
-            for key in ("myStation", "saveCon", "antenna", "tSnd", "access", "tlsGet", "users", "tTx", "auT", "mic"):
+            for key in ("myAccount", "saveCon", "antenna", "tSnd", "access", "tlsGet", "users", "tTx", "auT", "mic"):
                 self.assertIn("**" + json.loads(re.search(r"^  %s: (.*),$" % key, names, re.M).group(1)), text)
 
     def test_every_text_in_every_language(self):

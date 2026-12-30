@@ -14,6 +14,7 @@ import { netPanel } from "/static/net.js";
 import { rttyPage } from "/static/rtty.js";
 import { sstvPage } from "/static/sstv.js";
 import { freedvPanel } from "/static/freedv.js";
+import { cwreadPanel } from "/static/cwread.js";
 import { awardsPage } from "/static/awards.js";
 import { lotwCard } from "/static/lotw.js";
 import { pskPage } from "/static/psk.js";
@@ -97,7 +98,7 @@ async function api(method, path, body) {
 // -- state -----------------------------------------------------------------
 
 const app = document.getElementById("app");
-const rig = {}, rotor = {}, antenna = {}, sdr = {}, tx = {}, cluster = {}, ft = {}, winlink = {}, webcam = { cams: [] }, cw = {}, rtty = {}, psk = {}, sstv = {}, freedv = {};
+const rig = {}, rotor = {}, antenna = {}, sdr = {}, tx = {}, cluster = {}, ft = {}, winlink = {}, webcam = { cams: [] }, cw = {}, rtty = {}, psk = {}, sstv = {}, freedv = {}, cwread = {};
 let spots = [], newest = 0; // of the DX cluster
 let me = {}, tab = "station", live = [], socket = null, connected = false, capsKey = "", ticker = null;
 let message = "", messageOf = "rig", messageTimer = 0, draft = {};
@@ -333,6 +334,7 @@ function connect() {
     Object.assign(psk, data.psk);
     Object.assign(sstv, data.sstv);
     Object.assign(freedv, data.freedv);
+    Object.assign(cwread, data.cwread);
     if (data.sstv_rows) sstvRows?.(data.sstv_rows);
     if (data.rtty_text) rttyText?.(data.rtty_text);
     if (data.psk_text) pskText?.(data.psk_text);
@@ -1506,21 +1508,23 @@ function netPage() {
   return netPanel({ h, t, api, fail, field, icon, inLog, logId: () => logNow().id, picker: logPicker, swap: logSwap(), live: (f) => live.push(f) });
 }
 
-/** Digital voice. A callsign that comes with it goes into the empty form below; quiet: only if nothing stands there. */
+/** A callsign that was received goes into the form below; quiet: only if nothing stands there. */
+function takeCall(call, quiet) {
+  const box = document.querySelector("form.log [data-key=call]");
+  if (!box || quiet && (draft.call || box.value.trim() || call === (logNow().call || me.station.call))) return;
+  draft.call = box.value = call;
+  box.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+/** Digital voice. */
 function voicePage() {
-  const take = (call, quiet) => {
-    const box = document.querySelector("form.log [data-key=call]");
-    if (!box || quiet && (draft.call || box.value.trim() || call === (logNow().call || me.station.call))) return;
-    draft.call = box.value = call;
-    box.dispatchEvent(new Event("input", { bubbles: true }));
-  };
-  return [h("main", null, rigPanel(placeBand("freedv")), freedvPanel({ h, t, freedv, rig, tx, receiver, press, lang, take, live: (f) => live.push(f) }), logPanels()), side()];
+  return [h("main", null, rigPanel(placeBand("freedv")), freedvPanel({ h, t, freedv, rig, tx, receiver, press, lang, take: takeCall, live: (f) => live.push(f) }), logPanels()), side()];
 }
 
 function morsePage() {
   const page = cwPage({ h, t, api, fail, store, rig, tx, cw, me, press, knob, command, powerKnob, powerText, txLeft, draft: () => draft, mine: () => logNow().call || me.station.call || "", live: (f) => live.push(f), update, options, field, here: () => tab === "cw" && me.login,
     note: () => (messageOf === "cw" ? message : ""), goSettings: () => { tab = "settings"; setting = "tx"; draw(); } });
-  return [h("main", null, rigPanel(placeBand("cw"), null, page.knobs), h("div.cwpair", null, receivePanel(), page.panel), logPanels()), side()];
+  return [h("main", null, rigPanel(placeBand("cw"), null, page.knobs), cwreadPanel({ h, t, cwread, rig, tx, receiver, press, lang, take: takeCall, command, live: (f) => live.push(f) }), h("div.cwpair", null, receivePanel(), page.panel), logPanels()), side()];
 }
 
 function audioView(turn) {
@@ -2542,7 +2546,7 @@ const loadWorked = async () => {
 const autoPossible = (kind) => !!kind && !!rig.caps?.meters?.includes("ALC");
 const txLevel = (kind) => (autoPossible(kind) && ft.level_auto ? ft.levels?.[`${rig.band} ${kind}`] ?? 0.03 : ft.gain);
 
-const DEEP = -40; // dB, the lowest level for sending
+const DEEP = -40, WINDOW = 12; // dB: the lowest level for sending, and how much of it the slider shows at once
 let tooStrong = false; // the ALC of the radio moves although hardly anything is sent
 /** Both levels, below the UltraBeam: for FT8 and RTTY. */
 function levelPanel(listening, sending, kind) {
@@ -2560,9 +2564,27 @@ function levelPanel(listening, sending, kind) {
     }
     wanted.send(() => ({ dev: "ft", cmd: key, value: key === "gain" ? 10 ** (s.value / 20) : Number(s.value), log: logNow().id }));
     if (key === "gain") figure();
-  } }); live.push(() => { if (!wanted.active() && ft[key] !== null) s.value = key === "gain" ? decibel(txLevel(kind)) : ft[key]; if (key === "gain") figure(); }); return s; };
+  } }); live.push(() => {
+    if (!wanted.active() && ft[key] !== null) { const now = key === "gain" ? decibel(txLevel(kind)) : ft[key]; if (key === "gain") around(s, now); s.value = now; }
+    if (key === "gain") figure();
+  }); return s; };
+  // The ALC of some radios goes from nothing to a quarter within one decibel. So the slider only shows the part around
+  // the present level, and moves on when it is let go near one of its ends.
+  let held = false;
+  const ends = h("div.scale", { "aria-hidden": true }, h("span"), h("span"));
+  const around = (s, now) => {
+    const low = Number(s.min), high = Number(s.max), near = 1.5;
+    if (held || s.dataset.from && (now >= low + near || low <= DEEP) && (now <= high - near || high >= 0)) return;
+    const from = Math.round(Math.max(DEEP, Math.min(-WINDOW, now - WINDOW / 2)));
+    s.dataset.from = from;
+    s.min = from;
+    s.max = from + WINDOW;
+    [from, from + WINDOW].forEach((v, i) => { ends.children[i].textContent = `${v} dB`.replace("-", "−"); });
+  };
   const capture = slide("capture", 0, 100, 1), volume = slide("gain", DEEP, 0, 0.1);
-  const nudge = (by) => { volume.value = Number(volume.value) + by; volume.dispatchEvent(new Event("input", { bubbles: true })); };
+  volume.addEventListener("pointerdown", () => { held = true; });
+  for (const done of ["pointerup", "pointercancel", "blur"]) volume.addEventListener(done, () => { held = false; });
+  const nudge = (by) => { const now = Number(volume.value) + by; around(volume, now); volume.value = now; volume.dispatchEvent(new Event("input", { bubbles: true })); };
   volume.dataset.fine = "1";
   const less = h("button.b.small", { type: "button", title: "−0.1 dB", "aria-label": "−0.1 dB", onclick: () => nudge(-0.1) }, "−"), louder = h("button.b.small", { type: "button", title: "+0.1 dB", "aria-label": "+0.1 dB", onclick: () => nudge(0.1) }, "+");
   const note = h("p.hint", { role: "status" });
@@ -2576,7 +2598,7 @@ function levelPanel(listening, sending, kind) {
   live.push(() => {
     const loud = soft && sending() && rig.meters?.ALC > 0.1;
     if (sending() && rig.meters?.ALC !== undefined) {
-      if (rig.meters.ALC <= 0.03) tooStrong = false;
+      if (rig.meters.ALC <= 0.05) tooStrong = false;
       else if (Number(volume.value) <= -28) tooStrong = true;
     }
     const wrong = data() && !rig.rear.usb;
@@ -2593,7 +2615,7 @@ function levelPanel(listening, sending, kind) {
     alcText.textContent = sending() ? `ALC ${Math.round(a)} %` : "";
   });
   return h("section.panel.tight", null, h("h2", null, t("ftLevels")), h("div.knob", null, h("div", null, h("span", null, t("ftSlotRx")), rxText), capture, h("div.track", null, heard)),
-    h("div.knob", null, h("div", null, h("span", null, t("ftTxL"), " ", dbText), alcText), h("div.finely", null, less, volume, louder), h("div.track", null, alc)), autoRow, rearRow, note);
+    h("div.knob", null, h("div", null, h("span", null, t("ftTxL"), " ", dbText), alcText), h("div.finely", null, less, h("div.fineslide", null, volume, ends), louder), h("div.track", null, alc)), autoRow, rearRow, note);
 }
 
 function digitalPage() {
@@ -3100,7 +3122,7 @@ function assistant() {
       { name: "Winlink", text: t("gThird"), cards: [winlinkCard(kit, s)] },
       { name: t("rtDone"), text: t("gDoneN"), cards: [h("div.stack.close", null, line(t("callsign"), () => me.station.call), line("Third Party Integration", () => Object.keys(SERVICES).filter((k) => (k in { qrz: 1, hamqth: 1 } ? s.services[k].stored : s.services[k].ready)).map((k) => SERVICES[k]).join(", ")), line("Winlink", () => s.winlink.password && s.winlink.call))] },
     ] : [
-      { name: t("myStation"), title: t("gHiE"), text: t("gHiN"), cards: [stationCard(s)] },
+      { name: t("myAccount"), title: t("gHiE"), text: t("gHiN"), cards: [stationCard(s)] },
       { name: "Transceiver", text: t("gRig"), cards: [rigCard(s, models)], keep: true },
       { name: "Rotor", text: t("gOnly"), cards: [rotorCard(s)], keep: true },
       { name: t("antenna"), text: t("gOnly"), cards: [antennaCard(s)], keep: true },
@@ -3174,7 +3196,7 @@ function stationCard(s) {
   };
   f.locator.addEventListener("input", place);
   place();
-  return card(t("myStation"), t("save"), async () => {
+  return card(t("myAccount"), t("save"), async () => {
     s.station = await api("PUT", "station", Object.fromEntries(Object.entries(f).map(([key, input]) => [key, input.value])));
     for (const key of Object.keys(f)) f[key].value = s.station[key];
     me.station = s.operator ? { ...s.station, call: me.station.call, name: me.station.name } : s.station;
@@ -3880,7 +3902,7 @@ function exportCard() {
 
 /** What restore.py names as not taken over. */
 const partNames = (skipped) => {
-  const names = { rig: "Transceiver", rotor: "Rotor", ant: t("antenna"), snd: t("tSnd"), cam: "Webcam", tx: t("tTx"), cw: "CW", eq: t("eqT"), ft: "FT8", rtty: "RTTY", psk: "PSK", sstv: "SSTV", me: t("myStation"), third: "Third Party Integration", wl: "Winlink", modems: "Modems", dx: "DX-Cluster", club: t("users"), mail: t("mailT") };
+  const names = { rig: "Transceiver", rotor: "Rotor", ant: t("antenna"), snd: t("tSnd"), cam: "Webcam", tx: t("tTx"), cw: "CW", eq: t("eqT"), ft: "FT8", rtty: "RTTY", psk: "PSK", sstv: "SSTV", me: t("myAccount"), third: "Third Party Integration", wl: "Winlink", modems: "Modems", dx: "DX-Cluster", club: t("users"), mail: t("mailT") };
   return skipped.map((s) => names[s.part] + (s.user ? ` (${s.user === "club" ? t("clubCall") : s.user})` : "")).join(", ");
 };
 /** Everything may be different after a restart, so load the page again as soon as EasyRIG is back. */

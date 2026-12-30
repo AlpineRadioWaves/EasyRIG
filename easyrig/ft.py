@@ -92,6 +92,8 @@ class Digital:
         self._fox_hz, self._tries, self._proof = 0, 0, None  # where the Fox has answered us; how often we have confirmed it
         saved = config["ft"]
         self.level = AutoLevel(config, rig, lambda levels: self._put(levels=levels))
+        if not sim:
+            self.level.output = self._louder
         self.state.update(level_auto=bool(saved.get("level_auto", True)), levels=self.level.levels())
         self.state.update({k: saved[k] for k in ("gain", "hold", "auto", "first") if k in saved})
 
@@ -386,6 +388,10 @@ class Digital:
             self._put(capture=int(value))
         else:
             self._put(capture=await capture_level(self.sound.device, max(0, min(100, int(value)))))
+
+    def _louder(self, way):
+        """For Auto-Level: the output of the sound card, 1 louder, -1 quieter."""
+        self._mixing = asyncio.ensure_future(playback_step(self.sound.device, way))
 
     async def _do_log(self, value, user):
         """Someone wants to log now, or the question has been answered."""
@@ -878,8 +884,8 @@ def together(tones, mode):
 
 # -- level of the sound card ------------------------------------------------------
 
-async def capture_level(device, value=None):
-    """Read or set the recording level in percent; None if this sound card has none."""
+def mixer(device):
+    """Asks amixer about this sound card; None if that is not possible."""
     m = re.search(r"CARD=([^,]+)", device or "")
     if not m or not shutil.which("amixer"):
         return None
@@ -887,11 +893,36 @@ async def capture_level(device, value=None):
     async def ask(*args):
         proc = await asyncio.create_subprocess_exec("amixer", "-c", m.group(1), *args, env={"LC_ALL": "C", "PATH": "/usr/bin:/bin"}, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
         return (await proc.communicate())[0].decode(errors="replace")
+    return ask
 
+
+async def capture_level(device, value=None):
+    """Read or set the recording level in percent; None if this sound card has none."""
+    ask = mixer(device)
+    if not ask:
+        return None
     name, level = find_capture(await ask("scontents"))
     if name is None or value is None:
         return level
     return find_capture(await ask("sset", name, "capture", "%d%%" % value))[1]
+
+
+async def playback_step(device, way):
+    """Makes the output of the sound card louder (1) or quieter (-1) by 6 dB, and switches it on."""
+    ask = mixer(device)
+    name, decibels = find_playback(await ask("scontents")) if ask else (None, False)
+    if name:
+        found = await ask("sset", name, "playback", ("6dB" if decibels else "15%") + ("+" if way > 0 else "-"), *(("unmute",) if way > 0 else ()))
+        log.info("output of the sound card: %s", " ".join(found.split())[-120:])
+
+
+def find_playback(text):
+    """The first control that can set the output, and whether it knows decibels."""
+    for part in re.split(r"(?m)^(?=Simple mixer control )", text):
+        name, level = re.match(r"Simple mixer control ('[^']+',\d+)", part), re.search(r"Playback[^\n\[]*\[\d+%\]( \[-?[\d.]+dB\])?", part)
+        if name and level and re.search(r"Capabilities:.*\b(pvolume|volume)", part):
+            return name.group(1), bool(level.group(1))
+    return None, False
 
 
 def find_capture(text):

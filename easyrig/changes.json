@@ -1,5 +1,137 @@
 [
   {
+    "version": "0.62.0",
+    "date": "2026-12-30",
+    "notes": {
+      "de": [
+        "Neuer CW-Decoder im Tab CW: liest den empfangenen Text mit, zeigt das Tempo, und ein Klick auf ein Rufzeichen übernimmt es ins Log",
+        "Abstimmhilfe für CW mit Wasserfall und Skala; „Einpfeifen“ stellt das Funkgerät genau auf das Signal",
+        "Auto-Level überarbeitet: hält die ALC unter 5 %, bleibt nicht mehr zu leise hängen und regelt bei Bedarf auch den Ausgang der Soundkarte",
+        "Regler „Senden“ in FT8 und PSK viel feiner: er zeigt nur noch 12 dB rund um den eingestellten Pegel",
+        "Einstellungen: Die Seite „Mein Account“ hat jetzt auch diese Überschrift"
+      ],
+      "en": [
+        "New CW decoder on the page CW: shows the received text and its speed, and a click on a callsign puts it into the log",
+        "Tuning help for CW with waterfall and scale; \"Zero in\" tunes the radio exactly to the signal",
+        "Auto-Level reworked: keeps the ALC below 5 %, no longer gets stuck too low, and also adjusts the output of the sound card if needed",
+        "Slider \"Transmit\" in FT8 and PSK much finer: it only shows 12 dB around the present level",
+        "Settings: the page \"My account\" now also has this heading"
+      ],
+      "fr": [
+        "Nouveau décodeur CW dans l’onglet CW : affiche le texte reçu et sa vitesse, un clic sur un indicatif le met dans le log",
+        "Aide à l’accord en CW avec cascade et échelle ; « Battement nul » règle l’appareil exactement sur le signal",
+        "Auto-Level revu : garde l’ALC sous 5 %, ne reste plus bloqué trop bas et règle aussi la sortie de la carte son si nécessaire",
+        "Curseur d’émission en FT8 et PSK bien plus fin : il ne montre que 12 dB autour du niveau réglé",
+        "Réglages : la page « Mon compte » porte maintenant aussi ce titre"
+      ],
+      "es": [
+        "Nuevo decodificador de CW en la pestaña CW: muestra el texto recibido y su velocidad; un clic en un indicativo lo pasa al log",
+        "Ayuda de sintonía para CW con cascada y escala; «Batido cero» sintoniza el equipo exactamente en la señal",
+        "Auto-Level revisado: mantiene el ALC por debajo del 5 %, ya no se queda demasiado bajo y ajusta también la salida de la tarjeta de sonido si hace falta",
+        "Control de transmisión en FT8 y PSK mucho más fino: solo muestra 12 dB alrededor del nivel ajustado",
+        "Ajustes: la página de la cuenta propia lleva ahora también ese título"
+      ],
+      "pt": [
+        "Novo descodificador de CW no separador CW: mostra o texto recebido e a velocidade; um clique num indicativo passa-o para o log",
+        "Ajuda de sintonia para CW com cascata e escala; «Batimento zero» sintoniza o rádio exatamente no sinal",
+        "Auto-Level revisto: mantém o ALC abaixo de 5 %, já não fica preso demasiado baixo e ajusta também a saída da placa de som se necessário",
+        "Controlo de emissão em FT8 e PSK muito mais fino: mostra apenas 12 dB em torno do nível ajustado",
+        "Definições: a página da conta própria tem agora também esse título"
+      ],
+      "it": [
+        "Nuovo decoder CW nella scheda CW: mostra il testo ricevuto e la velocità; un clic su un nominativo lo mette nel log",
+        "Aiuto alla sintonia per CW con cascata e scala; «Battimento zero» sintonizza la radio esattamente sul segnale",
+        "Auto-Level rivisto: tiene l’ALC sotto il 5 %, non resta più bloccato troppo basso e regola anche l’uscita della scheda audio se serve",
+        "Cursore di trasmissione in FT8 e PSK molto più fine: mostra solo 12 dB attorno al livello impostato",
+        "Impostazioni: la pagina del proprio account ha ora anche questo titolo"
+      ],
+      "nl": [
+        "Nieuwe CW-decoder op het tabblad CW: toont de ontvangen tekst en de snelheid; een klik op een roepnaam zet die in het log",
+        "Afstemhulp voor CW met waterval en schaal; \"Zero beat\" stemt de transceiver precies op het signaal af",
+        "Auto-Level herzien: houdt de ALC onder 5 %, blijft niet meer te laag hangen en regelt zo nodig ook de uitgang van de geluidskaart",
+        "Schuifregelaar voor zenden in FT8 en PSK veel fijner: hij toont nog maar 12 dB rond het ingestelde niveau",
+        "Instellingen: de accountpagina heeft nu ook die titel"
+      ],
+      "da": [
+        "Ny CW-dekoder på fanen CW: viser den modtagne tekst og hastigheden; et klik på et kaldesignal sætter det i loggen",
+        "Afstemningshjælp til CW med vandfald og skala; »Nulstød« indstiller radioen præcis på signalet",
+        "Auto-Level omarbejdet: holder ALC under 5 %, hænger ikke længere for lavt og regulerer om nødvendigt også lydkortets udgang",
+        "Skyderen for sending i FT8 og PSK er meget finere: den viser kun 12 dB omkring det indstillede niveau",
+        "Indstillinger: kontosiden har nu også den overskrift"
+      ],
+      "sv": [
+        "Ny CW-avkodare på fliken CW: visar mottagen text och hastighet; ett klick på en anropssignal lägger in den i loggen",
+        "Avstämningshjälp för CW med vattenfall och skala; ”Nollsväva” ställer in radion exakt på signalen",
+        "Auto-Level omarbetad: håller ALC under 5 %, fastnar inte längre för lågt och justerar vid behov även ljudkortets utgång",
+        "Reglaget för sändning i FT8 och PSK mycket finare: det visar bara 12 dB runt inställd nivå",
+        "Inställningar: kontosidan har nu också den rubriken"
+      ],
+      "nb": [
+        "Ny CW-dekoder på fanen CW: viser mottatt tekst og hastighet; et klikk på et kallesignal legger det i loggen",
+        "Avstemmingshjelp for CW med fossefall og skala; «Nullstill tone» stiller radioen nøyaktig inn på signalet",
+        "Auto-Level omarbeidet: holder ALC under 5 %, blir ikke lenger hengende for lavt og regulerer ved behov også lydkortets utgang",
+        "Glidebryteren for sending i FT8 og PSK er mye finere: den viser bare 12 dB rundt innstilt nivå",
+        "Innstillinger: kontosiden har nå også den overskriften"
+      ],
+      "cs": [
+        "Nový dekodér CW na kartě CW: zobrazuje přijatý text a tempo; kliknutí na volací značku ji převezme do logu",
+        "Pomoc při ladění CW s vodopádem a stupnicí; „Nulový zázněj“ naladí stanici přesně na signál",
+        "Auto-Level přepracován: drží ALC pod 5 %, už nezůstává příliš slabý a v případě potřeby upraví i výstup zvukové karty",
+        "Posuvník vysílání v FT8 a PSK mnohem jemnější: ukazuje jen 12 dB kolem nastavené úrovně",
+        "Nastavení: stránka účtu má nyní i tento nadpis"
+      ],
+      "pl": [
+        "Nowy dekoder CW w zakładce CW: pokazuje odebrany tekst i tempo; kliknięcie znaku przenosi go do logu",
+        "Pomoc w dostrajaniu CW z wodospadem i skalą; „Dudnienie zerowe” dostraja radio dokładnie do sygnału",
+        "Auto-Level przerobiony: utrzymuje ALC poniżej 5 %, nie zatrzymuje się już zbyt nisko i w razie potrzeby reguluje też wyjście karty dźwiękowej",
+        "Suwak nadawania w FT8 i PSK dużo dokładniejszy: pokazuje tylko 12 dB wokół ustawionego poziomu",
+        "Ustawienia: strona konta ma teraz także taki nagłówek"
+      ],
+      "hr": [
+        "Novi CW dekoder na kartici CW: prikazuje primljeni tekst i brzinu; klik na pozivnu oznaku prenosi je u log",
+        "Pomoć pri ugađanju za CW s vodopadom i skalom; „Nulti zvižduk” ugađa uređaj točno na signal",
+        "Auto-Level prerađen: drži ALC ispod 5 %, više ne ostaje pretih i po potrebi podešava i izlaz zvučne kartice",
+        "Klizač za odašiljanje u FT8 i PSK mnogo finiji: prikazuje samo 12 dB oko postavljene razine",
+        "Postavke: stranica računa sada ima i taj naslov"
+      ],
+      "hu": [
+        "Új CW-dekóder a CW lapon: mutatja a vett szöveget és a sebességet; egy hívójelre kattintva az a naplóba kerül",
+        "Hangolási segítség CW-hez vízeséssel és skálával; a „Ráhangolás” a rádiót pontosan a jelre állítja",
+        "Az Auto-Level átdolgozva: 5 % alatt tartja az ALC-t, nem ragad le többé túl halkan, és szükség esetén a hangkártya kimenetét is állítja",
+        "Az adási csúszka FT8-ban és PSK-ban sokkal finomabb: csak 12 dB-t mutat a beállított szint körül",
+        "Beállítások: a fiók oldalának most már a címe is ez"
+      ],
+      "ru": [
+        "Новый декодер CW на вкладке CW: показывает принятый текст и скорость; щелчок по позывному переносит его в журнал",
+        "Помощь в настройке CW с водопадом и шкалой; «Нулевые биения» настраивает трансивер точно на сигнал",
+        "Auto-Level переработан: держит ALC ниже 5 %, больше не застревает на слишком низком уровне и при необходимости регулирует выход звуковой карты",
+        "Регулятор передачи в FT8 и PSK стал гораздо точнее: он показывает только 12 дБ вокруг установленного уровня",
+        "Настройки: у страницы учётной записи теперь такой же заголовок"
+      ],
+      "zh": [
+        "CW 页面新增 CW 解码器：显示接收到的文本和速度；点击呼号即可填入日志",
+        "CW 调谐辅助，带瀑布图和刻度；“零拍”可将电台精确调谐到信号",
+        "重做 Auto-Level：将 ALC 保持在 5 % 以下，不再停留在过低的电平，必要时还会调节声卡输出",
+        "FT8 和 PSK 的发射滑块更精细：只显示当前电平附近的 12 dB",
+        "设置：“我的账户”页面现在也使用相同的标题"
+      ],
+      "ja": [
+        "CWタブに新しいCWデコーダー：受信テキストと速度を表示し、コールサインをクリックするとログに入ります",
+        "ウォーターフォールと目盛りによるCWの同調補助。「ゼロイン」で無線機を信号に正確に合わせます",
+        "Auto-Levelを改良：ALCを5 %未満に保ち、低すぎるレベルで止まらなくなり、必要に応じてサウンドカードの出力も調整します",
+        "FT8とPSKの送信スライダーをより細かく：現在のレベル付近の12 dBだけを表示します",
+        "設定：アカウントのページの見出しも同じ名前になりました"
+      ],
+      "ko": [
+        "CW 탭에 새 CW 디코더: 수신 텍스트와 속도를 표시하고, 호출부호를 클릭하면 로그에 입력됩니다",
+        "워터폴과 눈금이 있는 CW 동조 도우미; \"제로인\"은 무전기를 신호에 정확히 맞춥니다",
+        "Auto-Level 개선: ALC를 5 % 미만으로 유지하고, 너무 낮은 레벨에 머물지 않으며, 필요하면 사운드 카드 출력도 조절합니다",
+        "FT8 및 PSK의 송신 슬라이더가 훨씬 정밀해짐: 현재 레벨 주변 12 dB만 표시합니다",
+        "설정: 계정 페이지의 제목도 같은 이름으로 표시됩니다"
+      ]
+    }
+  },
+  {
     "version": "0.61.0",
     "date": "2026-12-30",
     "notes": {

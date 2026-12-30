@@ -431,6 +431,9 @@ button.awcell { cursor: pointer; }
 dialog.panel.lgfiles { width: min(680px, calc(100vw - 24px)); }
 .finely { display: flex; align-items: center; gap: 6px; }
 .finely input { flex: 1; min-width: 0; }
+.fineslide { flex: 1; min-width: 0; }
+.fineslide input { width: 100%; }
+.fineslide .scale { font-size: 11px; line-height: 1.1; }
 .finely button { min-width: 34px; padding: 2px 8px; }
 .finely + .track { margin-top: 6px; }
 .lgtime { align-items: end; }
@@ -1271,3 +1274,17 @@ section.grow table :is(th, td) { padding-left: 6px; padding-right: 6px; }
 .fdmark b { white-space: nowrap; }
 .fdfall { cursor: default; }
 @media (max-width: 1000px) { .fdpair { grid-template-columns: minmax(0, 1fr); } }
+.crleft { display: grid; gap: 10px; min-width: 0; }
+.crfall { height: 96px; }
+.crpitch { position: absolute; top: 0; bottom: 0; width: 26px; margin-left: -13px; box-sizing: border-box; border: solid #6fd08c; border-width: 0 1px; background: rgba(111, 208, 140, .14); pointer-events: none; }
+.crtone { position: absolute; top: 0; margin-left: -6px; border: solid transparent; border-width: 9px 6px 0; border-top-color: var(--accent); pointer-events: none; }
+.cwtalk.crtext { height: 104px; min-height: 0; font-size: 17px; }
+.cwtalk.crtext .quiet { font-size: 14px; }
+.cwtalk.crtext span { opacity: 1; }
+.crtext i { opacity: .55; font-style: normal; }
+.crtext .call { display: inline; padding: 0; border: 0; border-bottom: 1px dotted; background: none; color: var(--blue); font: inherit; font-weight: 700; cursor: pointer; }
+.crscale { position: relative; height: 26px; margin-top: 5px; border-radius: 5px; background: linear-gradient(90deg, #7c2f27, #8a6a20 30%, #2f7d4a 44%, #2f7d4a 56%, #8a6a20 70%, #7c2f27); }
+.crscale i { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: rgba(255, 255, 255, .55); }
+.crscale b { position: absolute; top: -3px; width: 6px; height: 32px; margin-left: -3px; border-radius: 3px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .6); transition: left .25s; }
+.crscale b[hidden] { display: none; }
+.crbuttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
