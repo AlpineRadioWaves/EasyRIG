@@ -396,7 +396,83 @@
   const kept = {}; // small things that may be changed here until the page is loaded again
   const FREE = /^(draft\/|filters\/|targets$|cw$|rtty$|psk$|eq$|guided$)/;
 
+  // -- leading a net, like net.py ------------------------------------------------
+  const net = { net: null, names: ["Alpenland-Runde"] };
+  const WORDS = { name: 60, qth: 60, locator: 8, sent: 6, rcvd: 6, comment: 160 };
+  const tidy = (value, most) => String(value || "").trim().replace(/\s+/g, " ").slice(0, most);
+  const waiting = () => net.net.rows.filter((r) => !r.gone && !r.done.includes(net.net.round)).sort((a, b) => a.later - b.later);
+  const advance = (keep = true) => { const left = waiting(); if (!(keep && left.some((r) => r.id === net.net.at))) net.net.at = left[0]?.id ?? null; };
+  const known = (call) => { const old = rows.find((q) => q.call === call) || {}; return { name: old.name || "", qth: old.qth || "", locator: old.locator || "" }; };
+  const showNet = () => structuredClone({ ...net, net: net.net && { ...net.net, then: waiting().find((r) => r.id !== net.net.at)?.id ?? null } });
+  function stepNet(action, data) {
+    if (action === "start") {
+      const name = tidy(data.name, 40);
+      if (net.net) return "net_runs";
+      if (!name) return "net_name";
+      net.names = [name, ...net.names.filter((n) => n !== name)].slice(0, 12);
+      net.net = { name, log: "own", began: Math.floor(now()), round: 1, at: null, count: 0, rows: [] };
+      return "";
+    }
+    const n = net.net, r = n?.rows.find((x) => x.id === data.id), call = String(data.call || "").trim().toUpperCase();
+    if (!n) return "net_none";
+    if ((action === "in" || action === "edit" && "call" in data) && !(/^[A-Z0-9/]{3,20}$/.test(call) && /\d/.test(call))) return "call";
+    if (action === "in") {
+      const old = n.rows.find((x) => x.call === call), told = known(call);
+      if (old && !old.gone) return "net_twice";
+      if (old) old.gone = false;
+      else n.rows.push({ id: ++n.count, call, time: Math.floor(now()), since: n.round, freq: S.rig.freq, mode: S.rig.mode, done: [], later: 0, gone: false, ...Object.fromEntries(Object.entries(WORDS).map(([k, most]) => [k, tidy(data[k] || told[k], most)])) });
+      advance();
+    } else if (action === "round") {
+      if (n.round >= 99 || n.rows.every((x) => x.gone)) return "invalid";
+      n.round++;
+      for (const x of n.rows) x.later = 0;
+      advance(false);
+    } else if (!r) return "invalid";
+    else if (action === "done") { if (!r.done.includes(n.round)) r.done.push(n.round); advance(); }
+    else if (action === "later") { r.later = Math.max(...n.rows.map((x) => x.later)) + 1; advance(false); }
+    else if (action === "pick") { r.done = r.done.filter((x) => x !== n.round); r.gone = false; r.later = 0; n.at = r.id; }
+    else if (action === "gone") { r.gone = !r.gone; advance(); }
+    else if (action === "move") {
+      const i = n.rows.indexOf(r), j = data.up ? i - 1 : i + 1;
+      if (n.rows[j]) [n.rows[i], n.rows[j]] = [n.rows[j], n.rows[i]];
+    } else if (action === "edit") {
+      if ("call" in data) {
+        if (n.rows.some((x) => x !== r && x.call === call)) return "net_twice";
+        r.call = call;
+      }
+      for (const [k, most] of Object.entries(WORDS)) if (k in data && !(data.fill && r[k])) r[k] = tidy(data[k], most);
+    } else if (action === "drop") { n.rows.splice(n.rows.indexOf(r), 1); advance(); }
+    else return "invalid";
+    return "";
+  }
+  /** One is going on already, so that there is something to see. */
+  function exampleNet() {
+    stepNet("start", { name: net.names[0] });
+    for (const [call, locator, name, qth, rcvd, comment] of [["OE3QAB", "JN78", "Hans", "Krems", "59"], ["OE6QPL", "JN77", "Anna", "Graz", "58", "neue Antenne"], ["DL1QMR", "JN67", "Peter", "Rosenheim", "57"], ["HB9QSJ", "JN46", "Paul", "Chur", "55"], ["OE7QDX", "JN57", "Eva", "Imst", "59", "mobil"], ["I2QCF", "JN45", "Marco", "Como", "55"]]) stepNet("in", { call, locator, name, qth, sent: "59", rcvd, comment });
+    for (const r of net.net.rows) r.done = r.id < 3 ? [1, 2] : [1];
+    net.net.round = 2;
+    net.net.began -= 1440;
+    net.net.rows.forEach((r, i) => { r.time -= 1400 - 45 * i; });
+    advance(false);
+  }
+  function endNet(keep) {
+    if (keep && !net.net) return { error: "net_none" };
+    const done = keep ? net.net.rows : [];
+    for (const r of done) enter({ call: r.call, freq: r.freq, mode: r.mode, name: r.name, qth: r.qth, locator: r.locator, rst_sent: r.sent, rst_rcvd: r.rcvd, comment: `Net: ${net.net.name}${r.comment ? ", " + r.comment : ""}` }, r.time);
+    rows.sort((a, b) => (a.time < b.time ? 1 : a.time > b.time ? -1 : 0));
+    net.net = null;
+    return { ...showNet(), logged: done.length };
+  }
+  function enter(body, when = now()) {
+    const freq = body.freq || S.rig.freq;
+    rows.unshift({ ...Object.fromEntries(A.columns.map((c) => [c, ""])), uploads: {}, ...body, id: ++number, time: new Date(when * 1000).toISOString().slice(0, 19).replace("T", " "), freq, band: bandOf(freq), mode: plain(body.mode || S.rig.mode), country: country(body.call)?.name || "", locator: (body.locator || "").toUpperCase() });
+    return number;
+  }
+
   async function answer(method, path, query, body) {
+    if (path === "net") { if (!net.seen) { net.seen = true; exampleNet(); } const { seen: _, ...got } = showNet(); return got; }
+    if (path === "net/end") return endNet(body.keep === true);
+    if (path.startsWith("net/")) { const error = stepNet(path.slice(4), body); if (error) return { error }; const { seen: _, ...got } = showNet(); return got; }
     const id = Number((path.match(/^log\/(\d+)$/) || [])[1]);
     if (method === "GET") {
       if (path === "log") return log(query);
@@ -404,8 +480,8 @@
       const m = path.match(/^awards\/([^/]+)(\/qsos)?$/);
       if (m) return award(m[1], query, !!m[2]);
       if (path === "call") {
-        const call = query.get("call").toUpperCase(), old = rows.find((q) => q.call === call) || {};
-        return { country: country(call), known: { name: old.name || "", qth: old.qth || "", locator: old.locator || "" } };
+        const call = query.get("call").toUpperCase();
+        return { country: country(call), known: known(call) };
       }
       if (path === "lookup") return { found: {}, sources: [], errors: {} };
       if (path === "weather") return weather();
@@ -422,10 +498,8 @@
       return kept[path] && !Array.isArray(got) ? { ...got, ...kept[path] } : got;
     }
     if (path === "log" && method === "POST") {
-      const land = country(body.call || "");
       if (!/^[A-Z0-9/]{3,20}$/.test(body.call || "") || !/\d/.test(body.call)) return { error: "call" };
-      const freq = body.freq || S.rig.freq;
-      rows.unshift({ ...Object.fromEntries(A.columns.map((c) => [c, ""])), uploads: {}, ...body, id: ++number, time: new Date().toISOString().slice(0, 19).replace("T", " "), freq, band: bandOf(freq), mode: plain(body.mode || S.rig.mode), country: land?.name || "", locator: (body.locator || "").toUpperCase() });
+      enter(body);
       return { id: number };
     }
     if (id && method === "PUT") { const q = rows.find((r) => r.id === id); if (q) Object.assign(q, body, { mode: plain(body.mode || q.mode), band: bandOf(body.freq || q.freq) || q.band }); return {}; }
