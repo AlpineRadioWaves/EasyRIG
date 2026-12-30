@@ -88,7 +88,7 @@ class CwReader:
     async def _work(self):
         proc = self._proc = await asyncio.create_subprocess_exec(sys.executable, "-m", "easyrig.morse", cwd=str(Path(__file__).parent.parent),
                                                                  stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
-        queue, reader = self.audio.listen(), None
+        queue, reader, getting = self.audio.listen(), None, None
         pitch, self._freq = None, self.rig.state["freq"]
         self._put(fixed=False)
         try:
@@ -97,7 +97,6 @@ class CwReader:
                 getting = asyncio.ensure_future(queue.get())
                 await asyncio.wait({getting, reader}, return_when=asyncio.FIRST_COMPLETED)
                 if not getting.done():
-                    getting.cancel()
                     break
                 channels, data = getting.result()
                 if self.world and not self.audio.scene:
@@ -123,6 +122,8 @@ class CwReader:
         finally:
             if self.world and self.audio.scene == self.world.scene:
                 self.audio.scene = None
+            if getting:
+                getting.cancel()
             await self.audio.leave(queue)
             await end(reader)
             self._proc = None

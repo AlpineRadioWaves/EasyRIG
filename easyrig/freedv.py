@@ -80,14 +80,13 @@ class FreeDV:
     async def _work(self):
         proc = await asyncio.create_subprocess_exec(sys.executable, "-m", "easyrig.freedv_worker", cwd=str(Path(__file__).parent.parent),
                                                     stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
-        sounds, queue, reader = collections.deque(), self.audio.listen(), None
+        sounds, queue, reader, getting = collections.deque(), self.audio.listen(), None, None
         try:
             reader = asyncio.ensure_future(self._collect(proc.stdout, sounds))
             while not reader.done():
                 getting = asyncio.ensure_future(queue.get())
                 await asyncio.wait({getting, reader}, return_when=asyncio.FIRST_COMPLETED)
                 if not getting.done():
-                    getting.cancel()
                     break
                 channels, data = getting.result()
                 if channels == 2:
@@ -100,6 +99,8 @@ class FreeDV:
                 proc.stdin.write(struct.pack("<cI", b"A", len(data)) + data)
             reader.result()
         finally:
+            if getting:
+                getting.cancel()
             await self.audio.leave(queue)
             await end(reader)
             if proc.returncode is None:

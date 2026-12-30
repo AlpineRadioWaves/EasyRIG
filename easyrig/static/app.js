@@ -1605,7 +1605,7 @@ function scopeSpots(invented) {
 function spotTags(box, chosen) {
   const place = h("div.spottags"), shown = new Map(), LANES = 4;
   const said = {}; // the frequency and the log show that it worked
-  const make = (s) => h("button.spottag", { type: "button", onclick: (e) => { e.stopPropagation(); if (rig.status !== "online" || rig.ptt) { say(t(rig.ptt ? "e_transmitting" : "e_offline")); return; } takeSpot(s, s.program ? otaRefs(s, otaSpots) : {}, said); draw(); } }, s.call, s.program && h("small", null, " " + s.program.toUpperCase()));
+  const make = (s) => h("button.spottag", { type: "button", onclick: (e) => { e.stopPropagation(); if (rig.status !== "online" || rig.ptt) { say(t(rig.ptt ? "e_transmitting" : "e_offline")); return; } takeSpot(s, s.program ? otaRefs(s, otaSpots) : {}, said); if (spotPage) goSpot(s); else draw(); } }, s.call, s.program && h("small", null, " " + s.program.toUpperCase()));
   const arrange = () => {
     if (!spectrum.span || document.hidden) return;
     const w = box.clientWidth, oldest = Date.now() / 1000 - (cluster.age || 15) * 60, lanes = Array.from({ length: LANES }, () => []), seen = new Set(), now = new Set();

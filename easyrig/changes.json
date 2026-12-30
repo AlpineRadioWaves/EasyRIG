@@ -1,5 +1,65 @@
 [
   {
+    "version": "0.62.1",
+    "date": "2026-12-30",
+    "notes": {
+      "de": [
+        "Ein Klick auf eine Station im Spektrum wechselt jetzt auch die Betriebsart und den Tab, zum Beispiel von PHONIE zu CW oder FT8/4/2"
+      ],
+      "en": [
+        "A click on a station in the spectrum now also changes the mode and the page, for example from PHONE to CW or FT8/4/2"
+      ],
+      "fr": [
+        "Un clic sur une station dans le spectre change maintenant aussi le mode et l’onglet, par exemple vers CW ou FT8/4/2"
+      ],
+      "es": [
+        "Un clic en una estación del espectro cambia ahora también el modo y la pestaña, por ejemplo a CW o FT8/4/2"
+      ],
+      "pt": [
+        "Um clique numa estação no espectro muda agora também o modo e o separador, por exemplo para CW ou FT8/4/2"
+      ],
+      "it": [
+        "Un clic su una stazione nello spettro ora cambia anche il modo e la scheda, per esempio in CW o FT8/4/2"
+      ],
+      "nl": [
+        "Een klik op een station in het spectrum wisselt nu ook de mode en het tabblad, bijvoorbeeld naar CW of FT8/4/2"
+      ],
+      "da": [
+        "Et klik på en station i spektret skifter nu også mode og fane, for eksempel til CW eller FT8/4/2"
+      ],
+      "sv": [
+        "Ett klick på en station i spektrumet byter nu även trafiksätt och flik, till exempel till CW eller FT8/4/2"
+      ],
+      "nb": [
+        "Et klikk på en stasjon i spekteret bytter nå også modus og fane, for eksempel til CW eller FT8/4/2"
+      ],
+      "cs": [
+        "Kliknutí na stanici ve spektru nyní přepne také druh provozu a kartu, například na CW nebo FT8/4/2"
+      ],
+      "pl": [
+        "Kliknięcie stacji w widmie zmienia teraz także emisję i zakładkę, na przykład na CW lub FT8/4/2"
+      ],
+      "hr": [
+        "Klik na postaju u spektru sada mijenja i vrstu rada i karticu, na primjer na CW ili FT8/4/2"
+      ],
+      "hu": [
+        "A spektrumban egy állomásra kattintva most az üzemmód és a lap is vált, például CW-re vagy FT8/4/2-re"
+      ],
+      "ru": [
+        "Щелчок по станции в спектре теперь переключает также вид модуляции и вкладку, например на CW или FT8/4/2"
+      ],
+      "zh": [
+        "点击频谱中的电台现在也会切换模式和页面，例如切换到 CW 或 FT8/4/2"
+      ],
+      "ja": [
+        "スペクトラム上の局をクリックすると、モードとタブも切り替わります（例：CWやFT8/4/2）"
+      ],
+      "ko": [
+        "스펙트럼에서 국을 클릭하면 이제 모드와 탭도 전환됩니다(예: CW 또는 FT8/4/2)"
+      ]
+    }
+  },
+  {
     "version": "0.62.0",
     "date": "2026-12-30",
     "notes": {
