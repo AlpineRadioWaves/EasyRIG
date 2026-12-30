@@ -870,6 +870,7 @@ export default {
   mPart: "Új ezen a sávon vagy ebben az üzemmódban",
   mHave: "Az ország már a naplóban van",
   mAge: "Az utolsó 60 perc spotjai",
+  mAbout: "hozzávetőleges hely, csak az ország vagy a körzet ismert",
   mGo: "Hangolás",
   oInfo: "A referencia adatainak megnyitása új lapon",
   simP: "A választás mentésre kerül, de a szimuláció nem használja.",

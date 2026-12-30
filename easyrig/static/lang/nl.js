@@ -870,6 +870,7 @@ export default {
   mPart: "Nieuw op deze band of in deze mode",
   mHave: "Land al in het log",
   mAge: "Spots van de laatste 60 minuten",
+  mAbout: "plaats bij benadering, alleen land of roepnaamgebied bekend",
   mGo: "Instellen",
   oInfo: "Informatie over deze referentie in een nieuw tabblad openen",
   simP: "De keuze wordt opgeslagen, maar in de simulatie niet gebruikt.",

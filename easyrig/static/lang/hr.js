@@ -870,6 +870,7 @@ export default {
   mPart: "Nova na ovom opsegu ili u ovoj vrsti rada",
   mHave: "Zemlja je već u dnevniku",
   mAge: "Spotovi zadnjih 60 minuta",
+  mAbout: "mjesto približno, poznata samo zemlja ili područje",
   mGo: "Podesi",
   oInfo: "Otvori podatke o ovoj referenci u novoj kartici",
   simP: "Odabir se sprema, ali se u simulaciji ne koristi.",

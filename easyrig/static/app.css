@@ -1184,3 +1184,5 @@ td:has(> .sends) { padding-left: 4px; padding-right: 0; }
 .send .disc { fill: #2f9e58; stroke: none; }
 .send .tick { stroke: #fff; stroke-width: 2.6; }
 .send[aria-disabled] { cursor: default; }
+.dot.about .spot { stroke-dasharray: 2.2 1.8; stroke: #fff; fill-opacity: .75; }
+.maplegend i.about { border: 2px dashed var(--quiet); width: 9px; height: 9px; }

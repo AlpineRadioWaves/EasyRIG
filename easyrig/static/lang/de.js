@@ -870,6 +870,7 @@ export default {
   mPart: "Auf diesem Band oder in dieser Betriebsart neu",
   mHave: "Land bereits im Log",
   mAge: "Spots der letzten 60 Minuten",
+  mAbout: "Ort ungefähr, nur Land oder Rufzeichengebiet bekannt",
   mGo: "Einstellen",
   oInfo: "Infos zu dieser Referenz in einem neuen Tab öffnen",
   simP: "Die Auswahl hier wird gespeichert, aber in der Simulation nicht verwendet.",

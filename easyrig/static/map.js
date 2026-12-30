@@ -37,6 +37,7 @@ export function worldMap({ h, g }, label, home, pick) {
   const svg = g("svg", { class: "world", role: "group", "aria-label": label }, g("rect", { width: 1000, height: 500, class: "sea" }), g("path", { d: LAND, class: "land-area" }), g("path", { d: BORDERS, class: "borders" }), shade, stars, dots);
   // The part that is shown; points and texts keep their size when it gets smaller.
   const view = { x: 0, y: 18, w: 1000 }, zoomed = () => view.w < 999;
+  let wide = 0;
   const look = () => {
     view.w = Math.min(1000, Math.max(80, view.w));
     view.x = Math.min(1000 - view.w, Math.max(0, view.x));
@@ -44,6 +45,7 @@ export function worldMap({ h, g }, label, home, pick) {
     svg.setAttribute("viewBox", `${view.x} ${view.y} ${view.w} ${view.w * 0.44}`);
     svg.classList.toggle("zoomed", zoomed());
     minus.disabled = !zoomed();
+    if (wide !== view.w) { wide = view.w; view.resized?.(); }
     arrange();
   };
   /** Zoom so that the point under the pointer stays where it is. */
@@ -91,8 +93,12 @@ export function worldMap({ h, g }, label, home, pick) {
       const [x, y] = el.at, who = el.querySelector(".who");
       el.setAttribute("transform", `translate(${x} ${y}) scale(${k})`);
       if (!who) continue;
-      const long = who.textContent.length * 8 * k, left = who.getAttribute("text-anchor") === "end" ? x - 10 * k - long : x + 10 * k, area = [left, y - 6 * k, left + long, y + 6 * k];
-      const free = !taken.some((o) => o[0] < area[2] && o[2] > area[0] && o[1] < area[3] && o[3] > area[1]);
+      // On the usual side, or on the other one if something is in the way.
+      const long = who.textContent.length * 8 * k, sides = x > 900 ? [-1, 1] : [1, -1];
+      const areas = sides.map((side) => { const left = side < 0 ? x - 10 * k - long : x + 10 * k; return [left, y - 6 * k, left + long, y + 6 * k]; });
+      const at = areas.findIndex((area) => !taken.some((o) => o[0] < area[2] && o[2] > area[0] && o[1] < area[3] && o[3] > area[1])), free = at >= 0, area = areas[at];
+      who.setAttribute("x", 10 * sides[free ? at : 0]);
+      who.setAttribute("text-anchor", sides[free ? at : 0] < 0 ? "end" : "start");
       who.style.display = free ? "" : "none";
       if (free) taken.push(area);
     }

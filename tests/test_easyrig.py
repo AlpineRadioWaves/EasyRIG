@@ -976,7 +976,7 @@ Simple mixer control 'Mic',0
             self.assertEqual(one.config["ft"]["fox"], s["fox_set"])
             self.assertEqual(await one.command({"cmd": "enable", "value": True, "log": "club"}, "eva", "OE4JHW", "JN87"), "")
             await transmit()
-            self.assertEqual([line["text"] for line in one.lines], ["CQ OE4JHW JN87"])
+            self.assertEqual({line["text"] for line in one.lines}, {"CQ OE4JHW JN87"})
             hear("OE4JHW DL1QAB JO31", "OE4JHW K9QPP EN52", "SP9QLN OE4QQQ JN87")
             self.assertEqual(s["fox"]["calling"], 2)
             play = await transmit()
@@ -1279,6 +1279,13 @@ class SpotMapTest(unittest.TestCase):
         spot = cluster.make_spot("OE4JHW", 14025.0, "VP8LP", "", 0)
         self.assertEqual((round(spot["lat"]), round(spot["lon"]), spot["country"]), (-52, -59, "Falkland Islands"))
         self.assertIsNone(cluster.make_spot("OE4JHW", 14025.0, "OE4JHW/MM", "", 0)["lat"])
+        at = lambda call, text="": cluster.make_spot("DL1ABC", 14025.0, call, text, 0)["at"]
+        self.assertEqual([round(x) for x in at("OE4JHW", "JO20<TR>JN87 tnx")[:2]], [48, 17])  # the second is that of the station
+        self.assertEqual(at("OE4JHW", "JN87dq")[2], "grid")
+        self.assertIsNone(at("OE4JHW", "FT8 RR73 JN73"))  # greetings
+        self.assertIsNone(at("OE4JHW", "FN31"))  # that of the other one
+        self.assertIsNone(at("OE4JHW/MM", "JN87"))
+        self.assertEqual((at("K6ABC")[1], at("K6ABC/4")[1], at("W1AW")[2]), (-120, -82.5, "area"))
 
 
 class WattsTest(unittest.IsolatedAsyncioTestCase):

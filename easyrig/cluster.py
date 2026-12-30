@@ -10,7 +10,9 @@ import time
 
 from .bands import band_of
 from .countries import country
+from .reach import way
 from .tasks import end
+from .weather import place
 
 log = logging.getLogger("easyrig.cluster")
 KEEP = 1000
@@ -44,13 +46,39 @@ def mode_of(khz, text):
     return "CW" if khz < cw else "DIGI" if khz < digital else "PHONE"
 
 
+# Where the call areas of large countries are, about: a station there may also live elsewhere.
+AREAS = {
+    "United States": {1: (43.5, -71.5), 2: (42.5, -75), 3: (40.3, -77), 4: (34.5, -82.5), 5: (32.5, -96), 6: (37, -120), 7: (43.5, -114), 8: (40.8, -82.8), 9: (41, -88.5), 0: (42, -97)},
+    "Canada": {1: (45, -63), 2: (47.5, -72), 3: (45.5, -79), 4: (51, -98), 5: (52, -106), 6: (53, -114), 7: (51, -121), 9: (46.5, -66.5)},
+    "Australia": {1: (-35.3, 149.1), 2: (-32.5, 147), 3: (-37, 145), 4: (-23, 146), 5: (-32, 136), 6: (-27, 121), 7: (-42, 146.5), 8: (-20, 133)},
+    "Japan": {1: (36, 139.6), 2: (35, 137.3), 3: (34.8, 135.5), 4: (34.7, 133), 5: (33.7, 133.5), 6: (32.5, 130.8), 7: (39.3, 140.7), 8: (43.3, 142.8), 9: (36.5, 136.7), 0: (37, 138.3)}}
+WIDE = ("United States", "Canada", "Australia", "Brazil", "China", "European Russia", "Asiatic Russia", "Argentina", "India", "Greenland", "Antarctica", "Kazakhstan", "Alaska")
+SQUARE = re.compile(r"(<[^<>]*>\s*)?(?<![A-Z0-9/-])([A-R]{2}\d{2}(?:[A-X]{2})?)(?![A-Z0-9/-])", re.I)
+
+
+def locate(call, there, text):
+    """(latitude, longitude, how) as far as it is known: "grid" from the remark, "area" from the call, or nothing."""
+    if there.get("lat") is None:
+        return None
+    found = sorted(((bool(m[1]), m[2]) for m in SQUARE.finditer(text) if not re.fullmatch(r"[A-R]{2}73", m[2], re.I)), key=lambda f: not f[0])  # JO20<ES>IO83: the second is that of the station
+    for _, square in found:
+        spot = place(square)
+        if spot and way(spot, (there["lat"], there["lon"]))[0] < (4000 if there["name"] in WIDE else 900):
+            return (*spot, "grid")
+    digit = re.search(r"\d", re.sub(r"^\d", "", call.split("/")[0]))
+    # W1ABC/4 is in the fourth area.
+    moved = re.search(r"/(\d)(/|$)", call)
+    area = AREAS.get(there["name"], {}).get(int(moved[1] if moved else digit[0]) if moved or digit else None)
+    return (*area, "area") if area else None
+
+
 def make_spot(de, khz, call, text, when):
     khz, de, call = float(khz), de.upper(), call.upper()
     text = " ".join("".join(c if c.isprintable() else " " for c in text).split())[:120]
     here, there = country(de) or {}, country(call) or {}
     return {"de": de, "khz": khz, "call": call, "text": text, "time": int(when), "band": band_of(khz * 1000), "mode": mode_of(khz, text),
             "country": there.get("name", ""), "code": there.get("code", ""), "flag": there.get("flag", ""), "to": there.get("cont", ""), "by": here.get("cont", ""),
-            "lat": there.get("lat"), "lon": there.get("lon")}
+            "lat": there.get("lat"), "lon": there.get("lon"), "at": locate(call, there, text)}
 
 
 def parse(line, now=None):
@@ -268,7 +296,7 @@ class Cluster:
         prefixes = "OE DL F EA I G PA SM LA OH SP OK UR S5 9A YU LZ SV W K VE JA HL VK ZL PY LU CE ZS 5Z CN VU HS EP A6 4X TA CU EA8 KH6 KL7 C9 3B8".split()
         places = [("CW", 1000, 38000, ""), ("PHONE", 125000, 330000, ""), ("FT8", 74000, 74000, "FT8 -%d dB"), ("FT4", 80000, 80000, "FT4 -%d dB")]
         bands = {"80 m": 3500, "40 m": 7000, "20 m": 14000, "15 m": 21000, "10 m": 28000}
-        remarks = ["", "", "CQ", "tnx qso 73", "59 in EU", "loud", "up 2", "CQ NA", "good signal", "SOTA OE/NO-001", "SOTA DM/BW-042", "SOTA W7A/MN-001"]
+        remarks = ["", "", "CQ", "tnx qso 73", "59 in EU", "loud", "up 2", "CQ NA", "good signal", "JO20<TR>JN87", "SOTA OE/NO-001", "SOTA DM/BW-042", "SOTA W7A/MN-001"]
 
         def one(age=0):
             name, start = rnd.choice(list(bands.items()))

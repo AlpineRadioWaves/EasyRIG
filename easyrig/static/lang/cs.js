@@ -870,6 +870,7 @@ export default {
   mPart: "Nová na tomto pásmu nebo tímto druhem provozu",
   mHave: "Země už je v deníku",
   mAge: "Spoty za posledních 60 minut",
+  mAbout: "poloha přibližná, známa jen země nebo oblast",
   mGo: "Naladit",
   oInfo: "Otevřít informace o této referenci v nové záložce",
   simP: "Volba se uloží, ale v simulaci se nepoužije.",

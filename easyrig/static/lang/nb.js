@@ -870,6 +870,7 @@ export default {
   mPart: "Nytt på dette båndet eller i denne modusen",
   mHave: "Landet er allerede i loggen",
   mAge: "Spotter fra de siste 60 minuttene",
+  mAbout: "sted omtrentlig, bare land eller kallområde kjent",
   mGo: "Still inn",
   oInfo: "Åpne informasjon om denne referansen i en ny fane",
   simP: "Valget lagres, men brukes ikke i simuleringen.",

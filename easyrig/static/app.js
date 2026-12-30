@@ -2265,10 +2265,13 @@ function spotValue(s) {
 const RANKS = ["have", "part", "new"], MAP_AGE = 3600;
 
 function spotMap(take) {
-  let open = "", drawn = "", lands = new Map();
-  const pick = (land) => { open = open === land ? "" : land; details(); };
-  const { box, svg, dots, card, view, arrange, sky, look } = worldMap({ h, g }, t("mMap"), () => coordinates(me.station.locator || ""), (dot) => pick(dot.dataset.land));
-  const close = () => { open = ""; details(); };
+  // open: the stations of the point whose card is open. Zooming in divides the points down to single stations.
+  let open = [], drawn = "", lands = new Map(), points = [];
+  const known = new Map(), slots = new Map();
+  const opened = () => { for (const id of open) { const point = points.find((p) => p.ids.includes(id)); if (point) return point; } return null; };
+  const pick = (key) => { const point = points.find((p) => p.key === key); open = point && opened() !== point ? point.ids : []; details(); };
+  const { box, svg, dots, card, view, arrange, sky, look } = worldMap({ h, g }, t("mMap"), () => coordinates(me.station.locator || ""), (dot) => pick(dot.dataset.key));
+  const close = () => { open = []; details(); };
   const line = (s) => {
     const { rank, missing } = spotValue(s), mode = spotMode(s);
     const said = [`DE ${s.de}`, s.text].filter(Boolean).join(": ");
@@ -2279,12 +2282,13 @@ function spotMap(take) {
       h("button.b.small.main", { type: "button", title: t("dxTake"), onclick: () => take(s) }, t("mGo"), h("span.where", null, `: ${spotKhz(s)} kHz${mode ? ", " + modeName(mode) : ""}`))));
   };
   const details = () => {
-    const list = lands.get(open) || [], first = list[0], now = open && open + list.map((s) => s.id).join();
+    const point = opened(), list = point?.list || [], first = list[0], now = point ? list.map((s) => s.id).join() : "";
     if (now === drawn) return;
     drawn = now;
     card.hidden = !first;
-    for (const el of dots.children) el.classList.toggle("open", el.dataset.land === open);
-    if (!first) return;
+    for (const el of dots.children) el.classList.toggle("open", !!point && el.dataset.key === point.key);
+    if (!first) { open = []; return; }
+    open = point.ids;
     card.setAttribute("aria-label", first.code ? countryName(first) : first.country);
     card.replaceChildren(h("div.row.apart", null, h("strong.nation", null, first.flag && h("img.flag", { src: `/static/flags/${first.flag}.svg`, alt: "", width: 28, height: 21 }), first.code ? countryName(first) : first.country),
       h("button.b.small", { type: "button", "aria-label": t("hide"), title: `${t("hide")} (ESC)`, onclick: close }, "×")), h("div.spotlines", null, list.slice(0, 24).map(line)));
@@ -2294,7 +2298,7 @@ function spotMap(take) {
     const columns = Math.max(1, Math.min(Math.floor((room - 24) / 224), Math.ceil(Math.min(list.length, 24) / high))), wide = Math.min(room, columns === 1 ? 290 : columns * 229 + 24);
     card.classList.toggle("compact", many);
     card.style.setProperty("--columns", columns);
-    const left = Math.min(100, Math.max(0, (mapX(first.lon) - view.x) / view.w * 100)), top = (mapY(first.lat) - view.y) / view.w / 0.44 * 100;
+    const left = Math.min(100, Math.max(0, (point.x - view.x) / view.w * 100)), top = (point.y - view.y) / view.w / 0.44 * 100;
     const at = left / 100 * box.clientWidth, x = left < 50 ? at + 20 : at - 20 - wide;
     Object.assign(card.style, { width: wide + "px", left: Math.min(room + 8 - wide, Math.max(8, x)) + "px", top: many || top < 50 ? "8px" : "", bottom: many || top < 50 ? "" : "8px" });
   };
@@ -2303,33 +2307,77 @@ function spotMap(take) {
     const from = Date.now() / 1000 - MAP_AGE;
     lands = new Map();
     for (const s of found) if (s.time >= from && typeof s.lat === "number") lands.set(s.country, [...(lands.get(s.country) || []), s]);
-    const worth = (s) => RANKS.indexOf(spotValue(s).rank);
     for (const list of lands.values()) list.sort((a, b) => worth(b) - worth(a) || b.time - a.time);
-    const focus = document.activeElement?.closest?.(".dot")?.dataset.land;
-    dots.replaceChildren(...[...lands].sort(([, a], [, b]) => worth(a[0]) - worth(b[0])).map(([land, list]) => {
-      const s = list[0], x = mapX(s.lon), y = mapY(s.lat), { rank } = spotValue(s);
-      const name = `${s.code ? countryName(s) : land}: ${s.call}, ${spotKhz(s)} kHz, ${s.mode}${list.length > 1 ? ` (+${list.length - 1})` : ""}`;
-      const dot = g("g", { class: `dot ${rank}${land === open ? " open" : ""}`, "data-land": land, tabindex: 0, role: "button", "aria-label": name }, g("title", {}, name),
-        g("circle", { r: list.length > 1 ? 7.5 : 5.5, class: "spot" }));
+    paint();
+    if (view.w < 999) where();
+    return lands.size;
+  };
+  const worth = (s) => RANKS.indexOf(spotValue(s).rank);
+  /** The logbook may know where stations are. */
+  const where = async () => {
+    const calls = [...new Set([...lands.values()].flat().map((s) => s.call))].filter((c) => !known.has(c)).slice(0, 400);
+    if (!calls.length) return;
+    for (const call of calls) known.set(call, null);
+    const got = await api("GET", inLog("worked/grids?calls=" + calls.map(encodeURIComponent).join())).catch(() => null);
+    if (!got) { for (const call of calls) known.delete(call); return; }
+    for (const [call, at] of Object.entries(got)) known.set(call, at);
+    if (Object.keys(got).length && box.isConnected) paint();
+  };
+  /** Where a station is drawn. Several at the same place stand around it, and each keeps its place while the map is open. */
+  const seat = (s) => {
+    const own = known.get(s.call), at = s.at?.[2] === "grid" ? s.at : own || s.at || [s.lat, s.lon], base = `${at[0].toFixed(2)},${at[1].toFixed(2)}`;
+    if (!slots.has(base)) slots.set(base, []);
+    const taken = slots.get(base), i = taken.includes(s.call) ? taken.indexOf(s.call) : taken.push(s.call) - 1, r = 1.5 * Math.sqrt(i);
+    return { x: mapX(at[1]) + r * Math.cos(2.39996 * i), y: mapY(at[0]) + r * Math.sin(2.39996 * i), sure: s.at?.[2] === "grid" || !!own };
+  };
+  /** The points for this zoom: one for each country, or those stations together that would cover each other. */
+  const group = () => {
+    const all = [];
+    for (const [land, list] of lands) {
+      if (view.w > 999) { all.push({ key: land, ids: [...new Set(list.map((s) => `${land}|${s.call}`))], list, x: mapX(list[0].lon), y: mapY(list[0].lat), sure: true }); continue; }
+      const stations = new Map(), here = [];
+      for (const s of list) stations.set(s.call, [...(stations.get(s.call) || []), s]);
+      for (const [call, spots] of stations) {
+        const at = seat(spots.find((s) => s.at?.[2] === "grid") || spots[0]), id = `${land}|${call}`, near = here.find((p) => Math.hypot(p.x - at.x, p.y - at.y) < 13 * view.w / 1000);
+        if (!near) { here.push({ key: id, ids: [id], list: spots, x: at.x, y: at.y, sure: at.sure, call }); continue; }
+        near.ids.push(id);
+        near.list = near.list.concat(spots);
+        near.call = "";
+      }
+      for (const p of here) p.list.sort((a, b) => worth(b) - worth(a) || b.time - a.time);
+      all.push(...here);
+    }
+    return all.sort((a, b) => worth(a.list[0]) - worth(b.list[0]));
+  };
+  const paint = () => {
+    points = group();
+    const focus = document.activeElement?.closest?.(".dot")?.dataset.key, now = opened();
+    dots.replaceChildren(...points.map((point) => {
+      const { key, ids, list, x, y, call, sure } = point, s = list[0], { rank } = spotValue(s), single = view.w > 999 ? list.length === 1 : ids.length === 1;
+      const name = `${s.code ? countryName(s) : s.country}: ${s.call}, ${spotKhz(s)} kHz, ${s.mode}${list.length > 1 ? ` (+${list.length - 1})` : ""}${call && !sure ? `\n${t("mAbout")}` : ""}`;
+      const dot = g("g", { class: `dot ${rank}${point === now ? " open" : ""}${call && !sure ? " about" : ""}`, "data-key": key, tabindex: 0, role: "button", "aria-label": name }, g("title", {}, name),
+        g("circle", { r: single ? 5.5 : 7.5, class: "spot" }));
       dot.at = [x, y];
-      if (list.length > 1) dot.append(g("text", { y: 3.2, class: "many" }, String(Math.min(list.length, 99))));
-      if (rank === "new") dot.append(g("text", { x: x > 900 ? -10 : 10, y: 4, class: "who", "text-anchor": x > 900 ? "end" : "start" }, s.call));
-      dot.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(land); } });
+      if (!single) dot.append(g("text", { y: 3.2, class: "many" }, String(Math.min(view.w > 999 ? list.length : ids.length, 99))));
+      if (rank === "new" || call) dot.append(g("text", { x: x > 900 ? -10 : 10, y: 4, class: "who", "text-anchor": x > 900 ? "end" : "start" }, s.call));
+      dot.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(key); } });
       return dot;
     }));
     arrange();
-    if (focus) [...dots.children].find((el) => el.dataset.land === focus)?.focus();
+    if (focus) [...dots.children].find((el) => el.dataset.key === focus)?.focus({ preventScroll: true });
+    about.hidden = view.w > 999;
     details();
-    return lands.size;
   };
+  const about = h("span.quiet", { hidden: true }, h("i.about"), t("mAbout"));
+  view.resized = () => { if (lands.size) { paint(); if (view.w < 999) where(); } };
   const escape = (e) => {
     if (!svg.isConnected) document.removeEventListener("keydown", escape);
-    else if (e.key === "Escape" && open && !e.defaultPrevented) { e.preventDefault(); const land = open; close(); [...dots.children].find((el) => el.dataset.land === land)?.focus({ preventScroll: true }); }
+    else if (e.key === "Escape" && open.length && !e.defaultPrevented) { e.preventDefault(); const key = opened()?.key; close(); [...dots.children].find((el) => el.dataset.key === key)?.focus({ preventScroll: true }); }
   };
   setTimeout(() => document.addEventListener("keydown", escape));
   sky();
   look();
-  const legend = h("div.row.maplegend", null, [["new", "mNew"], ["part", "mPart"], ["have", "mHave"]].map(([rank, key]) => h("span", null, h("i." + rank), t(key))), h("span.quiet", null, t("mAge")), h("span.quiet", null, `${wheelKey(lang)} + ${t("mWheel")}`));
+  const legend = h("div.row.maplegend", null, [["new", "mNew"], ["part", "mPart"], ["have", "mHave"]].map(([rank, key]) => h("span", null, h("i." + rank), t(key))), about, h("span.quiet", null, t("mAge")), h("span.quiet", null, `${wheelKey(lang)} + ${t("mWheel")}`));
   return { box: h("div", null, box, legend), show, sky };
 }
 

@@ -215,6 +215,11 @@ class Logbook:
                 found[up["qso"]]["uploads"][up["service"]] = [up["state"], up["detail"]]
         return [found[i] for i in ids if i in found]
 
+    def grids(self, calls):
+        """The locators of these stations, as far as they are in the logbook."""
+        rows = self.db.execute("SELECT call, locator FROM qso WHERE locator != '' AND call IN (%s) ORDER BY time" % ",".join("?" * len(calls)), calls)
+        return {r["call"]: r["locator"] for r in rows}
+
     def owner(self, qso_id):
         row = self.db.execute("SELECT owner FROM qso WHERE id = ?", (qso_id,)).fetchone()
         return row["owner"] if row else None

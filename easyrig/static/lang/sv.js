@@ -870,6 +870,7 @@ export default {
   mPart: "Nytt på detta band eller i detta trafiksätt",
   mHave: "Landet finns redan i loggen",
   mAge: "Spottar från de senaste 60 minuterna",
+  mAbout: "ungefärlig plats, endast land eller distrikt känt",
   mGo: "Ställ in",
   oInfo: "Öppna information om denna referens i en ny flik",
   simP: "Valet sparas men används inte i simuleringen.",

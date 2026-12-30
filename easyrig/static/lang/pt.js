@@ -870,6 +870,7 @@ export default {
   mPart: "Novo nesta banda ou neste modo",
   mHave: "País já no log",
   mAge: "Spots dos últimos 60 minutos",
+  mAbout: "local aproximado, só o país ou a área são conhecidos",
   mGo: "Sintonizar",
   oInfo: "Abrir informações sobre esta referência num novo separador",
   simP: "A escolha é guardada, mas não é usada na simulação.",

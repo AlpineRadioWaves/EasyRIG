@@ -41,7 +41,7 @@ log = logging.getLogger("easyrig")
 STATIC = Path(__file__).parent / "static"
 OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset", "/api/busy"}
 # All that the users of a club station may do, everything else is for the administrator.
-FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/camera|/ws/mic|/api/(spots|lines|worked|weather|sun/\w+(/film)?|xota|settings|rtty|psk|sstv|sstv/picture/\d+|album(/\d+)?|lotw|awards(/\w+(/qsos)?)?|log|log/mail|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|draft|net|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
+FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/camera|/ws/mic|/api/(spots|lines|worked(/grids)?|weather|sun/\w+(/film)?|xota|settings|rtty|psk|sstv|sstv/picture/\d+|album(/\d+)?|lotw|awards(/\w+(/qsos)?)?|log|log/mail|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|draft|net|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
                        r"|POST /api/(guided|album|lotw/\w+|spot|psk/sound|sstv/picture|log|log/import|log/mail|log/send|log/\d+/send|net/\w+|password|winlink/\w+)|PUT /api/(operator|targets|services|lotw|cw|eq|filters/(dx|ota)|draft/(qso|mail)|rtty|psk|sstv/picture/\d+|log/\d+)|DELETE /api/(log|album)/\d+")
 LOG_MAILS, LOG_BYTES = 10, 15_000_000  # logbooks by mail: so many for each user in an hour, and the largest
 OWN_PICTURES = 200  # so many a user can keep for sending
@@ -212,6 +212,7 @@ class Server:
         r.add_put("/api/cluster", self.put_cluster)
         r.add_get("/api/lines", self.get_lines)
         r.add_get("/api/worked", self.get_worked)
+        r.add_get("/api/worked/grids", self.get_grids)
         r.add_get("/api/spots", self.get_spots)
         r.add_get("/api/models", self.get_models)
         r.add_post("/api/rig/find", self.find_rig)
@@ -2325,6 +2326,12 @@ class Server:
 
     async def get_lines(self, request):
         return web.json_response(self.ft.lines)
+
+    async def get_grids(self, request):
+        """Where stations on the map of the spots are, from the logbook."""
+        calls = [c.upper() for c in request.query.get("calls", "").split(",") if re.fullmatch(r"[A-Za-z0-9/]{3,20}", c)][:500]
+        grids = self._book(request).log.grids(calls)
+        return web.json_response({call: at for call, at in ((c, place(g)) for c, g in grids.items()) if at})
 
     async def get_worked(self, request):
         return web.json_response(self._book(request).log.worked())

@@ -870,6 +870,7 @@ export default {
   mPart: "Nowy w tym paśmie lub tą emisją",
   mHave: "Kraj już w dzienniku",
   mAge: "Spoty z ostatnich 60 minut",
+  mAbout: "miejsce przybliżone, znany tylko kraj lub okręg",
   mGo: "Dostrój",
   oInfo: "Otwórz informacje o tej referencji w nowej karcie",
   simP: "Wybór zostanie zapisany, ale w symulacji nie jest używany.",

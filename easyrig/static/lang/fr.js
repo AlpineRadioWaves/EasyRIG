@@ -870,6 +870,7 @@ export default {
   mPart: "Nouveau sur cette bande ou dans ce mode",
   mHave: "Pays déjà dans le journal",
   mAge: "Spots des 60 dernières minutes",
+  mAbout: "lieu approximatif, seuls le pays ou la zone d’indicatif sont connus",
   mGo: "Régler sur",
   oInfo: "Ouvrir les informations sur cette référence dans un nouvel onglet",
   simP: "Le choix est enregistré mais n’est pas utilisé dans la simulation.",
