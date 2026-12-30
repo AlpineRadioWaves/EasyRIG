@@ -49,6 +49,7 @@ def paths(text):
     text = re.sub(r'((?:from |import\()["`])/static/', r"\1./", text)
     text = re.sub(r'"/api/sstv/picture/" \+ (\w+\.id)', r'"demo/sstv-" + \1 + ".jpg"', text)
     text = re.sub(r'"/api/album/" \+ (\w+\.id)', r'"demo/album-" + \1 + ".jpg"', text)
+    text = text.replace("`/api/local/rain/${i}?${rain.time}`", "`demo/rain-${i % 4}.svg`").replace('"Weather data by Open-Meteo.com"', '"DEMO: invented weather. In EasyRIG by Open-Meteo.com"').replace('"Radar by RainViewer"', '"RainViewer"')
     return re.sub(r'(["`(])/static/', r"\1static/", text)
 
 
@@ -138,6 +139,11 @@ def main(recorded, folder):
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "s16le", "-ar", "16000", "-ac", "1", "-i", recorded / (page + ".pcm"), "-b:a", "48k", demo / (page + ".mp3")], check=True)
     for picture in recorded.glob("sstv-*.jpg"):
         shutil.copy(picture, demo)
+    rnd = random.Random(5)
+    for number in range(4):
+        spots = "".join('<ellipse cx="%d" cy="%d" rx="%d" ry="%d" fill="%s" opacity="%.2f"/>' % (rnd.randint(90, 420), rnd.randint(90, 420), rnd.randint(18, 75), rnd.randint(12, 38), colour, much)
+                        for colour, much, count in (("#5fb4ff", .55, 9), ("#2f6bf0", .7, 5), ("#8a3fd8", .75, 2)) for _ in range(count))
+        (demo / ("rain-%d.svg" % number)).write_text('<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><filter id="f"><feGaussianBlur stdDeviation="9"/></filter><g filter="url(#f)">%s</g></svg>' % spots, "utf-8")
     with zipfile.ZipFile(ROOT / "easyrig" / "simcam.zip") as z:
         z.extractall(demo)
     for number in (1, 2):
