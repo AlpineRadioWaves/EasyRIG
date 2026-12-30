@@ -125,7 +125,7 @@ export function netPanel(need) {
     head.replaceChildren(...["", t("callsign"), t("name"), t("place"), t("sent"), t("rcvd"), ...rounds.map((n) => `${t("netRound")} ${n}`), t("comment"), ""].map((x) => h("th", { scope: "col" }, x)));
     rows.replaceChildren(...net.rows.map((x, i) => h("tr" + (x.id === net.at ? ".on" : x.gone ? ".gone" : ""), null, h("td", null, i + 1), h("th", { scope: "row" }, h("button.netcall", { type: "button", title: t("netPick"), onclick: () => step("pick", { id: x.id }) }, x.call)),
       h("td", null, x.name), h("td", null, x.qth), h("td", null, x.sent), h("td", null, x.rcvd), rounds.map((n) => state(x, n)), h("td", null, x.comment),
-      h("td", null, h("div.tools", null, arrow(true, x, i === 0), arrow(false, x, i === net.rows.length - 1), icon("edit", `${t("edit")}: ${x.call}`, () => edit(x)), !x.gone && icon("del", `${t("netOut")}: ${x.call}`, () => step("gone", { id: x.id })))))));
+      h("td", null, h("div.tools", null, arrow(true, x, i === 0), arrow(false, x, i === net.rows.length - 1), icon("edit", `${t("edit")}: ${x.call}`, () => edit(x)), !x.gone && icon("leave", `${t("netOut")}: ${x.call}`, () => step("gone", { id: x.id })))))));
   }
   live(() => { if (net) { const m = Math.max(0, Math.floor((Date.now() / 1000 - net.began) / 60)); time.textContent = `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`; } });
   box.append(h("div.row.apart", null, swap, info, ends), begin, now, checkIn, note, none, table);

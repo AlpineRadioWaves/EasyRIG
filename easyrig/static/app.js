@@ -74,7 +74,7 @@ function visible(input) {
 }
 /** Small drawings instead of words; the word is still there for the tooltip and for screen readers. */
 function icon(kind, label, onclick) {
-  const paths = { edit: "M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.500 19z M14.500 6l3.500 3.500", del: "M5 5l14 14M19 5L5 19" };
+  const paths = { edit: "M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.500 19z M14.500 6l3.500 3.500", del: "M5 5l14 14M19 5L5 19", leave: "M13 4H5v16h8M10 12h11M17 8l4 4-4 4" };
   return h("button.icon." + kind, { type: "button", title: label, "aria-label": label, onclick },
     g("svg", { viewBox: "0 0 24 24", width: 18, height: 18, fill: "none", stroke: "currentColor", "stroke-width": kind === "del" ? 3.2 : 2, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, g("path", { d: paths[kind] })));
 }

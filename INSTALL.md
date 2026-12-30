@@ -98,7 +98,7 @@ Transmitting is locked at first. The very first time, connect a **dummy load** a
 1. On the page PHONE switch from **QSO** to **NET**, give the net a name and press **Start net**.
 2. Type the callsign of each station that checks in and press Enter. Name and location come from your log or the callbook.
 3. The large field shows who is on. **Done, next station** goes on, **Later** puts a station off to the end of the round. A click on a callsign calls that station at once.
-4. **Next round** begins again with everybody. The red X checks a station out; it still goes into the log.
+4. **Next round** begins again with everybody. The sign with the door checks a station out; it still goes into the log.
 5. **End net** puts each station into the log once, with the time of its check-in and the name of the net in the comment.
 
 #### CW
@@ -393,7 +393,7 @@ Senden ist zunächst gesperrt. Beim allerersten Mal eine **Dummyload** anschlie�
 1. Im Tab PHONIE von **QSO** auf **NET** umschalten, dem Net einen Namen geben und **Net starten**.
 2. Das Rufzeichen jeder Station eintippen, die sich meldet, und Enter drücken. Name und Ort kommen aus dem Log oder dem Callbook.
 3. Im großen Feld steht, wer dran ist. **Fertig, nächste Station** geht weiter, **Später** stellt eine Station ans Ende der Runde. Ein Klick auf ein Rufzeichen ruft diese Station sofort auf.
-4. **Nächste Runde** beginnt wieder mit allen. Das rote X meldet eine Station ab, ins Log kommt sie trotzdem.
+4. **Nächste Runde** beginnt wieder mit allen. Das Zeichen mit der Tür meldet eine Station ab, ins Log kommt sie trotzdem.
 5. **Net beenden** schreibt jede Station einmal ins Log, mit der Zeit der Anmeldung und dem Namen des Net in der Bemerkung.
 
 #### CW
