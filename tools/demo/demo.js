@@ -164,11 +164,13 @@
 
   // -- what was recorded: text, pictures and sound of each page -------------------
   const NO_FOX = { calling: 0, count: 0, rate: 0, callers: [], queue: [], work: [], done: [], texts: [] };
-  const KEYS = { ft: "ft", psk: "psk", rtty: "rtty", sstv: "sstv", cw: "cw" };
+  const KEYS = { ft: "ft", psk: "psk", rtty: "rtty", sstv: "sstv", cw: "cw", freedv: "freedv" };
+  const reader = (change) => { if (page === "cw" && S.cwread) put("cwread", change); }; // the decoder on the page for telegraphy
   const position = (seconds) => (page === "ft" ? Date.now() / 1000 : (performance.now() - opened) / 1000) % seconds;
   async function openPage(name) {
     if (name === page) return;
     if (KEYS[page]) put(KEYS[page], { on: false, sending: page === "ft" ? "" : false });
+    reader({ on: false });
     page = name;
     opened = performance.now();
     film = null;
@@ -189,6 +191,7 @@
       if (at >= 0 && heard[page]) show({ [page + "_text"]: [[0, false, "\n"]] });
       pictureRows = [];
       put(key, { ...film.state[key], ...(extra[key] || {}) });
+      reader(film.state.cwread);
       if (at < 0 && page !== "sstv") { at = pos; return; }
       at = 0;
     }
@@ -238,6 +241,7 @@
     if (m.dev === "antenna") return aerial(m);
     if (m.dev === "sdr") { put("sdr", { [m.cmd]: m.value }); return ""; }
     if (m.dev === "tx") return ["stop", "ack"].includes(m.cmd) ? "" : "demo";
+    if (m.dev === "cwread" && m.cmd === "clear") { reader({ text: "", tail: "" }); return ""; }
     if (KEYS[m.dev]) {
       if (["beat", "over", "stop"].includes(m.cmd)) return "";
       if (m.cmd === "tune" && m.dev === "sstv") return "";

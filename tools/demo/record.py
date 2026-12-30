@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT))
 from easyrig import awards, bands, places  # noqa: E402
 from easyrig.device import free_port  # noqa: E402
 
-PAGES = {"phone": 30, "cw": 45, "ft": 60, "psk": 45, "rtty": 45, "sstv": 128}  # seconds; ft: whole periods
+PAGES = {"phone": 30, "cw": 45, "ft": 60, "psk": 45, "rtty": 45, "sstv": 128, "freedv": 45}  # seconds; ft: whole periods
 MINE = ("rig", "rotor", "antenna", "sdr", "webcam", "turn", "spots", "winlink", "cluster", "tx")  # demo.js does these itself or needs them only once
 
 
@@ -170,7 +170,7 @@ async def main(folder):
             await asyncio.sleep(20)  # spots come in
             await r.keep("models/%d" % radio["id"])
             r.answers["bands"] = [list(b) for b in bands.BANDS]
-            r.answers["places"] = {page: {b[0]: places.place(page, b[0], 1, mode) for b in bands.BANDS} for page, mode in (("phone", ""), ("cw", ""), ("ft", "FT8"), ("psk", "BPSK31"), ("rtty", ""), ("sstv", ""))}
+            r.answers["places"] = {page: {b[0]: places.place(page, b[0], 1, mode) for b in bands.BANDS} for page, mode in (("phone", ""), ("cw", ""), ("ft", "FT8"), ("psk", "BPSK31"), ("rtty", ""), ("sstv", ""), ("freedv", ""))}
             for path in ("me settings models about spots xota weather busy leave draft filters eq cw rtty psk system update sets backup webcam sdr winlink?since=0 album forms worked lotw lines".split()):
                 await r.keep(path)
             for kind in ("pactor", "packet", "varahf", "varafm"):
