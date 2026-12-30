@@ -1,5 +1,83 @@
 [
   {
+    "version": "0.65.1",
+    "date": "2026-12-30",
+    "notes": {
+      "de": [
+        "Winlink: Die Liste der Gegenstationen zeigt bei PACTOR und VARA HF die Spalten „Center Freq. kHz“ und „Dial Freq. kHz“",
+        "Modempegel: Hat ein Schutz das Senden gestoppt, stehen der Grund und die Taste zum Quittieren direkt im Fenster"
+      ],
+      "en": [
+        "Winlink: for PACTOR and VARA HF the list of stations has the columns \"Center Freq. kHz\" and \"Dial Freq. kHz\"",
+        "Modem levels: if a protection has stopped transmitting, the window itself shows the reason and the button to confirm it"
+      ],
+      "fr": [
+        "Winlink : pour PACTOR et VARA HF, la liste des stations a les colonnes « Center Freq. kHz » et « Dial Freq. kHz »",
+        "Niveaux du modem : si une protection a arrêté l’émission, la fenêtre montre la raison et le bouton pour l’acquitter"
+      ],
+      "es": [
+        "Winlink: con PACTOR y VARA HF la lista de estaciones tiene las columnas «Center Freq. kHz» y «Dial Freq. kHz»",
+        "Niveles del módem: si una protección ha detenido la transmisión, la ventana muestra el motivo y el botón para confirmarlo"
+      ],
+      "pt": [
+        "Winlink: com PACTOR e VARA HF a lista de estações tem as colunas “Center Freq. kHz” e “Dial Freq. kHz”",
+        "Níveis do modem: se uma proteção parou a emissão, a janela mostra o motivo e o botão para confirmar"
+      ],
+      "it": [
+        "Winlink: con PACTOR e VARA HF l’elenco delle stazioni ha le colonne «Center Freq. kHz» e «Dial Freq. kHz»",
+        "Livelli del modem: se una protezione ha fermato la trasmissione, la finestra mostra il motivo e il pulsante per confermare"
+      ],
+      "nl": [
+        "Winlink: bij PACTOR en VARA HF heeft de stationslijst de kolommen “Center Freq. kHz” en “Dial Freq. kHz”",
+        "Modemniveaus: heeft een beveiliging het zenden gestopt, dan toont het venster zelf de reden en de knop om te bevestigen"
+      ],
+      "da": [
+        "Winlink: Ved PACTOR og VARA HF har stationslisten kolonnerne “Center Freq. kHz” og “Dial Freq. kHz”",
+        "Modemniveauer: Har en beskyttelse stoppet sendingen, viser vinduet selv årsagen og knappen til at kvittere"
+      ],
+      "sv": [
+        "Winlink: För PACTOR och VARA HF har stationslistan kolumnerna ”Center Freq. kHz” och ”Dial Freq. kHz”",
+        "Modemnivåer: Har ett skydd stoppat sändningen visar fönstret självt orsaken och knappen för att kvittera"
+      ],
+      "nb": [
+        "Winlink: For PACTOR og VARA HF har stasjonslisten kolonnene «Center Freq. kHz» og «Dial Freq. kHz»",
+        "Modemnivåer: Har en beskyttelse stoppet sendingen, viser vinduet selv årsaken og knappen for å kvittere"
+      ],
+      "cs": [
+        "Winlink: u PACTOR a VARA HF má seznam stanic sloupce „Center Freq. kHz“ a „Dial Freq. kHz“",
+        "Úrovně modemu: zastavila-li vysílání ochrana, okno samo ukáže důvod a tlačítko k potvrzení"
+      ],
+      "pl": [
+        "Winlink: dla PACTOR i VARA HF lista stacji ma kolumny „Center Freq. kHz” i „Dial Freq. kHz”",
+        "Poziomy modemu: jeśli zabezpieczenie zatrzymało nadawanie, okno samo pokazuje powód i przycisk potwierdzenia"
+      ],
+      "hr": [
+        "Winlink: za PACTOR i VARA HF popis postaja ima stupce „Center Freq. kHz” i „Dial Freq. kHz”",
+        "Razine modema: ako je zaštita zaustavila odašiljanje, prozor sam pokazuje razlog i gumb za potvrdu"
+      ],
+      "hu": [
+        "Winlink: PACTOR és VARA HF esetén az állomáslistában „Center Freq. kHz” és „Dial Freq. kHz” oszlop van",
+        "Modemszintek: ha egy védelem leállította az adást, maga az ablak mutatja az okot és a nyugtázó gombot"
+      ],
+      "ru": [
+        "Winlink: для PACTOR и VARA HF в списке станций есть столбцы «Center Freq. kHz» и «Dial Freq. kHz»",
+        "Уровни модема: если защита остановила передачу, окно само показывает причину и кнопку подтверждения"
+      ],
+      "zh": [
+        "Winlink：PACTOR 和 VARA HF 的电台列表新增“Center Freq. kHz”和“Dial Freq. kHz”两列",
+        "调制解调器电平：保护功能停止发射时，窗口内直接显示原因和确认按钮"
+      ],
+      "ja": [
+        "Winlink：PACTOR と VARA HF の局リストに「Center Freq. kHz」と「Dial Freq. kHz」の列を追加",
+        "モデムのレベル：保護機能が送信を止めた場合、理由と確認ボタンをこの画面に表示"
+      ],
+      "ko": [
+        "Winlink: PACTOR와 VARA HF의 국 목록에 ‘Center Freq. kHz’와 ‘Dial Freq. kHz’ 열이 있습니다",
+        "모뎀 레벨: 보호 기능이 송신을 멈추면 창 안에 이유와 확인 버튼이 표시됩니다"
+      ]
+    }
+  },
+  {
     "version": "0.65.0",
     "date": "2026-12-30",
     "notes": {

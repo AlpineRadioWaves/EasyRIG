@@ -17,6 +17,7 @@ const LIMIT = 120000;
 /** A file as base64. */
 const coded = (file) => new Promise((done, bad) => { const r = new FileReader(); r.onload = () => done(r.result.slice(r.result.indexOf(",") + 1)); r.onerror = () => bad(new Error("other")); r.readAsDataURL(file); });
 const RADIO = ["varahf", "varafm", "pactor", "packet"]; // these transmit
+const CENTRE = "Center Freq. kHz", DIAL = "Dial Freq. kHz", dialOf = (modem, khz) => (["varahf", "pactor"].includes(modem) ? Math.round(khz * 1000 - 1500) / 1000 : 0); // the middle of the tones, see pactor.py and vara.py
 
 export function winlinkPage(ctx) {
   const { h, g, t, api, fail, field, options, press, store, winlink, live, slim, side, openSettings, tx, rig, rotor, command } = ctx, lang = ctx.lang();
@@ -354,13 +355,15 @@ export function winlinkPage(ctx) {
     station.hidden = !byRadio();
     shell.hidden = loudness.hidden = !info.pactor || modem.value !== "pactor";
     shell.disabled = loudness.disabled = running();
-    station.textContent = chosen() ? `${chosen().call}, ${chosen().khz.toLocaleString(lang)} kHz` : t("wlNoStation");
+    station.textContent = chosen() ? `${chosen().call}, ${chosen().khz.toLocaleString(lang)} kHz${dialOf(modem.value, chosen().khz) ? ` (Dial ${dialOf(modem.value, chosen().khz).toLocaleString(lang)})` : ""}` : t("wlNoStation");
   });
 
+  const stopped = () => t("stop_" + tx.stop.why) + (tx.stop.swr ? ` SWR ${tx.stop.swr.toLocaleString(lang, { maximumFractionDigits: 1 })}` : "");
   /** The levels of the PACTOR modem, with a test signal and what the radio makes of it. */
   function levels() {
     const names = { fsk: ["FSK", "FSKAmpl"], psk: ["PSK", "PSKAmpl"] }, ws = new WebSocket(`wss://${location.host}/ws/modem/level`), say = (data) => ws.readyState === 1 && ws.send(JSON.stringify(data));
     const note = h("p.quiet", { role: "status" }, t("ptReading")), error = h("p.error.note", { role: "alert" }), where = h("p.quiet"), parts = {};
+    const why = h("p"), alarm = h("div.alarm", { role: "alert" }, why, h("button.b.main", { type: "button", onclick: () => command({ dev: "tx", cmd: "ack" }) }, t("txAck")));
     let state = null, timer = 0, ended = false;
     const row = (kind) => {
       const box = h("input.i", { type: "number", step: 10, "aria-label": `${names[kind][1]} mV`, onchange: () => give(Number(box.value)), oninput: () => { touched = Date.now(); } });
@@ -393,15 +396,17 @@ export function winlinkPage(ctx) {
       stop.disabled = !state?.tune;
       where.textContent = `${t("ptTuneN")} ${((rig.freq || 0) / 1e6).toLocaleString(lang, { minimumFractionDigits: 4 })} MHz`;
       for (const m of meters) m.show();
+      alarm.hidden = !tx.stop;
+      if (tx.stop && why.textContent !== stopped()) why.textContent = stopped();
     };
     const box = h("dialog.panel.wlbook.ptbox", { "aria-label": t("ptLevels"), onclose: () => { clearInterval(timer); ws.close(); box.remove(); } },
       h("div.row.apart", null, h("h2", null, t("ptLevels")), h("button.icon", { type: "button", title: t("wlClose"), "aria-label": t("wlClose"), onclick: () => box.close() }, "✕")),
-      row("fsk"), row("psk"), h("div.stack.close", null, meters.map((m) => m.row)), h("p", null, t("ptLvlN")), where, note, error, h("div.row", null, save, stop));
+      row("fsk"), row("psk"), h("div.stack.close", null, meters.map((m) => m.row)), h("p", null, t("ptLvlN")), where, note, error, alarm, h("div.row", null, save, stop));
     ws.onmessage = (e) => {
       const got = JSON.parse(e.data);
       if (got.closed) { ended = true; error.textContent = fail(got.closed); note.textContent = ""; }
       else if (got.saved) note.textContent = t("saved");
-      else { state = got; note.textContent = state.tune ? `${names[state.tune][0]}-Tune: ${state.left} s` : ""; error.textContent = state.error && state.error !== "stopped" ? fail(state.error) : ""; }
+      else { state = got; note.textContent = state.tune ? `${names[state.tune][0]}-Tune: ${state.left} s` : ""; error.textContent = state.error && !/^(stop_|stopped|tx_locked)/.test(state.error) ? fail(state.error) : ""; }
       show();
     };
     ws.onclose = () => { ended = true; if (state) state.tune = ""; if (!error.textContent) error.textContent = fail("offline"); note.textContent = ""; show(); };
@@ -458,8 +463,8 @@ export function winlinkPage(ctx) {
     const far = (r) => (r.km === null ? "" : ctx.km(r.km)), kHz = (r) => r.khz.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 3 });
     const turn = (r) => (r.deg === null ? "" : rotor.enabled ? h("button.link", { type: "button", title: t("turn"), onclick: () => command({ dev: "rotor", cmd: "turn", value: r.deg }) }, r.deg + "°") : r.deg + "°");
     const kindOf = (r) => (vara ? widths.find(([w]) => w === of(r).width)?.[1] || "" : (r.modes || "").replace(/pactor |packet /i, ""));
-    const line = (r) => h("tr", null, h("td", null, star(r)), h("td", null, h("button.link", { type: "button", title: t("wlTake"), onclick: () => take(of(r)) }, r.call), r.name ? h("div.quiet", null, r.name) : ""), h("td", null, kHz(r)), rated && h("td", null, chance(r)), h("td", null, r.grid), h("td", null, far(r)), h("td", null, turn(r)), h("td", null, kindOf(r)));
-    const head = () => h("thead", null, h("tr", null, h("th"), [[t("callsign"), "call"], ["kHz", "khz"], ...(rated ? [[t("wlRel"), "rel"]] : []), ["Locator"], [t("wlFar"), "km"], [t("wlDeg")], [packet ? "Bd" : vara ? t("wlWidth") : "PACTOR"]].map(([x, key]) => {
+    const line = (r) => h("tr", null, h("td", null, star(r)), h("td", null, h("button.link", { type: "button", title: t("wlTake"), onclick: () => take(of(r)) }, r.call), r.name ? h("div.quiet", null, r.name) : ""), h("td", null, kHz(r)), dialOf(kind, r.khz) ? h("td", null, kHz({ khz: dialOf(kind, r.khz) })) : null, rated && h("td", null, chance(r)), h("td", null, r.grid), h("td", null, far(r)), h("td", null, turn(r)), h("td", null, kindOf(r)));
+    const head = () => h("thead", null, h("tr", null, h("th"), [[t("callsign"), "call"], [dialOf(kind, 9999) ? CENTRE : "kHz", "khz"], ...(dialOf(kind, 9999) ? [[DIAL]] : []), ...(rated ? [[t("wlRel"), "rel"]] : []), ["Locator"], [t("wlFar"), "km"], [t("wlDeg")], [packet ? "Bd" : vara ? t("wlWidth") : "PACTOR"]].map(([x, key]) => {
       const { key: by, down } = sortNow(), here = key && by === key;
       return h("th", { scope: "col", "aria-sort": here ? (down ? "descending" : "ascending") : null }, key ? h("button.sorts", { type: "button", "data-sort": key, onclick: () => { sortBy(key, here ? !down : key === "rel"); table.querySelector(`[data-sort=${key}]`)?.focus({ preventScroll: true }); } }, x, h("i", { "aria-hidden": "true" }, here ? (down ? "▼" : "▲") : "")) : x);
     })));
@@ -483,7 +488,7 @@ export function winlinkPage(ctx) {
       map.card.setAttribute("aria-label", r.call);
       map.card.replaceChildren(h("div.row.apart", null, h("strong", null, r.call), h("button.b.small", { type: "button", "aria-label": t("hide"), title: `${t("hide")} (ESC)`, onclick: () => { open = ""; details(all); } }, "×")),
         h("div.row", null, r.grid, h("span", null, far(r)), h("span", null, turn(r))),
-        ...list.map((x) => h("div.gateline", null, star(x), h("span", null, `${kHz(x)} kHz`, h("div.quiet", null, [x.name, kindOf(x)].filter(Boolean).join(", "))), rated ? chance(x) : h("span"), h("button.b.small.main", { type: "button", onclick: () => take(of(x)) }, t("wlTake")))));
+        ...list.map((x) => h("div.gateline", null, star(x), h("span", null, `${kHz(x)} kHz`, h("div.quiet", null, [dialOf(kind, x.khz) && `Dial ${kHz({ khz: dialOf(kind, x.khz) })}`, x.name, kindOf(x)].filter(Boolean).join(", "))), rated ? chance(x) : h("span"), h("button.b.small.main", { type: "button", onclick: () => take(of(x)) }, t("wlTake")))));
       const x = (mapX(lon) - map.view.x) / map.view.w * map.box.clientWidth, room = map.box.clientWidth - 306;
       Object.assign(map.card.style, { left: Math.max(8, Math.min(room, x < map.box.clientWidth / 2 ? x + 20 : x - 310)) + "px", top: "8px" });
     };
@@ -522,7 +527,7 @@ export function winlinkPage(ctx) {
       const { key, down } = sortNow();
       const usual = key === "rel" && down ? 0 : key === "km" && !down ? 1 : 2;
       while (order.options.length > 2) order.lastChild.remove();
-      if (usual === 2) order.append(h("option", { value: "-", hidden: true }, `${{ call: t("callsign"), khz: "kHz", rel: t("wlRel"), km: t("wlFar") }[key]} ${down ? "▼" : "▲"}`));
+      if (usual === 2) order.append(h("option", { value: "-", hidden: true }, `${{ call: t("callsign"), khz: dialOf(kind, 9999) ? CENTRE : "kHz", rel: t("wlRel"), km: t("wlFar") }[key]} ${down ? "▼" : "▲"}`));
       order.selectedIndex = usual;
       mine.replaceChildren(...(own.length ? [h("h3", null, t("wlOwn")), h("div.scroll.wlgate.few", null, h("table.short", null, head(), h("tbody", null, [...own].sort(compare).map(line))))] : []));
       gate.hidden = chart;
@@ -575,7 +580,7 @@ export function winlinkPage(ctx) {
   live(() => {
     const p = winlink.phase || "idle", now = winlink.now, link = winlink.link || {}, name = winlink.modem ? t("mo_" + winlink.modem) + (winlink.station ? " " + winlink.station : "") + ": " : "";
     locked.hidden = !tx.stop || !info.modems.some((m) => RADIO.includes(m));
-    if (tx.stop) lockedWhy.textContent = t("stop_" + tx.stop.why) + (tx.stop.swr ? ` SWR ${tx.stop.swr.toLocaleString(lang, { maximumFractionDigits: 1 })}` : "");
+    if (tx.stop) lockedWhy.textContent = stopped();
     state.textContent = name + t("ph_" + p) + (p === "failed" ? `. ${winlink.error === "stopped" ? "" : fail(winlink.error)}` : "");
     state.className = "wlstate " + (p === "online" || p === "done" ? "good" : p === "failed" ? "error" : running() ? "warn" : "quiet");
     state.title = winlink.detail || "";

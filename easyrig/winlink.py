@@ -479,7 +479,7 @@ class Winlink:
         await link.check()
         alone, calm = None, False
         try:
-            self._note("l_tune", "%.3f kHz" % station["khz"])
+            self._note("l_tune", "%.3f kHz" % (dial / 1000))
             await self._tune(rig, dial, shift, link.modes, link.width)
             if modem == "pactor" and link.conf.get("jack", True):
                 word = await rig.modem_sound(True)
@@ -761,8 +761,8 @@ class Winlink:
             return await self._invented(lang)
         rig = self.desk.rig  # the invented radio is really tuned, a modem that may be there is left alone
         try:
-            self._note("l_tune", "%.3f kHz" % station["khz"])
             modes, _, tone = packet.SPEEDS[self.main["modems"]["packet"]["speed"]][:3] if modem == "packet" else (("PKTFM", "FM"), 0, 0) if modem == "varafm" else (pactor.Modem.modes, 0, pactor.CENTRE)
+            self._note("l_tune", "%.3f kHz" % (station["khz"] - tone / 1000))
             await self._tune(rig, round(station["khz"] * 1000) - tone, round(station.get("shift", 0) * 1000), modes, 0)
             return await self._invented(lang, modem, station)
         finally:
