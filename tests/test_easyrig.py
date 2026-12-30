@@ -45,7 +45,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, backup, bands, camera, camera_worker, civ, club, cluster, cw, device, drafts, export, files, filters, finder, cwread, forms, fox, freedv, freedv_worker, ft, ftx, hamlib, keyer, level, localweather, lookup, morse, mail, mailbox, origin, packet, pactor, pat, places, power, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
+from easyrig import audio, auth, backup, bands, camera, camera_worker, civ, club, cluster, cw, device, drafts, export, files, filters, finder, cwread, forms, fox, freedv, freedv_worker, ft, ftx, hamlib, keyer, level, localweather, lookup, morse, mail, mailbox, origin, packet, pactor, pat, places, power, ptlevel, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import awards, lotw, tqsl_worker
 from easyrig import app as server
 from easyrig.app import Server
@@ -2060,8 +2060,8 @@ class MovesTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(there(), (14103500, "PKTUSB"))
         self.assertEqual(await radio.command({"cmd": "split", "value": False}), "")
         mail.desk = mock.Mock(rig=radio, tx=mock.Mock(take_back=mock.AsyncMock()))
-        await mail._hand_back(mock.Mock(finish=mock.AsyncMock(return_value=True)), {"freq": 14248920, "mode": "USB", "width": 2400}, None, True)
-        self.assertEqual(there(), (14248920, "USB"))
+        await mail._hand_back(mock.Mock(finish=mock.AsyncMock(return_value=True)), None, True)
+        self.assertEqual(there(), (14103500, "PKTUSB"))  # stays with the station
         config["band_memory"]["40 m"] = {"freq": 7074000, "mode": "PKTUSB"}
         self.assertEqual(await radio.command({"cmd": "band", "value": "40 m"}), "")
         self.assertEqual(there(), (7074000, "PKTUSB"))
@@ -2231,6 +2231,16 @@ class FakeRig:
     async def refresh(self):
         pass
 
+    jack = False
+
+    async def modem_sound(self, on):
+        self.jack = on
+        self.log.append("jack" if on else "usb")
+        return ""
+
+    async def usb_sound(self):
+        self.jack = False
+
     async def key(self, on):
         self.keyed = self.state["ptt"] = on
         self.log.append(on)
@@ -2312,6 +2322,84 @@ class PactorTest(unittest.IsolatedAsyncioTestCase):
         pactor.remember(folder, {"port": modem.port, "baud": 57600})
         await pactor.recover(folder)
         self.assertEqual((modem.host, modem.linked, list(folder.iterdir())), (False, False, []))
+
+
+class LevelsTest(unittest.IsolatedAsyncioTestCase):
+    """The levels of the PACTOR modem, and the test signal to set them by."""
+
+    async def asyncSetUp(self):
+        self.dir, self.modem, self.rig = Path(tempfile.mkdtemp()), FakeModem(), FakeRig()
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.addCleanup(self.modem.close)
+        self.rig.state["freq"] = 14103500
+        self.modem.key = lambda on: self.rig.state.update(ptt=on)
+        self.config = Config(self.dir)
+        self.config["tx"].update(enabled=True, power=50)
+        self.config["station"]["iaru"] = 1
+        self.tx = tx.Transmitter(self.config, False, self.rig, mock.Mock(state={"enabled": False, "moving": False}), mock.Mock(device="none"), asyncio.Event())
+        conf = pactor.check_settings({"model": "dr9400", "port": self.modem.port, "baud": 57600})
+        self.modem.level.update(FSKA=77)
+        self.levels = ptlevel.Levels(conf, self.dir, "OE4JHW/P", self.rig, self.tx, lambda state: None)
+        await self.levels.open()
+        self.addAsyncCleanup(self.levels.close)
+
+    async def wait(self, check, most=5):
+        until = time.monotonic() + most
+        while not check():
+            self.assertLess(time.monotonic(), until, self.levels.state)
+            await asyncio.sleep(0.02)
+
+    async def test_values(self):
+        self.assertEqual([self.levels.state[k] for k in ("fsk", "psk", "low", "high")], [77, 140, 30, 6000])  # what the modem says, not the settings
+        await self.levels.set("psk", 250)
+        self.assertEqual((self.modem.level["PSKA"], self.levels.state["psk"], self.levels.state["error"]), (250, 250, ""))
+        await self.levels.set("psk", 5000)  # this modem takes less
+        self.assertEqual((self.levels.state["psk"], self.levels.state["error"]), (2000, "pt_value"))
+        self.assertEqual([pactor.limits(m) for m in ("ptc2", "ptc3usb", "dr7800")], [(10, 1000), (30, 3000), (30, 6000)])
+
+    async def test_signal(self):
+        await self.levels.tune("psk")
+        await self.wait(lambda: self.rig.state["ptt"])
+        self.assertEqual((self.modem.sent, self.rig.jack, self.rig.state["mode"], self.tx.lent()), ("3", True, "PKTUSB", True))
+        self.assertIn("MYcall OE4JHW", self.modem.heard)
+        self.assertTrue((self.dir / "pactor-active").exists())
+        self.assertEqual(self.rig.state["levels"]["RFPOWER"], 0.5)
+        await self.levels.set("psk", 200)  # while it sends
+        self.assertEqual((self.modem.level["PSKA"], self.modem.sent, self.levels.state["error"]), (200, "3", ""))
+        await self.levels.stop()
+        self.assertEqual((self.modem.sent, self.rig.jack, self.tx.lent(), self.levels.state["tune"], self.levels.state["error"]), ("", False, False, "", ""))
+        self.assertFalse((self.dir / "pactor-active").exists())
+        with mock.patch.object(ptlevel, "LONGEST", 0.5):
+            await self.levels.tune("fsk")
+            self.assertEqual(self.levels.state["tune"], "fsk")
+            await self.wait(lambda: not self.levels.state["tune"])  # by itself
+        self.assertEqual((self.modem.sent, self.rig.state["ptt"], self.rig.jack, self.levels.state["error"]), ("", False, False, ""))
+        await self.levels.tune("fsk")
+        await self.wait(lambda: self.rig.state["ptt"])
+        await self.levels.close()  # the page is gone
+        self.assertEqual((self.modem.sent, self.rig.state["ptt"], self.rig.jack), ("", False, False))
+
+    async def test_protections(self):
+        self.rig.state["freq"] = 14349000  # one side of the signal would be outside of the band
+        await self.levels.tune("fsk")
+        self.assertEqual((self.levels.state["error"], self.modem.sent, self.rig.jack), ("tx_band", "", False))
+        self.rig.state["freq"] = 14103500
+        await self.levels.tune("fsk")
+        await self.wait(lambda: self.rig.state["ptt"])
+        for _ in range(4):
+            self.rig.state["meters"] = {"SWR": 5.0}
+            self.rig.readings += 1
+            await asyncio.sleep(0.1)
+        await self.wait(lambda: not self.levels.state["tune"])
+        self.assertEqual((self.levels.state["error"], self.modem.sent, self.rig.state["ptt"], self.rig.jack), ("stop_swr", "", False, False))
+        await self.levels.tune("fsk")
+        self.assertEqual((self.levels.state["error"], self.modem.sent), ("tx_locked", ""))
+        self.tx._put(stop=None)
+        self.modem.key = lambda on: None  # no PTT cable
+        with mock.patch.object(ptlevel, "DEAF", 0.3):
+            await self.levels.tune("psk")
+            await self.wait(lambda: not self.levels.state["tune"])
+        self.assertEqual((self.levels.state["error"], self.modem.sent, self.tx.lent()), ("pt_key", "", False))
 
 
 class ReachTest(unittest.IsolatedAsyncioTestCase):
@@ -2513,7 +2601,7 @@ class WinlinkTest(unittest.IsolatedAsyncioTestCase):
             await asyncio.wait_for(asyncio.shield(self.wl._task), 40)
         self.assertFalse(modem.host or modem.linked or self.tx.lent())
         self.assertFalse((self.dir / "pactor-active").exists())
-        self.assertEqual((self.rig.state["freq"], self.rig.state["mode"], self.rig.state["width"]), (14205000, "USB", 2400))
+        self.assertFalse(self.rig.jack)
         return self.wl.state["phase"], self.wl.state["error"]
 
     async def test_pactor(self):
@@ -2523,6 +2611,8 @@ class WinlinkTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.by_radio("good"), ("done", ""))
         self.assertIn({"cmd": "freq", "value": 3607000}, self.rig.log)
         self.assertIn({"cmd": "mode", "value": "PKTUSB", "stay": True}, self.rig.log)
+        self.assertEqual((self.rig.state["freq"], self.rig.state["mode"]), (3607000, "PKTUSB"))  # it stays there
+        self.assertEqual([m for m in self.rig.log if m in ("jack", "usb")][:2], ["jack", "usb"])
         self.assertEqual(self.rig.state["levels"]["RFPOWER"], 0.5)
         self.assertEqual((self.wl.state["sent"], self.wl.state["received"], self.wl.state["station"]), (1, 1, "OE3XEC"))
         seen = json.loads((self.dir / "winlink" / "mail" / "seen.json").read_text())
@@ -2530,7 +2620,7 @@ class WinlinkTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.config["winlink"]["stations"]["pactor"], {"call": "OE3XEC", "khz": 3608.5})
         self.rig.log.clear()
         self.assertEqual(await self.by_radio("good", {"call": "OE3XEC", "khz": 3799.5}), ("failed", "tx_band"))  # one side of the signal is outside of the band
-        self.assertEqual([m for m in self.rig.log if m["cmd"] == "freq"], [])  # never tuned to it
+        self.assertEqual([m for m in self.rig.log if isinstance(m, dict) and m["cmd"] == "freq"], [])  # never tuned to it
         for bad, word in (({"call": "../x", "khz": 3600}, "wl_station"), ({"call": "OE3XEC", "khz": "x"}, "wl_channel"), ({"call": "OE3XEC", "khz": 145000}, "wl_channel")):
             with self.assertRaises(mailbox.MailError) as caught:
                 self.wl.connect("pactor", "de", bad)
@@ -2589,7 +2679,6 @@ class WinlinkTest(unittest.IsolatedAsyncioTestCase):
         self.desk.audio.device = "plughw:CARD=CODEC,DEV=0"
         self.config["modems"]["packet"].update(enabled=True)
         self.config["station"]["iaru"] = 1
-        before = dict(self.rig.state)
         with mock.patch.dict("os.environ", {"FAKE_SLOW": "1.2", **more}), mock.patch.object(packet, "Output", Card), mock.patch.object(packet, "program", lambda: str(wolf)), mock.patch.object(winlink, "ALONE", 1):
             self.wl.connect("packet", "de", station or {"call": "oe1xik-10", "khz": "144825", "via": "oe1xar-10, OE3XZR"})
             if then:
@@ -2598,7 +2687,7 @@ class WinlinkTest(unittest.IsolatedAsyncioTestCase):
                 await then()
             await asyncio.wait_for(asyncio.shield(self.wl._task), 40)
         self.assertFalse(self.rig.keyed or self.tx.lent() or (self.dir / "winlink" / "direwolf").exists() or self.desk.audio._listeners)
-        self.assertEqual([self.rig.state[k] for k in ("freq", "mode", "width")], [before[k] for k in ("freq", "mode", "width")])
+        self.assertFalse(self.rig.state["split"])
         return self.wl.state["phase"], self.wl.state["error"], b"".join(played)
 
     async def test_packet(self):
@@ -2678,7 +2767,6 @@ class WinlinkTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.rig.keyed or self.tx.lent() or self.desk.audio.error)
         await asyncio.wait_for(page.get(), 5)  # whoever listened before hears something again
         await self.desk.audio.leave(page)
-        self.assertEqual([self.rig.state[k] for k in ("freq", "mode", "width")], [14205000, "USB", 2400])
         return self.wl.state["phase"], self.wl.state["error"]
 
     async def test_vara(self):
@@ -2800,7 +2888,7 @@ class WinlinkTest(unittest.IsolatedAsyncioTestCase):
         with mock.patch.object(winlink.asyncio, "sleep", lambda s: sleep(0)):
             wl.connect("pactor", "de", {"call": "OE3XEC", "khz": 3608.5})
             await wl._task
-        self.assertEqual((wl.state["phase"], modem.heard, modem.commands, self.rig.state["freq"], self.rig.state["mode"]), ("done", [], [], 14205000, "USB"))
+        self.assertEqual((wl.state["phase"], modem.heard, modem.commands, self.rig.state["freq"], self.rig.state["mode"]), ("done", [], [], 3607000, "PKTUSB"))
 
     async def test_simulation_sends_nothing(self):
         wl = winlink.Winlink(self.config, self.config, True, self.desk, "admin")
@@ -5659,7 +5747,8 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await self.call(admin, "PUT", "/api/modems", {"pactor": {"enabled": True, **conf}}))[1], {"error": word})
         self.assertEqual((await self.call(admin, "PUT", "/api/modems", {"pactor": {"enabled": True, "model": "dr9400", "port": "/dev/ttyUSB1", "level": 4}}))[0], 200)
         self.assertEqual((await self.call(user, "GET", "/api/settings"))[1]["winlink"]["modems"], ["sim", "pactor"])
-        self.assertEqual((await self.call(user, "POST", "/api/winlink/station", {"modem": "pactor", "station": {"call": "oe3xec", "khz": 3608.5}}))[0], 200)
+        self.assertEqual(await self.call(user, "POST", "/api/winlink/station", {"modem": "pactor", "station": {"call": "oe3xec", "khz": 3608.5}}), (200, {"ok": True, "tune": ""}))
+        self.assertEqual((self.server.rig.state["freq"], self.server.rig.state["mode"]), (3607000, "PKTUSB"))  # at once, not only for the connection
         self.assertEqual((await self.call(user, "GET", "/api/winlink"))[1]["stations"], {"pactor": {"call": "OE3XEC", "khz": 3608.5}})
         self.assertEqual((await self.call(admin, "PUT", "/api/modems", {"packet": {"enabled": True, "speed": 9600}}))[1], {"error": "invalid"})
         self.assertEqual((await self.call(user, "GET", "/api/gateways/telnet"))[0], 404)
@@ -7262,9 +7351,30 @@ class HamlibTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(fake.values["EX010415"], "010")
                 await radio._read_rear()
                 self.assertEqual(radio.state["rear"], {"gain": 10, "usb": True})
+                # A PACTOR modem at the jack RTTY/DATA, and back to USB in every case.
+                note = Path(folder) / "modem-sound"
+                await radio.usb_sound()  # no modem in the settings: nothing is touched
+                self.assertEqual(await radio.modem_sound(True), "")
+                self.assertEqual((fake.values["EX010414"], radio.state["rear"]["usb"], note.exists()), ("0", False, True))
+                await radio.usb_sound()  # not while the modem needs it
+                self.assertEqual(fake.values["EX010414"], "0")
+                self.assertEqual(await radio.modem_sound(False), "")
+                self.assertEqual((fake.values["EX010414"], radio.state["rear"]["usb"], note.exists()), ("1", True, False))
+                note.write_text("")  # the power failed during a connection
+                fake.values["EX010414"] = "0"
+                await wait(lambda: fake.values["EX010414"] == "1" and not note.exists())
+                fake.values["EX010414"] = "0"  # by hand at the radio
+                await radio._read_rear()
+                self.assertEqual((await radio.modem_sound(False), fake.values["EX010414"]), ("", "0"))  # not ours
+                config["modems"]["pactor"].update(enabled=True)
+                await radio.usb_sound()
+                self.assertEqual((fake.values["EX010414"], fake.values["EX010413"], fake.values["EX010415"]), ("1", "1", "010"))
+                config["modems"]["pactor"].update(enabled=False)
                 fake.values["EX010415"] = "1"
                 await radio._read_rear()
                 self.assertIsNone(radio.state["rear"])
+                self.assertEqual((await radio.modem_sound(True), fake.values["EX010414"], note.exists()), ("", "1", False))
+                await radio.modem_sound(False)
 
                 self.assertEqual(await sender.press("me", "admin"), "")
                 self.assertEqual((fake.values["TX"], fake.values["EX010111"], fake.values["EX010112"], fake.values["EX010113"]), ("1", "1", "1", "0"))

@@ -343,6 +343,8 @@ export function winlinkPage(ctx) {
   const byRadio = () => RADIO.includes(modem.value), chosen = () => info.stations?.[modem.value];
   const station = h("button.b.small", { type: "button", title: t("wlStation"), onclick: () => stations() });
   const go = h("button.b.small.main", { type: "button", onclick: () => (byRadio() && !chosen() ? stations() : act(() => send("connect", { modem: modem.value, lang, station: chosen() }))) }, t("wlGo"));
+  const shell = h("button.b.small", { type: "button", onclick: () => window.open(`/terminal#${lang.slice(0, 2)}?${new URLSearchParams({ port: info.pactor.port, baud: info.pactor.baud })}`, "_blank", "noopener") }, "Terminal");
+  const loudness = h("button.b.small", { type: "button", onclick: () => levels() }, t("ptLevels"));
   const halt = h("button.b.small.halt", { type: "button", onclick: () => act(() => send("disconnect")) }, t("wlHalt"));
   live(() => {
     for (const b of profiles.children) if (b.getAttribute("aria-pressed") === "false") b.disabled = running();
@@ -350,8 +352,64 @@ export function winlinkPage(ctx) {
     station.disabled = modem.disabled = running();
     halt.hidden = !running();
     station.hidden = !byRadio();
+    shell.hidden = loudness.hidden = !info.pactor || modem.value !== "pactor";
+    shell.disabled = loudness.disabled = running();
     station.textContent = chosen() ? `${chosen().call}, ${chosen().khz.toLocaleString(lang)} kHz` : t("wlNoStation");
   });
+
+  /** The levels of the PACTOR modem, with a test signal and what the radio makes of it. */
+  function levels() {
+    const names = { fsk: ["FSK", "FSKAmpl"], psk: ["PSK", "PSKAmpl"] }, ws = new WebSocket(`wss://${location.host}/ws/modem/level`), say = (data) => ws.readyState === 1 && ws.send(JSON.stringify(data));
+    const note = h("p.quiet", { role: "status" }, t("ptReading")), error = h("p.error.note", { role: "alert" }), where = h("p.quiet"), parts = {};
+    let state = null, timer = 0, ended = false;
+    const row = (kind) => {
+      const box = h("input.i", { type: "number", step: 10, "aria-label": `${names[kind][1]} mV`, onchange: () => give(Number(box.value)), oninput: () => { touched = Date.now(); } });
+      let touched = 0, waiting = 0;
+      const give = (value) => {
+        if (!state || !Number.isFinite(value) || !value) return;
+        touched = Date.now();
+        box.value = Math.max(state.low, Math.min(state.high, Math.round(value)));
+        clearTimeout(waiting); // several clicks in a row are one change
+        waiting = setTimeout(() => say({ kind, value: Number(box.value) }), 250);
+      };
+      const step = (by) => h("button.b.small", { type: "button", "aria-label": `${names[kind][0]} ${by > 0 ? "+" : "−"}10 mV`, onclick: () => give(Number(box.value) + by) }, by > 0 ? "+" : "−");
+      const tune = h("button.b.small", { type: "button", onclick: () => { error.textContent = ""; say({ tune: state?.tune === kind ? "" : kind }); } }, `${names[kind][0]}-Tune`);
+      parts[kind] = { tune, box, show: () => { if (Date.now() - touched > 1500) box.value = state[kind]; box.min = state.low; box.max = state.high; press(tune, state.tune === kind); tune.classList.toggle("halt", state.tune === kind); } };
+      return h("div.ptrow", null, h("strong", null, names[kind][0]), h("span.quiet", null, `${names[kind][1]}, mV`), step(-10), box, step(10), tune);
+    };
+    const meter = (name, key, width, text, bad) => {
+      const bar = h("div"), value = h("strong");
+      const show = () => { const x = rig.ptt ? rig.meters?.[key] : undefined; bar.style.width = (x === undefined ? 0 : Math.max(0, Math.min(100, width(x)))) + "%"; bar.style.background = x !== undefined && bad(x) ? "var(--bad)" : "var(--good)"; value.textContent = x === undefined ? "" : text(x); };
+      return { row: h("div.ptmeter", null, h("span", null, name), h("div.track", null, bar), value), show };
+    };
+    const has = (key) => rig.caps?.meters?.includes(key), most = rig.watts_top || 100;
+    const meters = [has("RFPOWER_METER_WATTS") ? meter(t("power"), "RFPOWER_METER_WATTS", (v) => v / most * 100, (v) => `${Math.round(v)} W`, () => false) : has("RFPOWER_METER") && meter(t("power"), "RFPOWER_METER", (v) => v * 100, (v) => `${Math.round(v * 100)} %`, () => false),
+      has("ALC") && meter("ALC", "ALC", (v) => v * 100, (v) => `${Math.round(v * 100)} %`, (v) => v > 0.05), has("SWR") && meter("SWR", "SWR", (v) => (v - 1) * 25, (v) => v.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }), (v) => v >= (tx.swr || 3))].filter(Boolean);
+    const save = h("button.b.main", { type: "button", onclick: () => setTimeout(() => say({ save: true }), 300) }, t("save"));
+    const stop = h("button.b.halt", { type: "button", onclick: () => say({ tune: "" }) }, t("stop"));
+    const show = () => {
+      for (const part of Object.values(parts)) { if (state) part.show(); part.tune.disabled = !state || ended; part.box.disabled = !state || ended; }
+      save.disabled = !state || ended;
+      stop.disabled = !state?.tune;
+      where.textContent = `${t("ptTuneN")} ${((rig.freq || 0) / 1e6).toLocaleString(lang, { minimumFractionDigits: 4 })} MHz`;
+      for (const m of meters) m.show();
+    };
+    const box = h("dialog.panel.wlbook.ptbox", { "aria-label": t("ptLevels"), onclose: () => { clearInterval(timer); ws.close(); box.remove(); } },
+      h("div.row.apart", null, h("h2", null, t("ptLevels")), h("button.icon", { type: "button", title: t("wlClose"), "aria-label": t("wlClose"), onclick: () => box.close() }, "✕")),
+      row("fsk"), row("psk"), h("div.stack.close", null, meters.map((m) => m.row)), h("p", null, t("ptLvlN")), where, note, error, h("div.row", null, save, stop));
+    ws.onmessage = (e) => {
+      const got = JSON.parse(e.data);
+      if (got.closed) { ended = true; error.textContent = fail(got.closed); note.textContent = ""; }
+      else if (got.saved) note.textContent = t("saved");
+      else { state = got; note.textContent = state.tune ? `${names[state.tune][0]}-Tune: ${state.left} s` : ""; error.textContent = state.error && state.error !== "stopped" ? fail(state.error) : ""; }
+      show();
+    };
+    ws.onclose = () => { ended = true; if (state) state.tune = ""; if (!error.textContent) error.textContent = fail("offline"); note.textContent = ""; show(); };
+    timer = setInterval(show, 100); // the meters
+    document.body.append(box);
+    show();
+    box.showModal();
+  }
 
   /** Whom to call: an own frequency, one of the stations of Winlink as a list or a map, or typed in. */
   function stations() {
@@ -368,7 +426,7 @@ export function winlinkPage(ctx) {
     const bandOf = (k) => [["160 m", 1800, 2000], ["80 m", 3500, 4000], ["60 m", 5250, 5450], ["40 m", 7000, 7300], ["30 m", 10100, 10150], ["20 m", 14000, 14350], ["17 m", 18068, 18168], ["15 m", 21000, 21450], ["12 m", 24890, 24990], ["10 m", 28000, 29700],
       ["6 m", 50000, 54000], ["4 m", 70000, 70500], ["2 m", 144000, 148000], ["1.25 m", 220000, 225000], ["70 cm", 420000, 450000], ["23 cm", 1240000, 1300000]].find(([, a, b]) => k >= a && k <= b)?.[0];
     const take = async (to) => {
-      try { await send("station", { modem: kind, station: to }); info.stations = { ...info.stations, [kind]: to }; box.close(); ctx.update(); } catch (err) { error.textContent = fail(err.message); }
+      try { const { tune } = await send("station", { modem: kind, station: to }); if (tune) tell({ message: tune }); info.stations = { ...info.stations, [kind]: to }; box.close(); ctx.update(); } catch (err) { error.textContent = fail(err.message); }
     };
     const typed = () => ({ call: call.value.trim().toUpperCase(), khz: number(khz.value) || 0, ...(vara && { width: fm ? width.value : Number(width.value) }), ...(packet && { via: via.value }), ...((packet || fm) && { shift: number(shift.value || "0") }) });
     const of = (r) => r.station || { call: r.call, khz: r.khz, ...(vara && { width: widthOf(r.modes) }), ...(packet && now.call === r.call && { via: now.via }), ...((packet || fm) && now.call === r.call && now.khz === r.khz && { shift: now.shift }) };
@@ -558,7 +616,7 @@ export function winlinkPage(ctx) {
   return [h("main", null, slim,
     h("section.panel.tight.wl", { "aria-label": "Winlink" }, profiles,
       h("div.wltools", null, h("button.b.small.main", { type: "button", onclick: () => compose() }, draw("write", 15), t("wlNew")), h("div", null, reply, replyAll, forward), h("div", null, archive, trash, unread), target,
-        h("div", null, h("button.b.small", { type: "button", onclick: () => act(pickForm) }, draw("form"), t("foT")), tool("pos", t("wlPos"), position), tool("book", t("wlBook"), () => book())), h("div.wlgo", null, modem, station, go)), note,
+        h("div", null, h("button.b.small", { type: "button", onclick: () => act(pickForm) }, draw("form"), t("foT")), tool("pos", t("wlPos"), position), tool("book", t("wlBook"), () => book())), h("div.wlgo", null, modem, station, shell, loudness, go)), note,
       h("div.wlgrid", null, boxes, h("div.wlmid", null, h("div.wlfind", null, search), list), read)),
     h("section.panel.tight", { "aria-label": "Modem" }, h("div.row.apart", null, h("div.row.slimrow", null, h("h2", null, "Modem"), state), h("div.row.slimrow", null, since, halt)), locked, ask,
       h("div.wlses", null, h("div.stack.close", null, direction, track, sums, setup), log))), side()];
@@ -626,7 +684,7 @@ export function formsCard(kit) {
 /** The modems, only for administrators. */
 export function modemCards({ h, t, api, card, me, field, options, fail, portPicker }, s) {
   const p = s.modems.pactor, models = s.pactor_models, tick = (on) => h("input", { type: "checkbox", checked: on });
-  const telnet = tick(s.modems.telnet.enabled), pactor = tick(p.enabled), number = (value) => h("input.i", { type: "number", min: 30, max: 3000, step: 10, value });
+  const telnet = tick(s.modems.telnet.enabled), pactor = tick(p.enabled), number = (value) => h("input.i", { type: "number", min: 10, max: 6000, step: 10, value }), jack = tick(p.jack !== false);
   const model = h("select.i", { onchange: () => fit(true) }, options([["", t("choose")], ...models.map((m) => [m.id, m.name])], p.model));
   const port = portPicker(s.ports, p.port), baud = h("select.i"), level = h("select.i"), psk = number(p.psk), fsk = number(p.fsk);
   // At its USB port the DR-9400 only answers at one speed. That number says nothing to anybody, and there is nothing to choose.
@@ -642,7 +700,7 @@ export function modemCards({ h, t, api, card, me, field, options, fail, portPick
     setBaud(fresh ? m.baud : p.baud);
   };
   fit(false);
-  const values = () => ({ enabled: pactor.checked, model: model.value, port: port.value(), baud: Number(baud.value), level: Number(level.value), psk: Number(psk.value), fsk: Number(fsk.value) });
+  const values = () => ({ enabled: pactor.checked, model: model.value, port: port.value(), baud: Number(baud.value), level: Number(level.value), psk: Number(psk.value), fsk: Number(fsk.value), jack: jack.checked });
   const found = h("div", { role: "status" });
   const check = h("button.b", { type: "button", onclick: async () => {
     check.disabled = true;
@@ -668,7 +726,7 @@ export function modemCards({ h, t, api, card, me, field, options, fail, portPick
     part("VARA HF", hf, h("div.fields", null, field(t("vaDrive"), loudHf)), h("p", null, t("vaN")), h("p", null, t("ptLvlN")), h("label.row", null, licence, t("vaLic")), h("p", null, t("vaLicN")), me.sim && h("p", null, t("vaSim"))),
     part("VARA FM", fm, h("div.fields", null, field(t("vaDrive"), loudFm))),
     part("PACTOR", pactor, h("div.fields", null, field(t("model"), model), port.box, field(t("baud"), baud), field(t("ptLevel"), level), field(t("ptPsk"), psk), field(t("ptFsk"), fsk)), h("div.row", null, check, terminal), found,
-      h("p", null, t("ptN")), h("p", null, t("ptLvlN")), h("p", null, t("ptRear")), me.sim && h("p", null, t("ptSim"))),
+      h("p", null, t("ptN")), h("p", null, t("ptLvlN")), h("label.row", null, jack, t("ptJack")), h("p", null, t("ptRear")), me.sim && h("p", null, t("ptSim"))),
     part(t("mo_packet"), packet, h("div.fields", null, field(t("pkSpeed"), speed), field(t("pkLevel"), loud), field(t("pkDelay"), delay)), !me.sim && !s.direwolf && h("p.warn", null, t("pkMissing")),
       h("p", null, t("pkN")), h("p", null, t("pkLvlN")), h("p", null, t("pkRear")), me.sim && h("p", null, t("pkSim"))));
 }

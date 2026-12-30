@@ -468,7 +468,7 @@ class Winlink:
             await rig.command({"cmd": "width", "value": min(widths)})  # a narrow filter from CW would cut the signal
 
     async def _by_radio(self, modem, station):
-        """Tune the radio, guard it during the connection and leave everything as it was."""
+        """Tune the radio and guard it during the connection. It stays on that frequency afterwards."""
         desk, link, rig = self.desk, self._modem(modem, station), self.desk.rig
         centre, shift = round(station["khz"] * 1000), round(station.get("shift", 0) * 1000)
         dial, low, high = centre - link.tone, centre + shift - link.half, centre + shift + link.half
@@ -477,11 +477,16 @@ class Winlink:
             raise MailError(word)
         self._note("l_check", pactor.MODELS[link.conf["model"]][0] if modem == "pactor" else "Direwolf, %d Bd" % link.conf["speed"] if modem == "packet" else "xara " + vara.VERSION)
         await link.check()
-        before = {k: rig.state[k] for k in ("freq", "mode", "width")}
         alone, calm = None, False
         try:
             self._note("l_tune", "%.3f kHz" % station["khz"])
             await self._tune(rig, dial, shift, link.modes, link.width)
+            if modem == "pactor" and link.conf.get("jack", True):
+                word = await rig.modem_sound(True)
+                if word:
+                    raise MailError(word)
+            else:
+                await rig.usb_sound()
             await self._antenna()
             word = await desk.tx.lend(dial + shift, low, high, self._stop_modem, link.modes)
             if word:
@@ -492,14 +497,14 @@ class Winlink:
             calm = True
             return result
         finally:
-            back = asyncio.ensure_future(self._hand_back(link, before, alone, calm))
+            back = asyncio.ensure_future(self._hand_back(link, alone, calm))
             while not back.done():  # whoever is in a hurry has to wait for this
                 try:
                     await asyncio.shield(back)
                 except asyncio.CancelledError:
                     pass
 
-    async def _hand_back(self, link, before, alone, calm):
+    async def _hand_back(self, link, alone, calm):
         rig = self.desk.rig
         await end(alone)
         if not await link.finish(calm):
@@ -509,10 +514,21 @@ class Winlink:
             if not rig.state["ptt"]:
                 break
             await asyncio.sleep(0.1)
+        if await rig.modem_sound(False):
+            self._note("l_rear")
         if rig.state["split"]:
             await rig.command({"cmd": "split", "value": False})
-        for key, value in before.items():
-            await rig.command({"cmd": key, "value": value, "stay": True})
+
+    async def choose(self, modem, station):
+        """The radio goes to a station as soon as it is chosen. Returns an error word or ''."""
+        rig, link = self.desk.rig, self._modem(modem, station)
+        if rig.state["status"] != "online":
+            return ""  # choosing one is possible without a radio, too
+        try:
+            await self._tune(rig, round(station["khz"] * 1000) - link.tone, 0, link.modes, link.width)
+        except MailError as err:
+            return str(err)
+        return ""
 
     def _stop_modem(self, why):
         self.cut("stop_" + why if why else "stopped")
@@ -744,7 +760,6 @@ class Winlink:
         if not station:
             return await self._invented(lang)
         rig = self.desk.rig  # the invented radio is really tuned, a modem that may be there is left alone
-        before = {k: rig.state[k] for k in ("freq", "mode", "width")}
         try:
             self._note("l_tune", "%.3f kHz" % station["khz"])
             modes, _, tone = packet.SPEEDS[self.main["modems"]["packet"]["speed"]][:3] if modem == "packet" else (("PKTFM", "FM"), 0, 0) if modem == "varafm" else (pactor.Modem.modes, 0, pactor.CENTRE)
@@ -753,8 +768,6 @@ class Winlink:
         finally:
             if rig.state["split"]:
                 await rig.command({"cmd": "split", "value": False})
-            for key, value in before.items():
-                await rig.command({"cmd": key, "value": value, "stay": True})
 
     async def _invented(self, lang, modem="", station=None):
         box, language = self.box(), "de" if lang == "de" else "en"

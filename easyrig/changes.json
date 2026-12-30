@@ -1,5 +1,119 @@
 [
   {
+    "version": "0.65.0",
+    "date": "2026-12-30",
+    "notes": {
+      "de": [
+        "PACTOR mit FTDX10 und FTDX101: „REAR SELECT“ wechselt für die Verbindung selbst auf DATA und danach zurück auf USB",
+        "Winlink: Die gewählte Gegenstation wird sofort eingestellt, und nach dem Trennen bleibt der Transceiver auf ihrer Frequenz",
+        "Winlink: Neues Fenster „Modempegel“ für PACTOR mit den Pegeln für FSK und PSK, FSK-Tune und PSK-Tune",
+        "Winlink: Das Terminal zum PACTOR-Modem lässt sich direkt neben „Verbinden“ öffnen"
+      ],
+      "en": [
+        "PACTOR with FTDX10 and FTDX101: \"REAR SELECT\" changes to DATA for the connection by itself and back to USB afterwards",
+        "Winlink: the radio goes to the chosen station at once and stays on its frequency after disconnecting",
+        "Winlink: new window \"Modem levels\" for PACTOR with the levels for FSK and PSK, FSK-Tune and PSK-Tune",
+        "Winlink: the terminal to the PACTOR modem opens right next to \"Connect\""
+      ],
+      "fr": [
+        "PACTOR avec FTDX10 et FTDX101 : « REAR SELECT » passe tout seul sur DATA pour la connexion, puis revient sur USB",
+        "Winlink : l’appareil se règle aussitôt sur la station choisie et reste sur sa fréquence après la déconnexion",
+        "Winlink : nouvelle fenêtre des niveaux du modem PACTOR pour FSK et PSK, avec FSK-Tune et PSK-Tune",
+        "Winlink : le terminal du modem PACTOR s’ouvre juste à côté du bouton de connexion"
+      ],
+      "es": [
+        "PACTOR con FTDX10 y FTDX101: «REAR SELECT» pasa solo a DATA para la conexión y después vuelve a USB",
+        "Winlink: el equipo se sintoniza enseguida en la estación elegida y sigue en su frecuencia tras desconectar",
+        "Winlink: nueva ventana de niveles del módem PACTOR para FSK y PSK, con FSK-Tune y PSK-Tune",
+        "Winlink: el terminal del módem PACTOR se abre junto al botón de conectar"
+      ],
+      "pt": [
+        "PACTOR com FTDX10 e FTDX101: “REAR SELECT” passa sozinho para DATA durante a ligação e depois volta a USB",
+        "Winlink: o rádio sintoniza logo a estação escolhida e fica na sua frequência depois de desligar",
+        "Winlink: nova janela de níveis do modem PACTOR para FSK e PSK, com FSK-Tune e PSK-Tune",
+        "Winlink: o terminal do modem PACTOR abre mesmo ao lado do botão de ligar"
+      ],
+      "it": [
+        "PACTOR con FTDX10 e FTDX101: «REAR SELECT» passa da solo a DATA per il collegamento e poi torna su USB",
+        "Winlink: la radio si sintonizza subito sulla stazione scelta e dopo la disconnessione resta sulla sua frequenza",
+        "Winlink: nuova finestra dei livelli del modem PACTOR per FSK e PSK, con FSK-Tune e PSK-Tune",
+        "Winlink: il terminale del modem PACTOR si apre accanto al pulsante di connessione"
+      ],
+      "nl": [
+        "PACTOR met FTDX10 en FTDX101: “REAR SELECT” gaat voor de verbinding vanzelf naar DATA en daarna terug naar USB",
+        "Winlink: het gekozen station wordt meteen ingesteld en na het verbreken blijft de zendontvanger op die frequentie",
+        "Winlink: nieuw venster “Modemniveaus” voor PACTOR met de niveaus voor FSK en PSK, FSK-Tune en PSK-Tune",
+        "Winlink: de terminal van het PACTOR-modem opent direct naast de verbindingsknop"
+      ],
+      "da": [
+        "PACTOR med FTDX10 og FTDX101: “REAR SELECT” skifter selv til DATA under forbindelsen og bagefter tilbage til USB",
+        "Winlink: Radioen går straks til den valgte station og bliver på frekvensen efter afbrydelse",
+        "Winlink: Nyt vindue “Modemniveauer” til PACTOR med niveauer for FSK og PSK, FSK-Tune og PSK-Tune",
+        "Winlink: Terminalen til PACTOR-modemet åbnes lige ved siden af forbindelsesknappen"
+      ],
+      "sv": [
+        "PACTOR med FTDX10 och FTDX101: ”REAR SELECT” går själv till DATA för förbindelsen och sedan tillbaka till USB",
+        "Winlink: Radion går genast till den valda stationen och stannar på frekvensen efter nedkoppling",
+        "Winlink: Nytt fönster ”Modemnivåer” för PACTOR med nivåer för FSK och PSK, FSK-Tune och PSK-Tune",
+        "Winlink: Terminalen till PACTOR-modemet öppnas direkt bredvid anslutningsknappen"
+      ],
+      "nb": [
+        "PACTOR med FTDX10 og FTDX101: «REAR SELECT» går selv til DATA for forbindelsen og etterpå tilbake til USB",
+        "Winlink: Radioen går straks til den valgte stasjonen og blir på frekvensen etter frakobling",
+        "Winlink: Nytt vindu «Modemnivåer» for PACTOR med nivåer for FSK og PSK, FSK-Tune og PSK-Tune",
+        "Winlink: Terminalen til PACTOR-modemet åpnes rett ved siden av tilkoblingsknappen"
+      ],
+      "cs": [
+        "PACTOR s FTDX10 a FTDX101: „REAR SELECT“ se pro spojení sám přepne na DATA a potom zpět na USB",
+        "Winlink: zařízení se hned naladí na vybranou stanici a po odpojení zůstane na jejím kmitočtu",
+        "Winlink: nové okno „Úrovně modemu“ pro PACTOR s úrovněmi FSK a PSK, FSK-Tune a PSK-Tune",
+        "Winlink: terminál modemu PACTOR se otevře hned vedle tlačítka pro spojení"
+      ],
+      "pl": [
+        "PACTOR z FTDX10 i FTDX101: „REAR SELECT” samo przechodzi na DATA na czas połączenia, a potem wraca na USB",
+        "Winlink: radio od razu stroi się na wybraną stację i po rozłączeniu zostaje na jej częstotliwości",
+        "Winlink: nowe okno „Poziomy modemu” dla PACTOR z poziomami FSK i PSK, FSK-Tune i PSK-Tune",
+        "Winlink: terminal modemu PACTOR otwiera się tuż obok przycisku łączenia"
+      ],
+      "hr": [
+        "PACTOR s FTDX10 i FTDX101: „REAR SELECT” za vezu sam prelazi na DATA, a zatim natrag na USB",
+        "Winlink: uređaj se odmah postavlja na odabranu postaju i nakon prekida ostaje na njezinoj frekvenciji",
+        "Winlink: novi prozor „Razine modema” za PACTOR s razinama za FSK i PSK, FSK-Tune i PSK-Tune",
+        "Winlink: terminal za PACTOR modem otvara se odmah pokraj gumba za povezivanje"
+      ],
+      "hu": [
+        "PACTOR FTDX10 és FTDX101 rádióval: a „REAR SELECT” a kapcsolathoz magától DATA-ra vált, utána vissza USB-re",
+        "Winlink: a rádió azonnal a kiválasztott állomásra áll, és bontás után is azon a frekvencián marad",
+        "Winlink: új „Modemszintek” ablak PACTOR-hoz az FSK és PSK szintjeivel, FSK-Tune és PSK-Tune",
+        "Winlink: a PACTOR modem terminálja közvetlenül a kapcsolódás gombja mellett nyitható meg"
+      ],
+      "ru": [
+        "PACTOR с FTDX10 и FTDX101: «REAR SELECT» на время соединения сам переходит на DATA, а затем обратно на USB",
+        "Winlink: трансивер сразу настраивается на выбранную станцию и после отключения остаётся на её частоте",
+        "Winlink: новое окно «Уровни модема» для PACTOR с уровнями FSK и PSK, FSK-Tune и PSK-Tune",
+        "Winlink: терминал модема PACTOR открывается рядом с кнопкой соединения"
+      ],
+      "zh": [
+        "FTDX10 和 FTDX101 的 PACTOR：“REAR SELECT”在连接时自动切换到 DATA，结束后改回 USB",
+        "Winlink：选择电台后立即调到其频率，断开后仍停留在该频率",
+        "Winlink：新增 PACTOR“调制解调器电平”窗口，可设置 FSK 和 PSK 电平，并有 FSK-Tune 和 PSK-Tune",
+        "Winlink：可在“连接”按钮旁直接打开 PACTOR 调制解调器终端"
+      ],
+      "ja": [
+        "FTDX10 と FTDX101 の PACTOR：「REAR SELECT」が接続時に自動で DATA になり、終わると USB に戻ります",
+        "Winlink：選んだ局の周波数にすぐ合わせ、切断後もその周波数にとどまります",
+        "Winlink：PACTOR 用の新しい「モデムのレベル」画面。FSK と PSK のレベル、FSK-Tune、PSK-Tune",
+        "Winlink：PACTOR モデムのターミナルを接続ボタンのすぐ横から開けます"
+      ],
+      "ko": [
+        "FTDX10, FTDX101의 PACTOR: ‘REAR SELECT’가 연결할 때 자동으로 DATA로 바뀌고 끝나면 USB로 돌아갑니다",
+        "Winlink: 선택한 국의 주파수로 바로 맞추고, 연결을 끊은 뒤에도 그 주파수에 머뭅니다",
+        "Winlink: PACTOR용 새 ‘모뎀 레벨’ 창. FSK와 PSK 레벨, FSK-Tune, PSK-Tune",
+        "Winlink: PACTOR 모뎀 터미널을 연결 버튼 바로 옆에서 열 수 있습니다"
+      ]
+    }
+  },
+  {
     "version": "0.64.0",
     "date": "2026-12-30",
     "notes": {

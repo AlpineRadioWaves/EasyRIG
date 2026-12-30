@@ -28,7 +28,7 @@ from .origin import Origins
 from .localweather import LocalWeather
 from .logbook import Logbook, LogError
 from .mailbox import MailError
-from . import awards, backup, camera, club, cluster, cw, cwread, drafts, eq, export, filters, finder, forms, freedv, net, places, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, rotor, sculan, sdr, sets, tx, ultrabeam, vara, winlink
+from . import awards, backup, camera, club, cluster, cw, cwread, drafts, eq, export, filters, finder, forms, freedv, net, places, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, ptlevel, rotor, sculan, sdr, sets, tx, ultrabeam, vara, winlink
 from .rig import Rig, check_settings
 from .tasks import end
 from .system import System, characters, size
@@ -161,6 +161,7 @@ class Server:
         r.add_post("/api/system/{action}", self.power)
         r.add_get("/ws/terminal", self.ws_terminal)
         r.add_get("/ws/modem", self.ws_modem)
+        r.add_get("/ws/modem/level", self.ws_level)
         r.add_post("/api/setup", self.setup)
         r.add_post("/api/login", self.login)
         r.add_post("/api/logout", self.logout)
@@ -316,6 +317,7 @@ class Server:
         for device in (self.rig, self.rotor, self.antenna):
             device.start()
         self.uploader = Uploader(self.config, self.log, self.sim)
+        self._leveling = None  # whoever sets the levels of the PACTOR modem just now
         self.winlink = winlink.Winlink(self.config, self.config, self.sim, self, auth.ADMIN)
         self._members_lock = asyncio.Lock()
         await self._sync_members()
@@ -1019,6 +1021,8 @@ class Server:
             return await self.rtty.command(None, "", {"cmd": "mode"})  # keeps the signal at its place
         mode = self.ft.state["mode"] if page == "ft" else self.psk.state["mode"]
         word = await places.suit(self.rig, page, self.config["station"].get("iaru") or 1, mode, band, stay)
+        if page in ("ft", "psk", "rtty", "sstv", "freedv"):
+            await self.rig.usb_sound()
         if not word and page in ("ft", "psk", "sstv", "freedv") and self.rig.state["mode"] not in sstv.FM:
             await self.rig.wide()
         return word
@@ -1706,6 +1710,67 @@ class Server:
             log.warning("terminal to the modem closed (%s)", user)
         return ws
 
+    async def ws_level(self, request):
+        """The levels of the PACTOR modem, with a test signal. Only for administrators. Whoever leaves ends the signal."""
+        ws = web.WebSocketResponse(heartbeat=4, max_msg_size=4096, compress=False)
+        await ws.prepare(request)
+        user, token, conf = request["user"], request["token"], self.config["modems"]["pactor"]
+        news = asyncio.Event()
+        levels = ptlevel.Levels(conf, Path(self.config.dir), self.config["station"]["call"], self.rig, self.tx, lambda state: news.set(),
+                                ptlevel.Invented(self.rig, conf) if self.sim and not Path(conf["port"] or "/nowhere").exists() else None)
+        try:
+            if not conf["port"] and not self.sim:
+                raise NoDevice("cable")
+            if self._leveling or self.tx.lent() or self.tx.state["on"] or any(w and w.busy() for w in [self.winlink, *(m.winlink for m in self.members.values())]):
+                raise NoDevice("wait")
+            self._leveling = levels
+            await levels.open()
+        except NoDevice as err:
+            await levels.close()
+            self._leveling = None if self._leveling is levels else self._leveling
+            await ws.send_json({"closed": {"wait": "wl_wait"}.get(str(err), "md_" + str(err))})
+            await ws.close()
+            return ws
+        self._arrive(ws, request)
+
+        async def show():
+            while self.sessions.user(token) == user and club.is_admin(self.config, user):
+                try:
+                    await asyncio.wait_for(news.wait(), 2)
+                    news.clear()
+                    await ws.send_json(levels.state)
+                except asyncio.TimeoutError:
+                    pass
+            await ws.close()
+
+        task = asyncio.ensure_future(show())
+        try:
+            async for msg in ws:
+                try:
+                    data = json.loads(msg.data)
+                    if "tune" in data:
+                        await (levels.tune(data["tune"]) if data["tune"] else levels.stop())
+                    elif data.get("save"):
+                        self.config["modems"] = {**self.config["modems"], "pactor": {**self.config["modems"]["pactor"], **{k: levels.state[k] for k in ("fsk", "psk")}}}
+                        self.config.save()
+                        await ws.send_json({"saved": True})
+                    else:
+                        await levels.set(data["kind"], data["value"])
+                except (ValueError, TypeError, KeyError):
+                    continue
+        except NoDevice as err:
+            with contextlib.suppress(ConnectionError, RuntimeError):
+                await ws.send_json({"closed": "md_" + str(err)})
+        except (ConnectionError, OSError):
+            pass
+        finally:
+            self.people.pop(ws, None)
+            await end(task)
+            await asyncio.shield(asyncio.ensure_future(levels.close()))
+            self._leveling = None
+            await ws.close()
+        return ws
+
     async def ws_terminal(self, request):
         ws = web.WebSocketResponse(heartbeat=15, max_msg_size=1024 * 1024, compress=False)
         await ws.prepare(request)
@@ -1835,8 +1900,9 @@ class Server:
         return int(text) if re.fullmatch(r"\d{1,11}", text) else int(time.time()) - 86400
 
     async def get_winlink(self, request):
-        mine, since = self._mine(request).winlink, self._since(request)
-        return web.json_response(await self._hash(mine.info, since))
+        mine, since, modem = self._mine(request).winlink, self._since(request), self.config["modems"]["pactor"]
+        answer = await self._hash(mine.info, since)
+        return web.json_response({**answer, **({"pactor": {k: modem[k] for k in ("port", "baud", "model")}} if club.is_admin(self.config, request["user"]) else {})})
 
     async def get_mails(self, request):
         box, search, since = self._mine(request).winlink.box(), request.query.get("q", "")[:100], self._since(request)
@@ -1997,7 +2063,8 @@ class Server:
             elif action == "station":
                 if data.get("modem") not in winlink.RADIO:
                     raise MailError("invalid")
-                mine.keep_station(data["modem"], data.get("station"))
+                station = mine.keep_station(data["modem"], data.get("station"))
+                result = {"ok": True, "tune": "wl_wait" if mine.busy() else await mine.choose(data["modem"], station)}
             elif action == "disconnect":
                 await mine.disconnect()
             elif action == "answer":

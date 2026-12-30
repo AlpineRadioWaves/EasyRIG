@@ -155,6 +155,8 @@ class Transmitter:
                     await self.rig.command({"cmd": "level", "name": "RFPOWER", "value": levels["max"] * limit})
                 if self.sim:
                     self.rig._link.voice = lambda: output.level
+                if data:
+                    await self.rig.usb_sound()
                 self._heard = time.monotonic()
                 await self.rig.key(True)
             except (RigError, OSError, RuntimeError, AttributeError) as err:

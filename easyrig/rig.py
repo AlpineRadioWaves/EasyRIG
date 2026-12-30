@@ -118,7 +118,7 @@ class SimLink:
         self.level = {k: max(v["min"], min(v["max"], start[k])) for k, v in caps["levels"].items()}
         self.level.update({k: 0 for k in caps["front"]})
         self.func = {f: int(f == "COMP") for f in caps["funcs"]}
-        self.s, self.ptt, self.voice, self.rear, self.rear_ssb = -15.0, False, lambda: 0.0, 10, 50  # rear: RPORT GAIN
+        self.s, self.ptt, self.voice, self.usb, self.rear, self.rear_ssb = -15.0, False, lambda: 0.0, True, 10, 50  # rear: RPORT GAIN
 
     def _width(self, mode):
         want = {"CW": 500, "CWR": 500, "RTTY": 500, "PKTUSB": 3000, "PKTLSB": 3000, "AM": 9000, "FM": 16000}.get(mode, 2400)
@@ -202,6 +202,7 @@ class Rig(Device):
         self.max_power = lambda: 1.0
         self.locked = lambda: False  # while a modem uses the radio it has to stay where it is
         self._mark = config.dir / "transmitting"  # still there after a crash: the radio may be stuck
+        self._jack, self._modem = config.dir / "modem-sound", False  # the note: DATA listens to the jack and not to USB; a modem needs that now
         self._watched = None  # how to switch the second receiver off again
         self.scope = None  # civ.Line, as long as the spectrum comes from the radio
         super().__init__(config, sim)
@@ -659,6 +660,8 @@ class Rig(Device):
                 await self._read_receivers()
             if turn % 40 == 1:
                 await self._read_rear()
+                if self._jack.exists() and not self._modem and not self.state["ptt"]:
+                    await self.modem_sound(False)  # did not work before, or EasyRIG broke down meanwhile
             self._remember()
             turn += 1
             await asyncio.sleep(max(0.05, 0.2 - (time.monotonic() - begun)))
@@ -680,10 +683,46 @@ class Rig(Device):
         voice = await self._read_source(SSB_REAR.get(model), "rear_ssb")
         self._put("rear_ssb", voice and voice["gain"])  # the source changes by itself while EasyRIG transmits
 
+    async def modem_sound(self, on, force=False):
+        """REAR SELECT of an FTDX10 or FTDX101 for DATA: on, the jack RTTY/DATA with a PACTOR modem, else USB as for everything else.
+
+        Returns an error word or ''. If setting it back does not work now, _poll() tries again, also after a crash.
+        """
+        if not on and not self._modem and not self._jack.exists() and not force:
+            return ""  # was not switched by us
+        self._modem = on
+        if self.state["status"] != "online" or not self._link:
+            return "offline"
+        try:
+            await self._read_rear()
+            if self.state["rear"] is None:  # another radio, or nothing that looks like these menu items
+                self._jack.unlink(missing_ok=True)
+                return ""
+            if on:
+                self._jack.write_text("")
+                await asyncio.get_running_loop().run_in_executor(None, settle, self._jack)
+            if self.sim:
+                self._link.usb = not on
+            else:
+                await self._menu(DATA_AUDIO[self.config["rig"]["model"]][1], "0" if on else "1")
+            await self._read_rear()
+            if not on:
+                self._jack.unlink(missing_ok=True)
+            return ""
+        except (RigError, OSError, RuntimeError, AttributeError) as err:
+            log.warning("cannot switch the audio source for DATA: %s", err)
+            return "rear"
+
+    async def usb_sound(self):
+        """Before anything that sends its sound over USB. Only where a modem at the other jack is known to EasyRIG."""
+        modem = self.config["modems"]["pactor"]
+        if not self._modem and not (self.state["rear"] or {}).get("usb", True) and modem["enabled"] and modem.get("jack", True):
+            await self.modem_sound(False, True)
+
     async def _read_source(self, items, name):
         found = None
         if items and self.sim:
-            found = {"gain": getattr(self._link, name), "usb": True}
+            found = {"gain": getattr(self._link, name), "usb": self._link.usb or name == "rear_ssb"}
         elif items:
             source, jack, gain = [re.fullmatch(item + r"(\d+);", await self._get("send_cmd %s;" % item, "Reply") or "") for item in items]
             # Only if all three look as they should. Another firmware could have something else at these places.

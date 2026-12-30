@@ -20,6 +20,7 @@ class FakeModem(Line):
         self.fresh, self.deaf = fresh, False  # fresh: just switched on, the first character tells the baud rate
         self.host, self.buffer, self.commands, self.linked, self.waiting = False, b"", [], False, b""
         self.remote, self.peer, self.dd, self.last, self.reply, self.echo = remote, None, 0, None, b"", True
+        self.level, self.key, self.sent = {"FSKA": 60, "PSKA": 140}, lambda on: None, ""  # sent: the test signal, "1" or "3"
         super().__init__()
 
     def say(self, data):
@@ -53,11 +54,25 @@ class FakeModem(Line):
             return
         if word == "DD":
             self._drop()
+            self._signal("")
+        elif word == "D":
+            self._signal("")
+        elif word.startswith("U "):
+            self._signal(word[2:])
+        elif word[:4] in self.level:
+            if word[5:]:
+                self.level[word[:4]] = min(2000, int(word[5:]))
+            self.say(b"\r\n%s TX AUDIO LEVEL (PEAK-TO-PEAK, mV): %d\r\n" % (word[:4].encode(), self.level[word[:4]]))
         if word.startswith("VER"):
             self.say(b"\r" + text.encode() + self.BANNER)
         elif word.startswith("BAD"):
             self.say(b"\r*** ERROR: UNKNOWN COMMAND\r\n")
         self.say(b"\rcmd: ")
+
+    def _signal(self, kind):
+        if kind != self.sent:
+            self.sent = kind
+            self.key(bool(kind))
 
     def _drop(self):
         self.dd += 1

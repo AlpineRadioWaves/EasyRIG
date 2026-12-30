@@ -27,10 +27,16 @@ MODELS = {
     "dr7400": ("P4dragon DR-7400", 4, 829440), "dr7800": ("P4dragon DR-7800", 4, 829440), "dr9400": ("PXdragon DR-9400", 4, 2000000),
 }
 BAUDS = (115200, 829440, 2000000, 57600, 38400, 19200, 9600)
+# lowest and highest level in mV, from the manuals; with the DR-9400 like the other dragons
+LIMITS = {"ptc2": (10, 1000), "dr7400": (30, 6000), "dr7800": (30, 6000), "dr9400": (30, 6000)}
 CHANNEL = 31  # as Pat uses it
 CENTRE = 1500  # Hz, middle of the tones; this far below the channel the radio is tuned in USB
 WIDTH = {1: 500, 2: 500, 3: 2400, 4: 2400}  # Hz on the air
 NAMES = re.compile(rb"PTC-?\s?(?:III|II)\w*|P[4X]\s?dragon[^\r\n]{0,20}|DR-?\d{4}|SCS[^\r\n]{0,30}", re.I)
+
+
+def limits(model):
+    return LIMITS.get(model, (30, 3000))
 
 
 def check_settings(raw):
@@ -43,9 +49,10 @@ def check_settings(raw):
     model = str(raw.get("model") or "")
     if model and model not in MODELS:
         raise ValueError("invalid")
-    level = number("level", 1, 4, 3)
+    level, (low, high) = number("level", 1, 4, 3), limits(model)
     return {"enabled": bool(raw.get("enabled")), "model": model, "port": valid_port(raw.get("port")), "baud": number("baud", 2400, 3_000_000, MODELS[model][2] if model else 57600),
-            "level": min(level, MODELS[model][1]) if model else level, "psk": number("psk", 30, 3000, 140), "fsk": number("fsk", 30, 3000, 60)}
+            "level": min(level, MODELS[model][1]) if model else level, "psk": number("psk", low, high, 140), "fsk": number("fsk", low, high, 60),
+            "jack": raw.get("jack") is not False}  # connected to RTTY/DATA of an FTDX10 or FTDX101, see rig.modem_sound()
 
 
 def script(conf):
