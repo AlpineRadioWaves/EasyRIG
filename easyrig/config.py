@@ -68,7 +68,9 @@ class Config:
                 stored, self.rescued = backup.rescue_settings(self.path)
             for key, value in stored.items():
                 if isinstance(self.data.get(key), dict) and isinstance(value, dict):
-                    self.data[key].update(value)
+                    # Older settings do not know everything yet, one level further down neither.
+                    usual = self.data[key]
+                    self.data[key] = {**usual, **{k: {**usual[k], **v} if isinstance(usual.get(k), dict) and isinstance(v, dict) else v for k, v in value.items()}}
                 else:
                     self.data[key] = value
             if "guided" not in stored:  # in use since before there was an assistant

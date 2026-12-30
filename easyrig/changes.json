@@ -1,5 +1,83 @@
 [
   {
+    "version": "0.60.2",
+    "date": "2026-12-30",
+    "notes": {
+      "de": [
+        "Behebt einen Fehler aus 0.60.1: Mit eingerichtetem Club Log blieben Logbuch und Einstellungen leer. Es gingen keine QSOs verloren",
+        "Logbuch: Knöpfe brauchen auf schmaleren Bildschirmen höchstens zwei Zeilen"
+      ],
+      "en": [
+        "Fixes an error of 0.60.1: with Club Log set up, logbook and settings stayed empty. No QSOs were lost",
+        "Logbook: on narrower screens the buttons take two lines at most"
+      ],
+      "fr": [
+        "Corrige une erreur de 0.60.1 : avec Club Log configuré, journal et réglages restaient vides. Aucun QSO n’a été perdu",
+        "Journal : sur les écrans étroits, les boutons prennent deux lignes au plus"
+      ],
+      "es": [
+        "Corrige un error de 0.60.1: con Club Log configurado, libro y ajustes quedaban vacíos. No se perdió ningún QSO",
+        "Libro: en pantallas estrechas los botones ocupan dos líneas como máximo"
+      ],
+      "pt": [
+        "Corrige um erro da 0.60.1: com o Club Log configurado, livro e definições ficavam vazios. Nenhum QSO se perdeu",
+        "Livro: em ecrãs estreitos os botões ocupam no máximo duas linhas"
+      ],
+      "it": [
+        "Corregge un errore di 0.60.1: con Club Log configurato, registro e impostazioni restavano vuoti. Nessun QSO è andato perso",
+        "Registro: su schermi stretti i pulsanti occupano al massimo due righe"
+      ],
+      "nl": [
+        "Verhelpt een fout uit 0.60.1: met ingesteld Club Log bleven logboek en instellingen leeg. Er zijn geen QSO’s verloren gegaan",
+        "Logboek: op smallere schermen nemen de knoppen hooguit twee regels in"
+      ],
+      "da": [
+        "Retter en fejl fra 0.60.1: med Club Log sat op forblev logbog og indstillinger tomme. Ingen QSO’er gik tabt",
+        "Logbog: på smallere skærme fylder knapperne højst to linjer"
+      ],
+      "sv": [
+        "Rättar ett fel i 0.60.1: med Club Log inställt förblev loggbok och inställningar tomma. Inga QSO gick förlorade",
+        "Loggbok: på smalare skärmar tar knapparna högst två rader"
+      ],
+      "nb": [
+        "Retter en feil fra 0.60.1: med Club Log satt opp ble loggbok og innstillinger tomme. Ingen QSO-er gikk tapt",
+        "Loggbok: på smalere skjermer tar knappene høyst to linjer"
+      ],
+      "cs": [
+        "Opravuje chybu z 0.60.1: s nastaveným Club Logem zůstaly deník a nastavení prázdné. Žádná QSO se neztratila",
+        "Deník: na užších obrazovkách zaberou tlačítka nejvýše dva řádky"
+      ],
+      "pl": [
+        "Naprawia błąd z 0.60.1: przy ustawionym Club Log dziennik i ustawienia były puste. Żadne QSO nie przepadło",
+        "Dziennik: na węższych ekranach przyciski zajmują najwyżej dwa wiersze"
+      ],
+      "hr": [
+        "Ispravlja pogrešku iz 0.60.1: uz postavljen Club Log dnevnik i postavke ostajali su prazni. Nijedna veza nije izgubljena",
+        "Dnevnik: na užim zaslonima gumbi zauzimaju najviše dva retka"
+      ],
+      "hu": [
+        "A 0.60.1 hibáját javítja: beállított Club Log mellett a napló és a beállítások üresek maradtak. Egy QSO sem veszett el",
+        "Napló: keskenyebb képernyőn a gombok legfeljebb két sort foglalnak"
+      ],
+      "ru": [
+        "Исправляет ошибку 0.60.1: при настроенном Club Log журнал и настройки оставались пустыми. Ни одно QSO не потеряно",
+        "Журнал: на узких экранах кнопки занимают не более двух строк"
+      ],
+      "zh": [
+        "修复 0.60.1 的错误：设置了 Club Log 时日志和设置显示为空。没有丢失任何 QSO",
+        "日志：在较窄屏幕上按钮最多占两行"
+      ],
+      "ja": [
+        "0.60.1 の不具合を修正：Club Log 設定時にログブックと設定が空になっていました。QSO は失われていません",
+        "ログブック：狭い画面でもボタンは最大 2 行"
+      ],
+      "ko": [
+        "0.60.1 오류 수정: Club Log 설정 시 로그북과 설정이 비어 보였습니다. QSO는 손실되지 않았습니다",
+        "로그북: 좁은 화면에서도 버튼은 최대 두 줄"
+      ]
+    }
+  },
+  {
     "version": "0.60.1",
     "date": "2026-12-30",
     "notes": {

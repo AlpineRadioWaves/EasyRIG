@@ -4297,6 +4297,19 @@ class UploadTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((len(self.fake.sent), self.states()["DL1ABC"], self.up.stopped()), (1, {"clublog": "wait"}, {}))
         await self.until(lambda: self.states()["DL1ABC"] == {"clublog": "ok"})
 
+    async def test_settings_of_an_older_version(self):
+        """Every service must work with settings that lack whatever has been added since."""
+        path = Path(self.dir) / "config.json"
+        for service, entry in DEFAULTS["services"].items():
+            for gone in entry:
+                old = json.loads(json.dumps(DEFAULTS["services"]))
+                del old[service][gone]
+                path.write_text(json.dumps({"station": {"call": "OE1ABC"}, "services": old}))
+                self.assertEqual(Config(self.dir)["services"], DEFAULTS["services"], (service, gone))
+        path.write_text(json.dumps({"services": {"clublog": {"email": "a@example.org", "password": "p", "call": "OE1ABC", "key": "k", "auto": True, "stopped": "403"}}}))  # as 0.60.0 has saved it
+        up = upload.Uploader(Config(self.dir), self.log, False)
+        self.assertEqual((up.usable(), up.stopped(), up.info()["clublog"]["old"]), (["clublog"], {"clublog": "403"}, True))
+
     async def test_clublog_from_before(self):
         """Whoever still has password and key: used as long as Club Log takes them, and the page asks for a token."""
         old = self.config["services"]["clublog"]
