@@ -1452,4 +1452,6 @@ export default {
   e_pt_key: "Het modem heeft de zender niet ingeschakeld. Controleer de PTT-kabel.",
   e_pt_loud: "LET OP: de zender staat nog aan. Schakel het modem uit!",
   lg_rear: "LET OP: REAR SELECT staat nog op DATA. EasyRIG blijft proberen het op USB te zetten.",
+  firstCall: "Roepletters van de eigenaar of verantwoordelijke van het station",
+  firstCallN: "Deze persoon wordt beheerder en meldt zich later met deze roepletters aan.",
 };

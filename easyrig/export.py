@@ -6,7 +6,7 @@ import time
 from . import __version__
 from .club import UserConfig, folder
 
-NEVER = ("guided", "remembered", "setup_code", "set", "rescued")  # who has them could log in
+NEVER = ("guided", "remembered", "setup_code", "owner", "set", "rescued")  # who has them could log in
 ACCOUNT = ("salt", "iterations", "hash")
 SECRET = ("password", "key", "token")
 

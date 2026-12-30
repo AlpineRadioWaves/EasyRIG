@@ -1452,4 +1452,6 @@ export default {
   e_pt_key: "O modem não acionou o emissor. Verifique o cabo PTT.",
   e_pt_loud: "ATENÇÃO: o emissor continua acionado. Desligue o modem!",
   lg_rear: "ATENÇÃO: REAR SELECT ainda está em DATA. O EasyRIG continua a tentar pô-lo em USB.",
+  firstCall: "Indicativo do proprietário ou responsável da estação",
+  firstCallN: "Esta pessoa será o administrador e entrará depois com este indicativo.",
 };

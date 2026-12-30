@@ -152,7 +152,7 @@ async def main(folder):
         base = "https://localhost:%d" % port
         async with aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=tls), headers={"Origin": base}) as http:
             r = Recorder(folder, base, http)
-            print("setup", (await r.call("POST", "setup", {"code": code, "password": "demo demo demo", "remember": False}))[0])
+            print("setup", (await r.call("POST", "setup", {"code": code, "password": "demo demo demo", "call": "OE4JHW", "remember": False}))[0])
             await r.call("POST", "guided", {"done": True})
             settings = (await r.call("GET", "settings"))[1]
             print("station", (await r.call("PUT", "station", {**settings["station"], "call": "OE4JHW", "locator": "JN87dq", "country": "AT", "iaru": "1", "itu": "28", "cq": "15", "timezone": "Europe/Vienna", "units": "km", "name": "", "qth": ""})))

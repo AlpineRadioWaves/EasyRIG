@@ -1452,4 +1452,6 @@ export default {
   e_pt_key: "Modemet har ikke tastet senderen. Kontroller PTT-kabelen.",
   e_pt_loud: "ADVARSEL: Senderen er fortsatt tastet. Slå av modemet!",
   lg_rear: "ADVARSEL: REAR SELECT står fortsatt på DATA. EasyRIG prøver videre å sette den til USB.",
+  firstCall: "Kallesignal for stasjonens eier eller ansvarlige",
+  firstCallN: "Denne personen blir administrator og logger senere inn med dette kallesignalet.",
 };

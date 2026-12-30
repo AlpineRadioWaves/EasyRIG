@@ -1452,4 +1452,6 @@ export default {
   e_pt_key: "모뎀이 송신기를 켜지 않았습니다. PTT 케이블을 확인하세요.",
   e_pt_loud: "주의: 아직 송신 상태입니다. 모뎀을 끄세요!",
   lg_rear: "주의: REAR SELECT가 아직 DATA입니다. EasyRIG가 계속 USB로 되돌리려고 시도합니다.",
+  firstCall: "무선국 소유자 또는 책임자의 호출부호",
+  firstCallN: "이 사람이 관리자가 되며 이후 이 호출부호로 로그인합니다.",
 };

@@ -1452,4 +1452,6 @@ export default {
   e_pt_key: "Il modem non ha attivato il trasmettitore. Controlla il cavo PTT.",
   e_pt_loud: "ATTENZIONE: il trasmettitore è ancora attivo. Spegni il modem!",
   lg_rear: "ATTENZIONE: REAR SELECT è ancora su DATA. EasyRIG continua a provare a rimetterlo su USB.",
+  firstCall: "Nominativo del proprietario o del responsabile della stazione",
+  firstCallN: "Questa persona diventa amministratore e poi accede con questo nominativo.",
 };

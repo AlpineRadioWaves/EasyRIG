@@ -1,3 +1,4 @@
+import { called } from "/static/called.js";
 import { weatherBar, weatherWindow } from "/static/localweather.js";
 import { equalizer } from "/static/eq.js";
 import english from "/static/lang/en.js";
@@ -205,7 +206,7 @@ async function leaveWindow(sure = false) { // sure: he has asked for switching o
   document.body.append(box);
   box.showModal();
   const { others, local } = await api("GET", "leave").catch(() => ({ others: [], local: true }));
-  warn.append(...(others.length ? [h("p.warn", null, `${t("lvOthers")} ${others.join(", ")}`)] : []), ...(local ? [] : [h("p.warn", null, t("lvFar"))]));
+  warn.append(...(others.length ? [h("p.warn", null, `${t("lvOthers")} ${others.map((user) => called(me, user)).join(", ")}`)] : []), ...(local ? [] : [h("p.warn", null, t("lvFar"))]));
 }
 // What somebody is writing goes to the server once a second, so that a power failure takes nothing away.
 const pageId = (() => { const make = () => Math.random().toString(36).slice(2, 12); try { return sessionStorage.page ||= make(); } catch { return make(); } })(); // the same after loading the page again
@@ -278,7 +279,7 @@ function updateWindow(info) {
     h("div.row", null, info.possible && go, h("button.b", { type: "button", onclick: () => box.close() }, t("upLater"))));
   document.body.append(box);
   box.showModal();
-  api("GET", "leave").then((a) => { others.hidden = !a.others.length; others.textContent = `${t("lvOthers")} ${a.others.join(", ")}`; }).catch(() => {});
+  api("GET", "leave").then((a) => { others.hidden = !a.others.length; others.textContent = `${t("lvOthers")} ${a.others.map((user) => called(me, user)).join(", ")}`; }).catch(() => {});
 }
 let going = false; // the page loads itself again, nobody closes it
 const reload = () => { going = true; location.reload(); };
@@ -305,7 +306,7 @@ const logNow = () => { const all = me.logs || [], id = store.get("log." + me.use
 const inLog = (path) => path + (path.includes("?") ? "&" : "?") + "log=" + logNow().id;
 function logPicker() {
   if (!me.club) return null;
-  const name = (l) => l.call || me.user;
+  const name = (l) => l.call || called(me, me.user);
   if (me.logs.length < 2) return h("span.quiet", null, `${t("logbook")}: ${name(logNow())}`);
   const pick = h("select.i", { "aria-label": t("logbook"), onchange: () => { store.set("log." + me.user, pick.value); draw(); } },
     options(me.logs.map((l) => [l.id, `${name(l)} (${t(l.id === "own" ? "lOwn" : "lClub1")})`]), logNow().id));
@@ -539,7 +540,7 @@ function draw() {
   // Club station: a user sees the rest of his time, the administrator who is at the station.
   const time = h("span.time", { role: "timer" });
   live.push(() => {
-    const left = secondsLeft(), who = me.admin && turn?.user ? `${t("atSt")} ${turn.user}` : "";
+    const left = secondsLeft(), who = me.admin && turn?.user ? `${t("atSt")} ${called(me, turn.user)}` : "";
     time.hidden = !me.club || !turn?.user;
     time.textContent = [who, left === null ? "" : `${t("left")} ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")}`].filter(Boolean).join(", ");
     time.classList.toggle("soon", left !== null && left < 300);
@@ -551,7 +552,7 @@ function draw() {
   live.push(() => { lost.hidden = connected; });
   const top = h("header", null, h("div.brand", null, "Easy", h("span", null, "RIG")),
       h("nav", { hidden: tab === "guide" }, tabButtons()),
-      h("div.status", null, me.sim && h("span.tag", null, t("sim")), mains, status, h("span.who", { title: `${t("inAs")} ${me.user}` }, h("span", null, `${t("inAs")} `), h("strong", null, me.user)), time, soundButton(), themeButton(), picker, out));
+      h("div.status", null, me.sim && h("span.tag", null, t("sim")), mains, status, h("span.who", { title: `${t("inAs")} ${called(me, me.user)}` }, h("span", null, `${t("inAs")} `), h("strong", null, called(me, me.user))), time, soundButton(), themeButton(), picker, out));
   app.replaceChildren(top, lost,
     h("div.page", null, ...pages[tab]()), ...(tx.enabled && tab !== "guide" ? [transmitPanel()] : []));
   if (!app.querySelector(".send")) document.documentElement.style.setProperty("--send", "0px");
@@ -760,6 +761,7 @@ function gate() {
   const code = input({ inputmode: "numeric", autocomplete: "one-time-code", maxlength: 6 });
   const one = input({ type: "password", autocomplete: first ? "new-password" : "current-password" });
   const two = input({ type: "password", autocomplete: "new-password" });
+  const call = me.ask && input({ type: "text", name: "username", autocomplete: "username", autocapitalize: "characters", spellcheck: "false", minlength: 3, maxlength: 20 });
   const button = h("button.b.main", { type: "submit" }, t(first ? "start" : "login"));
   const user = input({ type: "text", name: "username", autocomplete: "username", autocapitalize: "none", spellcheck: "false" }), stay = h("input", { type: "checkbox" });
   if (me.why?.error && me.why.error !== "login") note.textContent = refusal(me.why);
@@ -785,7 +787,7 @@ function gate() {
       if (first && one.value !== two.value) { note.textContent = t("e_same"); return; }
       button.disabled = true;
       try {
-        await api("POST", first ? "setup" : "login", { password: one.value, remember: stay.checked, ...(first ? { code: code.value } : me.club ? { user: user.value } : {}) });
+        await api("POST", first ? "setup" : "login", { password: one.value, remember: stay.checked, ...(first ? { code: code.value, call: call?.value } : me.club ? { user: user.value } : {}) });
         me = await api("GET", "me");
         draw();
         connect();
@@ -798,7 +800,7 @@ function gate() {
   },
     h("div.row.apart", null, h("div.brand", null, "Easy", h("span", null, "RIG")), h("div.row", null, themeButton(), languagePicker())),
     busy, first && h("h1", null, t("firstT")), first && h("p", null, t("firstN")),
-    me.club ? field(t("tpUser"), user) : h("input", { type: "text", name: "username", value: "easyrig", autocomplete: "username", hidden: true }),
+    me.ask ? [field(t("firstCall"), call), h("p.quiet", null, t("firstCallN"))] : me.club ? field(t("tpUser"), user) : h("input", { type: "text", name: "username", value: "easyrig", autocomplete: "username", hidden: true }),
     first && field(t("code"), code), field(t(first ? "pwNew" : "pw"), visible(one)), first && field(t("pwAgain"), visible(two)), h("label.row", null, stay, t("stay")), note, button,
     !first && me.reset && h("button.link", { type: "button", onclick: () => { forgotten = "ask"; draw(); } }, t("forgot")));
   return [h("div.gate", null, gateKeys(form))];
@@ -1008,7 +1010,7 @@ function meters() {
   }));
   live.push(() => {
     receive.classList.toggle("away", !!rig.ptt);
-    send.firstChild.textContent = tx.on ? `${t("txOn")}: ${tx.user}` : t("localTx");
+    send.firstChild.textContent = tx.on ? `${t("txOn")}: ${called(me, tx.user)}` : t("localTx");
     send.classList.toggle("away", !rig.ptt);
     title.textContent = rig.caps.dual ? "S-Meter " + vfoName(rig.vfo) : "S-Meter";
     if (rig.s === null || rig.s === undefined || rig.ptt) return;
@@ -3063,7 +3065,7 @@ function settingsPage() {
       ...(rotor.enabled ? [["rotor", "Rotor", () => t("tgT"), targetsCard()]] : []),
       ["third", "Third Party Integration", accounts, h("div.stack", null, thirdPartyCard(s, me.logs.some((l) => l.id === "own") ? "own" : "ask"), me.logs.some((l) => l.id === "own") && lotwCard(kit, s, "own"))],
       ["wl", "Winlink", () => s.winlink.call || t("st_unset"), winlinkCard(kit, s)],
-      ["acc", t("pw"), () => me.user, passwordCard()],
+      ["acc", t("pw"), () => called(me, me.user), passwordCard()],
     ] : [
       ["me", t("myAccount"), () => s.station.call, h("div.stack", null, s.operator && operatorCard(s), stationCard(s), wheelCard(), againCard())],
       ["rig", "Transceiver", () => rig.name || t("st_unset"), rigCard(s, models)],
@@ -3223,14 +3225,14 @@ function stationCard(s) {
 /** The same for a user of a club station: the place belongs to the station, call and name are his own. */
 function operatorCard(s) {
   const text = (value, attrs) => h("input.i", { value: value ?? "", maxlength: 60, autocomplete: "off", ...attrs });
-  const f = { call: text(s.operator.call, { autocapitalize: "characters", maxlength: 20 }), name: text(s.operator.name), email: text(s.operator.email, { type: "email" }) };
+  const f = { call: text(s.operator.call, { autocapitalize: "characters", maxlength: 20 }), name: text(s.operator.name), email: text(s.operator.email, { type: "email" }), units: h("select.i", null, options([["km", t("km")], ["mi", t("mi")]], s.operator.units)) };
   return card(t("sMe"), t("save"), async () => {
-    me.station = s.operator = await api("PUT", "operator", { call: f.call.value, name: f.name.value, email: f.email.value });
+    me.station = s.operator = await api("PUT", "operator", { call: f.call.value, name: f.name.value, email: f.email.value, units: f.units.value });
     f.call.value = s.operator.call;
     f.name.value = s.operator.name;
     f.email.value = s.operator.email;
     update();
-  }, h("div.fields", null, field(t("callsign"), f.call), field(t("name"), f.name), field(t("tpMail"), f.email)), h("p", null, t("gMail")));
+  }, h("div.fields", null, field(t("callsign"), f.call), field(t("name"), f.name), field(t("tpMail"), f.email), field(t("unit"), f.units)), h("p", null, t("gMail")));
 }
 
 function clubCards(s) {
@@ -3642,7 +3644,7 @@ function thirdPages(kit, s) {
   if (!s.club_services || !s.club.call) return own;
   const club = h("div.stack", null, h("p.quiet", null, t("tpClub")), thirdPartyCard(s, "club"), lotwCard(kit, s, "club"));
   const show = (common) => { own.hidden = common; club.hidden = !common; press(one, !common); press(two, common); };
-  const one = h("button.b.small", { type: "button", onclick: () => show(false) }, `${t("lOwn")} (${s.station.call || me.user})`);
+  const one = h("button.b.small", { type: "button", onclick: () => show(false) }, `${t("lOwn")} (${s.station.call || called(me, me.user)})`);
   const two = h("button.b.small", { type: "button", onclick: () => show(true) }, `${t("lClub1")} (${s.club.call})`);
   const swap = h("div.row.netswap", { role: "group", "aria-label": t("logbook") }, one, two);
   // Of no use while everybody has only an own logbook, unless something is entered there.
@@ -3731,7 +3733,7 @@ function remoteCard(s) {
   const on = h("input", { type: "checkbox", checked: s.remote.enabled }), url = h("input.i", { type: "text", inputmode: "url", maxlength: 300, value: s.remote.url || "", placeholder: "https://example.dyndns.org:8443", autocomplete: "off", autocapitalize: "none", spellcheck: "false" }), you = h("p"), people = h("div.users");
   const show = () => {
     you.textContent = `${t("remYou")} ${t("rem_" + s.remote.you)}.`;
-    people.replaceChildren(...s.remote.people.map((p) => h("div.row.apart", null, h("strong", null, p.user), h("span", null, `${t("rem_" + p.from)}, ${p.address}`))));
+    people.replaceChildren(...s.remote.people.map((p) => h("div.row.apart", null, h("strong", null, called(me, p.user)), h("span", null, `${t("rem_" + p.from)}, ${p.address}`))));
   };
   show();
   return card(t("remT"), t("save"), async () => {

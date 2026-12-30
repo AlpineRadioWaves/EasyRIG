@@ -588,6 +588,8 @@ class Server:
             name = club.user_name(data.get("name"))
         except ValueError:
             return problem("name")
+        if name.casefold() == club.owner(self.config).casefold() and not club.find_user(self.config, name):
+            return problem("name")
         password, email, books = str(data.get("password") or ""), str(data.get("email") or "").strip(), data.get("log", "own")
         if email and not mail.is_address(email):
             return problem("email")
@@ -791,12 +793,14 @@ class Server:
         refused = self.turns.take(user) if user and not admin else {}
         answer = {"version": __version__, "sim": self.sim, "setup": not self.config["auth"], "login": bool(user) and not refused,
                   "club": self.config["club"]["on"], "reset": self._reset_possible()}
+        if answer["setup"]:
+            answer["ask"] = self.config["owner"] is None
         if barred:
             answer["why"] = {"error": barred}
         elif refused:
             answer["why"] = refused
         elif user:
-            answer.update(station=(self if user == auth.ADMIN else self.members[user]).config["station"], user=user, admin=admin,
+            answer.update(station=(self if user == auth.ADMIN else self.members[user]).config["station"], user=user, admin=admin, owner=self.config["owner"] or "",
                           guide=not (self if user == auth.ADMIN else self.members[user]).config["guided"],
                           targets=(self if user == auth.ADMIN else self.members[user]).config["targets"])
             if admin and self.config["rescued"]:
@@ -830,6 +834,13 @@ class Server:
         password = str(data.get("password", ""))
         if len(password) < auth.MIN_LENGTH:
             return problem("short")
+        if self.config["owner"] is None:
+            call = str(data.get("call", "")).strip().upper()
+            if not club.is_call(call):
+                return problem("call")
+            self.config["owner"] = call
+            if not self.config["station"]["call"]:
+                self.config["station"] = {**self.config["station"], "call": call}
         self.throttle.ok(who)
         self.config["auth"] = await self._hash(auth.hash_password, password)
         self.config["setup_code"] = ""
@@ -877,12 +888,17 @@ class Server:
         data, who = await request.json(), request.remote
         if self.throttle.wait(who):
             return web.json_response({"error": "wait", "seconds": self.throttle.wait(who)}, status=429)
-        name, stored = auth.ADMIN, self.config["auth"]
-        if self.config["club"]["on"] and str(data.get("user", "")).strip().casefold() != auth.ADMIN:
+        known = []
+        if not self.config["club"]["on"] or str(data.get("user", "")).strip().casefold() == club.owner(self.config).casefold():
+            known.append((auth.ADMIN, self.config["auth"]))
+        if self.config["club"]["on"]:  # restored settings can bring a user with the callsign of the owner, then the password decides
             found = club.find_user(self.config, data.get("user", ""))
-            # An unknown name takes as long as a wrong password, so names cannot be tried out.
-            name, stored = (found["name"], found) if found else (None, stored)
-        right = await self._hash(auth.check_password, str(data.get("password", "")), stored)
+            known += [(found["name"], found)] if found else []
+        # An unknown name takes as long as a wrong password, so names cannot be tried out.
+        for name, stored in known or [(None, self.config["auth"])]:
+            right = await self._hash(auth.check_password, str(data.get("password", "")), stored)
+            if right:
+                break
         if not right or not name:
             self.throttle.failed(who)
             return problem("password", 403)
@@ -954,7 +970,8 @@ class Server:
             return problem("call")
         if mine is self:
             return problem("invalid")
-        mine.config["station"] = {**mine.config.data["station"], "call": call, "name": station_details(data)["name"]}
+        mine.config["station"] = {**mine.config.data["station"], "call": call, "name": station_details(data)["name"],
+                                  **({"own_units": data["units"]} if data.get("units") in ("km", "mi") else {})}
         mine.config.save()
         if email is not None and entry and entry.get("email", "") != email:
             entry["email"] = email

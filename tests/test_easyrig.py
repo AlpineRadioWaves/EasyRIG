@@ -4276,6 +4276,7 @@ class CheckTest(unittest.IsolatedAsyncioTestCase):
         return updater.info()
 
     async def test_answers(self):
+        self.assertLess(update.CHANGES.stat().st_size, 450_000)  # installed versions up to 0.65 refuse more than 500,000 and would never update
         info = await self.answer(200, update.CHANGES.read_bytes())
         self.assertEqual((info["latest"], info["news"]), (easyrig.__version__, []))
         for status, body, word in ((404, b"", "private"), (403, b"", "github"), (200, b"<html>", "github")):
@@ -5560,7 +5561,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
             return r.status, await r.json()
 
     async def login(self):
-        self.assertEqual((await self.post("/api/setup", {"code": self.code, "password": PASSWORD}))[0], 200)
+        self.assertEqual((await self.post("/api/setup", {"code": self.code, "password": PASSWORD, "call": "OE4JHW"}))[0], 200)
 
     async def test_locked_without_login(self):
         for path in ("/api/settings", "/api/log", "/api/models", "/api/update", "/api/lookup?call=K3JRZ", "/ws", "/ws/audio", "/api/log/export.adi"):
@@ -5639,9 +5640,46 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
             kept.open("../config")
 
     async def test_setup_only_once(self):
-        self.assertNotEqual((await self.post("/api/setup", {"code": "x", "password": PASSWORD}))[0], 200)
+        self.assertNotEqual((await self.post("/api/setup", {"code": "x", "password": PASSWORD, "call": "OE4JHW"}))[0], 200)
+        for call in (None, "", "admin", "OE4JHW!"):
+            self.assertEqual(await self.post("/api/setup", {"code": self.code, "password": PASSWORD, "call": call}), (400, {"error": "call"}))
         await self.login()
         self.assertNotEqual((await self.post("/api/setup", {"code": self.code, "password": "something else"}))[0], 200)
+
+    async def test_owner(self):
+        async def me():
+            async with self.http.get(self.base + "/api/me") as r:
+                return await r.json()
+
+        self.assertEqual({k: (await me()).get(k) for k in ("setup", "ask", "owner")}, {"setup": True, "ask": True, "owner": None})
+        await self.login()
+        now = await me()
+        self.assertEqual((now["user"], now["owner"], now["admin"], now["station"]["call"]), ("admin", "OE4JHW", True, "OE4JHW"))
+        # Restored settings may bring a user of the same name: each password opens its own account.
+        config = self.server.config
+        config["club"].update(on=True, users=[{"name": "OE4JHW", "email": "", "log": "own", "access": "both", "admin": False, **auth.hash_password("another password")}])
+        self.assertEqual((await self.post("/api/login", {"user": "oe4jhw", "password": PASSWORD}))[0], 200)
+        self.assertEqual((await self.post("/api/login", {"user": "oe4jhw", "password": "wrong password"}))[0], 403)
+        self.assertEqual((await self.post("/api/login", {"user": "admin", "password": PASSWORD}))[0], 403)
+        # An installation from before keeps "admin", also if its password is reset.
+        config["club"]["users"] = []
+        config["owner"] = ""
+        self.assertEqual((await self.post("/api/login", {"user": "Admin", "password": PASSWORD}))[0], 200)
+        self.assertEqual((await me())["owner"], "")
+        config["auth"], config["setup_code"] = {}, "123456"
+        self.assertEqual({k: (await me()).get(k) for k in ("setup", "ask")}, {"setup": True, "ask": False})
+        self.assertEqual((await self.post("/api/setup", {"code": "123456", "password": PASSWORD}))[0], 200)
+        self.assertEqual(config["owner"], "")
+
+    def test_owner_of_older_settings(self):
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        self.assertIsNone(Config(folder)["owner"])
+        self.assertIsNone(Config(folder)["owner"])  # saved with the code
+        for stored, owner in (({"auth": {"hash": "x"}}, ""), ({"auth": {}, "guided": True}, ""), ({"auth": {}, "setup_code": "123456", "guided": False}, None),
+                              ({"auth": {"hash": "x"}, "owner": "OE1XYZ"}, "OE1XYZ")):
+            (folder / "config.json").write_text(json.dumps(stored))
+            self.assertEqual(Config(folder)["owner"], owner)
 
     async def test_station(self):
         await self.login()
@@ -5809,7 +5847,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         admin = aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=self.tls), cookie_jar=self.http.cookie_jar, headers=self.own)
         self.addAsyncCleanup(admin.close)
         self.assertEqual((await self.call(admin, "PUT", "/api/club", {"on": True, "minutes": 30, "pause": 10}))[0], 200)
-        for name, word in (("admin", "name"), ("a b", "name"), ("../x", "name"), ("oe1abc", "")):
+        for name, word in (("admin", "name"), ("Oe4jhw", "name"), ("a b", "name"), ("../x", "name"), ("oe1abc", "")):
             status, answer = await self.call(admin, "POST", "/api/users", {"name": name, "password": "first password"})
             self.assertEqual(answer.get("error", ""), word, name)
         self.assertEqual((await self.call(admin, "POST", "/api/users", {"name": "Eva", "password": "short"}))[1]["error"], "short")
@@ -5835,7 +5873,14 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         two, status, answer, _ = await self.person("Eva", "second password")
         self.assertEqual((status, answer["error"], answer["user"]), (409, "occupied", "OE1ABC"))
         self.assertLessEqual(answer["seconds"], 1800)
-        self.assertEqual((await self.person("Admin", PASSWORD))[1], 200)
+        self.assertEqual((await self.person("oe4jhw", PASSWORD))[1], 200)
+        self.assertEqual((await self.person("admin", PASSWORD))[1], 403)
+        # Miles are up to everybody himself, without a choice it is that of the station.
+        self.assertEqual(me["station"]["units"], "km")
+        self.assertEqual((await self.call(one, "PUT", "/api/operator", {"call": "OE1ABC", "name": "", "units": "mi"}))[1]["units"], "mi")
+        self.assertEqual([(await self.call(who, "GET", "/api/me"))[1]["station"]["units"] for who in (one, admin)], ["mi", "km"])
+        await self.call(one, "PUT", "/api/operator", {"call": "OE1ABC", "name": "", "units": "?"})
+        self.assertEqual((await self.call(one, "GET", "/api/me"))[1]["station"]["units"], "mi")
 
         # Nothing of the station's settings, not even to read.
         for method, path in (("PUT", "/api/rig"), ("PUT", "/api/rotor"), ("PUT", "/api/antenna"), ("PUT", "/api/audio"), ("GET", "/api/sdr"), ("PUT", "/api/sdr"), ("PUT", "/api/tx"), ("PUT", "/api/cluster"), ("PUT", "/api/modems"), ("POST", "/api/modems/probe"), ("POST", "/api/system/reboot"), ("POST", "/api/system/upgrade"), ("POST", "/api/export"), ("POST", "/api/import"), ("GET", "/api/sets"), ("POST", "/api/sets"), ("POST", "/api/sets/s00000000/load"), ("DELETE", "/api/sets/s00000000"), ("PUT", "/api/remote"), ("GET", "/api/system"), ("GET", "/ws/terminal"), ("GET", "/ws/modem"), ("PUT", "/api/station"), ("PUT", "/api/club"), ("POST", "/api/users"),

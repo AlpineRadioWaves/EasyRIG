@@ -1452,4 +1452,6 @@ export default {
   e_pt_key: "A modem nem kapcsolta be az adót. Ellenőrizd a PTT-kábelt.",
   e_pt_loud: "FIGYELEM: az adó még be van kapcsolva. Kapcsold ki a modemet!",
   lg_rear: "FIGYELEM: a REAR SELECT még DATA-n áll. Az EasyRIG tovább próbálja USB-re állítani.",
+  firstCall: "Az állomás tulajdonosának vagy felelősének hívójele",
+  firstCallN: "Ő lesz a rendszergazda, és később ezzel a hívójellel jelentkezik be.",
 };

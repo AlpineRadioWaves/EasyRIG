@@ -150,7 +150,7 @@ class Updater:
                     raw = b""
                     async for part in answer.content.iter_chunked(65536):  # read(n) may stop early
                         raw += part
-                        if len(raw) > 500_000:
+                        if len(raw) > 2_000_000:  # before 0.66.0 only 500,000
                             raise UpdateError("github")
             self.found = check_changes(json.loads(raw))
         except (aiohttp.ClientError, asyncio.TimeoutError, OSError):

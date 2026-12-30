@@ -1452,4 +1452,6 @@ export default {
   e_pt_key: "The modem has not keyed the transmitter. Please check the PTT cable.",
   e_pt_loud: "ATTENTION: the transmitter is still keyed. Please switch the modem off!",
   lg_rear: "ATTENTION: REAR SELECT is still on DATA. EasyRIG keeps trying to set it to USB.",
+  firstCall: "Callsign of the owner of the station or of whoever is responsible for it",
+  firstCallN: "This person becomes the administrator and logs in with this callsign later.",
 };

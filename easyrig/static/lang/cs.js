@@ -1452,4 +1452,6 @@ export default {
   e_pt_key: "Modem nezaklíčoval vysílač. Zkontrolujte kabel PTT.",
   e_pt_loud: "POZOR: vysílač je stále zaklíčován. Vypněte modem!",
   lg_rear: "POZOR: REAR SELECT je stále na DATA. EasyRIG se dál snaží přepnout na USB.",
+  firstCall: "Volací značka majitele stanice nebo odpovědné osoby",
+  firstCallN: "Tato osoba se stane správcem a později se přihlašuje touto značkou.",
 };

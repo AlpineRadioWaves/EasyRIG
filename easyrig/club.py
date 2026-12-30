@@ -56,7 +56,7 @@ class UserConfig(Config):
         own = self.data[key]
         if key != "station":
             return own
-        return {**self.main["station"], "call": self.main["club"]["call"] if self.club else own["call"], "name": own["name"]}
+        return {**self.main["station"], "units": own.get("own_units") or self.main["station"]["units"], "call": self.main["club"]["call"] if self.club else own["call"], "name": own["name"]}
 
 
 class Member:
@@ -98,6 +98,11 @@ def check_settings(raw):
 def is_admin(config, name):
     """The built-in account, or a user with that right."""
     return name == ADMIN or bool(name and (find_user(config, name) or {}).get("admin"))
+
+
+def owner(config):
+    """The name of the built-in account at the login."""
+    return config["owner"] or ADMIN
 
 
 ACCESS = ("both", "local", "remote")  # from where a user may come

@@ -31,7 +31,7 @@ The first installation takes several minutes, because Hamlib is built. At the en
 
 1. Open the address in the browser, usually <https://easyrig.local>.
 2. The browser warns, because EasyRIG issued the certificate itself. Continue to the page.
-3. Enter the code and choose your password.
+3. Enter the code, the callsign of the owner of the station (or of whoever is responsible for it) and a password. This person becomes the administrator. With **Users** switched on, the callsign is the user name for logging in. Installations from before version 0.66 keep the name **admin**.
 
 ### 4. Connect your devices
 
@@ -263,7 +263,7 @@ Administrators find all of this in the settings under **SYSTEM**. The updates of
 
 **Import settings** takes over such a file, for example after installing EasyRIG on another Raspberry Pi: set the first password there as usual, choose the file, check what is shown and confirm with your password. EasyRIG then restarts. Good to know:
 
-- The password of "admin" and the settings for remote operation stay as they are on this computer.
+- The callsign and password of the station owner ("admin" on older installations) and the settings for remote operation stay as they are on this computer.
 - Transmitting is switched off. Check port, sound card and protection first, then allow it again under **Transmit and safety**.
 - Whatever does not fit this computer (an unknown sound card, for example) stays as it is and is listed before you confirm.
 - Users are added or changed, never deleted. If the file has no passwords, new users need one from you before they can log in.
@@ -337,7 +337,7 @@ Die erste Installation dauert einige Minuten, weil Hamlib gebaut wird. Am Ende z
 
 1. Die Adresse im Browser öffnen, meistens <https://easyrig.local>.
 2. Der Browser warnt, weil EasyRIG das Zertifikat selbst ausstellt. Trotzdem zur Seite weitergehen.
-3. Den Code eingeben und dein Passwort festlegen.
+3. Den Code, das Rufzeichen des Stationsbesitzers (oder Stationsverantwortlichen) und ein Passwort eingeben. Diese Person wird Administrator. Sind **Benutzer** eingeschaltet, ist das Rufzeichen der Benutzername für die Anmeldung. Installationen von vor Version 0.66 behalten den Namen **admin**.
 
 ### 4. Geräte verbinden
 
@@ -569,7 +569,7 @@ Admins finden das alles in den Einstellungen unter **SYSTEM**. Die Updates des B
 
 **Einstellungen importieren** übernimmt so eine Datei, zum Beispiel nach der Installation auf einem anderen Raspberry Pi: dort wie gewohnt das erste Passwort setzen, die Datei auswählen, die Anzeige prüfen und mit deinem Passwort bestätigen. EasyRIG startet dann neu. Gut zu wissen:
 
-- Das Passwort von „admin“ und die Einstellungen für den Remotebetrieb bleiben, wie sie auf diesem Computer sind.
+- Rufzeichen und Passwort des Stationsbesitzers (auf älteren Installationen „admin“) und die Einstellungen für den Remotebetrieb bleiben, wie sie auf diesem Computer sind.
 - Das Senden ist ausgeschaltet. Prüfe zuerst Anschluss, Soundkarte und Schutz, dann erlaube es unter **Senden und Schutz** wieder.
 - Was nicht zu diesem Computer passt (zum Beispiel eine unbekannte Soundkarte), bleibt, wie es ist, und wird vor dem Bestätigen aufgezählt.
 - Benutzer werden ergänzt oder geändert, nie gelöscht. Stehen in der Datei keine Passwörter, brauchen neue Benutzer eines von dir, bevor sie sich anmelden können.

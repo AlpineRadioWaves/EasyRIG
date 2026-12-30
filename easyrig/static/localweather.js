@@ -64,7 +64,9 @@ const raise = (g, up) => g("svg", { viewBox: "0 0 24 24", width: 20, height: 20,
 
 export function units(miles, lang) {
   const n = (x, digits = 0) => (x === null || x === undefined ? "–" : x.toLocaleString(lang, { maximumFractionDigits: digits, minimumFractionDigits: digits }).replace("-", "−"));
-  return { n, temp: (c) => (c === null || c === undefined ? "–" : n(Math.round(miles ? c * 1.8 + 32 : c) || 0)) + "°", speed: (k) => `${n(k === null || k === undefined ? k : miles ? k / 1.609344 : k)} ${miles ? "mph" : "km/h"}`, sight: (m) => (m === null || m === undefined ? "–" : miles ? `${n(m / 1609.344)} mi` : `${n(m / 1000)} km`), unit: miles ? "°F" : "°C" };
+  const degrees = (c, f) => (c === null || c === undefined ? "–" : n(Math.round(f ? c * 1.8 + 32 : c) || 0)) + "°", [one, two] = miles ? ["F", "C"] : ["C", "F"];
+  // Always both scales, the usual one first.
+  return { n, temp: (c) => degrees(c, miles), first: (c) => degrees(c, miles) + one, other: (c) => degrees(c, !miles) + two, both: (c) => `${degrees(c, miles)}${one} / ${degrees(c, !miles)}${two}`, wind: miles ? "mph" : "km/h", speed: (k) => `${n(k === null || k === undefined ? k : miles ? k / 1.609344 : k)} ${miles ? "mph" : "km/h"}`, sight: (m) => (m === null || m === undefined ? "–" : miles ? `${n(m / 1609.344)} mi` : `${n(m / 1000)} km`), unit: `°${one} / °${two}` };
 }
 
 /** The small panel. got: gives what the server has said, home: the place, open: what a click does. */
@@ -72,12 +74,12 @@ export function weatherBar({ h, g, t, lang, live, got, home, zone, miles, open }
   const bar = h("section.panel.wbar", { role: "button", tabindex: 0, title: t("wtTitle"), "aria-label": t("wtTitle"), onclick: open, onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } } });
   let drawn = "";
   live(() => {
-    const at = home(), w = got(), now = w?.now, minute = Math.floor(Date.now() / 6e4), key = [at?.lat, at?.lon, w?.asked, now?.time, minute].join();
+    const at = home(), w = got(), now = w?.now, minute = Math.floor(Date.now() / 6e4), key = [at?.lat, at?.lon, w?.asked, now?.time, minute, miles()].join();
     bar.hidden = !at;
     if (!at || key === drawn) return;
     drawn = key;
     const u = units(miles(), lang), { rise, set } = sunTimes(at, Date.now(), zone()), clock = (ms) => (ms ? new Date(ms).toLocaleTimeString("en-GB", { timeZone: zone(), hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) : "–");
-    bar.replaceChildren(h("span", { title: now ? t("wk_" + kindOf(now.code)) : t("wtNone") }, now && sign(g, now.code, now.day, 26), h("strong", null, now ? u.temp(now.temp) : "–°")),
+    bar.replaceChildren(h("span", { title: now ? t("wk_" + kindOf(now.code)) : t("wtNone") }, now && sign(g, now.code, now.day, 26), h("span.wboth", null, h("strong", null, now ? u.first(now.temp) : "–°"), now && h("span", null, u.other(now.temp)))),
       h("span", { title: t("wtWind") + (now ? `, ${t("wtGust")} ${u.speed(now.gusts)}` : "") }, now && now.from !== null && arrow(g, now.from), now ? u.speed(now.wind) : "–"),
       h("span", { title: t("wtUp") }, raise(g, true), clock(rise)), h("span", { title: t("wtDown") }, raise(g, false), clock(set)));
   });
@@ -96,19 +98,20 @@ export function weatherWindow({ h, g, t, lang, api, got, home, zone, miles, name
   const scale = (part, cls) => h("div.wscale." + cls, null, Object.assign(h("i"), { style: `left:${Math.min(98, Math.max(2, part * 100))}%` }));
   const small = (area, title, value, note, ...more) => box(area, title, h("strong.wbig", null, value), note && h("p", null, note), ...more);
 
-  const head = h("div.whead", null, h("h2", null, name), h("div.wnow", null, now ? u.temp(now.temp) : "–°"), h("div", null, now ? t("wk_" + kindOf(now.code)) : t("wtNone")),
-    now && h("div", null, `${t("wtFeel")} ${u.temp(now.feels)}   ↑ ${u.temp(today.high)}  ↓ ${u.temp(today.low)}`));
+  const head = h("div.whead", null, h("h2", null, name), h("div.wnow", null, now ? u.both(now.temp) : "–°"), h("div", null, now ? t("wk_" + kindOf(now.code)) : t("wtNone")),
+    now && h("div", null, `${t("wtFeel")} ${u.both(now.feels)}   ↑ ${u.both(today.high)}   ↓ ${u.both(today.low)}`));
 
   // The next hours, with sunrise and sunset where they belong.
   let mode = "temp";
-  const strip = h("div.whours"), pick = h("div.wpick", { role: "group" }, [["temp", t("wtTemp")], ["rain", t("wtRain")], ["wind", t("wtWind")]].map(([key, label]) => h("button", { type: "button", "aria-pressed": key === mode ? "true" : "false", onclick: (e) => {
+  const strip = h("div.whours"), heading = h("h3", null, t("wtHours")), pick = h("div.wpick", { role: "group" }, [["temp", t("wtTemp")], ["rain", t("wtRain")], ["wind", t("wtWind")]].map(([key, label]) => h("button", { type: "button", "aria-pressed": key === mode ? "true" : "false", onclick: (e) => {
     mode = key;
     for (const b of pick.children) b.setAttribute("aria-pressed", b === e.currentTarget ? "true" : "false");
     fill();
   } }, label)));
   const fill = () => {
+    heading.textContent = `${t("wtHours")} (${{ temp: u.unit, rain: "%", wind: u.wind }[mode]})`;
     const cells = hours.slice(0, 25).map((x, i) => ({ at: x.time * 1000, cell: h("div", null, h("b", null, i ? clock(x.time * 1000) : t("wtNow")), mode === "wind" ? arrow(g, x.from || 0, 22) : sign(g, x.code, x.day, 28),
-      h("strong", null, mode === "temp" ? u.temp(x.temp) : mode === "rain" ? `${u.n(x.chance)} %` : u.n(miles ? x.wind / 1.609344 : x.wind)), mode === "rain" && h("small", null, `${u.n(x.rain, 1)} mm`), mode === "wind" && h("small", null, `${t("wtGust")} ${u.n(miles ? x.gusts / 1.609344 : x.gusts)}`)) }));
+      h("strong", null, mode === "temp" ? u.temp(x.temp) : mode === "rain" ? `${u.n(x.chance)} %` : u.n(miles ? x.wind / 1.609344 : x.wind)), mode === "temp" && h("small", null, u.other(x.temp)), mode === "rain" && h("small", null, `${u.n(x.rain, 1)} mm`), mode === "wind" && h("small", null, `${t("wtGust")} ${u.n(miles ? x.gusts / 1.609344 : x.gusts)}`)) }));
     const tomorrow = sunTimes(at, ms + 864e5, zone), last = cells.at(-1)?.at || 0;
     for (const [time, up] of [[rise, true], [set, false], [tomorrow.rise, true], [tomorrow.set, false]]) if (time > ms && time < last) cells.push({ at: time, cell: h("div.wedge", null, h("b", null, clock(time)), raise(g, up), h("strong", null, t(up ? "wtUp" : "wtDown"))) });
     strip.replaceChildren(...cells.sort((a, b) => a.at - b.at).map((c) => c.cell));
@@ -118,8 +121,8 @@ export function weatherWindow({ h, g, t, lang, api, got, home, zone, miles, name
   const days = w.days || [], low = Math.min(...days.map((d) => d.low ?? 99)), high = Math.max(...days.map((d) => d.high ?? -99)), part = (x) => (x - low) / Math.max(1, high - low) * 100;
   const list = h("section.wcard.w-days", null, h("h3", null, t("wtDays")), days.map((d, i) => {
     const wet = d.chance >= 10 && h("small", null, `${d.chance} %`), from = part(d.low), to = part(d.high);
-    return h("div.wxday", null, h("b", null, i ? new Date((d.time + (w.offset || 0)) * 1000).toLocaleDateString(lang, { weekday: "short", timeZone: "UTC" }) : t("wtToday")), h("span", { title: t("wk_" + kindOf(d.code)) }, sign(g, d.code, 1, 26), wet), h("span.quiet", null, u.temp(d.low)),
-      h("div.wrange", null, Object.assign(h("i"), { style: `left:${from}%;right:${100 - to}%` }), !i && now && Object.assign(h("em"), { style: `left:${Math.min(100, Math.max(0, part(now.temp)))}%` })), h("strong", null, u.temp(d.high)));
+    return h("div.wxday", null, h("b", null, i ? new Date((d.time + (w.offset || 0)) * 1000).toLocaleDateString(lang, { weekday: "short", timeZone: "UTC" }) : t("wtToday")), h("span", { title: t("wk_" + kindOf(d.code)) }, sign(g, d.code, 1, 26), wet), h("span.quiet", null, u.temp(d.low), h("small", null, u.other(d.low))),
+      h("div.wrange", null, Object.assign(h("i"), { style: `left:${from}%;right:${100 - to}%` }), !i && now && Object.assign(h("em"), { style: `left:${Math.min(100, Math.max(0, part(now.temp)))}%` })), h("strong", null, u.temp(d.high), h("small", null, u.other(d.high))));
   }));
 
   const dial = (from, speed) => g("svg", { viewBox: "0 0 120 120", class: "wdial", role: "img", "aria-label": `${from}°` }, ...Array.from({ length: 60 }, (_, i) => g("path", { d: "M60 10v6", transform: `rotate(${i * 6} 60 60)`, class: i % 15 ? "" : "main" })),
@@ -194,15 +197,15 @@ export function weatherWindow({ h, g, t, lang, api, got, home, zone, miles, name
       word(lang === "de" && de ? de : en, x + 6, yy + 4);
     }
     c.fillStyle = "#ffb454";
-    c.beginPath(); c.arc(W / 2, H / 2, 15, 0, 7); c.fill();
+    c.beginPath(); c.arc(W / 2, H / 2, now ? 21 : 15, 0, 7); c.fill();
     c.fillStyle = "#15181b";
     c.textAlign = "center";
-    c.fillText(now ? u.temp(now.temp) : "+", W / 2 + 1, H / 2 + 4);
+    if (now) { c.fillText(u.first(now.temp), W / 2, H / 2 - 2); c.fillText(u.other(now.temp), W / 2, H / 2 + 11); } else c.fillText("+", W / 2 + 1, H / 2 + 4);
   };
   const by = (text, url) => h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, text);
-  body.append(head, h("section.wcard.w-hours", null, h("div.row.apart", null, h("h3", null, `${t("wtHours")} (${u.unit})`), pick), strip),
+  body.append(head, h("section.wcard.w-hours", null, h("div.row.apart", null, heading, pick), strip),
     h("div.wcol", null, air, wind, luna, h("div.wpair", null, sun, small("uv", t("wtUv"), u.n(uv), uv === null ? "" : t("wu_" + burn), uv !== null && scale(uv / 12, "uv")))), list,
-    h("div.wcol", null, radar, h("div.wpair", null, small("feel", t("wtFeel"), now ? u.temp(now.feels) : "–"), small("hum", t("wtHum"), now ? `${u.n(now.humidity)} %` : "–", `${t("wtDew")} ${u.temp(hour.dew)}`), small("press", t("wtPress"), now ? u.n(now.pressure) : "–", "hPa"), small("sight", t("wtSight"), u.sight(hour.sight)))),
+    h("div.wcol", null, radar, h("div.wpair", null, small("feel", t("wtFeel"), now ? u.both(now.feels) : "–"), small("hum", t("wtHum"), now ? `${u.n(now.humidity)} %` : "–", `${t("wtDew")} ${u.both(hour.dew)}`), small("press", t("wtPress"), now ? u.n(now.pressure) : "–", "hPa"), small("sight", t("wtSight"), u.sight(hour.sight)))),
     h("p.wby", null, by("Weather data by Open-Meteo.com", "https://open-meteo.com/"), " (CC BY 4.0), ", by("Radar by RainViewer", "https://www.rainviewer.com/"), w.asked ? `, ${clock(w.asked * 1000)}` : ""));
   body.classList.add(now && !now.day ? "night" : !now || ["clear", "part"].includes(kindOf(now.code)) ? "fair" : "dull");
   return { box: body, start: () => draw().catch(() => { when.textContent = t("wtNone"); }) };

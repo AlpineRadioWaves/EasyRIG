@@ -1452,4 +1452,6 @@ export default {
   e_pt_key: "Das Modem hat den Sender nicht getastet. Bitte das PTT-Kabel prüfen.",
   e_pt_loud: "ACHTUNG: Der Sender ist noch getastet. Bitte das Modem ausschalten!",
   lg_rear: "ACHTUNG: REAR SELECT steht noch auf DATA. EasyRIG versucht weiter, es auf USB zu stellen.",
+  firstCall: "Rufzeichen des Stationsbesitzers oder Stationsverantwortlichen",
+  firstCallN: "Wer hier steht, wird Administrator. Mit diesem Rufzeichen meldet er sich später an.",
 };

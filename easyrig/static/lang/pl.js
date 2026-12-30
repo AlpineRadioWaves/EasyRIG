@@ -1452,4 +1452,6 @@ export default {
   e_pt_key: "Modem nie włączył nadajnika. Sprawdź kabel PTT.",
   e_pt_loud: "UWAGA: nadajnik jest nadal włączony. Wyłącz modem!",
   lg_rear: "UWAGA: REAR SELECT nadal jest na DATA. EasyRIG dalej próbuje ustawić USB.",
+  firstCall: "Znak właściciela stacji lub osoby odpowiedzialnej",
+  firstCallN: "Ta osoba zostaje administratorem i później loguje się tym znakiem.",
 };

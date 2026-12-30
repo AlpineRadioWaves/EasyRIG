@@ -1452,4 +1452,6 @@ export default {
   e_pt_key: "El módem no ha activado el transmisor. Comprueba el cable PTT.",
   e_pt_loud: "ATENCIÓN: el transmisor sigue activado. ¡Apaga el módem!",
   lg_rear: "ATENCIÓN: REAR SELECT sigue en DATA. EasyRIG sigue intentando ponerlo en USB.",
+  firstCall: "Indicativo del propietario o responsable de la estación",
+  firstCallN: "Esta persona será el administrador y después entrará con este indicativo.",
 };

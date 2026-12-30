@@ -1,5 +1,6 @@
 // The page CW: typing, texts on F1 to F8, sidetone and practice. The rhythm on the air is made by keyer.py.
 
+import { called } from "/static/called.js";
 import { Hand } from "/static/key.js";
 import { fill, edit } from "/static/texts.js";
 
@@ -200,7 +201,7 @@ export function cwPage(ctx) {
     const only = practising(), forced = only && store.get("cwtrain") !== "1", other = !["CW", "CWR"].includes(rig.mode);
     train.checked = only;
     train.disabled = forced;
-    state.textContent = p ? t("cwTrain") : cw.on ? `${t("cwOn")}${cw.user !== me.user ? " " + cw.user : ""} ${ctx.txLeft()}` : "";
+    state.textContent = p ? t("cwTrain") : cw.on ? `${t("cwOn")}${cw.user !== me.user ? " " + called(me, cw.user) : ""} ${ctx.txLeft()}` : "";
     state.className = cw.on ? "warn" : "quiet";
     hint.hidden = !(forced || (!only && (cw.status !== "online" || other)));
     hintText.textContent = forced ? t(tx.enabled ? "cwNoKey" : "txIsOff") : !only && cw.status !== "online" ? word(cw.status) : t("e_cw_mode");

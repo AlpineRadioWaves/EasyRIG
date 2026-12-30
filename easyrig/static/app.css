@@ -1244,7 +1244,7 @@ dialog.panel.wxbox { width: min(1180px, calc(100vw - 24px)); padding: 0; border:
 .whours { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: thin; padding-bottom: 6px; }
 .whours > div { flex: 1 0 58px; display: grid; justify-items: center; align-content: start; gap: 8px; font-size: 14px; white-space: nowrap; }
 .whours > .wedge { flex-basis: 108px; } .whours small { font-size: 12px; } .whours b { font-weight: 400; }
-.wxday { flex: 1; display: grid; grid-template-columns: 52px 74px 34px minmax(0, 1fr) 34px; align-items: center; gap: 8px; min-height: 44px; border-top: 1px solid rgba(255, 255, 255, .16); }
+.wxday { flex: 1; display: grid; grid-template-columns: 52px 74px 40px minmax(0, 1fr) 40px; align-items: center; gap: 8px; min-height: 44px; border-top: 1px solid rgba(255, 255, 255, .16); }
 .wxday > span:nth-child(2) { display: flex; align-items: center; gap: 4px; } .wxday small { color: #8fd8ff; font-size: 12px; }
 .wxday strong, .wxday .quiet { text-align: right; }
 .wrange { position: relative; height: 5px; border-radius: 3px; background: rgba(0, 0, 0, .28); }
@@ -1299,3 +1299,10 @@ section.grow table :is(th, td) { padding-left: 6px; padding-right: 6px; }
 .ptmeter { display: grid; grid-template-columns: 80px minmax(0, 1fr) 60px; gap: 10px; align-items: center; min-height: 22px; }
 .ptmeter strong { text-align: right; }
 @media (max-width: 560px) { .ptrow { grid-template-columns: 40px auto 1fr auto; } .ptrow > .quiet { display: none; } .ptrow > button:last-child { grid-column: 1 / -1; } }
+
+.wbar .wboth { flex-direction: column; align-items: flex-start; gap: 0; line-height: 1.15; }
+.wbar .wboth strong { font-size: 17px; }
+.wbar .wboth span { font-size: 14px; }
+.wxday strong small, .wxday .quiet small { display: block; color: inherit; font-weight: 400; }
+.w-feel .wbig { font-size: 21px; }
+@media (max-width: 560px) { .wnow { font-size: 44px; } .whead { white-space: pre-wrap; } }

@@ -1452,4 +1452,6 @@ export default {
   e_pt_key: "调制解调器没有启动发射。请检查 PTT 线。",
   e_pt_loud: "注意：发射机仍处于发射状态。请关闭调制解调器！",
   lg_rear: "注意：REAR SELECT 仍为 DATA。EasyRIG 会继续尝试改回 USB。",
+  firstCall: "电台所有者或负责人的呼号",
+  firstCallN: "此人将成为管理员，以后用该呼号登录。",
 };

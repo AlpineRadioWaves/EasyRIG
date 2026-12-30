@@ -49,6 +49,7 @@ DEFAULTS = {
     "club": {"on": False, "minutes": 60, "pause": 15, "call": "", "users": []},
     "mail": {"host": "", "port": 465, "security": "tls", "user": "", "password": "", "sender": ""},
     "setup_code": "",
+    "owner": None,  # the callsign that the built-in account goes by, "" for "admin" as in older versions, None: to be asked at the first login
     "band_memory": {},
 }
 
@@ -74,6 +75,8 @@ class Config:
                     self.data[key] = {**usual, **{k: {**usual[k], **v} if isinstance(usual.get(k), dict) and isinstance(v, dict) else v for k, v in value.items()}}
                 else:
                     self.data[key] = value
+            if "owner" not in stored:  # older: whoever is used to "admin" keeps it
+                self.data["owner"] = "" if stored.get("auth") or stored.get("guided") else None
             if "guided" not in stored:  # in use since before there was an assistant
                 self.data["guided"] = bool(stored.get("auth")) or not setup
         if not self.data["rotor"]["enabled"] and not self.data["rotor"]["model"]:

@@ -1452,4 +1452,6 @@ export default {
   e_pt_key: "Modem nije uključio odašiljač. Provjeri PTT kabel.",
   e_pt_loud: "PAŽNJA: odašiljač je još uključen. Isključi modem!",
   lg_rear: "PAŽNJA: REAR SELECT je još na DATA. EasyRIG i dalje pokušava vratiti USB.",
+  firstCall: "Pozivna oznaka vlasnika stanice ili odgovorne osobe",
+  firstCallN: "Ta osoba postaje administrator i kasnije se prijavljuje ovom oznakom.",
 };

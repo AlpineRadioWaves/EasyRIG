@@ -1452,4 +1452,6 @@ export default {
   e_pt_key: "モデムが送信を開始しませんでした。PTT ケーブルを確認してください。",
   e_pt_loud: "注意：まだ送信状態です。モデムの電源を切ってください！",
   lg_rear: "注意：REAR SELECT がまだ DATA です。EasyRIG は USB に戻す操作を続けます。",
+  firstCall: "局の所有者または責任者のコールサイン",
+  firstCallN: "この人が管理者になり、以後このコールサインでログインします。",
 };

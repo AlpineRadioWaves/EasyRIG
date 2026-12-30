@@ -1452,4 +1452,6 @@ export default {
   e_pt_key: "Modemet har inte nycklat sändaren. Kontrollera PTT-kabeln.",
   e_pt_loud: "VARNING: Sändaren är fortfarande nycklad. Stäng av modemet!",
   lg_rear: "VARNING: REAR SELECT står fortfarande på DATA. EasyRIG fortsätter försöka ställa det på USB.",
+  firstCall: "Anropssignal för stationens ägare eller ansvarige",
+  firstCallN: "Den personen blir administratör och loggar sedan in med denna anropssignal.",
 };
