@@ -44,7 +44,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, backup, bands, camera, camera_worker, civ, club, cluster, cw, device, drafts, export, files, filters, finder, forms, fox, ft, ftx, hamlib, keyer, level, localweather, lookup, mail, mailbox, origin, packet, pactor, pat, places, power, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
+from easyrig import audio, auth, backup, bands, camera, camera_worker, civ, club, cluster, cw, device, drafts, export, files, filters, finder, forms, fox, freedv, freedv_worker, ft, ftx, hamlib, keyer, level, localweather, lookup, mail, mailbox, origin, packet, pactor, pat, places, power, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import awards, lotw, tqsl_worker
 from easyrig import app as server
 from easyrig.app import Server
@@ -1886,6 +1886,79 @@ class PatTest(unittest.IsolatedAsyncioTestCase):
 
 
 QUIET = types.SimpleNamespace(state={"enabled": False, "status": "offline", "moving": False, "range": (0, 0), "khz": 0})
+
+
+@unittest.skipUnless(freedv_worker.available(), "needs the libraries of FreeDV, see freedv/build.sh")
+class FreeDVTest(unittest.IsolatedAsyncioTestCase):
+    def test_signal(self):
+        """There and back: speech, callsign, level, noise, and being beside the frequency."""
+        np, library = freedv_worker.np, freedv_worker.Library()
+        clean = np.frombuffer(freedv.invent("OE5QTX/P"), "<i2").astype(float)
+        times = np.arange(len(clean)) / freedv_worker.RATE
+        half = np.fft.ifft(np.where(np.fft.fftfreq(len(clean)) > 0, 2, 0) * np.fft.fft(clean))
+        for level, shift, beside in ((1, 0, 0), (0.02, 15, 0), (0.5, 62, 1), (0.5, -62, -1)):
+            wave = ((half * np.exp(2j * np.pi * shift * times)).real * level).astype("<i2")
+            receiver, seen, speech = freedv_worker.Receiver(library), [], []
+            for i in range(0, len(wave) - audio.CHUNK + 1, audio.CHUNK):
+                piece = receiver.feed(wave[i:i + audio.CHUNK].tobytes())
+                self.assertEqual(len(piece), audio.CHUNK * 2)
+                speech.append(np.frombuffer(piece, "<i2"))
+                seen.append(receiver.state())
+            good = [s for s in seen if s["sync"]]
+            if beside:
+                self.assertEqual((good, {s["beside"] for s in seen} - {0}), ([], {beside}))
+                self.assertEqual(np.abs(np.concatenate(speech)).max(), 0)
+                continue
+            self.assertGreater(len(good), 0.6 * len(seen))
+            self.assertEqual({s["call"] for s in good} - {""}, {"OE5QTX/P"})
+            self.assertAlmostEqual(good[-1]["off"], shift, delta=3)
+            self.assertTrue(8 < good[200]["snr"] < 18, good[200])
+            self.assertFalse(seen[-1]["sync"])
+            self.assertGreater(np.sqrt((np.concatenate(speech)[32000:160000].astype(float) ** 2).mean()), 800)
+
+    async def test_service(self):
+        """The page gets both sounds side by side, and a decoder that dies comes back."""
+        rig, sound, sender = FakeRig(), mock.Mock(), mock.Mock(state={"on": False})
+        source = asyncio.Queue()
+        sound.listen, sound.leave = lambda: source, mock.AsyncMock()
+        voice = freedv.FreeDV(False, rig, sound, sender, asyncio.Event())
+        wave, listener = freedv.invent("OE5QTX"), voice.listen()
+        await voice.receive(True)
+        try:
+            for i in range(0, 640000, audio.CHUNK * 2):
+                source.put_nowait((1, wave[i:i + audio.CHUNK * 2]))
+                if i % 12800 == 0:
+                    await asyncio.sleep(0.05)
+                    if voice.state["heard"]:
+                        break
+            until = time.monotonic() + 20
+            while not voice.state["heard"] and time.monotonic() < until:
+                await asyncio.sleep(0.05)
+            self.assertEqual((voice.state["heard"][0][0], voice.state["sync"], voice.state["call"]), ("OE5QTX", True, "OE5QTX"))
+            channels, both = await asyncio.wait_for(listener.get(), 5)
+            both = array.array("h", both)
+            self.assertEqual((channels, len(both)), (2, audio.CHUNK * 2))
+            self.assertIn(both[0::2].tobytes(), wave)
+            self.assertNotEqual(both[0::2], both[1::2])
+            voice.leave(listener)
+        finally:
+            await voice.receive(False)
+        self.assertEqual((voice.state["on"], voice.state["sync"], voice.state["call"]), (False, False, ""))
+
+
+class NoFreeDVTest(unittest.IsolatedAsyncioTestCase):
+    async def test_missing(self):
+        """Without the libraries the page only says so."""
+        with mock.patch.dict(os.environ, {"EASYRIG_FREEDV": "/nowhere"}):
+            voice = freedv.FreeDV(True, FakeRig(), mock.Mock(), mock.Mock(), asyncio.Event())
+        await voice.receive(True)
+        self.assertEqual((voice.state["possible"], voice.state["on"], voice._task), (False, False, None))
+        self.assertEqual([places.place("freedv", b)[0] for b in ("40 m", "20 m")], [7177000, 14236000])
+        radio = FakeRig()
+        radio.caps["modes"] += ["PKTLSB"]
+        radio.state["band"] = "20 m"
+        self.assertEqual(await places.suit(radio, "freedv", band="40 m"), "")
+        self.assertEqual((radio.state["freq"], radio.state["mode"]), (7177000, "PKTLSB"))
 
 
 class FakeRig:

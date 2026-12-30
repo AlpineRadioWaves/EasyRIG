@@ -24,6 +24,8 @@ RTTY = {"160 m": 1843, "80 m": 3592, "40 m": 7047, "30 m": 10147, "20 m": 14090,
 PSK_IN, RTTY_IN = {2: {"40 m": 7070}}, {2: {"40 m": 7087}}
 # Pictures: the centres of activity in the band plans.
 SSTV = {"80 m": 3735, "40 m": 7165, "20 m": 14230, "15 m": 21340, "10 m": 28680, "6 m": 50510}
+# Digital voice with FreeDV: where its users meet.
+FREEDV = {"80 m": 3643, "40 m": 7177, "20 m": 14236, "17 m": 18118, "15 m": 21313, "12 m": 24933, "10 m": 28330}
 SSTV_IN = {2: {"80 m": 3845}}
 VOICE = ("LSB", "USB", "AM", "AMN", "FM", "FMN")
 
@@ -41,6 +43,8 @@ def place(page, band, region=1, mode=""):
         khz = khz and khz + (0 if mode.endswith("31") else 2)
     elif page == "sstv":
         khz = SSTV_IN.get(region, {}).get(band) or SSTV.get(band)
+    elif page == "freedv":
+        khz = FREEDV.get(band)
     else:
         khz = RTTY_IN.get(region, {}).get(band) or RTTY.get(band)
     return khz and (round(khz * 1000),) * 3
@@ -60,7 +64,7 @@ async def suit(rig, page, region=1, mode="", band="", stay=False):
         return ""  # pictures from the space station or a repeater: everything is right as it is
     lower = band in BY_NAME and BY_NAME[band][4] == "LSB" or not band and now["band"] in BY_NAME and BY_NAME[now["band"]][4] == "LSB"
     wanted = {"phone": ("LSB", "USB") if lower else ("USB", "LSB"), "cw": ("CW", "CWR"), "rtty": ("PKTLSB", "PKTUSB", "LSB", "USB"),
-              "sstv": ("PKTLSB", "LSB") if lower else ("PKTUSB", "USB")}.get(page, ("PKTUSB", "USB"))
+              **dict.fromkeys(("sstv", "freedv"), ("PKTLSB", "LSB") if lower else ("PKTUSB", "USB"))}.get(page, ("PKTUSB", "USB"))
     fits = now["mode"] in (VOICE if page == "phone" else ("CW", "CWR") if page == "cw" else wanted[:1])
     if not band and page in ("phone", "cw") and fits and (stay or not there or there[1] <= now["freq"] <= there[2]):
         return ""

@@ -13,6 +13,7 @@ import { guidePage } from "/static/guide.js";
 import { netPanel } from "/static/net.js";
 import { rttyPage } from "/static/rtty.js";
 import { sstvPage } from "/static/sstv.js";
+import { freedvPanel } from "/static/freedv.js";
 import { awardsPage } from "/static/awards.js";
 import { lotwCard } from "/static/lotw.js";
 import { pskPage } from "/static/psk.js";
@@ -96,7 +97,7 @@ async function api(method, path, body) {
 // -- state -----------------------------------------------------------------
 
 const app = document.getElementById("app");
-const rig = {}, rotor = {}, antenna = {}, sdr = {}, tx = {}, cluster = {}, ft = {}, winlink = {}, webcam = { cams: [] }, cw = {}, rtty = {}, psk = {}, sstv = {};
+const rig = {}, rotor = {}, antenna = {}, sdr = {}, tx = {}, cluster = {}, ft = {}, winlink = {}, webcam = { cams: [] }, cw = {}, rtty = {}, psk = {}, sstv = {}, freedv = {};
 let spots = [], newest = 0; // of the DX cluster
 let me = {}, tab = "station", live = [], socket = null, connected = false, capsKey = "", ticker = null;
 let message = "", messageOf = "rig", messageTimer = 0, draft = {};
@@ -331,6 +332,7 @@ function connect() {
     Object.assign(rtty, data.rtty);
     Object.assign(psk, data.psk);
     Object.assign(sstv, data.sstv);
+    Object.assign(freedv, data.freedv);
     if (data.sstv_rows) sstvRows?.(data.sstv_rows);
     if (data.rtty_text) rttyText?.(data.rtty_text);
     if (data.psk_text) pskText?.(data.psk_text);
@@ -359,12 +361,12 @@ function connect() {
 // -- frame -----------------------------------------------------------------
 
 function tabs() {
-  return [["station", t("phone")], ["cw", "CW"], ["digital", "FT8/4/2"], ["psk", "PSK"], ["rtty", "RTTY"], ["sstv", "SSTV"], ["winlink", "Winlink"], ["cluster", "DX-Cluster"],
+  return [["station", t("phone")], ["freedv", "FreeDV"], ["cw", "CW"], ["digital", "FT8/4/2"], ["psk", "PSK"], ["rtty", "RTTY"], ["sstv", "SSTV"], ["winlink", "Winlink"], ["cluster", "DX-Cluster"],
     ["xota", "xOTA"], ["weather", t("wx")], ["log", t("logbook")], ["awards", "Awards"], ...(webcam.cams.length ? [["webcam", "Webcam"]] : []), ["settings", t("settings")], ["about", "ABOUT"]];
 }
 
 let spotAt = 0, spotPage = ""; // the frequency that was taken from a spot, and the page that suits it
-const PAGE_OF = { station: "phone", cw: "cw", digital: "ft", psk: "psk", rtty: "rtty", sstv: "sstv" };
+const PAGE_OF = { station: "phone", cw: "cw", digital: "ft", psk: "psk", rtty: "rtty", sstv: "sstv", freedv: "freedv" };
 /** The radio follows the page: mode and frequency. Only when somebody opens it, and never while something transmits. */
 function suitMode(id) {
   if (!PAGE_OF[id] || rig.status !== "online" || rig.ptt || tx.on || cw.on || cw.sending) return;
@@ -491,6 +493,7 @@ function draw() {
   document.documentElement.lang = lang === "zh" ? "zh-Hans" : lang; // decides which form of a character is drawn
   receiver.canvas = null;
   newSpots = ftNew = sstvRows = rttyText = pskText = pskNews = receiver.tap = null;
+  if (tab !== "freedv") receiver.want("");
   setTimeout(() => receiver.watch(!!(receiver.tap || receiver.canvas || document.querySelector(".filterset")) && !!me.login));
   if (mic.wanted && (tab !== "station" || !store.get("latch"))) mic.press(false); // the PTT is only on that page, nobody would see it elsewhere
   const watched = spectrum.wanted;
@@ -504,7 +507,7 @@ function draw() {
   if (navigator.userActivation?.hasBeenActive) listen();
   if (me.guide && tab !== "guide") { tab = "guide"; guide = { step: 0 }; }
   if (tab === "webcam" && !webcam.cams.length) tab = "station"; // unplugged
-  const pages = { station: stationPage, cw: morsePage, digital: digitalPage, psk: pskTab, rtty: rttyTab, sstv: sstvTab, cluster: clusterPage, log: logPage, awards: awardsTab, webcam: () => [h("main", null, rigPanel(), webcamPage({ h, t }, webcam.cams)), side()], weather: weatherPage, xota: xotaPage, winlink: mailPage, settings: settingsPage, about: aboutPage, guide: assistant };
+  const pages = { station: stationPage, cw: morsePage, digital: digitalPage, psk: pskTab, rtty: rttyTab, sstv: sstvTab, freedv: voicePage, cluster: clusterPage, log: logPage, awards: awardsTab, webcam: () => [h("main", null, rigPanel(), webcamPage({ h, t }, webcam.cams)), side()], weather: weatherPage, xota: xotaPage, winlink: mailPage, settings: settingsPage, about: aboutPage, guide: assistant };
   const status = h("span");
   live.push(() => {
     const busy = rig.power?.busy;
@@ -693,6 +696,24 @@ function mailPage() {
     openSettings: () => { tab = "settings"; setting = ["wl_loc"].includes(winlink.error) ? "me" : "wl"; draw(); } });
 }
 
+/** The forms before the login: Enter sends them wherever the cursor is, and the cursor stands where something is still missing. */
+function gateKeys(form) {
+  const enter = (e) => {
+    if (!form.isConnected) { document.removeEventListener("keydown", enter, true); return; }
+    if (e.key !== "Enter" || e.repeat || e.isComposing || e.ctrlKey || e.altKey || e.metaKey || e.target.closest?.("button, a, select, .langs")) return;
+    e.preventDefault();
+    const send = form.querySelector("button[type=submit]");
+    if (!send.disabled) send.click();
+  };
+  setTimeout(() => {
+    if (!form.isConnected) return;
+    document.addEventListener("keydown", enter, true);
+    const fields = [...form.querySelectorAll("input.i")], at = document.activeElement;
+    if (!at || at === document.body) (fields.find((f) => !f.value) || fields.at(-1))?.focus();
+  }, 200); // the browser fills in what it knows a moment later
+  return form;
+}
+
 /** Two steps for a forgotten password: ask for a code by mail, then enter it with the new password. */
 let forgotten = "";
 function forgotPage() {
@@ -702,7 +723,7 @@ function forgotPage() {
   const asking = forgotten === "ask", button = h("button.b.main", { type: "submit" }, t(asking ? "sendCode" : "pwChange"));
   const leave = (why) => { forgotten = ""; me.why = why; draw(); };
   const picker = languagePicker();
-  return [h("div.gate", null, h("form.panel", { onsubmit: async (e) => {
+  return [h("div.gate", null, gateKeys(h("form.panel", { onsubmit: async (e) => {
     e.preventDefault();
     button.disabled = true;
     try {
@@ -717,7 +738,7 @@ function forgotPage() {
     } catch (err) { note.textContent = refusal(err); button.disabled = false; }
   } }, h("div.row.apart", null, h("div.brand", null, "Easy", h("span", null, "RIG")), picker), h("h1", null, t("forgot")), h("p", null, t(asking ? "forgotN" : "codeSent")),
   asking ? field(t("nameOrMail"), who) : [field(t("code"), code), field(t("pwNew"), visible(one))], note, button,
-  h("button.b", { type: "button", onclick: () => leave() }, t("back"))))];
+  h("button.b", { type: "button", onclick: () => leave() }, t("back")))))];
 }
 
 function gate() {
@@ -768,7 +789,7 @@ function gate() {
     me.club ? field(t("tpUser"), user) : h("input", { type: "text", name: "username", value: "easyrig", autocomplete: "username", hidden: true }),
     first && field(t("code"), code), field(t(first ? "pwNew" : "pw"), visible(one)), first && field(t("pwAgain"), visible(two)), h("label.row", null, stay, t("stay")), note, button,
     !first && me.reset && h("button.link", { type: "button", onclick: () => { forgotten = "ask"; draw(); } }, t("forgot")));
-  return [h("div.gate", null, form)];
+  return [h("div.gate", null, gateKeys(form))];
 }
 
 // -- transceiver -----------------------------------------------------------
@@ -1485,6 +1506,17 @@ function netPage() {
   return netPanel({ h, t, api, fail, field, icon, inLog, logId: () => logNow().id, picker: logPicker, swap: logSwap(), live: (f) => live.push(f) });
 }
 
+/** Digital voice. A callsign that comes with it goes into the empty form below; quiet: only if nothing stands there. */
+function voicePage() {
+  const take = (call, quiet) => {
+    const box = document.querySelector("form.log [data-key=call]");
+    if (!box || quiet && (draft.call || box.value.trim() || call === (logNow().call || me.station.call))) return;
+    draft.call = box.value = call;
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  return [h("main", null, rigPanel(placeBand("freedv")), freedvPanel({ h, t, freedv, rig, tx, receiver, press, lang, take, live: (f) => live.push(f) }), logPanels()), side()];
+}
+
 function morsePage() {
   const page = cwPage({ h, t, api, fail, store, rig, tx, cw, me, press, knob, command, powerKnob, powerText, txLeft, draft: () => draft, mine: () => logNow().call || me.station.call || "", live: (f) => live.push(f), update, options, field, here: () => tab === "cw" && me.login,
     note: () => (messageOf === "cw" ? message : ""), goSettings: () => { tab = "settings"; setting = "tx"; draw(); } });
@@ -1873,7 +1905,7 @@ function antennaPanel() {
   return h("section.panel.tight", { "aria-label": antenna.name }, h("div.row.apart", null, h("h2", null, antenna.name), at), off, body, panelNote("antenna"));
 }
 
-const LOG_MODES = ["LSB", "USB", "CW", "AM", "FM", "RTTY", "FT8", "FT4", "FT2", "PSK31", "PSK63", "PSK125", "QPSK31", "QPSK63", "SSTV", "JS8", "DMR", "C4FM", "DSTAR"];
+const LOG_MODES = ["LSB", "USB", "CW", "AM", "FM", "RTTY", "FT8", "FT4", "FT2", "PSK31", "PSK63", "PSK125", "QPSK31", "QPSK63", "SSTV", "JS8", "FREEDV", "DMR", "C4FM", "DSTAR"];
 const REFS = ["iota", "sota", "wwff", "pota", "bota", "tota"];
 /** The radio's mode as the log knows it; DATA does not say which digital mode it is. */
 const logMode = () => ({ CWR: "CW", RTTYR: "RTTY", AMN: "AM", FMN: "FM" }[rig.mode] || (LOG_MODES.includes(rig.mode) ? rig.mode : ""));
@@ -1965,7 +1997,7 @@ function logPanels() {
     day.value = now.slice(0, 10).split("-").reverse().join(".");
     clock.value = now.slice(11, 19);
     if (!draft.khz && document.activeElement !== freq) freq.value = online ? (sending().freq / 1000).toFixed(2) : "";
-    if (!draft.mode) mode.value = tab === "rtty" ? "RTTY" : tab === "sstv" ? "SSTV" : tab === "psk" && psk.mode ? psk.mode.replace(/^B/, "") : online ? logMode() : "";
+    if (!draft.mode) mode.value = tab === "rtty" ? "RTTY" : tab === "sstv" ? "SSTV" : tab === "freedv" ? "FREEDV" : tab === "psk" && psk.mode ? psk.mode.replace(/^B/, "") : online ? logMode() : "";
     band.value = !draft.khz && online && !rig.split ? rig.band || "" : bandOf(Number(freq.value.replace(",", ".")));
     const usual = /^(CW|RTTY|Q?PSK\d+)$/.test(mode.value) ? "599" : ["FT8", "FT4", "FT2", "JS8"].includes(mode.value) ? "" : mode.value === "SSTV" ? "595" : "59";
     for (const key of Object.keys(rst)) if (draft[key] === undefined) rst[key].value = usual;

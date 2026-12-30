@@ -169,6 +169,8 @@ The **DX-Cluster** page shows the spots as a list or on a map. On the map countr
 
 The **xOTA** page fetches BOTA, POTA, TOTA and WWFF from the internet by itself. SOTA spots come from the DX cluster, so it has to be switched on for them.
 
+**FreeDV:** the page **FREEDV** receives digital voice (RADE V2). It sets the usual frequency and DATA; the sound has to come from the same source as for FT8. If the page says how to tune, turn slowly until the field gets green; the signal has to be right to within 30 Hz. The callsign appears after some seconds. **SSB** lets you hear the signal itself. The first installation builds the decoder, which takes some minutes. EasyRIG does not transmit FreeDV yet.
+
 ### 8. FT8, FT4, FT2
 
 1. The clock of the computer has to be right to within a second. Raspberry Pi OS and the others take the time from the internet; `timedatectl` shows whether that works.
@@ -470,6 +472,8 @@ Die Seite **DX-Cluster** zeigt die Spots als Liste oder auf einer Karte. Auf der
 Mit **Spotten** auf dieser Seite und neben **Speichern** beim Log meldest du selbst eine Station. Gesendet wird erst, wenn du im Fenster auf **Spot senden** klickst. An einer Klubstation geht der Spot unter deren Rufzeichen hinaus; ist EasyRIG am Cluster mit einem anderen angemeldet, lehnt es ab und sagt das. In der Simulation wird nie etwas gesendet.
 
 Die Seite **xOTA** holt BOTA, POTA, TOTA und WWFF selbst aus dem Internet. SOTA-Spots kommen aus dem DX-Cluster, dafür muss er eingeschaltet sein.
+
+**FreeDV:** Die Seite **FREEDV** empfängt digitale Sprache (RADE V2). Sie stellt die übliche Frequenz und DATA ein; der Ton kommt von derselben Quelle wie bei FT8. Steht dort „höher“ oder „tiefer drehen“, langsam nachstimmen, bis das Feld grün wird; das Signal muss auf 30 Hz genau stimmen. Das Rufzeichen erscheint nach einigen Sekunden. Mit **SSB** hörst du das Signal selbst. Bei der ersten Installation wird der Decoder gebaut, das dauert ein paar Minuten. Senden kann EasyRIG FreeDV noch nicht.
 
 ### 8. FT8, FT4, FT2
 

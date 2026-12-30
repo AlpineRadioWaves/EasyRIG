@@ -5,6 +5,8 @@ export const PROGRAMS = [
   ["Pat", "Winlink", "Martin Hebnes Pedersen LA5NTA", "MIT", "https://getpat.io"],
   ["xara", "VARA HF, VARA FM", "x0rro", "MIT", "https://github.com/CowboyPilot/xara"],
   ["VOACAP, voacapl", "Winlink RMS", "NTIA/ITS, Greg Hand, Jim Watson M0DNS / HZ1JW", "Public domain, CC0", "https://github.com/jawatson/voacapl"],
+  ["rade_c, freedv-backend", "FreeDV, RADE V2", "David Rowe VK5DGR, Mooneer Salem K6AQ, Peter B Marks VK3TPM, FreeDV", "BSD", "https://freedv.org/"],
+  ["Opus", "FreeDV", "Xiph.Org Foundation, Skype, Amazon", "BSD", "https://opus-codec.org/"],
   ["Dire Wolf", "Packet Radio", "John Langner WB2OSZ", "GPL 2", "https://github.com/wb2osz/direwolf"],
   ["Fldigi", "PSK (QPSK)", "Dave Freese W1HKJ", "GPL 3", "http://www.w1hkj.com/"],
   ["UltraBeam-SteppIR-App", "Ultrabeam, SteppIR", "OE4JHW", "GPL 3", "https://github.com/AlpineRadioWaves/UltraBeam-SteppIR-App"],

@@ -1256,3 +1256,18 @@ dialog.panel.wxbox { width: min(1180px, calc(100vw - 24px)); padding: 0; border:
 .wscale.aqi { background: linear-gradient(90deg, #4fd6c4, #5fc96f 25%, #f0dd4a 45%, #f2594b 65%, #95123c 85%, #6d2a86); } .wscale.uv { background: linear-gradient(90deg, #56c45c, #f3d43d 35%, #f29a3a 55%, #ea4638 75%, #a34fc9); }
 @media (max-width: 1000px) { .wxin { grid-template-columns: minmax(0, 1fr); padding: 16px; } }
 section.grow table :is(th, td) { padding-left: 6px; padding-right: 6px; }
+.fdpair { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; }
+.fdside { display: grid; gap: 10px; align-content: space-between; }
+.fdsync { padding: 9px 12px; border: 1px solid var(--field-line); border-radius: 8px; font-weight: 700; }
+.fdsync.good { background: #1f4a30; border-color: var(--good); color: #d5f5df; }
+.fdsync.warn { background: #4d3a14; border-color: var(--accent); color: #ffe6bd; }
+.fdcall { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 28px; font-weight: 700; line-height: 1.15; cursor: pointer; }
+.fdcall:disabled { color: var(--quiet); cursor: default; }
+.fdsnr { position: relative; height: 9px; margin-top: 5px; border-radius: 5px; background: linear-gradient(90deg, #c8483c, #d8b23f 35%, #4fb56c 60%); }
+.fdsnr b { position: absolute; top: -4px; width: 4px; height: 17px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .6); }
+.fdsnr b[hidden] { display: none; }
+.fdlist { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+.fdlist .call { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; }
+.fdmark b { white-space: nowrap; }
+.fdfall { cursor: default; }
+@media (max-width: 1000px) { .fdpair { grid-template-columns: minmax(0, 1fr); } }

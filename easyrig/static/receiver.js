@@ -47,6 +47,9 @@ export class Receiver {
     this.watched = false; // somebody wants to see the sound without hearing it
     this.tap = null; // gets every piece of the left side
     this.canvas = null;
+    this.voice = false; // FreeDV: on the right comes the speech read from the signal on the left
+    this.speech = true; // which of both is heard then
+    this.wanted = ""; // "freedv" while its page is open
     this.fft = makeFFT(SIZE);
     this.last = [new Float32Array(SIZE), new Float32Array(SIZE)];
     this.channels = 1; // 2: VFO A left, VFO B right
@@ -76,22 +79,32 @@ export class Receiver {
     const ws = this.ws = new WebSocket(`wss://${location.host}/ws/audio`);
     ws.binaryType = "arraybuffer";
     this.channels = 1;
+    this.voice = false;
+    ws.onopen = () => { if (this.wanted) ws.send(this.wanted); };
     ws.onmessage = (e) => {
       if (typeof e.data === "string") {
-        const { error = this.error, channels = this.channels } = JSON.parse(e.data);
+        const { error = this.error, channels = this.channels, freedv = this.voice } = JSON.parse(e.data);
         if (channels !== this.channels) this.canvas?.getContext("2d").clearRect(0, 0, this.canvas.width, this.canvas.height);
-        Object.assign(this, { error, channels });
+        Object.assign(this, { error, channels, voice: freedv });
         this.onChange();
         return;
       }
       if (!this.live) { this.live = true; this.onChange(); }
       const raw = new DataView(e.data), n = this.channels, size = e.data.byteLength / 2 / n;
       const sides = Array.from({ length: n }, (_, side) => Float32Array.from({ length: size }, (_, i) => raw.getInt16((i * n + side) * 2, true) / 32768));
-      this.draw(sides);
+      const both = this.voice && n > 1;
+      this.draw(both ? [sides[0]] : sides);
       this.tap?.(sides[0]);
-      this.node?.port.postMessage([sides[0], sides[n - 1]]);
+      this.node?.port.postMessage(both ? Array(2).fill(sides[this.speech ? 1 : 0]) : [sides[0], sides[n - 1]]);
     };
     ws.onclose = () => { if (this.ws === ws) { this.ws = null; this.live = false; this.onChange(); setTimeout(() => this.connect(), 2000); } };
+  }
+
+  /** "freedv": also the speech of the digital voice, "": only the sound of the radio. */
+  want(what) {
+    if (what === this.wanted) return;
+    this.wanted = what;
+    if (this.ws?.readyState === 1) this.ws.send(what || "plain");
   }
 
   stop() {

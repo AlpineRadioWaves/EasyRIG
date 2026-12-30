@@ -1,5 +1,83 @@
 [
   {
+    "version": "0.61.0",
+    "date": "2026-12-30",
+    "notes": {
+      "de": [
+        "Neuer Tab FREEDV: digitale Sprache mit RADE V2 empfangen, mit Rufzeichen, SNR und Abstimmhilfe. Senden folgt später",
+        "Anmelden mit ENTER, egal wo der Cursor steht"
+      ],
+      "en": [
+        "New page FREEDV: receive digital voice with RADE V2, with callsign, SNR and tuning help. Transmitting follows later",
+        "Sign in with ENTER, wherever the cursor is"
+      ],
+      "fr": [
+        "Nouvel onglet FREEDV : réception de voix numérique RADE V2, avec indicatif, SNR et aide à l’accord. L’émission suivra",
+        "Connexion avec ENTRÉE, où que soit le curseur"
+      ],
+      "es": [
+        "Nueva pestaña FREEDV: recepción de voz digital RADE V2, con indicativo, SNR y ayuda de sintonía. La emisión vendrá después",
+        "Iniciar sesión con INTRO, esté donde esté el cursor"
+      ],
+      "pt": [
+        "Novo separador FREEDV: receção de voz digital RADE V2, com indicativo, SNR e ajuda de sintonia. A emissão virá depois",
+        "Iniciar sessão com ENTER, onde quer que esteja o cursor"
+      ],
+      "it": [
+        "Nuova scheda FREEDV: ricezione di voce digitale RADE V2, con nominativo, SNR e aiuto alla sintonia. La trasmissione seguirà",
+        "Accesso con INVIO, ovunque sia il cursore"
+      ],
+      "nl": [
+        "Nieuw tabblad FREEDV: digitale spraak met RADE V2 ontvangen, met roepnaam, SNR en afstemhulp. Zenden volgt later",
+        "Aanmelden met ENTER, waar de cursor ook staat"
+      ],
+      "da": [
+        "Ny fane FREEDV: modtag digital tale med RADE V2, med kaldesignal, SNR og afstemningshjælp. Sending følger senere",
+        "Log ind med ENTER, uanset hvor markøren er"
+      ],
+      "sv": [
+        "Ny flik FREEDV: ta emot digitalt tal med RADE V2, med anropssignal, SNR och inställningshjälp. Sändning följer senare",
+        "Logga in med ENTER, var markören än står"
+      ],
+      "nb": [
+        "Ny fane FREEDV: motta digital tale med RADE V2, med kallesignal, SNR og avstemmingshjelp. Sending kommer senere",
+        "Logg inn med ENTER, uansett hvor markøren står"
+      ],
+      "cs": [
+        "Nová karta FREEDV: příjem digitální řeči RADE V2 se značkou, SNR a pomocí při ladění. Vysílání přijde později",
+        "Přihlášení klávesou ENTER, ať je kurzor kdekoli"
+      ],
+      "pl": [
+        "Nowa karta FREEDV: odbiór mowy cyfrowej RADE V2, ze znakiem, SNR i pomocą w strojeniu. Nadawanie później",
+        "Logowanie klawiszem ENTER, gdziekolwiek jest kursor"
+      ],
+      "hr": [
+        "Nova kartica FREEDV: prijam digitalnog govora RADE V2, s oznakom, SNR-om i pomoći pri ugađanju. Odašiljanje slijedi kasnije",
+        "Prijava tipkom ENTER, gdje god bio pokazivač"
+      ],
+      "hu": [
+        "Új FREEDV fül: digitális beszéd vétele RADE V2-vel, hívójellel, SNR-rel és hangolási segítséggel. Az adás később jön",
+        "Belépés ENTER-rel, bárhol is áll a kurzor"
+      ],
+      "ru": [
+        "Новая вкладка FREEDV: приём цифровой речи RADE V2 с позывным, SNR и помощью в настройке. Передача появится позже",
+        "Вход клавишей ENTER, где бы ни был курсор"
+      ],
+      "zh": [
+        "新增 FREEDV 页：接收 RADE V2 数字语音，显示呼号、信噪比和调谐提示。发射功能稍后推出",
+        "无论光标在哪里，按 ENTER 即可登录"
+      ],
+      "ja": [
+        "新しい FREEDV タブ：RADE V2 のデジタル音声を受信、コールサイン・SNR・同調補助つき。送信は後日対応",
+        "カーソルの位置に関係なく ENTER でログイン"
+      ],
+      "ko": [
+        "새 FREEDV 탭: RADE V2 디지털 음성 수신, 호출부호·SNR·동조 도움 포함. 송신은 추후 지원",
+        "커서 위치와 관계없이 ENTER로 로그인"
+      ]
+    }
+  },
+  {
     "version": "0.60.3",
     "date": "2026-12-30",
     "notes": {

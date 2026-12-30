@@ -274,6 +274,29 @@ install_superfox() {
   mv $BASE/superfox.new $BASE/superfox
 }
 
+# Digital voice, see freedv/README.md.
+install_freedv() {
+  local source=$HERE/freedv mark
+  [ -f "$source/build.sh" ] || return 0
+  mark=$(cat "$source"/* | sha256sum | cut -d' ' -f1)
+  [ "$(cat $BASE/freedv/.version 2>/dev/null || true)" = "$mark" ] && return
+  step packages "FreeDV bauen, das dauert ein paar Minuten" "Building FreeDV, this takes some minutes"
+  rm -rf $BASE/freedv.new
+  if ! { apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends gcc g++ libc6-dev make cmake curl </dev/null &&
+    bash "$source/build.sh" $BASE/freedv.new; } >"$TMP/output" 2>&1; then
+    tail -n 3 "$TMP/output"
+    rm -rf $BASE/freedv.new
+    say "FreeDV ließ sich nicht bauen, der Tab FREEDV empfängt daher nichts. Alles andere funktioniert trotzdem." \
+      "FreeDV could not be built, so the page FREEDV receives nothing. Everything else works anyway."
+    return 0
+  fi
+  chown -R root:root $BASE/freedv.new
+  chmod -R u=rwX,go=rX $BASE/freedv.new
+  echo "$mark" >$BASE/freedv.new/.version
+  rm -rf $BASE/freedv
+  mv $BASE/freedv.new $BASE/freedv
+}
+
 install_app() {
   step install "EasyRIG installieren" "Installing EasyRIG"
   local here=$HERE
@@ -701,6 +724,7 @@ main() {
   at 60 64
   install_voacap
   install_superfox
+  install_freedv
   at 64 88
   install_hamlib
   at 88 92

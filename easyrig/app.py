@@ -28,7 +28,7 @@ from .origin import Origins
 from .localweather import LocalWeather
 from .logbook import Logbook, LogError
 from .mailbox import MailError
-from . import awards, backup, camera, club, cluster, cw, drafts, eq, export, filters, finder, forms, net, places, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, rotor, sculan, sdr, sets, tx, ultrabeam, vara, winlink
+from . import awards, backup, camera, club, cluster, cw, drafts, eq, export, filters, finder, forms, freedv, net, places, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, rotor, sculan, sdr, sets, tx, ultrabeam, vara, winlink
 from .rig import Rig, check_settings
 from .tasks import end
 from .system import System, characters, size
@@ -306,6 +306,7 @@ class Server:
         shared = (self.config, self.sim, self.rig, self.audio, self.tx, self.rig.changed, lambda: bool(self.people), lambda: self.ft.state["gain"], self.ft.measure)
         self.rtty, self.psk, self.sstv = rtty.Rtty(*shared), psk.Psk(*shared), sstv.Sstv(*shared)
         self.psk.level = self.sstv.level = self.ft.level
+        self.freedv = freedv.FreeDV(self.sim, self.rig, self.audio, self.tx, self.rig.changed)
         self._receiving = asyncio.Lock()
         self.cluster = cluster.Cluster(self.config, self.sim, self.rig.changed)
         self.cluster.start()
@@ -325,6 +326,7 @@ class Server:
             await self.rtty.stop()
             await self.psk.stop()
             await self.sstv.stop()
+            await self.freedv.stop()
             await self.ft.stop()
             await self.tx.stop()  # before everything else
             await self.cw.close()
@@ -424,7 +426,7 @@ class Server:
             if rows:  # only where they are looked at, they need some bandwidth
                 await self._tell({"sstv_rows": rows, "sstv": {"rx": self.sstv.state["rx"]}}, "sstv")
             r, p = self.rtty.state, self.psk.state
-            self.tx.look(self.ft.span() if self.ft.state.get("on") else (r["low"] - 50, r["shift"] + 100) if r["on"] else (p["hz"] - 100, 200) if p["on"] else (1100, 1300) if self.sstv.state["on"] else None)
+            self.tx.look(self.ft.span() if self.ft.state.get("on") else (r["low"] - 50, r["shift"] + 100) if r["on"] else (p["hz"] - 100, 200) if p["on"] else (1100, 1300) if self.sstv.state["on"] else (1050, 900) if self.freedv.state["on"] else None)
             for ws, last in list(self.sockets.items()):
                 await self._push(ws, last)
             await asyncio.sleep(0.1)
@@ -432,7 +434,7 @@ class Server:
     async def _push(self, ws, last):
         diff, user = {}, self.people.get(ws, ("", ""))[1]
         mine = self.winlink if user == auth.ADMIN else getattr(self.members.get(user), "winlink", None)
-        for name, device in (*([("winlink", mine)] if mine else []), *([("webcam", self.cameras)] if self._may_look(user) else []), ("rig", self.rig), ("rotor", self.rotor), ("antenna", self.antenna), ("sdr", self.sdr), ("tx", self.tx), ("cluster", self.cluster), ("ft", self.ft), ("rtty", self.rtty), ("psk", self.psk), ("sstv", self.sstv), ("cw", self.cw)):
+        for name, device in (*([("winlink", mine)] if mine else []), *([("webcam", self.cameras)] if self._may_look(user) else []), ("rig", self.rig), ("rotor", self.rotor), ("antenna", self.antenna), ("sdr", self.sdr), ("tx", self.tx), ("cluster", self.cluster), ("ft", self.ft), ("rtty", self.rtty), ("psk", self.psk), ("sstv", self.sstv), ("freedv", self.freedv), ("cw", self.cw)):
             seen = last.setdefault(name, {})
             changed = {k: v for k, v in device.state.items() if k not in seen or seen[k] != v}
             if changed:
@@ -966,11 +968,11 @@ class Server:
     async def _receive(self, page):
         """The pages for FT8, PSK and RTTY always receive. What belongs to no open page ends when the radio goes to another one."""
         async with self._receiving:
-            decoders = {"ft": self.ft, "psk": self.psk, "rtty": self.rtty, "sstv": self.sstv}
+            decoders = {"ft": self.ft, "psk": self.psk, "rtty": self.rtty, "sstv": self.sstv, "freedv": self.freedv}
             shown = {ws.get("page") for ws in self.sockets}
             for name, decoder in decoders.items():
                 on = decoder.state["on"]
-                if on and name not in shown and decoder is self.sstv and self.sstv.waiting() and not shown & {"ft", "psk", "rtty"}:
+                if on and name not in shown and decoder is self.sstv and self.sstv.waiting() and not shown & {"ft", "psk", "rtty", "freedv"}:
                     continue
                 if name == page and not on and decoder.state.get("possible", True):
                     await decoder.receive(True)
@@ -985,7 +987,7 @@ class Server:
             s, shown = self.sstv, {ws.get("page") for ws in self.sockets}
             if "sstv" in shown or self.tx.state["on"]:
                 continue
-            wanted = s.waiting() and not shown & {"ft", "psk", "rtty"}
+            wanted = s.waiting() and not shown & {"ft", "psk", "rtty", "freedv"}
             if wanted != s.state["on"] and (wanted or not self.sockets):
                 async with self._receiving:
                     await s.receive(wanted)
@@ -993,7 +995,7 @@ class Server:
     async def _place(self, data):
         """Somebody opened a page or chose a band there: to the frequency and the mode that belong to it."""
         page, band = str(data.get("cmd")), str(data.get("band") or "")
-        if page not in ("phone", "cw", "ft", "psk", "rtty", "sstv") or band and band not in (self.rig.caps or {}).get("bands", []):
+        if page not in ("phone", "cw", "ft", "psk", "rtty", "sstv", "freedv") or band and band not in (self.rig.caps or {}).get("bands", []):
             return "invalid"
         if self.rig.state["status"] != "online":
             return ""
@@ -1015,7 +1017,7 @@ class Server:
             return await self.rtty.command(None, "", {"cmd": "mode"})  # keeps the signal at its place
         mode = self.ft.state["mode"] if page == "ft" else self.psk.state["mode"]
         word = await places.suit(self.rig, page, self.config["station"].get("iaru") or 1, mode, band, stay)
-        if not word and page in ("ft", "psk", "sstv") and self.rig.state["mode"] not in sstv.FM:
+        if not word and page in ("ft", "psk", "sstv", "freedv") and self.rig.state["mode"] not in sstv.FM:
             await self.rig.wide()
         return word
 
@@ -2417,36 +2419,48 @@ class Server:
         return ws
 
     async def ws_audio(self, request):
+        """The sound of the radio. After "freedv" from the page: on the left that sound, on the right the speech read from it."""
         ws = web.WebSocketResponse(heartbeat=15, max_msg_size=1024, compress=False)
         await ws.prepare(request)
         self._arrive(ws, request)
-        queue = self.audio.listen()
 
-        async def pump():
-            shown, before = None, 1
-            while True:
-                try:
-                    channels, data = await asyncio.wait_for(queue.get(), 2)
-                    if shown:
-                        shown = None
-                        await ws.send_json({"error": ""})
-                    if channels != before:
-                        before = channels
-                        await ws.send_json({"channels": channels})
-                    await ws.send_bytes(data)
-                except asyncio.TimeoutError:
-                    if self.audio.error and self.audio.error != shown:
-                        shown = self.audio.error
-                        await ws.send_json({"error": shown})
+        async def pump(source, again=True):
+            queue, shown, before = source.listen(), None, 0 if source is self.freedv else 1
+            if again:
+                await ws.send_json({"freedv": source is self.freedv, "channels": 1})
+            try:
+                while True:
+                    try:
+                        channels, data = await asyncio.wait_for(queue.get(), 2)
+                        if shown:
+                            shown = None
+                            await ws.send_json({"error": ""})
+                        if channels != before:
+                            before = channels
+                            await ws.send_json({"channels": channels})
+                        await ws.send_bytes(data)
+                    except asyncio.TimeoutError:
+                        if self.audio.error and self.audio.error != shown:
+                            shown = self.audio.error
+                            await ws.send_json({"error": shown})
+            finally:
+                if source is self.freedv:
+                    source.leave(queue)
+                else:
+                    await source.leave(queue)
 
-        task = asyncio.ensure_future(pump())
+        source = self.audio
+        task = asyncio.ensure_future(pump(source, False))
         try:
-            async for _ in ws:
-                pass
+            async for msg in ws:
+                wanted = self.freedv if msg.type == WSMsgType.TEXT and msg.data == "freedv" and self.freedv.state["on"] else self.audio
+                if wanted is not source:
+                    source = wanted
+                    await end(task)
+                    task = asyncio.ensure_future(pump(source))
         finally:
             self.people.pop(ws, None)
             await end(task)
-            await self.audio.leave(queue)
         return ws
 
     def _may_look(self, user):
