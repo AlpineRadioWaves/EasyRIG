@@ -551,8 +551,9 @@ class Server:
         return web.json_response(self._club())
 
     def _club(self):
-        """For the settings page: names only, never the hashes."""
-        return {**self.config["club"], "users": [{"name": u["name"], "email": u.get("email", ""), "log": u.get("log", "own"), "access": u.get("access", "both"), "admin": bool(u.get("admin"))} for u in self.config["club"]["users"]]}
+        """For the settings page: names only, never the hashes. person: the name that each of them can change himself, too."""
+        person = lambda name: self.members[name].config["station"].get("name", "") if name in self.members else ""
+        return {**self.config["club"], "users": [{"name": u["name"], "person": person(u["name"]), "email": u.get("email", ""), "log": u.get("log", "own"), "access": u.get("access", "both"), "admin": bool(u.get("admin"))} for u in self.config["club"]["users"]]}
 
     async def end_turn(self, request):
         user = self.turns.holder
@@ -596,6 +597,10 @@ class Server:
                 self.turns.forget(name)  # no time limit any more
             await self._send_away(name)
         await self._sync_members()
+        if "person" in data and name in self.members:
+            mine = self.members[name].config
+            mine["station"] = {**mine.data["station"], "name": station_details({"name": data["person"]})["name"]}
+            mine.save()
         return web.json_response(self._club())
 
     async def del_user(self, request):

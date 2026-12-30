@@ -5954,6 +5954,19 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         await self.call(admin, "POST", "/api/rescued", {})
         self.assertNotIn("rescued", (await self.call(admin, "GET", "/api/me"))[1])
 
+    async def test_name_of_a_user(self):
+        """The administrator enters it, the user sees it as his own and can change it."""
+        admin = await self.club_station()
+        new = {"name": "OE1ABC", "person": "  Max Muster ", "password": "first password"}
+        answer = (await self.call(admin, "POST", "/api/users", new))[1]
+        self.assertEqual([(u["name"], u["person"]) for u in answer["users"]], [("OE1ABC", "Max Muster")])
+        user = (await self.person("OE1ABC", "first password"))[0]
+        self.assertEqual((await self.call(user, "GET", "/api/settings"))[1]["operator"]["name"], "Max Muster")
+        self.assertEqual((await self.call(user, "PUT", "/api/operator", {"call": "OE1ABC", "name": "Maxi"}))[0], 200)
+        self.assertEqual((await self.call(admin, "POST", "/api/users", {"name": "OE1ABC", "email": "a@example.org"}))[1]["users"][0]["person"], "Maxi")  # not sent, not changed
+        self.assertEqual((await self.call(admin, "POST", "/api/users", {"name": "OE1ABC", "person": "Eva"}))[1]["users"][0]["person"], "Eva")
+        self.assertEqual((await self.call(user, "GET", "/api/settings"))[1]["operator"]["call"], "OE1ABC")
+
     async def test_net_into_the_log(self):
         admin = await self.club_station()
         await self.call(admin, "POST", "/api/users", {"name": "OE1ABC", "password": "first password"})

@@ -3049,7 +3049,7 @@ function clubCards(s) {
     h("p", null, t("clubCallN")), h("p", null, t("maxN")));
 
   // One form for new users and for changes.
-  const list = h("div.users"), name = text("", { required: true, maxlength: 20 }), email = text("", { type: "email" });
+  const list = h("div.users"), name = text("", { required: true, maxlength: 20 }), person = text("", { maxlength: 60, autocapitalize: "words" }), email = text("", { type: "email" });
   const books = h("select.i", null, options([["own", t("lOwn")], ["both", t("lBoth")], ["club", t("lClub")]], "own"));
   const boss = h("input", { type: "checkbox" }), places = { local: "acLocal", remote: "acRemote", both: "acBoth" };
   const place = h("select.i", null, options(Object.entries(places).map(([id, key]) => [id, t(key)]), "both"));
@@ -3057,6 +3057,8 @@ function clubCards(s) {
   const edit = (user) => {
     name.value = user?.name || "";
     name.readOnly = !!user;
+    person.value = user?.person || "";
+    head.textContent = user ? `${t("edit")}: ${user.name}` : t("usNew");
     email.value = user?.email || "";
     books.value = user?.log || "own";
     boss.checked = !!user?.admin;
@@ -3065,22 +3067,24 @@ function clubCards(s) {
   };
   const show = (club) => {
     s.club = club;
-    people.hidden = now.hidden = !club.on;
+    people.hidden = known.hidden = now.hidden = !club.on;
+    many.textContent = club.users.length ? `${t("usList")} (${club.users.length})` : t("usList");
     list.replaceChildren(...club.users.map((user) => h("div.row.apart", null,
-      h("div", null, h("strong", null, user.name), user.admin && h("span.tag.boss", null, "Admin"), h("div.quiet", null, [t({ own: "lOwn", both: "lBoth", club: "lClub" }[user.log]), `${t("acT")}: ${t(places[user.access])}`, user.email].filter(Boolean).join(", "))), h("div.row", null,
-        h("button.b.small", { type: "button", "aria-label": `${t("edit")}: ${user.name}`, onclick: () => { edit(user); email.focus(); } }, t("edit")),
+      h("div", null, h("strong", null, user.name), user.person && h("span", null, user.person), user.admin && h("span.tag.boss", null, "Admin"), h("div.quiet", null, [t({ own: "lOwn", both: "lBoth", club: "lClub" }[user.log]), `${t("acT")}: ${t(places[user.access])}`, user.email].filter(Boolean).join(", "))), h("div.row", null,
+        h("button.b.small", { type: "button", "aria-label": `${t("edit")}: ${user.name}`, onclick: () => { edit(user); people.scrollIntoView({ block: "nearest" }); person.focus(); } }, t("edit")),
         h("button.b.small", { type: "button", "aria-label": `${t("del")}: ${user.name}`, onclick: async () => {
           if (confirm(`${user.name}\n${t("usrDelQ")}`)) { show(await api("DELETE", "users?name=" + encodeURIComponent(user.name))); edit(); }
         } }, t("del"))))));
     if (!club.users.length) list.replaceChildren(h("p", null, t("noneYet")));
     update();
   };
-  const people = card(h("h2", null, t("users")), t("usrAdd"), async () => {
+  const head = h("h2"), many = h("h2"), known = h("section.panel.known", null, many, list);
+  const people = card(head, t("usrAdd"), async () => {
     if (one.value !== two.value) throw new Error("same");
-    show(await api("POST", "users", { name: name.value, email: email.value, log: books.value, access: place.value, admin: boss.checked, password: one.value }));
+    show(await api("POST", "users", { name: name.value, person: person.value, email: email.value, log: books.value, access: place.value, admin: boss.checked, password: one.value }));
     edit();
-  }, list, h("div.fields", null, field(t("tpUser"), name), field(t("tpMail"), email), field(t("logbook"), books), field(t("acT"), place)), h("p", null, t("usrN")), h("p", null, t("acN")), h("label.row", null, boss, t("usrBoss")),
-  h("div.fields", null, field(t("pwNew"), visible(one)), field(t("pwAgain"), visible(two))), h("p", null, t("usrKeep")), h("p", null, t("mailW")));
+  }, h("div.fields", null, field(t("tpUser"), name), field(t("name"), person), field(t("tpMail"), email), field(t("logbook"), books), field(t("acT"), place)), h("p", null, t("usrN")), h("p", null, t("acN")), h("label.row", null, boss, t("usrBoss")),
+  h("div.fields.slim", null, field(t("pwNew"), visible(one)), field(t("pwAgain"), visible(two))), h("p", null, t("usrKeep")), h("p", null, t("mailW")));
   people.querySelector("[type=submit]").after(h("button.b", { type: "button", onclick: () => edit() }, t("clear")));
   edit();
 
@@ -3100,7 +3104,7 @@ function clubCards(s) {
     if (club.on !== before.on || club.call !== before.call) { me = await api("GET", "me"); draw(); }
   }, h("label.row", null, on, t("clubOn")), rest);
   show(c);
-  return h("div.stack", null, main, now, people);
+  return h("div.stack", null, main, now, people, known);
 }
 
 /** What GMX and Gmail want before they accept a login; most who try them fail with this. */
