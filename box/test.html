@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EasyRIG Key test</title>
+<!-- Test page for the EasyRIG Key box. Open it with Chrome or Edge; it talks to the box only and needs no internet. -->
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;background:#0d1117;color:#e6edf3;font:16px/1.45 system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:24px 16px}h1{font-size:22px;margin:0 0 4px}p{margin:4px 0 14px;color:#9da7b3}
+section{background:#161b22;border:1px solid #2a313c;border-radius:12px;padding:16px;margin:0 0 14px}
+button{font:inherit;font-weight:600;background:#1f6feb;color:#fff;border:0;border-radius:8px;padding:10px 18px;cursor:pointer}
+.lamps{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.lamp{border-radius:10px;padding:16px 8px;text-align:center;background:#0d1117;border:2px solid #30363d;font-weight:600}
+.lamp.on{background:#1a7f37;border-color:#3fb950}#ptt.on{background:#b62324;border-color:#f85149}
+.row{display:flex;gap:24px;align-items:center;flex-wrap:wrap}#dial{width:110px;height:110px;border-radius:50%;background:#30363d;border:3px solid #6e7681;position:relative;flex:none}
+#dial::after{content:"";position:absolute;left:50%;top:10px;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:#e6edf3}
+.big{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}.small{color:#9da7b3;font-size:14px}
+#morse{font:22px ui-monospace,monospace;min-height:34px;overflow-wrap:anywhere}
+.set{display:grid;grid-template-columns:auto 1fr auto;gap:10px 14px;align-items:center}input[type=range]{width:100%}select{font:inherit;padding:6px;background:#0d1117;color:inherit;border:1px solid #30363d;border-radius:6px}
+</style></head><body><main>
+<h1>EasyRIG Key</h1><p id="state"></p>
+<section><button id="go"></button></section>
+<section class="lamps"><div class="lamp" id="key"></div><div class="lamp" id="ptt"></div><div class="lamp" id="button"></div></section>
+<section><div id="morse"></div><div class="small" id="length"></div></section>
+<section class="row"><div id="dial"></div><div><div class="big" id="freq"></div><div class="small" id="steps"></div></div></section>
+<section class="set" id="set"></section>
+</main><script>
+const DE = navigator.language.startsWith("de"), T = (de, en) => DE ? de : en, $ = (id) => document.getElementById(id);
+document.documentElement.lang = DE ? "de" : "en";
+$("go").textContent = T("Verbinden", "Connect"); $("key").textContent = T("Taste", "Key"); $("ptt").textContent = "PTT"; $("button").textContent = T("Umschalttaste", "Button");
+let out = null, access = null, audio, tone, stamp = 0, down = null, up = null, dot = 60, clicks = 0, freq = 14025000, turn = 200;
+const say = (text) => $("state").textContent = text;
+say(T("Box anstecken und auf „Verbinden“ klicken.", "Plug in the box and click “Connect”."));
+const cc = (n, v) => out && out.send([0xb0, n, v]);
+const SETS = [["speed", T("Tempo", "Speed"), 5, 60, 20, (v) => { dot = 1200 / v; cc(20, v); }, " WpM"], ["volume", T("Summer", "Buzzer"), 0, 127, 64, (v) => cc(23, v), ""], ["pitch", T("Tonhöhe", "Pitch"), 30, 120, 60, (v) => { cc(24, v); if (tone) tone.o.frequency.value = v * 10; }, "0 Hz"]];
+const send = [];
+for (const [id, name, min, max, start, act, unit] of SETS) {
+  const l = document.createElement("label"), i = document.createElement("input"), o = document.createElement("span");
+  l.textContent = name; l.htmlFor = i.id = id; Object.assign(i, { type: "range", min, max, value: start }); const show = () => o.textContent = i.value + unit;
+  i.oninput = () => { show(); act(+i.value); }; send.push(() => act(+i.value)); show(); $("set").append(l, i, o);
+}
+const choose = (id, name, list, act) => {
+  const l = document.createElement("label"), s = document.createElement("select"); l.textContent = name; l.htmlFor = s.id = id;
+  for (const [v, t] of list) s.append(new Option(t, v)); s.onchange = () => act(+s.value); send.push(() => act(+s.value)); $("set").append(l, s, document.createElement("span"));
+};
+choose("kind", T("Art", "Kind"), [[1, "Iambic B"], [0, "Iambic A"], [2, "Straight Key"]], (v) => cc(21, v));
+choose("swap", "Paddle", [[0, T("links Punkt, rechts Strich", "left dit, right dah")], [127, T("vertauscht", "swapped")]], (v) => cc(22, v));
+choose("knob", T("Drehgeber", "Encoder"), [[12, T("600 Impulse", "600 pulses")], [4, T("EC11 mit Rasten", "EC11 with clicks")]], (v) => { turn = v === 4 ? 20 : 200; cc(25, v); });
+const lamp = (id, on) => $(id).classList.toggle("on", on);
+const knob = () => { $("dial").style.transform = `rotate(${clicks / turn * 360}deg)`; $("freq").textContent = (freq / 1000).toFixed(2) + " kHz"; $("steps").textContent = clicks + T(" Schritte = ", " steps = ") + (clicks / turn).toFixed(2) + T(" Umdrehungen", " turns"); };
+knob();
+const sound = (on) => { if (tone) tone.g.gain.setTargetAtTime(on ? 0.2 : 0, audio.currentTime, 0.002); };
+const off = () => { sound(false); for (const id of ["key", "ptt", "button"]) lamp(id, false); down = null; };
+const since = (a, b) => ((b - a + 16384) % 16384) / 4;  // the box counts quarters of a millisecond and starts again after four seconds
+let was = 0;
+const got = ({ data: [a, b, c] }) => {
+  if ((a & 0xf0) === 0xe0) stamp = b | c << 7;
+  else if ((a & 0xe0) === 0x80) {
+    const on = (a & 0xf0) === 0x90 && c > 0;
+    if (b === 62) lamp("ptt", on); if (b === 64) lamp("button", on);
+    if (b !== 60) return;
+    lamp("key", on); sound(on);
+    const now = performance.now();
+    if (on) { const gap = up === null ? 0 : now - was > 3000 ? 9999 : since(up, stamp); if (gap > dot * 5) $("morse").append(" / "); else if (gap > dot * 2) $("morse").append(" "); down = stamp; }
+    else if (down !== null) { const ms = since(down, stamp); $("morse").append(ms > dot * 2 ? "–" : "·"); $("length").textContent = T("Letztes Zeichen: ", "Last element: ") + ms.toFixed(1) + " ms"; up = stamp; was = now; }
+    if ($("morse").textContent.length > 120) $("morse").textContent = $("morse").textContent.slice(-80);
+  } else if ((a & 0xf0) === 0xb0) {
+    if (b === 16) { const n = c - 64; clicks += n; freq += n * (Math.abs(n) > 3 ? 50 : 10); knob(); }
+    if (b === 117) say(T("Verbunden. Firmware ", "Connected. Firmware ") + c);
+  }
+};
+const find = () => {
+  const mine = (m) => [...m.values()].find((p) => p.state === "connected" && /EasyRIG/.test(p.name)), i = mine(access.inputs); out = mine(access.outputs) || null;
+  if (!i || !out) { out = null; off(); return say(T("Keine Box gefunden. Steckt das Kabel? Es muss ein Datenkabel sein.", "No box found. Is the cable plugged in? It has to be a data cable.")); }
+  i.onmidimessage = got; say(T("Box gefunden …", "Box found …")); for (const s of send) s(); cc(119, 0);
+};
+$("go").onclick = async () => {
+  if (!navigator.requestMIDIAccess) return say(T("Dieser Browser kann das nicht. Bitte Chrome oder Edge nehmen.", "This browser cannot do it. Please use Chrome or Edge."));
+  if (!audio) { audio = new AudioContext(); const o = audio.createOscillator(), g = audio.createGain(); g.gain.value = 0; o.frequency.value = 10 * $("pitch").value; o.connect(g).connect(audio.destination); o.start(); tone = { o, g }; }
+  try { access = access || await navigator.requestMIDIAccess(); } catch { return say(T("Der Browser darf nicht auf die Box zugreifen. Bitte erlauben und noch einmal klicken.", "The browser may not use the box. Please allow it and click again.")); }
+  let last = ""; access.onstatechange = () => { const s = [...access.inputs.values()].map((p) => p.id + p.state).join(); if (s !== last) { last = s; find(); } };
+  find();
+};
+</script></body></html>

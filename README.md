@@ -54,6 +54,10 @@ Remote control of an amateur radio station in the browser: a Raspberry Pi (or an
 
 To try it without a radio on Mac or Linux: `./simulation.sh`, then open <https://localhost:8443>.
 
+## USB box for paddle, PTT and VFO knob
+
+[EasyRIG Key](box/README.md): firmware and wiring for a Raspberry Pi Pico. New, EasyRIG does not use it yet.
+
 ## Tests
 
 ```sh
@@ -77,6 +81,10 @@ Fernsteuerung einer Amateurfunkstation im Browser: Ein Raspberry Pi (oder ein be
 **[Anleitung Schritt für Schritt](INSTALL.md#deutsch)** für Raspberry Pi OS, Debian, Ubuntu und Linux Mint, samt Updates, Zertifikat und Hilfe.
 
 Ohne Funkgerät ausprobieren (Mac oder Linux): `./simulation.sh`, dann <https://localhost:8443> öffnen.
+
+### USB-Box für Paddle, PTT und VFO-Knopf
+
+[EasyRIG Key](box/README.md#deutsch): Firmware und Anschlussplan für einen Raspberry Pi Pico. Neu, EasyRIG nutzt sie noch nicht.
 
 ## Licence
 
