@@ -2872,7 +2872,7 @@ function settingsPage() {
       ["wl", "Winlink", () => s.winlink.call || t("st_unset"), winlinkCard(kit, s)],
       ["acc", t("pw"), () => me.user, passwordCard()],
     ] : [
-      ["me", t("myStation"), () => s.station.call, h("div.stack", null, s.operator && operatorCard(s), stationCard(s), wheelCard(), againCard())],
+      ["me", t("myAccount"), () => s.station.call, h("div.stack", null, s.operator && operatorCard(s), stationCard(s), wheelCard(), againCard())],
       ["rig", "Transceiver", () => rig.name || t("st_unset"), rigCard(s, models)],
       ["rotor", "Rotor", () => (rotor.enabled ? rotor.name || t("st_unset") : t("none")), h("div.stack", null, rotorCard(s), targetsCard())],
       ["ant", t("antenna"), () => (antenna.enabled ? antenna.name : t("none")), antennaCard(s)],

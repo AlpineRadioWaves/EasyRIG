@@ -5,75 +5,93 @@
     "notes": {
       "de": [
         "Net: Zum Abmelden einer Station gibt es statt des roten X jetzt ein Zeichen „Verlassen“ (Tür mit Pfeil)",
-        "E-Mail-Versand: Lehnt GMX oder Gmail die Anmeldung ab, sagt EasyRIG jetzt, was im Konto eingeschaltet werden muss; App-Passwörter mit Leerzeichen und Passwörter mit Umlauten funktionieren"
+        "E-Mail-Versand: Lehnt GMX oder Gmail die Anmeldung ab, sagt EasyRIG jetzt, was im Konto eingeschaltet werden muss; App-Passwörter mit Leerzeichen und Passwörter mit Umlauten funktionieren",
+        "Einstellungen: Der Reiter „Meine Station“ heißt jetzt „Mein Account“"
       ],
       "en": [
         "Net: a station is checked out with a sign for leaving (door with arrow) instead of the red X",
-        "Sending email: if GMX or Gmail refuses the login, EasyRIG now says what has to be switched on in the account; app passwords with spaces and passwords with accented letters work"
+        "Sending email: if GMX or Gmail refuses the login, EasyRIG now says what has to be switched on in the account; app passwords with spaces and passwords with accented letters work",
+        "Settings: the tab “My station” is now called “My account”"
       ],
       "fr": [
         "Net : une station se désinscrit avec un symbole de sortie (porte et flèche) au lieu de la croix rouge",
-        "Envoi d’e-mails : si GMX ou Gmail refuse la connexion, EasyRIG indique ce qu’il faut activer dans le compte ; les mots de passe d’application avec espaces et ceux avec accents fonctionnent"
+        "Envoi d’e-mails : si GMX ou Gmail refuse la connexion, EasyRIG indique ce qu’il faut activer dans le compte ; les mots de passe d’application avec espaces et ceux avec accents fonctionnent",
+        "Réglages : l’onglet « Ma station » s’appelle maintenant « Mon compte »"
       ],
       "es": [
         "Rueda: una estación se da de baja con un símbolo de salida (puerta con flecha) en lugar de la X roja",
-        "Envío de correo: si GMX o Gmail rechaza el acceso, EasyRIG dice qué hay que activar en la cuenta; funcionan las contraseñas de aplicación con espacios y las que llevan acentos"
+        "Envío de correo: si GMX o Gmail rechaza el acceso, EasyRIG dice qué hay que activar en la cuenta; funcionan las contraseñas de aplicación con espacios y las que llevan acentos",
+        "Ajustes: la pestaña «Mi estación» se llama ahora «Mi cuenta»"
       ],
       "pt": [
         "Rede: a saída de uma estação tem agora um símbolo de sair (porta com seta) em vez do X vermelho",
-        "Envio de e-mail: se o GMX ou o Gmail recusar o acesso, o EasyRIG diz o que ativar na conta; funcionam palavras-passe de aplicação com espaços e com acentos"
+        "Envio de e-mail: se o GMX ou o Gmail recusar o acesso, o EasyRIG diz o que ativar na conta; funcionam palavras-passe de aplicação com espaços e com acentos",
+        "Definições: o separador «A minha estação» chama-se agora «A minha conta»"
       ],
       "it": [
         "Net: una stazione si toglie con un simbolo di uscita (porta con freccia) invece della X rossa",
-        "Invio e-mail: se GMX o Gmail rifiuta l’accesso, EasyRIG dice cosa attivare nell’account; funzionano le password per le app con spazi e quelle con lettere accentate"
+        "Invio e-mail: se GMX o Gmail rifiuta l’accesso, EasyRIG dice cosa attivare nell’account; funzionano le password per le app con spazi e quelle con lettere accentate",
+        "Impostazioni: la scheda «La mia stazione» ora si chiama «Il mio account»"
       ],
       "nl": [
         "Net: een station afmelden gaat nu met een teken voor verlaten (deur met pijl) in plaats van de rode X",
-        "E-mail verzenden: weigert GMX of Gmail de aanmelding, dan zegt EasyRIG wat in het account aan moet; app-wachtwoorden met spaties en wachtwoorden met accenten werken"
+        "E-mail verzenden: weigert GMX of Gmail de aanmelding, dan zegt EasyRIG wat in het account aan moet; app-wachtwoorden met spaties en wachtwoorden met accenten werken",
+        "Instellingen: het tabblad ‘Mijn station’ heet nu ‘Mijn account’"
       ],
       "da": [
         "Net: en station meldes ud med et symbol for at forlade (dør med pil) i stedet for det røde X",
-        "E-mail: afviser GMX eller Gmail login, siger EasyRIG nu, hvad der skal slås til i kontoen; app-adgangskoder med mellemrum og adgangskoder med særlige bogstaver virker"
+        "E-mail: afviser GMX eller Gmail login, siger EasyRIG nu, hvad der skal slås til i kontoen; app-adgangskoder med mellemrum og adgangskoder med særlige bogstaver virker",
+        "Indstillinger: fanen »Min station« hedder nu »Min konto«"
       ],
       "sv": [
         "Nät: en station avanmäls med en symbol för att lämna (dörr med pil) i stället för det röda X:et",
-        "E-post: om GMX eller Gmail nekar inloggningen säger EasyRIG nu vad som måste slås på i kontot; applösenord med mellanslag och lösenord med å, ä, ö fungerar"
+        "E-post: om GMX eller Gmail nekar inloggningen säger EasyRIG nu vad som måste slås på i kontot; applösenord med mellanslag och lösenord med å, ä, ö fungerar",
+        "Inställningar: fliken ”Min station” heter nu ”Mitt konto”"
       ],
       "nb": [
         "Nett: en stasjon meldes ut med et symbol for å forlate (dør med pil) i stedet for den røde X-en",
-        "E-post: avviser GMX eller Gmail innloggingen, sier EasyRIG nå hva som må slås på i kontoen; app-passord med mellomrom og passord med spesielle bokstaver virker"
+        "E-post: avviser GMX eller Gmail innloggingen, sier EasyRIG nå hva som må slås på i kontoen; app-passord med mellomrom og passord med spesielle bokstaver virker",
+        "Innstillinger: fanen «Min stasjon» heter nå «Min konto»"
       ],
       "cs": [
         "Kroužek: stanice se odhlašuje značkou odchodu (dveře se šipkou) místo červeného X",
-        "Odesílání e-mailů: když GMX nebo Gmail odmítne přihlášení, EasyRIG řekne, co v účtu zapnout; fungují hesla aplikací s mezerami i hesla s diakritikou"
+        "Odesílání e-mailů: když GMX nebo Gmail odmítne přihlášení, EasyRIG řekne, co v účtu zapnout; fungují hesla aplikací s mezerami i hesla s diakritikou",
+        "Nastavení: karta „Moje stanice“ se teď jmenuje „Můj účet“"
       ],
       "pl": [
         "Kółko: stację wymeldowuje się znakiem wyjścia (drzwi ze strzałką) zamiast czerwonego X",
-        "Wysyłanie poczty: gdy GMX lub Gmail odrzuca logowanie, EasyRIG mówi, co włączyć na koncie; działają hasła do aplikacji ze spacjami i hasła z polskimi znakami"
+        "Wysyłanie poczty: gdy GMX lub Gmail odrzuca logowanie, EasyRIG mówi, co włączyć na koncie; działają hasła do aplikacji ze spacjami i hasła z polskimi znakami",
+        "Ustawienia: karta „Moja stacja” nazywa się teraz „Moje konto”"
       ],
       "hr": [
         "Mreža: postaja se odjavljuje znakom za izlaz (vrata sa strelicom) umjesto crvenog X",
-        "Slanje e-pošte: ako GMX ili Gmail odbije prijavu, EasyRIG kaže što treba uključiti u računu; rade lozinke aplikacija s razmacima i lozinke s dijakritičkim znakovima"
+        "Slanje e-pošte: ako GMX ili Gmail odbije prijavu, EasyRIG kaže što treba uključiti u računu; rade lozinke aplikacija s razmacima i lozinke s dijakritičkim znakovima",
+        "Postavke: kartica „Moja postaja” sada se zove „Moj račun”"
       ],
       "hu": [
         "Kör: az állomás kijelentkeztetése a piros X helyett kilépés jellel történik (ajtó nyíllal)",
-        "E-mail küldése: ha a GMX vagy a Gmail elutasítja a bejelentkezést, az EasyRIG megmondja, mit kell bekapcsolni a fiókban; a szóközös alkalmazásjelszavak és az ékezetes jelszavak is működnek"
+        "E-mail küldése: ha a GMX vagy a Gmail elutasítja a bejelentkezést, az EasyRIG megmondja, mit kell bekapcsolni a fiókban; a szóközös alkalmazásjelszavak és az ékezetes jelszavak is működnek",
+        "Beállítások: a „Saját állomás” lap neve most „Saját fiók”"
       ],
       "ru": [
         "Круглый стол: уход станции отмечается знаком выхода (дверь со стрелкой) вместо красного X",
-        "Отправка почты: если GMX или Gmail отклоняет вход, EasyRIG подсказывает, что включить в аккаунте; работают пароли приложений с пробелами и пароли с нелатинскими буквами"
+        "Отправка почты: если GMX или Gmail отклоняет вход, EasyRIG подсказывает, что включить в аккаунте; работают пароли приложений с пробелами и пароли с нелатинскими буквами",
+        "Настройки: вкладка «Моя станция» теперь называется «Мой аккаунт»"
       ],
       "zh": [
         "网络：电台退出按钮由红色 X 改为“离开”符号（带箭头的门）",
-        "发送邮件：若 GMX 或 Gmail 拒绝登录，EasyRIG 会说明需在账户中开启什么；支持带空格的应用专用密码和含非英文字母的密码"
+        "发送邮件：若 GMX 或 Gmail 拒绝登录，EasyRIG 会说明需在账户中开启什么；支持带空格的应用专用密码和含非英文字母的密码",
+        "设置：标签“我的电台”现改名为“我的账户”"
       ],
       "ja": [
         "ネット：局の退出ボタンを赤い X から退出の記号（矢印付きのドア）に変更",
-        "メール送信：GMX や Gmail がログインを拒否した場合、アカウントで有効にすべき項目を表示。空白入りのアプリパスワードや英字以外を含むパスワードにも対応"
+        "メール送信：GMX や Gmail がログインを拒否した場合、アカウントで有効にすべき項目を表示。空白入りのアプリパスワードや英字以外を含むパスワードにも対応",
+        "設定：タブ「自局」の名前を「マイアカウント」に変更"
       ],
       "ko": [
         "네트: 무선국 체크아웃 버튼이 빨간 X 대신 나가기 기호(화살표가 있는 문)로 변경",
-        "이메일 보내기: GMX나 Gmail이 로그인을 거부하면 계정에서 켜야 할 항목을 알려 줌. 공백이 있는 앱 비밀번호와 특수 문자가 든 비밀번호도 작동"
+        "이메일 보내기: GMX나 Gmail이 로그인을 거부하면 계정에서 켜야 할 항목을 알려 줌. 공백이 있는 앱 비밀번호와 특수 문자가 든 비밀번호도 작동",
+        "설정: 탭 ‘내 무선국’의 이름이 ‘내 계정’으로 변경"
       ]
     }
   },

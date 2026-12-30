@@ -35,7 +35,7 @@ The first installation takes several minutes, because Hamlib is built. At the en
 
 ### 4. Connect your devices
 
-Plug everything in by USB and switch it on **before** the first login. An assistant then guides you through these steps. You can skip each of them, and start the assistant again in the settings under **My station**. Everything is also found in the settings:
+Plug everything in by USB and switch it on **before** the first login. An assistant then guides you through these steps. You can skip each of them, and start the assistant again in the settings under **My account**. Everything is also found in the settings:
 
 1. **My station:** callsign, locator and IARU region. The rating of the bands under Propagation needs the locator, the warning at the band limits the region.
 2. **Transceiver:** choose manufacturer and model and press **Find port**. EasyRIG asks the free USB ports one after the other, which can take up to two minutes. Unplug any interface that keys the PTT through a serial port first. If nothing is found, choose port and baud rate yourself and press **Save and connect**.
@@ -82,7 +82,7 @@ SETTINGS > SYSTEM > sending email. EasyRIG finds port and encryption by itself. 
 
 Transmitting is locked at first. The very first time, connect a **dummy load** and stay within reach of the radio:
 
-1. Under **My station** choose your IARU region.
+1. Under **My account** choose your IARU region.
 2. Set the time-out timer (TOT) at the radio itself. It still works if the computer fails, and it is a must if you switch off the time limit of EasyRIG (*Maximum time* 0).
 3. Under **Transmit and safety** allow transmitting, set *Maximum power* to 10 % and switch on only the bands you have an antenna for.
 4. On the page **PHONE** switch **Mic** on at **Computer audio**, talk and set **Mic gain** so that the level meter beside it stays green, hold **PTT** or the up arrow key and watch power, ALC and SWR.
@@ -337,7 +337,7 @@ Die erste Installation dauert einige Minuten, weil Hamlib gebaut wird. Am Ende z
 
 ### 4. Geräte verbinden
 
-Alles **vor** der ersten Anmeldung per USB anstecken und einschalten. Ein Assistent führt dann durch die folgenden Schritte. Jeder lässt sich überspringen, und in den Einstellungen unter **Meine Station** kannst du den Assistenten neu starten. Alles steht auch in den Einstellungen:
+Alles **vor** der ersten Anmeldung per USB anstecken und einschalten. Ein Assistent führt dann durch die folgenden Schritte. Jeder lässt sich überspringen, und in den Einstellungen unter **Mein Account** kannst du den Assistenten neu starten. Alles steht auch in den Einstellungen:
 
 1. **Meine Station:** Rufzeichen, Locator und IARU-Region. Die Bewertung der Bänder unter Funkwetter braucht den Locator, die Warnung an den Bandgrenzen die Region.
 2. **Transceiver:** Hersteller und Modell wählen und auf **Anschluss suchen** klicken. EasyRIG fragt nacheinander die freien USB-Anschlüsse ab, das kann bis zu zwei Minuten dauern. Ein Interface, das die PTT über einen seriellen Anschluss tastet, vorher abstecken. Wird nichts gefunden, Anschluss und Baudrate selbst wählen und auf **Speichern und verbinden** klicken.
@@ -384,7 +384,7 @@ EINSTELLUNGEN > SYSTEM > E-Mail-Versand. Port und Verschlüsselung findet EasyRI
 
 Senden ist zunächst gesperrt. Beim allerersten Mal eine **Dummyload** anschließen und beim Gerät bleiben:
 
-1. Unter **Meine Station** die IARU-Region wählen.
+1. Unter **Mein Account** die IARU-Region wählen.
 2. Am Funkgerät selbst die Sendezeitbegrenzung (TOT) einstellen. Sie wirkt auch, wenn der Computer ausfällt, und ist Pflicht, wenn du die Begrenzung in EasyRIG abschaltest (*Längste Sendezeit* 0).
 3. Unter **Senden und Schutz** das Senden erlauben, *Höchste Sendeleistung* auf 10 % stellen und nur Bänder einschalten, für die eine Antenne da ist.
 4. Auf der Seite **PHONIE** bei **Computer Audio** den Schalter **Mic** einschalten, sprechen und **Mic-Gain** so einstellen, dass die Aussteuerungsanzeige daneben grün bleibt, dann **PTT** oder die Pfeiltaste nach oben gedrückt halten und Leistung, ALC und SWR beobachten.
