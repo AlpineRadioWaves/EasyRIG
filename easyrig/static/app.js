@@ -74,7 +74,7 @@ function visible(input) {
 }
 /** Small drawings instead of words; the word is still there for the tooltip and for screen readers. */
 function icon(kind, label, onclick) {
-  const paths = { edit: "M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.500 19z M14.500 6l3.500 3.500", del: "M5 5l14 14M19 5L5 19", leave: "M13 4H5v16h8M10 12h11M17 8l4 4-4 4" };
+  const paths = { edit: "M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.500 19z M14.500 6l3.500 3.500", del: "M5 5l14 14M19 5L5 19", leave: "M13 4H5v16h8M10 12h11M17 8l4 4-4 4", info: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 11v5.500M12 7.500v.01" };
   return h("button.icon." + kind, { type: "button", title: label, "aria-label": label, onclick },
     g("svg", { viewBox: "0 0 24 24", width: 18, height: 18, fill: "none", stroke: "currentColor", "stroke-width": kind === "del" ? 3.2 : 2, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, g("path", { d: paths[kind] })));
 }
@@ -3103,13 +3103,24 @@ function clubCards(s) {
   return h("div.stack", null, main, now, people);
 }
 
+/** What GMX and Gmail want before they accept a login; most who try them fail with this. */
+function mailHelp() {
+  const steps = (...keys) => h("ol", null, keys.map((key) => h("li", null, t(key))));
+  const link = (url, name) => h("p", null, h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, name));
+  const box = h("dialog.panel.newsbox.mailhelp", { "aria-label": t("mailI"), onclose: () => box.remove() }, h("h2", null, t("mailI")), h("p", null, t("mailI0")),
+    h("h3", null, "GMX"), steps("mailG1", "mailG2", "mailG3"), h("h3", null, "Gmail"), steps("mailO1", "mailO2", "mailO3"), link("https://myaccount.google.com/apppasswords", "myaccount.google.com/apppasswords"),
+    h("div.row", null, h("button.b.main", { type: "button", onclick: () => box.close() }, t("eqClose"))));
+  document.body.append(box);
+  box.showModal();
+}
+
 /** The mail server, for forgotten passwords. */
 function mailCard(s) {
   const text = (value, attrs) => h("input.i", { value: value || "", maxlength: 200, autocomplete: "off", autocapitalize: "none", spellcheck: "false", ...attrs });
   const m = s.mail, host = text(m.host, { placeholder: "smtp.example.org" }), port = h("input.i", { type: "number", value: m.port, min: 1, max: 65535 });
   const security = h("select.i", { onchange: () => { port.value = security.value === "tls" ? 465 : 587; } }, options([["tls", "SSL/TLS"], ["starttls", "STARTTLS"]], m.security));
   const login = text(m.user), secret = h("input.i", { type: "password", autocomplete: "new-password", placeholder: m.stored ? t("tpKept") : "" }), sender = text(m.sender, { type: "email" });
-  const form = card(h("h2", null, t("mailT")), t("mailTest"), async () => {
+  const form = card(h("div.row.mailhead", null, h("h2", null, t("mailT")), icon("info", t("mailI"), mailHelp)), t("mailTest"), async () => {
     form.querySelector(".note").textContent = t("mailTry");
     s.mail = await api("PUT", "mail", { host: host.value, port: port.value, security: security.value, user: login.value, password: secret.value, sender: sender.value, lang });
     secret.value = "";
