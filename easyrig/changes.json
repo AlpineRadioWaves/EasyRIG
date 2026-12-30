@@ -1,5 +1,65 @@
 [
   {
+    "version": "0.60.3",
+    "date": "2026-12-30",
+    "notes": {
+      "de": [
+        "Behebt: Eine Bandtaste konnte auf ein anderes Band und eine andere Betriebsart springen, zum Beispiel 40 m auf 20 m DATA"
+      ],
+      "en": [
+        "Fixed: a band button could jump to another band and mode, for example 40 m to 20 m DATA"
+      ],
+      "fr": [
+        "Corrigé : une touche de bande pouvait passer sur une autre bande et un autre mode, par exemple 40 m vers 20 m DATA"
+      ],
+      "es": [
+        "Corregido: un botón de banda podía saltar a otra banda y modo, por ejemplo 40 m a 20 m DATA"
+      ],
+      "pt": [
+        "Corrigido: um botão de banda podia saltar para outra banda e modo, por exemplo 40 m para 20 m DATA"
+      ],
+      "it": [
+        "Corretto: un tasto di banda poteva passare a un’altra banda e modo, per esempio 40 m a 20 m DATA"
+      ],
+      "nl": [
+        "Verholpen: een bandknop kon naar een andere band en mode springen, bijvoorbeeld 40 m naar 20 m DATA"
+      ],
+      "da": [
+        "Rettet: en båndknap kunne springe til et andet bånd og mode, for eksempel 40 m til 20 m DATA"
+      ],
+      "sv": [
+        "Rättat: en bandknapp kunde hoppa till ett annat band och mode, till exempel 40 m till 20 m DATA"
+      ],
+      "nb": [
+        "Rettet: en båndknapp kunne hoppe til et annet bånd og modus, for eksempel 40 m til 20 m DATA"
+      ],
+      "cs": [
+        "Opraveno: tlačítko pásma mohlo přeskočit na jiné pásmo a druh provozu, například 40 m na 20 m DATA"
+      ],
+      "pl": [
+        "Naprawiono: przycisk pasma mógł przeskoczyć na inne pasmo i emisję, na przykład 40 m na 20 m DATA"
+      ],
+      "hr": [
+        "Ispravljeno: tipka opsega mogla je skočiti na drugi opseg i način rada, na primjer 40 m na 20 m DATA"
+      ],
+      "hu": [
+        "Javítva: egy sávgomb másik sávra és üzemmódra ugorhatott, például 40 m helyett 20 m DATA"
+      ],
+      "ru": [
+        "Исправлено: кнопка диапазона могла переключить на другой диапазон и вид модуляции, например 40 м на 20 м DATA"
+      ],
+      "zh": [
+        "修复：波段按钮可能跳到其他波段和模式，例如 40 m 跳到 20 m DATA"
+      ],
+      "ja": [
+        "修正：バンドボタンで別のバンドとモードに切り替わることがありました（例：40 m が 20 m DATA に）"
+      ],
+      "ko": [
+        "수정: 밴드 버튼이 다른 밴드와 모드로 바뀔 수 있었음(예: 40 m가 20 m DATA로)"
+      ]
+    }
+  },
+  {
     "version": "0.60.2",
     "date": "2026-12-30",
     "notes": {

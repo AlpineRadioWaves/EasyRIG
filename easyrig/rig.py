@@ -794,7 +794,8 @@ class Rig(Device):
     def _remember(self):
         """Keep the last frequency of each band for the band buttons."""
         band = self.state["band"]
-        if band and not self.state["ptt"]:
+        # A command may have changed the frequency since the band was read: it must not become the memory of the band before.
+        if band and band == band_of(self.state["freq"]) and not self.state["ptt"]:
             now = {"freq": self.state["freq"], "mode": self.state["mode"]}
             if self.config["band_memory"].get(band) != now:
                 self.config["band_memory"][band] = now
@@ -846,6 +847,7 @@ class Rig(Device):
                     await self._set_split(False)  # otherwise it would still transmit on the old band
                 await ask("set_freq %d" % freq)
                 self._put("freq", freq)
+                self._put("band", band_of(freq))
         elif kind == "band":
             if msg["value"] not in caps["bands"]:
                 return "invalid"
@@ -853,9 +855,11 @@ class Rig(Device):
             if self.state["split"] and msg["value"] != self.state["band"]:
                 await self._set_split(False)
             memory = self.config["band_memory"].get(msg["value"]) or {}
+            if band_of(memory.get("freq") or 0) != msg["value"]:
+                memory = {}  # up to 0.60.2 a frequency of another band could get in here
             mode = memory.get("mode") or (voice if self.state["mode"] in ("USB", "LSB") else "")
             await ask("set_freq %d" % (memory.get("freq") or freq))
-            if mode in caps["modes"] and mode != self.state["mode"]:
+            if mode in caps["modes"] and (mode != self.state["mode"] or msg["value"] != self.state["band"]):  # some radios bring a mode of their own with the band
                 await ask("set_mode %s %d" % (mode, self._width_for(mode)))
             self._put("freq", memory.get("freq") or freq)
             self._put("band", msg["value"])

@@ -6873,6 +6873,16 @@ class HamlibTest(unittest.IsolatedAsyncioTestCase):
                 await wait(lambda: radio.state["split"])
                 self.assertEqual(await radio.command({"cmd": "band", "value": "40 m"}), "")
                 self.assertEqual((fake.values["ST"], radio.state["split"]), ("0", False))
+                # From 40 m to FT8 on 20 m at any moment of asking the radio: 40 m must keep its own frequency.
+                for moment in range(8):
+                    self.assertEqual(await radio.command({"cmd": "freq", "value": 7130000}), "")
+                    await asyncio.sleep(0.25 + moment * 0.031)
+                    self.assertEqual(await radio.command({"cmd": "freq", "value": 14074000}), "")
+                    await asyncio.sleep(0.3)
+                    self.assertEqual(config["band_memory"]["40 m"]["freq"], 7130000, moment)
+                config["band_memory"]["40 m"] = {"freq": 14074000, "mode": "PKTUSB"}  # as up to 0.60.2
+                self.assertEqual(await radio.command({"cmd": "band", "value": "40 m"}), "")
+                self.assertEqual((bands.band_of(int(fake.values["FA"])), radio.state["band"]), ("40 m", "40 m"))
             finally:
                 await sender.stop()
                 await radio.stop()
