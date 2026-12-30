@@ -1436,4 +1436,8 @@ export default {
   crNone: "Tutaj pojawi się odebrany tekst.",
   crPick: "Kliknięcie sygnału odczytuje go zamiast najsilniejszego",
   e_cw_nosignal: "Nie znaleziono sygnału CW.",
+  crAuto: "Automatyczne dudnienie zerowe",
+  crAutoN: "Samo ustawia radio na sygnał, gdy tylko jest czytelny. Po własnym nadawaniu odpoczywa, dopóki nie wybierzesz innej częstotliwości.",
+  sdrFull: "Wysterowanie",
+  sdrOver: "przesterowany, zmniejsz wzmocnienie",
 };

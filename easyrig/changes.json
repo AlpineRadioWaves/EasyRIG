@@ -1,61 +1,133 @@
 [
   {
-    "version": "0.62.1",
+    "version": "0.63.0",
     "date": "2026-12-30",
     "notes": {
       "de": [
-        "Ein Klick auf eine Station im Spektrum wechselt jetzt auch die Betriebsart und den Tab, zum Beispiel von PHONIE zu CW oder FT8/4/2"
+        "Ein Klick auf eine Station im Spektrum wechselt jetzt auch die Betriebsart und den Tab, zum Beispiel von PHONIE zu CW oder FT8/4/2",
+        "CW: „Automatisch nachstimmen“ zieht das Funkgerät von selbst auf das Signal",
+        "Der CW-Decoder liest neue Stationen schneller mit und liest beim Abstimmen weiter; Taste „Leeren“ direkt im Textfenster",
+        "SDR: automatische Verstärkung neu, sie sucht auf jedem Band die beste Einstellung; der Regler wirkt sofort, und der Wasserfall passt seine Farben den Signalen an",
+        "Das S-Meter im eingeklappten Transceiver-Panel zeigt wieder den Balken"
       ],
       "en": [
-        "A click on a station in the spectrum now also changes the mode and the page, for example from PHONE to CW or FT8/4/2"
+        "A click on a station in the spectrum now also changes the mode and the page, for example from PHONE to CW or FT8/4/2",
+        "CW: \"Zero in automatically\" puts the radio on the signal by itself",
+        "The CW decoder picks up new stations faster and goes on reading while tuning; button \"Clear\" right in the text window",
+        "SDR: new automatic gain that finds the best setting on each band; the slider works at once, and the waterfall fits its colours to the signals",
+        "The S-meter in the folded transceiver panel shows its bar again"
       ],
       "fr": [
-        "Un clic sur une station dans le spectre change maintenant aussi le mode et l’onglet, par exemple vers CW ou FT8/4/2"
+        "Un clic sur une station dans le spectre change maintenant aussi le mode et l’onglet, par exemple vers CW ou FT8/4/2",
+        "CW : « Battement nul automatique » amène l’appareil de lui-même sur le signal",
+        "Le décodeur CW lit plus vite les nouvelles stations et continue pendant l’accord ; bouton pour effacer directement dans la fenêtre de texte",
+        "SDR : nouveau gain automatique qui cherche le meilleur réglage sur chaque bande ; le curseur agit aussitôt et la cascade adapte ses couleurs aux signaux",
+        "Le S-mètre du panneau replié de l’émetteur-récepteur affiche de nouveau sa barre"
       ],
       "es": [
-        "Un clic en una estación del espectro cambia ahora también el modo y la pestaña, por ejemplo a CW o FT8/4/2"
+        "Un clic en una estación del espectro cambia ahora también el modo y la pestaña, por ejemplo a CW o FT8/4/2",
+        "CW: «Batido cero automático» lleva el equipo por sí solo a la señal",
+        "El decodificador de CW lee antes las estaciones nuevas y sigue leyendo al sintonizar; botón para borrar en la propia ventana de texto",
+        "SDR: nueva ganancia automática que busca el mejor ajuste en cada banda; el control actúa al instante y la cascada adapta sus colores a las señales",
+        "El S-meter del panel plegado del equipo vuelve a mostrar la barra"
       ],
       "pt": [
-        "Um clique numa estação no espectro muda agora também o modo e o separador, por exemplo para CW ou FT8/4/2"
+        "Um clique numa estação no espectro muda agora também o modo e o separador, por exemplo para CW ou FT8/4/2",
+        "CW: «Batimento zero automático» leva o rádio sozinho para o sinal",
+        "O descodificador de CW lê mais depressa estações novas e continua a ler ao sintonizar; botão para limpar na própria janela de texto",
+        "SDR: novo ganho automático que procura o melhor ajuste em cada banda; o controlo atua de imediato e a cascata adapta as cores aos sinais",
+        "O S-meter no painel recolhido do rádio volta a mostrar a barra"
       ],
       "it": [
-        "Un clic su una stazione nello spettro ora cambia anche il modo e la scheda, per esempio in CW o FT8/4/2"
+        "Un clic su una stazione nello spettro ora cambia anche il modo e la scheda, per esempio in CW o FT8/4/2",
+        "CW: «Battimento zero automatico» porta da sola la radio sul segnale",
+        "Il decoder CW legge prima le nuove stazioni e continua durante la sintonia; pulsante per svuotare direttamente nella finestra di testo",
+        "SDR: nuovo guadagno automatico che cerca la regolazione migliore su ogni banda; il cursore agisce subito e la cascata adatta i colori ai segnali",
+        "Lo S-meter nel pannello ridotto della radio mostra di nuovo la barra"
       ],
       "nl": [
-        "Een klik op een station in het spectrum wisselt nu ook de mode en het tabblad, bijvoorbeeld naar CW of FT8/4/2"
+        "Een klik op een station in het spectrum wisselt nu ook de mode en het tabblad, bijvoorbeeld naar CW of FT8/4/2",
+        "CW: \"Automatisch zero beat\" zet de transceiver vanzelf op het signaal",
+        "De CW-decoder leest nieuwe stations sneller en leest door tijdens het afstemmen; knop om te wissen direct in het tekstvenster",
+        "SDR: nieuwe automatische versterking die op elke band de beste instelling zoekt; de regelaar werkt meteen en de waterval past zijn kleuren aan de signalen aan",
+        "De S-meter in het ingeklapte transceiverpaneel toont de balk weer"
       ],
       "da": [
-        "Et klik på en station i spektret skifter nu også mode og fane, for eksempel til CW eller FT8/4/2"
+        "Et klik på en station i spektret skifter nu også mode og fane, for eksempel til CW eller FT8/4/2",
+        "CW: »Automatisk nulstød« trækker selv radioen hen på signalet",
+        "CW-dekoderen læser nye stationer hurtigere og læser videre under afstemning; knap til at rydde direkte i tekstvinduet",
+        "SDR: ny automatisk forstærkning, der finder den bedste indstilling på hvert bånd; skyderen virker straks, og vandfaldet tilpasser farverne til signalerne",
+        "S-meteret i det sammenfoldede radiopanel viser igen bjælken"
       ],
       "sv": [
-        "Ett klick på en station i spektrumet byter nu även trafiksätt och flik, till exempel till CW eller FT8/4/2"
+        "Ett klick på en station i spektrumet byter nu även trafiksätt och flik, till exempel till CW eller FT8/4/2",
+        "CW: ”Nollsväva automatiskt” drar själv radion till signalen",
+        "CW-avkodaren läser nya stationer snabbare och fortsätter under avstämning; knapp för att tömma direkt i textfönstret",
+        "SDR: ny automatisk förstärkning som hittar bästa inställningen på varje band; reglaget verkar direkt och vattenfallet anpassar färgerna till signalerna",
+        "S-metern i den hopfällda radiopanelen visar stapeln igen"
       ],
       "nb": [
-        "Et klikk på en stasjon i spekteret bytter nå også modus og fane, for eksempel til CW eller FT8/4/2"
+        "Et klikk på en stasjon i spekteret bytter nå også modus og fane, for eksempel til CW eller FT8/4/2",
+        "CW: «Nullstill tone automatisk» trekker selv radioen til signalet",
+        "CW-dekoderen leser nye stasjoner raskere og fortsetter under avstemming; knapp for å tømme rett i tekstvinduet",
+        "SDR: ny automatisk forsterkning som finner beste innstilling på hvert bånd; glidebryteren virker straks, og fossefallet tilpasser fargene til signalene",
+        "S-meteret i det sammenfoldede radiopanelet viser stolpen igjen"
       ],
       "cs": [
-        "Kliknutí na stanici ve spektru nyní přepne také druh provozu a kartu, například na CW nebo FT8/4/2"
+        "Kliknutí na stanici ve spektru nyní přepne také druh provozu a kartu, například na CW nebo FT8/4/2",
+        "CW: „Automatický nulový zázněj“ sám naladí stanici na signál",
+        "Dekodér CW čte nové stanice rychleji a čte dál i při ladění; tlačítko pro vymazání přímo v textovém okně",
+        "SDR: nové automatické zesílení hledá na každém pásmu nejlepší nastavení; posuvník působí ihned a vodopád přizpůsobí barvy signálům",
+        "S-metr ve sbaleném panelu stanice opět ukazuje sloupec"
       ],
       "pl": [
-        "Kliknięcie stacji w widmie zmienia teraz także emisję i zakładkę, na przykład na CW lub FT8/4/2"
+        "Kliknięcie stacji w widmie zmienia teraz także emisję i zakładkę, na przykład na CW lub FT8/4/2",
+        "CW: „Automatyczne dudnienie zerowe” samo ustawia radio na sygnał",
+        "Dekoder CW szybciej odczytuje nowe stacje i czyta dalej podczas strojenia; przycisk czyszczenia bezpośrednio w oknie tekstu",
+        "SDR: nowe automatyczne wzmocnienie szuka najlepszego ustawienia na każdym paśmie; suwak działa od razu, a wodospad dopasowuje kolory do sygnałów",
+        "S-metr w zwiniętym panelu radia znów pokazuje pasek"
       ],
       "hr": [
-        "Klik na postaju u spektru sada mijenja i vrstu rada i karticu, na primjer na CW ili FT8/4/2"
+        "Klik na postaju u spektru sada mijenja i vrstu rada i karticu, na primjer na CW ili FT8/4/2",
+        "CW: „Automatski nulti zvižduk” sam dovodi uređaj na signal",
+        "CW dekoder brže čita nove postaje i čita dalje tijekom ugađanja; tipka za brisanje izravno u prozoru s tekstom",
+        "SDR: novo automatsko pojačanje traži najbolju postavku na svakom opsegu; klizač djeluje odmah, a vodopad prilagođava boje signalima",
+        "S-metar u sklopljenoj ploči uređaja opet prikazuje traku"
       ],
       "hu": [
-        "A spektrumban egy állomásra kattintva most az üzemmód és a lap is vált, például CW-re vagy FT8/4/2-re"
+        "A spektrumban egy állomásra kattintva most az üzemmód és a lap is vált, például CW-re vagy FT8/4/2-re",
+        "CW: az „Automatikus ráhangolás” magától a jelre állítja a rádiót",
+        "A CW-dekóder gyorsabban olvassa az új állomásokat, és hangolás közben is olvas; törlés gomb közvetlenül a szövegablakban",
+        "SDR: új automatikus erősítés, amely minden sávon megkeresi a legjobb beállítást; a csúszka azonnal hat, a vízesés pedig a jelekhez igazítja a színeit",
+        "Az S-mérő az összecsukott rádiópanelen újra mutatja a sávot"
       ],
       "ru": [
-        "Щелчок по станции в спектре теперь переключает также вид модуляции и вкладку, например на CW или FT8/4/2"
+        "Щелчок по станции в спектре теперь переключает также вид модуляции и вкладку, например на CW или FT8/4/2",
+        "CW: «Нулевые биения автоматически» само настраивает трансивер на сигнал",
+        "Декодер CW быстрее читает новые станции и продолжает читать при настройке; кнопка очистки прямо в окне текста",
+        "SDR: новое автоматическое усиление ищет лучшую настройку на каждом диапазоне; регулятор действует сразу, а водопад подстраивает цвета под сигналы",
+        "S-метр в свёрнутой панели трансивера снова показывает полосу"
       ],
       "zh": [
-        "点击频谱中的电台现在也会切换模式和页面，例如切换到 CW 或 FT8/4/2"
+        "点击频谱中的电台现在也会切换模式和页面，例如切换到 CW 或 FT8/4/2",
+        "CW：“自动零拍”自动将电台调到信号",
+        "CW 解码器更快读取新电台，调谐时继续解码；清除按钮就在文本窗口中",
+        "SDR：新的自动增益会在每个波段寻找最佳设置；滑块立即生效，瀑布图颜色随信号调整",
+        "折叠的电台面板中的 S 表重新显示条形"
       ],
       "ja": [
-        "スペクトラム上の局をクリックすると、モードとタブも切り替わります（例：CWやFT8/4/2）"
+        "スペクトラム上の局をクリックすると、モードとタブも切り替わります（例：CWやFT8/4/2）",
+        "CW：「自動ゼロイン」で無線機が自動的に信号に合います",
+        "CWデコーダーが新しい局をより早く読み取り、同調中も読み続けます。消去ボタンはテキスト欄の中にあります",
+        "SDR：新しい自動ゲインがバンドごとに最適な設定を探します。スライダーはすぐに効き、ウォーターフォールの色は信号に合わせて変わります",
+        "折りたたんだ無線機パネルのSメーターにバーが再び表示されます"
       ],
       "ko": [
-        "스펙트럼에서 국을 클릭하면 이제 모드와 탭도 전환됩니다(예: CW 또는 FT8/4/2)"
+        "스펙트럼에서 국을 클릭하면 이제 모드와 탭도 전환됩니다(예: CW 또는 FT8/4/2)",
+        "CW: \"자동 제로인\"이 무전기를 자동으로 신호에 맞춥니다",
+        "CW 디코더가 새 국을 더 빨리 읽고 동조 중에도 계속 읽습니다; 지우기 버튼은 텍스트 창 안에 있습니다",
+        "SDR: 새 자동 게인이 밴드마다 최적 설정을 찾습니다; 슬라이더가 즉시 적용되고 워터폴 색이 신호에 맞춰집니다",
+        "접힌 무전기 패널의 S미터에 막대가 다시 표시됩니다"
       ]
     }
   },
@@ -65,7 +137,7 @@
     "notes": {
       "de": [
         "Neuer CW-Decoder im Tab CW: liest den empfangenen Text mit, zeigt das Tempo, und ein Klick auf ein Rufzeichen übernimmt es ins Log",
-        "Abstimmhilfe für CW mit Wasserfall und Skala; „Einpfeifen“ stellt das Funkgerät genau auf das Signal",
+        "Abstimmhilfe für CW mit Wasserfall und Skala; „Nachstimmen“ stellt das Funkgerät genau auf das Signal",
         "Auto-Level überarbeitet: hält die ALC unter 5 %, bleibt nicht mehr zu leise hängen und regelt bei Bedarf auch den Ausgang der Soundkarte",
         "Regler „Senden“ in FT8 und PSK viel feiner: er zeigt nur noch 12 dB rund um den eingestellten Pegel",
         "Einstellungen: Die Seite „Mein Account“ hat jetzt auch diese Überschrift"

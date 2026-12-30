@@ -1436,4 +1436,8 @@ export default {
   crNone: "Itt jelenik meg a vett szöveg.",
   crPick: "Egy jelre kattintva azt olvassa a legerősebb helyett",
   e_cw_nosignal: "Nem található CW-jel.",
+  crAuto: "Automatikus ráhangolás",
+  crAutoN: "Magától a jelre állítja a rádiót, amint az olvasható. Saját adás után szünetel, amíg másik frekvenciát nem választasz.",
+  sdrFull: "Kivezérlés",
+  sdrOver: "túlvezérelt, csökkentse az erősítést",
 };

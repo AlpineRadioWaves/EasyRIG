@@ -12,6 +12,7 @@ export class Spectrum {
     this.ws = null;
     this.start = this.span = 0;
     this.floor = -110;
+    this.reach = 45; // dB from the noise to the strong signals: the colours and the height fit to what is there
     this.marks = () => ({}); // {freq, low, high, other} in Hz
     this.trace = this.make(TRACE);
     this.fall = this.make(FALL);
@@ -76,6 +77,8 @@ export class Spectrum {
     // The noise sets the dark end of the scale, slowly, so that signals do not pump.
     const seen = levels.filter((v) => v > 0).sort(), noise = (seen[seen.length >> 1] || 0) / 2 - 150;
     this.floor += (noise - this.floor) * (Math.abs(noise - this.floor) > 15 ? 0.5 : 0.05);
+    const strong = Math.max(24, Math.min(50, (seen[Math.floor(seen.length * 0.995)] || 0) / 2 - 150 - this.floor + 6));
+    this.reach += (strong - this.reach) * (strong > this.reach ? 0.15 : 0.01); // quickly down when something loud appears, slowly up again
     const row = new Uint8Array(POINTS);
     for (let i = 0; i < POINTS; i++) row[i] = Math.max(levels[2 * i], levels[2 * i + 1]);
     this.past.unshift({ start, span, row });
@@ -85,7 +88,7 @@ export class Spectrum {
     fall.drawImage(this.fall, 0, 0, WIDTH, FALL - 1, 0, 1, WIDTH, FALL - 1);
     const line = fall.createImageData(WIDTH, 1);
     for (let x = 0; x < WIDTH; x++) {
-      const c = Math.max(0, Math.min(255, (levels[x] / 2 - 150 - this.floor + 3) * 5 | 0)) * 3;
+      const c = Math.max(0, Math.min(255, (levels[x] / 2 - 150 - this.floor + 3) * 255 / (this.reach + 3) | 0)) * 3;
       line.data[x * 4] = COLORS[c]; line.data[x * 4 + 1] = COLORS[c + 1]; line.data[x * 4 + 2] = COLORS[c + 2]; line.data[x * 4 + 3] = 255;
     }
     fall.putImageData(line, 0, 0);
@@ -94,7 +97,7 @@ export class Spectrum {
 
   paint(levels) {
     const g = this.trace.getContext("2d"), x = (hz) => (hz - this.start) / this.span * WIDTH;
-    const y = (value) => TRACE - 4 - (value / 2 - 150 - this.floor) * (TRACE - 8) / 60; // 60 dB from bottom to top
+    const y = (value) => TRACE - 4 - (value / 2 - 150 - this.floor) * (TRACE - 8) / (this.reach + 10);
     g.fillStyle = "#0b0d0f";
     g.fillRect(0, 0, WIDTH, TRACE);
     g.fillStyle = "#23282d";
@@ -122,7 +125,7 @@ export class Spectrum {
     return { left: (w - wide) / 2, wide, ground: h - 8 - h * 0.69 * z ** 0.8, high: h * 0.3 * (1 - 0.3 * z), light: 1 - 0.45 * z };
   }
   /** 0 to 1 for a level. */
-  tall(value) { return Math.max(0, Math.min(1, (value / 2 - 150 - this.floor - 2) / FULL)); }
+  tall(value) { return Math.max(0, Math.min(1, (value / 2 - 150 - this.floor - 2) / Math.min(FULL, this.reach))); }
 
   render() {
     const c = this.space, w = c.clientWidth, h = c.clientHeight, fine = Math.min(2, window.devicePixelRatio || 1);

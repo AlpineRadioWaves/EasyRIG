@@ -1436,4 +1436,8 @@ export default {
   crNone: "Här visas den mottagna texten.",
   crPick: "Ett klick på en signal läser den i stället för den starkaste",
   e_cw_nosignal: "Ingen CW-signal hittades.",
+  crAuto: "Nollsväva automatiskt",
+  crAutoN: "Drar själv radion till signalen så snart den går att läsa. Efter egen sändning vilar det tills du väljer en annan frekvens.",
+  sdrFull: "Utstyrning",
+  sdrOver: "överstyrd, minska förstärkningen",
 };

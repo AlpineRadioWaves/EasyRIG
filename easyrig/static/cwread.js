@@ -14,6 +14,7 @@ export function cwreadPanel({ h, t, cwread, rig, tx, receiver, press, live, lang
   const sync = h("div.fdsync", { role: "status" }), needle = h("b"), figure = h("strong"), speed = h("strong");
   const zero = h("button.b", { type: "button", title: t("crZeroN"), onclick: () => send("zero") }, t("crZero"));
   const best = h("button.b", { type: "button", onclick: () => send("tone", null) }, t("crBest"));
+  const auto = h("input", { type: "checkbox", onchange: () => send("auto", auto.checked) });
   const sure = h("span"), tail = h("i"), empty = h("span.quiet", null, t("crNone")), text = h("div.cwtalk.crtext", { role: "log", "aria-label": t("ftSlotRx"), tabindex: 0 }, empty, sure, tail);
   let shown = null;
   const show = () => {
@@ -34,6 +35,7 @@ export function cwreadPanel({ h, t, cwread, rig, tx, receiver, press, live, lang
     speed.textContent = cwread.wpm ? `${cwread.wpm} ${t("cwWpm")}` : "–";
     zero.disabled = !there || tx.on;
     press(best, !cwread.fixed);
+    auto.checked = !!cwread.auto;
     if (cwread.text !== shown || tail.textContent !== (cwread.tail || "")) {
       const low = text.scrollHeight - text.scrollTop - text.clientHeight < 30;
       if (cwread.text !== shown) {
@@ -47,8 +49,8 @@ export function cwreadPanel({ h, t, cwread, rig, tx, receiver, press, live, lang
   };
   live(show);
   const steps = [250, 460, 670, 880, 1090, 1300];
-  return h("section.panel.tight.cr", { "aria-label": t("ftSlotRx") }, h("div.row.apart", null, h("h2", null, t("ftSlotRx")), h("button.b.small", { type: "button", onclick: () => send("clear") }, t("clear"))),
-    h("div.fdpair", null, h("div.crleft", null, h("div", null, picture, h("div.scale", { "aria-hidden": true }, steps.map((f) => h("span", null, f === HIGH ? f + " Hz" : f)))), text),
+  return h("section.panel.tight.cr", { "aria-label": t("ftSlotRx") }, h("h2", null, t("ftSlotRx")),
+    h("div.fdpair", null, h("div.crleft", null, h("div", null, picture, h("div.scale", { "aria-hidden": true }, steps.map((f) => h("span", null, f === HIGH ? f + " Hz" : f)))), h("div.crbox", null, text, h("button.b.small", { type: "button", onclick: () => send("clear") }, t("clear")))),
       h("div.fdside", null, sync, h("div", null, h("div.row.apart", null, h("span.quiet", null, t("fdTune")), figure), h("div.crscale", { "aria-hidden": "true" }, h("i"), needle)),
-        h("div.row.apart", null, h("span.quiet", null, t("cwSpeed")), speed), h("div.crbuttons", null, zero, best))));
+        h("div.row.apart", null, h("span.quiet", null, t("cwSpeed")), speed), h("label.row", { title: t("crAutoN") }, auto, t("crAuto")), h("div.crbuttons", null, zero, best))));
 }

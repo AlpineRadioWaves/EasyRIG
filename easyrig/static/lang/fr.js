@@ -1436,4 +1436,8 @@ export default {
   crNone: "Le texte reçu apparaît ici.",
   crPick: "Un clic sur un signal décode celui-ci au lieu du plus fort",
   e_cw_nosignal: "Aucun signal CW trouvé.",
+  crAuto: "Battement nul automatique",
+  crAutoN: "Amène l’appareil de lui-même sur le signal dès qu’il est lisible. Après une émission, cela s’arrête jusqu’au choix d’une autre fréquence.",
+  sdrFull: "Niveau",
+  sdrOver: "saturé, réduire le gain",
 };

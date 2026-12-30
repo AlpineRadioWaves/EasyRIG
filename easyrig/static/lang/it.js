@@ -1436,4 +1436,8 @@ export default {
   crNone: "Qui appare il testo ricevuto.",
   crPick: "Un clic su un segnale decodifica quello invece del più forte",
   e_cw_nosignal: "Nessun segnale CW trovato.",
+  crAuto: "Battimento zero automatico",
+  crAutoN: "Porta da sola la radio sul segnale appena è leggibile. Dopo una trasmissione si ferma finché non scegli un’altra frequenza.",
+  sdrFull: "Livello",
+  sdrOver: "sovraccarico, ridurre il guadagno",
 };

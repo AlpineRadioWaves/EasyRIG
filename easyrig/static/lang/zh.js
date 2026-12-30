@@ -1436,4 +1436,8 @@ export default {
   crNone: "接收到的文本显示在这里。",
   crPick: "点击某个信号即可解码该信号，而不是最强的信号",
   e_cw_nosignal: "未找到 CW 信号。",
+  crAuto: "自动零拍",
+  crAutoN: "信号一旦可读，即自动将电台调到该信号。自己发射后暂停，直到选择其他频率。",
+  sdrFull: "电平",
+  sdrOver: "过载，请降低增益",
 };

@@ -20,16 +20,20 @@ NOTHING = {"wpm": None, "off": None, "tone": None, "tail": ""}
 KEEP = 1500  # characters
 AGAIN = 5  # seconds until a program that has ended begins again
 SILENT = 4  # seconds without a character, then a new line begins
-FAR = 80  # Hz: with a greater step of the radio something else is heard
+FAR = 300  # Hz: whoever tunes further away than this listens to something else
+BESIDE, STEADY, REST = 8, 0.9, 3  # automatic tuning: from so many Hz on, after so many seconds at the same place, and not more often
 LOWER = ("Icom", "Elecraft")  # with CW they listen below the carrier: what sounds too high is too low on the air
 
 
 class CwReader:
     def __init__(self, config, sim, rig, audio, sender, changed):
         self.config, self.sim, self.rig, self.audio, self.sender, self.changed = config, sim, rig, audio, sender, changed
-        self.state = {"on": False, "sending": False, "text": "", "pitch": 600, "fixed": False, "turned": False, **NOTHING}
+        self.state = {"on": False, "sending": False, "text": "", "pitch": 600, "fixed": False, "turned": False, "auto": bool(config["cwread"].get("auto")), **NOTHING}
         self._task = self._proc = None
         self._freq, self._last, self._moved, self._dirty = None, 0.0, None, False
+        self._anchor = None  # the frequency at which this station was found
+        self._sent = False  # we have transmitted here: the other one listens for us on this frequency, so nothing tunes by itself any more
+        self._steady, self._tuned, self._pulling = (0, 0.0), 0.0, None
         self.world = World(rig) if sim else None
 
     def _put(self, **values):
@@ -90,6 +94,7 @@ class CwReader:
                                                                  stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
         queue, reader, getting = self.audio.listen(), None, None
         pitch, self._freq = None, self.rig.state["freq"]
+        self._anchor, self._sent = self._freq, False
         self._put(fixed=False)
         try:
             reader = asyncio.ensure_future(self._collect(proc.stdout))
@@ -103,21 +108,20 @@ class CwReader:
                     self.audio.scene = self.world.scene
                 rig = self.rig.state
                 if self.sender.state["on"] or rig["ptt"]:  # the sidetone is not received
-                    self._dirty = True
+                    self._dirty = self._sent = True
                     continue
                 wanted = int((rig.get("levels") or {}).get("CWPITCH") or 600)
                 if wanted != pitch:
                     pitch = wanted
                     self._order(pitch=pitch, tone=None, forget=True)
                     self._put(pitch=pitch, fixed=False)
-                if self._dirty or rig["freq"] and abs(rig["freq"] - (self._freq or 0)) > FAR:
-                    self._dirty, self._freq = False, rig["freq"]
-                    self._order(forget=True, **({} if self.state["fixed"] else {"tone": None}))
                 self._put(turned=self._turned())
+                self._follow(rig["freq"])
                 if channels == 2:
                     data = array.array("h", data)[self.rig.main_ear()::2].tobytes()
                 if proc.stdin.transport.get_write_buffer_size() < 200000:  # it does not keep up: better a gap than a delay
                     proc.stdin.write(struct.pack("<cI", b"A", len(data)) + data)
+                self._pull()
             reader.result()
         finally:
             if self.world and self.audio.scene == self.world.scene:
@@ -130,6 +134,29 @@ class CwReader:
             if proc.returncode is None:
                 proc.kill()
                 await proc.wait()
+
+    def _follow(self, freq):
+        """The radio was tuned: the same signal has another tone now, or it is another signal."""
+        before, now = self._freq or 0, time.monotonic()
+        if freq and freq != before:
+            self._freq, self._tuned = freq, now
+            if abs(freq - (self._anchor or 0)) > FAR:
+                self._anchor, self._sent, self._dirty = freq, False, True
+            else:
+                self._order(shift=(freq - before) * (1 if self.state["turned"] else -1))
+        if self._dirty:
+            self._dirty = False
+            self._order(forget=True, **({} if self.state["fixed"] else {"tone": None}))
+
+    def _pull(self):
+        """Puts the radio on the signal by itself, but only on one that can be read, and never while somebody turns the knob."""
+        s, now = self.state, time.monotonic()
+        if s["off"] is None or abs(s["off"] - self._steady[0]) > 5:
+            self._steady = (s["off"] or 0, now)
+        if not s["auto"] or s["off"] is None or s["wpm"] is None or abs(s["off"]) < BESIDE or self._sent or self._moved or self._pulling and not self._pulling.done():
+            return
+        if now - self._steady[1] > STEADY and now - self._tuned > REST:
+            self._pulling = asyncio.ensure_future(self._zero())
 
     async def _collect(self, stream):
         while True:
@@ -150,6 +177,8 @@ class CwReader:
         off, until, again = self._moved
         if time.monotonic() > until:
             self._moved = None
+        elif time.monotonic() < until - 6.8:  # not measured yet
+            return
         elif abs(self.state["off"]) < 25:
             self._moved = None
         elif again and abs(self.state["off"] - 2 * off) < 30:
@@ -158,6 +187,7 @@ class CwReader:
             self.config.save()
             self._moved = None
             await self._zero()
+            self._moved = None
 
     async def _zero(self):
         off = self.state["off"]
@@ -167,13 +197,13 @@ class CwReader:
             return "cw_mode"
         if abs(off) < 3:
             return ""
-        word = await self.rig.command({"cmd": "freq", "value": self.rig.state["freq"] + (-off if self._turned() else off)})
-        if not word:
-            again = self._moved is None
-            self._moved = (off, time.monotonic() + 8, again and abs(off) > 30)
-            self._freq = self.rig.state["freq"]
-            self._put(fixed=False, off=None)
-            self._order(tone=None, forget=True)
+        freq = self.rig.state["freq"] + (-off if self._turned() else off)
+        anchor, self._anchor = self._anchor, freq  # it stays the same station
+        word = await self.rig.command({"cmd": "freq", "value": freq})
+        if word:
+            self._anchor = anchor
+        else:
+            self._moved = (off, time.monotonic() + 8, abs(off) > 30)
         return word
 
     async def command(self, msg):
@@ -182,7 +212,13 @@ class CwReader:
             self._moved = None
             return await self._zero()
         if cmd == "clear":
-            self._put(text="")
+            self._put(text="", tail="")
+            self._order(drop=True)
+        elif cmd == "auto":
+            self._sent = False
+            self.config["cwread"] = {**self.config["cwread"], "auto": bool(value)}
+            self.config.save()
+            self._put(auto=bool(value))
         elif cmd == "tone":  # a click into the waterfall, or None for the strongest signal
             hz = None if value is None else max(250.0, min(1300.0, float(value)))
             self._moved = None

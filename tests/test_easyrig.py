@@ -2005,12 +2005,61 @@ class MorseTest(unittest.IsolatedAsyncioTestCase):
             one._put(off=hear())
             self.assertEqual(await one.command({"cmd": "zero"}), "")
             for _ in range(3):
-                one._put(off=hear())
-                await one._check()
+                with mock.patch.object(cwread.time, "monotonic", lambda late=time.monotonic() + 2: late):
+                    one._put(off=hear())
+                    await one._check()
             self.assertEqual((radio.state["freq"], one._turned()), (signal, side < 0))
         one._put(off=None)
         self.assertEqual(await one.command({"cmd": "zero"}), "cw_nosignal")
         self.assertEqual(await one.command({"cmd": "nothing"}), "invalid")
+
+    def test_goes_on_while_tuning(self):
+        """The radio is tuned in the middle of the text: nothing is lost."""
+        np, count = morse.np, 0
+        reader, text, wave = morse.Reader(600), "", self.wave(self.TEXT, hz=740)
+        after, cut = self.wave(self.TEXT, hz=600), audio.RATE * 7
+        for i in range(0, len(wave) - audio.CHUNK + 1, audio.CHUNK):
+            if i == cut // audio.CHUNK * audio.CHUNK:
+                reader.shift(-140)
+                count += 1
+            text += reader.feed((after if count else wave)[i:i + audio.CHUNK])
+        self.assertGreater(difflib.SequenceMatcher(None, " ".join(text.split()), self.TEXT, autojunk=False).ratio(), 0.93, text)
+        self.assertAlmostEqual(reader.tone, 600, delta=3)
+        self.assertIsNotNone(np)
+
+    async def test_pulls_by_itself(self):
+        clock = [100.0]
+        radio = FakeRig()
+        radio.state.update(mode="CW", freq=7020000, name="Yaesu FTDX10")
+        one = cwread.CwReader(Config(tempfile.mkdtemp()), False, radio, mock.Mock(), mock.Mock(state={"on": False}), asyncio.Event())
+        one._freq = one._anchor = 7020000
+
+        async def wait(off, wpm=20, seconds=6):
+            for _ in range(int(seconds / 0.25)):
+                clock[0] += 0.25
+                one._follow(radio.state["freq"])
+                one._put(off=off(), wpm=wpm)
+                await one._check()
+                one._pull()
+                await asyncio.sleep(0)
+                await asyncio.sleep(0)
+        with mock.patch.object(cwread.time, "monotonic", lambda: clock[0]):
+            there = [7020110]
+            off = lambda: there[0] - radio.state["freq"]  # noqa: E731
+            await wait(off)
+            self.assertEqual(radio.state["freq"], 7020000)  # switched off
+            await one.command({"cmd": "auto", "value": True})
+            await wait(off, wpm=None)
+            self.assertEqual(radio.state["freq"], 7020000)  # a carrier without text
+            await wait(off)
+            self.assertEqual(radio.state["freq"], 7020110)
+            one._sent, there[0] = True, 7020150  # we have called him: he listens for us here
+            await wait(off, seconds=12)
+            self.assertEqual(radio.state["freq"], 7020110)
+            radio.state["freq"], there[0] = 7025000, 7025060
+            await wait(off, seconds=8)
+            self.assertEqual(radio.state["freq"], 7025060)
+        self.assertTrue(one.config["cwread"]["auto"])
 
     async def test_service(self):
         source, sound = asyncio.Queue(), mock.Mock()
@@ -3157,11 +3206,75 @@ class PlacesTest(unittest.IsolatedAsyncioTestCase):
             source = sdr_worker.Soapy({"device": "driver=sdrplay,serial=B0N", "direct": True})
         self.assertEqual([d["serial"] for d in opened], ["B0N"])
         self.assertEqual((source.antennas, source.rate), (["RX"], 2_048_000.0))
-        for driver, level in (("sdrplay", 24), ("airspy", 58)):
-            source.info, source.dev = {"driver": driver}, mock.Mock()
-            source.dev.getGainRange.return_value = mock.Mock(minimum=lambda: 20, maximum=lambda: 62)
-            source.gain(90)
-            self.assertAlmostEqual(source.dev.setGain.call_args[0][2], level, delta=0.5)
+        source.dev = mock.Mock()
+        source.dev.getGainRange.return_value = mock.Mock(minimum=lambda: 20, maximum=lambda: 62)
+        source.gain(90)
+        self.assertAlmostEqual(source.dev.setGain.call_args[0][2], 58, delta=0.5)
+        source.dev.getGainRange.return_value = mock.Mock(minimum=lambda: 0, maximum=lambda: 9)
+        self.assertEqual((source.steps(14e6), source.steps(144e6)), (6, 9))
+        source.reduce(3, 35)
+        self.assertEqual([c[0][2:] for c in source.dev.setGain.call_args_list[-2:]], [("RFGR", 3.0), ("IFGR", 35.0)])
+        source.dev.setGainMode.assert_called_with(1, 0, False)  # else the driver ignores the second one
+
+    def front_end(self, antenna, loud, percent=-1, seconds=20):
+        """An invented SDRplay: the band is as strong as antenna, next to it is a broadcast station as strong as loud (dB)."""
+        rnd, rate, block = np.random.default_rng(5), 2_048_000, 16384
+        weaker = (0, 6, 12, 18, 37, 42, 61)
+
+        class Source:
+            stage, behind, all = 0, 40, []
+            steps = staticmethod(lambda hz: 6)
+
+            def reduce(self, stage, behind):
+                self.stage, self.behind = stage, behind
+                self.all.append((stage, behind))
+        source, clock, n, spectrum, line = Source(), 0.0, 0, sdr_worker.Spectrum(np, rate), None
+        source.all = []
+        auto = sdr_worker.Leveller(source, percent)
+        auto.tuned(14_600_000, clock)
+        due = 0
+        while clock < seconds:
+            t = (n + np.arange(block)) / rate
+            n += block
+            clock += block / rate * 6  # not every block, so that it is quick
+            noise = lambda db: (rnd.normal(size=block) + 1j * rnd.normal(size=block)) * 10 ** (db / 20) * 0.7  # noqa: E731
+            wave = noise(antenna) + sum(10 ** ((antenna + up) / 20) * np.exp(2j * np.pi * hz * t) for up, hz in ((-8, -520e3), (-14, -480e3), (-20, -460e3), (-2, -500e3)))
+            wave = (wave + 10 ** (loud / 20) * np.exp(2j * np.pi * 600e3 * t) * (1 + 0.5 * np.sin(2 * np.pi * 400 * t))) * 10 ** (-weaker[source.stage] / 20)
+            size = np.abs(wave)
+            wave = wave * np.tanh(size / 0.3) / np.maximum(size / 0.3, 1e-9) + noise(-78)  # the first stage: its limit and its own noise
+            wave = wave * 10 ** ((60 - source.behind) / 20)
+            wave = np.round((np.clip(wave.real, -1, 1) + 1j * np.clip(wave.imag, -1, 1)) * 8192) / 8192
+            if auto.heard(wave, clock) or auto.settling(clock):
+                spectrum.fill = 0
+                continue
+            spectrum.add(wave)
+            if clock < due:
+                continue
+            line = spectrum.line(14_600_000, 14_000_000, 14_200_000)
+            if line is not None:
+                due = clock + 0.08
+                shown = line
+                if auto.seen(line, clock):
+                    spectrum.fill = 0
+        values = shown[shown > 0] / 2
+        return auto, source, float(values.max() - np.median(values))
+
+    def test_gain_finds_the_band(self):
+        weak, normal, loud = self.front_end(-72, -60), self.front_end(-55, -30), self.front_end(-45, 5)
+        self.assertLessEqual(weak[0].stage, 1)
+        self.assertGreaterEqual(loud[0].stage, 2)
+        for auto, source, contrast in (weak, normal, loud):
+            self.assertEqual(auto._plan, [])
+            self.assertGreater(contrast, 15, source.all)
+            self.assertLess(auto.peak, 0)
+        auto, source, _ = normal
+        count = len(source.all)
+        auto.tuned(14_650_000, 21)  # a little further on the same band: nothing to try
+        self.assertEqual((auto._plan, len(source.all)), ([], count))
+        auto.set(100, 22)
+        self.assertEqual(source.all[-1], (0, 20))
+        auto.set(0, 23)
+        self.assertEqual(source.all[-1], (6, 59))
 
     def test_sdrplay(self):
         """What is told when the receiver is there but its driver is not."""

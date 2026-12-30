@@ -1436,4 +1436,8 @@ export default {
   crNone: "Ovdje se pojavljuje primljeni tekst.",
   crPick: "Klik na signal čita taj signal umjesto najjačeg",
   e_cw_nosignal: "Nije pronađen CW signal.",
+  crAuto: "Automatski nulti zvižduk",
+  crAutoN: "Sam dovodi uređaj na signal čim je čitljiv. Nakon vlastitog odašiljanja miruje dok ne odabereš drugu frekvenciju.",
+  sdrFull: "Razina",
+  sdrOver: "preopterećeno, smanjite pojačanje",
 };

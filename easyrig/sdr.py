@@ -113,7 +113,7 @@ class Sdr:
         c = self.config["sdr"]
         self.state = {"enabled": c["enabled"], "scope": c["scope"], "source": c["source"], "status": status if c["enabled"] else "unset", "error": error,
                       "name": {"sdr": c["name"], "rig": self.rig.state.get("name", ""), "lan": "SCU-LAN10"}.get(c["source"], ""), "span": c["span"],
-                      "fixed": c["fixed"], "spans": SPANS[:-1] if c["source"] == "rig" else sculan.SPANS if c["source"] == "lan" else SPANS, "antennas": self.state.get("antennas", []) if status == "connecting" else []}
+                      "fixed": c["fixed"], "spans": SPANS[:-1] if c["source"] == "rig" else sculan.SPANS if c["source"] == "lan" else SPANS, "antennas": self.state.get("antennas", []) if status == "connecting" else [], "level": None}
         self.changed.set()
 
     def _put(self, **values):
@@ -225,6 +225,9 @@ class Sdr:
                     said = json.loads(data[1:])
                     if said.get("error"):
                         raise RuntimeError(said["error"])
+                    if "antennas" not in said:
+                        self._put(level=said)
+                        continue
                     self._put(antennas=said["antennas"], spans=[s for s in SPANS if s <= 2 * USABLE * said["rate"]] or SPANS[:1])
                     steer = asyncio.ensure_future(self._steer(proc, said["rate"]))
                 else:
@@ -332,7 +335,7 @@ class Sdr:
         """Follow the transceiver."""
         view, last = View(), None
         while True:
-            order = view.order({**self.config["sdr"], "fixed": self.state["fixed"]}, self._freq(), self._span(), rate)
+            order = {**view.order({**self.config["sdr"], "fixed": self.state["fixed"]}, self._freq(), self._span(), rate), "quiet": bool(self.rig.state.get("ptt"))}
             if order != last:
                 last = order
                 proc.stdin.write(json.dumps(order).encode() + b"\n")
@@ -361,7 +364,7 @@ class Sdr:
                 for column in range(max(0, int((at - start) / width)), min(COLUMNS, int((at + (2600 if voice else 40) - start) / width) + 1)):
                     top = power * now - (abs((start + column * width - at) / 2600 - 0.25) * 16 + rnd.uniform(0, 7) if voice else 0)
                     row[column] = max(row[column], level + top)
-            self._put(status="online", error="")
+            self._put(status="online", error="", level={"peak": round(-14 if gain < 0 else -40 + gain * 0.42), "stage": 2, "behind": 35})
             self._show(start, span, bytes(max(0, min(255, int((v - FLOOR) / STEP))) for v in row))
             await asyncio.sleep(max(0.01, 1 / PER_SECOND - (time.monotonic() - begun)))
 
@@ -381,6 +384,8 @@ class Sdr:
             self._put(span=msg["value"])
         elif msg.get("cmd") == "fixed":
             self._put(fixed=bool(msg.get("value")))
+        elif msg.get("cmd") == "gain" and isinstance(msg.get("value"), (int, float)):  # at once, so that its effect can be seen
+            self.config["sdr"]["gain"] = int(max(-1, min(100, msg["value"])))
         else:
             return "invalid"
         self.config["sdr"].update(span=self.state["span"], fixed=self.state["fixed"])

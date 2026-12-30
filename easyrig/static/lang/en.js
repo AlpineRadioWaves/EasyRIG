@@ -1436,4 +1436,8 @@ export default {
   crNone: "The received text appears here.",
   crPick: "A click on a signal reads that one instead of the strongest",
   e_cw_nosignal: "No CW signal found.",
+  crAuto: "Zero in automatically",
+  crAutoN: "Puts the radio on the signal by itself as soon as it can be read. After you have transmitted this rests until you choose another frequency.",
+  sdrFull: "Level",
+  sdrOver: "overdriven, please reduce the gain",
 };

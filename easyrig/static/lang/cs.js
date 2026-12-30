@@ -1436,4 +1436,8 @@ export default {
   crNone: "Zde se zobrazí přijatý text.",
   crPick: "Kliknutím na signál se čte tento místo nejsilnějšího",
   e_cw_nosignal: "Nebyl nalezen žádný signál CW.",
+  crAuto: "Automatický nulový zázněj",
+  crAutoN: "Sám naladí stanici na signál, jakmile je čitelný. Po vlastním vysílání je v klidu, dokud nezvolíš jinou frekvenci.",
+  sdrFull: "Vybuzení",
+  sdrOver: "přebuzeno, snižte zesílení",
 };

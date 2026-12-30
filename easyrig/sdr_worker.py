@@ -67,14 +67,23 @@ class Soapy:
             self.dev.writeSetting("direct_samp", "2" if self.direct else "0")
         self.dev.setFrequency(self.rx, 0, float(hz))
 
+    def steps(self, hz):
+        """How many steps the amplifier at the input of an SDRplay has here; the driver only knows the highest number of all bands."""
+        most = int(self.dev.getGainRange(self.rx, 0, "RFGR").maximum())
+        return min(most, {9: 6, 27: 18}.get(most, most)) if hz < 60e6 else most
+
+    def reduce(self, stage, decibels):
+        """SDRplay: how much weaker it gets, at the input in steps and behind the mixer in dB. Its own control has to be off for that."""
+        self.dev.setGainMode(self.rx, 0, False)
+        self.dev.setGain(self.rx, 0, "RFGR", float(stage))
+        self.dev.setGain(self.rx, 0, "IFGR", float(decibels))
+
     def gain(self, percent):
         if self.can_agc:
             self.dev.setGainMode(self.rx, 0, percent < 0)
         if percent >= 0 or not self.can_agc:
             r = self.dev.getGainRange(self.rx, 0)
             share = (percent if percent >= 0 else 60) / 100
-            if self.info.get("driver") == "sdrplay":  # there the numbers say how much weaker it gets
-                share = 1 - share
             self.dev.setGain(self.rx, 0, r.minimum() + (r.maximum() - r.minimum()) * share)
 
     def antenna(self, name):
@@ -196,6 +205,103 @@ def sdrplay_hint(found, usb="/sys/bus/usb/devices", libraries=("/usr/local/lib",
     return "sdr_busy" if any(any(Path(d).glob("libsdrplay_api.so*")) for d in libraries) else "sdr_driver"
 
 
+class Leveller:
+    """The gain of an SDRplay. The control in its driver only knows the part behind the mixer and leaves the input as it is:
+    at a large antenna that is overdriven or deaf, and nothing of the band is to be seen. So on every band this tries
+    some steps of the input and keeps the one at which most stands out of the noise; the rest follows how full the converter is.
+    """
+
+    LEAST, MOST = 20, 59  # dB behind the mixer
+    FULL, GOAL, EMPTY = -5, -14, -26  # dB below full scale: too much, right, too little
+    LONG = 1800  # seconds a choice is good for
+
+    def __init__(self, source, percent=-1):
+        self.source, self.percent = source, percent
+        self.stage, self.behind, self.hz = 0, 40, 0
+        self.peak, self.kept = None, {}
+        self._plan, self._found, self._sum, self._count, self._fits = [], {}, 0, 0, 0
+        self._top, self._until = 0.0, 0.0
+
+    def set(self, percent, now):
+        self.percent = percent
+        self.kept = {}
+        if self.hz:
+            self.tuned(self.hz, now)
+
+    def tuned(self, hz, now):
+        before, self.hz = self.hz, hz
+        most = self.source.steps(hz)
+        if self.percent >= 0:
+            self._plan, share = [], 1 - self.percent / 100
+            self._apply(round(share * most), self.LEAST + round(share * (self.MOST - self.LEAST)), now)
+            return
+        known = self.kept.get(round(hz / 2e6))
+        if known and now - known[2] < self.LONG:
+            if abs(hz - before) > 1e6:
+                self._plan = []
+                self._apply(*known[:2], now)
+            return
+        self._plan, self._found = list(range(0, most + 1, max(1, most // 6))), {}
+        self._begin(now)
+
+    def _begin(self, now):
+        self._sum, self._count, self._fits, self.peak = 0, 0, 0, None
+        self._apply(self._plan[0], self.behind, now)
+
+    def _apply(self, stage, behind, now):
+        self.stage, self.behind = stage, int(max(self.LEAST, min(self.MOST, behind)))
+        self.source.reduce(self.stage, self.behind)
+        self._top, self._until = 0.0, now + 0.12  # what is still on its way was made with the old gain
+
+    def settling(self, now):
+        return now < self._until
+
+    def heard(self, samples, now):
+        """Returns True if the gain has been changed, so that older samples do not count any more."""
+        if not len(samples) or self.settling(now):
+            return False
+        top = float(abs(samples).max())
+        self._top = max(self._top, top)
+        if now < self._until + (0.1 if self._plan else 1.0) and top < 0.95:
+            return False
+        self.peak = 20 * math.log10(self._top + 1e-6)
+        self._top, self._until = 0.0, now
+        if self.percent >= 0:
+            return False
+        if self._plan and self._fits > 3:
+            return False  # as good as it gets with this step
+        if self.peak > self.FULL and self.behind < self.MOST or self.peak < self.EMPTY and self.behind > self.LEAST:
+            self._fits += 1
+            self._sum, self._count = 0, 0
+            self._apply(self.stage, self.behind + max(-12, min(20, self.peak - self.GOAL)), now)
+            return True
+        if not self._plan and self.peak > -1 and self.stage < self.source.steps(self.hz):
+            self._apply(self.stage + 1, self.behind, now)
+            return True
+        return False
+
+    def seen(self, line, now):
+        """A finished line of the spectrum. Returns True if the next step is tried."""
+        if not self._plan or self.peak is None:
+            return False
+        self._sum, self._count = self._sum + line.astype(float), self._count + 1
+        if self._count < 5:
+            return False
+        mean = self._sum / self._count
+        mean = mean[mean > 0] * STEP
+        middle = sorted(mean)[len(mean) // 2] if len(mean) else 0
+        self._found[self._plan.pop(0)] = (float((mean - middle - 4).clip(0).sum()) if len(mean) else 0.0, self.behind)
+        if self._plan:
+            self._begin(now)
+            return True
+        best = max(score for score, _ in self._found.values())
+        # Of those that are nearly as good the one with the least gain at the input, it is the furthest from being overdriven.
+        stage = max(k for k, (score, _) in self._found.items() if score >= 0.9 * best) if best > 40 else min(2, max(self._found))
+        self._apply(stage, self._found[stage][1], now)
+        self.kept[round(self.hz / 2e6)] = (self.stage, self.behind, now)
+        return True
+
+
 class Spectrum:
     def __init__(self, numpy, rate):
         self.np, self.rate = numpy, rate
@@ -264,8 +370,10 @@ def main():
             raise SdrError("sdr_support") from None
         send("J", json.dumps({"rate": source.rate, "antennas": source.antennas}).encode())
         spectrum, now, due, skip = Spectrum(source.np, source.rate), {}, 0, 0
+        level = Leveller(source) if getattr(source, "info", {}).get("driver") == "sdrplay" else None
+        top, told = 0.0, 0.0  # how full the converter is, and when the page was told
         while True:
-            # Settings: tune, low and high in Hz at the receiver, flip, gain, antenna; start and span are only passed on.
+            # Settings: tune, low and high in Hz at the receiver, flip, gain, antenna, quiet; start and span are only passed on.
             new = {}
             while not orders.empty():
                 order = orders.get()
@@ -275,21 +383,37 @@ def main():
             if "antenna" in new and new["antenna"] != now.get("antenna"):
                 source.antenna(new["antenna"])
             if "gain" in new and new["gain"] != now.get("gain"):
-                source.gain(new["gain"])
+                if level:
+                    level.set(new["gain"], time.monotonic())
+                else:
+                    source.gain(new["gain"])
             if "tune" in new and new["tune"] != now.get("tune"):
                 source.tune(new["tune"])
+                if level:
+                    level.tuned(new["tune"], time.monotonic())
                 spectrum.fill, skip = 0, int(source.rate * 0.04)  # what is still on its way belongs to the old frequency
             now.update(new)
             samples = source.read()
             if skip > 0:
                 skip -= len(samples)
                 continue
+            clock = time.monotonic()
+            if len(samples) and not now.get("quiet"):  # while the radio transmits there is nothing to learn
+                top = max(top, float(abs(samples).max()))
+                if level and level.heard(samples, clock) or level and level.settling(clock):
+                    spectrum.fill = 0
+                    continue
+            if clock - told > 1:
+                send("J", json.dumps({"peak": round(20 * math.log10(top + 1e-6)) if top else None, "stage": level.stage if level else None, "behind": level.behind if level else None}).encode())
+                top, told = 0.0, clock
             spectrum.add(samples)
             if "tune" not in now or time.monotonic() < due:
                 continue
             line = spectrum.line(now["tune"], now["low"], now["high"])
             if line is None:
                 continue
+            if level and not now.get("quiet") and level.seen(line, clock):
+                spectrum.fill = 0
             due = time.monotonic() + 1 / PER_SECOND
             send("S", struct.pack("<dd", now["start"], now["span"]) + (line[::-1] if now["flip"] else line).tobytes())
     except SdrError as err:

@@ -3577,6 +3577,18 @@ function sdrCard(s) {
     gainText.textContent = auto.checked ? "" : gain.value + " %";
   };
   gain.addEventListener("input", sort);
+  // The gain works at once, without saving, if the receiver is already in use.
+  const gainNow = hold("sdrgain"), hear = () => { if (sdr.enabled && sdr.source === "sdr") gainNow.send(() => ({ dev: "sdr", cmd: "gain", value: c.gain = auto.checked ? -1 : Number(gain.value) })); };
+  gain.addEventListener("input", hear);
+  auto.addEventListener("change", hear);
+  const full = h("p");
+  live.push(() => {
+    const l = sdr.level, there = sdr.status === "online" && sdr.source === "sdr" && l && l.peak !== null;
+    full.hidden = !there;
+    if (!there) return;
+    full.textContent = `${t("sdrFull")}: ${String(l.peak).replace("-", "−")} dB${l.peak > -2 ? `, ${t("sdrOver")}` : ""}${l.stage === null || l.stage === undefined ? "" : `  (RF ${l.stage}, IF ${l.behind} dB)`}`;
+    full.className = l.peak > -2 ? "warn" : "quiet";
+  });
   on.addEventListener("change", sort);
   let ports = "";
   live.push(() => {
@@ -3589,7 +3601,7 @@ function sdrCard(s) {
   const status = h("p");
   live.push(() => { status.textContent = !sdr.enabled || sdr.source === "dx" ? "" : sdr.error ? t("e_" + sdr.error) : sdr.status === "online" ? (sdr.source === "sdr" ? t("sdrOk") : sdr.source === "lan" ? "SCU-LAN10: OK" : "") : t("st_connecting"); status.className = sdr.status === "online" ? "good" : ""; });
   const rest = h("div.stack.close", null, h("div.fields", null, field(t("sdrDev"), pick), addressBox), h("div.row", null, search, found), directBox,
-    h("div.fields", null, field(t("sdrTap"), tap), offsetBox, middleBox, portBox), flipBox, h("p", null, t("sdrTapN")), h("p.warn", null, t("sdrWarn")), gainBox);
+    h("div.fields", null, field(t("sdrTap"), tap), offsetBox, middleBox, portBox), flipBox, h("p", null, t("sdrTapN")), h("p.warn", null, t("sdrWarn")), gainBox, full);
   fill([]);
   const box = card(t("scT"), t("save"), async () => {
     const chosen = pick.selectedOptions[0], net = pick.value === "rtl_tcp";

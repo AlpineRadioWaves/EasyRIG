@@ -145,7 +145,7 @@ def read(gain, wpm):
         node = ends.argmax(axis=1)
         ends = ends[np.arange(len(span)), node] - heard
         letter = ends + _length(lengths - math.log(3), 0.3) - 0.4
-        word = ends + np.where(lengths > math.log(7), -math.log(0.4), _length(lengths - math.log(7), 0.4)) - 1.6
+        word = ends + np.where(lengths > math.log(7), -math.log(0.4), _length(lengths - math.log(7), 0.4)) - 1.1
         both = np.maximum(letter, word)
         j = int(both.argmax())
         stay = off[k - 1, 0] - (total[k] - total[k - 1]) - 0.02  # nothing is sent
@@ -192,8 +192,9 @@ class Reader:
         self.wpm, self.quality, self.off = None, 0.0, None
         self._bad, self._turn = 0, 0
         self._read = False  # there was text on this tone: whoever sends there may only be listening
-        self._raw = np.zeros(0, np.float32)
         self._sound = np.zeros(int(SPAN * RATE), np.float32)
+        self._bend = np.zeros(int(SPAN * RATE), np.float32)  # how much higher the tone was then, because the radio has been tuned since
+        self._since, self._other = 0, None  # samples since it was tuned; where the tone is if it moved the other way
         self._filled, self._new, self._start = 0, 0, 0  # samples: heard, not read yet; _start: where the text that is kept ends
         self._lost = 0
         self.tail = ""
@@ -209,7 +210,8 @@ class Reader:
 
     def clear_all(self):
         self._filled = self._new = self._start = self._lost = 0
-        self._sound[:] = 0
+        self._sound[:] = self._bend[:] = 0
+        self._since, self._other = 0, None
         self.wpm, self.off, self.quality, self.tail = None, None, 0.0, ""
 
     def _spectrum(self, seconds):
@@ -242,21 +244,32 @@ class Reader:
         """samples: 16 bit numbers. Returns what is certain now; .tail is what still may change."""
         samples = np.asarray(samples, np.float32) / 32768
         self._sound = np.concatenate([self._sound[len(samples):], samples])
+        self._bend = np.concatenate([self._bend[len(samples):], np.zeros(len(samples), np.float32)])
         self._filled += len(samples)
+        self._since += len(samples)
         self._new += len(samples)
-        if self._new < RATE // 2 or self._filled < RATE:
+        if self._new < RATE // 4 or self._filled < RATE:
             return ""
         self._new = 0
         return self._look()
 
     def _look(self):
-        hz, level = self._spectrum(min(3.0, self._filled / RATE))
+        if self._since < 0.4 * RATE:  # just tuned: the tone should be where it was moved to
+            return self._text()
+        hz, level = self._spectrum(min(3.0, self._since / RATE, self._filled / RATE))
         place, power = self._peak(hz, level, self.tone - NEAR, self.tone + NEAR)
         there = self._stands_out(hz, level, place, power) > CLEAR
+        if self._other and self._since > 0.8 * RATE:
+            other, self._other = self._other, None
+            if not there and LOW < other < HIGH:
+                place, power = self._peak(hz, level, other - 25, other + 25)
+                if self._stands_out(hz, level, place, power) > CLEAR:
+                    self.forget()
+                    self.tone, there = place, True
         if not self.fixed:
             best, most = self._peak(hz, level, LOW, HIGH)
             # Another one has to be much stronger, or the old one gone for some time.
-            if abs(best - self.tone) > NEAR and (most > 4 * power and not (self._read and self._lost < 16) or not there and self._lost > (16 if self._read else 3)) and self._stands_out(hz, level, best, most) > CLEAR:
+            if abs(best - self.tone) > NEAR and (most > 4 * power and not (self._read and self._lost < 32) or not there and self._lost > (32 if self._read else 6)) and self._stands_out(hz, level, best, most) > CLEAR:
                 self._go(best)
                 place, there = best, True
         if there:
@@ -285,8 +298,9 @@ class Reader:
         size = min(self._filled, len(self._sound))
         size -= size % STEP
         sound = self._sound[-size:]
-        times = np.arange(size) / RATE
-        mixed = sound * np.exp(-2j * np.pi * self.tone * times)
+        bend = self._bend[-size:]
+        turns = np.cumsum(self.tone + bend) if bend[0] != bend[-1] else (self.tone + bend[0]) * np.arange(size)
+        mixed = sound * np.exp(-2j * np.pi / RATE * turns)
         window = np.hanning(STEP * 2 + 2)[1:-1]
         padded = np.concatenate([np.zeros(STEP // 2, complex), mixed, np.zeros(STEP, complex)])
         shape = np.lib.stride_tricks.sliding_window_view(padded, STEP * 2)[::STEP][:size // STEP]
@@ -294,21 +308,25 @@ class Reader:
         begin = self._filled - size
         first = max(0, (self._start - begin) // STEP)  # what is kept already is not read again
         best = None
-        for wpm in self._candidates(tone):
-            gain, clear = judge(tone, wpm)
-            text, score = read(gain[first:], wpm)
-            quality = score / max(1, len(gain) - first) * FINE * 1.2 / wpm
-            if best is None or quality > best[0] + 0.3:
-                best = quality, wpm, gain, text
-        self.quality, wpm, gain, text = best
+        # A station that has just begun: the noise before it must not count, or it takes seconds until it is believed.
+        for begun in (first,) if self.wpm else (first, max(first, len(tone) - int(2.2 * FINE))):
+            for wpm in self._candidates(tone[begun:] if begun > first else tone):
+                gain, clear = judge(tone, wpm)
+                text, score = read(gain[begun:], wpm)
+                quality = score / max(1, len(gain) - begun) * FINE * 1.2 / wpm
+                if best is None or quality > best[0] + 0.3:
+                    best = quality, wpm, gain, text, begun
+            if best[0] >= GOOD:
+                break
+        self.quality, wpm, gain, text, first = best
         marks = int((np.diff((gain[first:] > 0).astype(int)) == 1).sum())
         if self.wpm and marks < 6:
             wpm = self.wpm  # too little to tell another speed
         words = "".join(char for _, char in text).split()
-        crackle = len(words) > (2 if self.wpm else 0) and sum(set(w) <= set("EIT") for w in words) > 0.6 * len(words)
+        crackle = len(words) > (2 if self.wpm else 0) and sum(set(w) <= set("EIT") or set(w) <= set("EISH5") for w in words) > 0.6 * len(words)
         if self.quality < (GOOD if self.wpm is None else ENOUGH) or self.wpm is None and marks < 4 or crackle:
             self._bad += 1
-            if self._bad > 3:
+            if self._bad > 6:
                 self.wpm = None
             # The station has ended: what was read last counts, apart from what the noise may have added.
             rest, self.tail = self.tail, ""
@@ -326,6 +344,22 @@ class Reader:
             self._start = begin + (first + done[-1][0]) * STEP
         return "".join(char for _, char in done)
 
+    def shift(self, by):
+        """The radio was tuned: from now on every tone is that much higher. What was heard before still counts."""
+        there = self.tone + by
+        if not LOW - 100 < there < HIGH + 100:
+            self.forget()
+            self.tone = float(self.pitch)
+            return
+        self._other = self.tone - by if self._since > RATE else None
+        self._bend -= by
+        self.tone, self._since = there, 0
+        self.off = None if self.off is None else round(self.tone - self.pitch)
+
+    def drop(self):
+        """Somebody has cleared the window."""
+        self._start, self.tail = self._filled, ""
+
     def forget(self):
         """Something else is heard from now on. Returns what was still open."""
         rest, tone, fixed = self.tail, self.tone, self.fixed
@@ -338,7 +372,7 @@ class Reader:
 
 
 def main():
-    """Reads (kind, length, data): A sound, T {"pitch", "tone", "forget"}; writes lines of JSON."""
+    """Reads (kind, length, data): A sound, T {"pitch", "tone", "forget", "shift", "drop"}; writes lines of JSON."""
     read, reader, told = sys.stdin.buffer.read, Reader(), None
     while True:
         head = read(5)
@@ -355,6 +389,10 @@ def main():
             if wanted.get("forget"):
                 rest = reader.forget()
                 text = "" if wanted.get("quiet") else rest
+            if "shift" in wanted:
+                reader.shift(wanted["shift"])
+            if wanted.get("drop"):
+                reader.drop()
             if "tone" in wanted:
                 reader.tune(wanted["tone"])
         now = reader.state()

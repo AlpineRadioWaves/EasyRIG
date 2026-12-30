@@ -2392,6 +2392,8 @@ class Server:
                 error = await self._receive(data["cmd"])
             elif data.get("dev") == "ft":
                 error = await self.ft.command(data, request["user"], *self._on_air(request["user"], data.get("log")))
+            elif data.get("dev") == "sdr" and data["cmd"] == "gain" and not club.is_admin(self.config, request["user"]):
+                error = "admin"
             else:
                 error = await {"rotor": self.rotor, "antenna": self.antenna, "sdr": self.sdr, "tx": self.tx}.get(str(data.get("dev")), self.rig).command(data)
             if error and not ws.closed:

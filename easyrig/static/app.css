@@ -211,6 +211,7 @@ input[type=checkbox]:disabled { opacity: .5; cursor: default; }
 /* The bar gets narrower first. Whether transmitting or not, everything is equally wide. */
 .slimmeter { flex: 1 1 130px; min-width: 130px; max-width: 460px; container-type: inline-size; }
 .slimmeter .strack { position: relative; }
+.slimmeter .track > div { background: var(--good); }
 .slimmeter.sends .track > div { background: var(--bad) !important; }
 .slimtx { position: absolute; left: 6px; top: 0; font-size: 10px; line-height: 11px; color: #14171a; white-space: nowrap; text-shadow: 0 0 3px #ffffffb0, 0 0 3px #ffffffb0; }
 .slimmeter .half { display: none; }
@@ -1281,7 +1282,10 @@ section.grow table :is(th, td) { padding-left: 6px; padding-right: 6px; }
 .cwtalk.crtext { height: 104px; min-height: 0; font-size: 17px; }
 .cwtalk.crtext .quiet { font-size: 14px; }
 .cwtalk.crtext span { opacity: 1; }
-.crtext i { opacity: .55; font-style: normal; }
+.crbox { position: relative; }
+.crbox .b { position: absolute; top: 8px; right: 18px; }
+.crbox .cwtalk { padding-right: 110px; }
+.crtext i { opacity: .7; font-style: normal; }
 .crtext .call { display: inline; padding: 0; border: 0; border-bottom: 1px dotted; background: none; color: var(--blue); font: inherit; font-weight: 700; cursor: pointer; }
 .crscale { position: relative; height: 26px; margin-top: 5px; border-radius: 5px; background: linear-gradient(90deg, #7c2f27, #8a6a20 30%, #2f7d4a 44%, #2f7d4a 56%, #8a6a20 70%, #7c2f27); }
 .crscale i { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: rgba(255, 255, 255, .55); }

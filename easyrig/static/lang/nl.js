@@ -1436,4 +1436,8 @@ export default {
   crNone: "Hier verschijnt de ontvangen tekst.",
   crPick: "Klik op een signaal om dat te lezen in plaats van het sterkste",
   e_cw_nosignal: "Geen CW-signaal gevonden.",
+  crAuto: "Automatisch zero beat",
+  crAutoN: "Zet de transceiver vanzelf op het signaal zodra het leesbaar is. Na zelf zenden rust dit tot je een andere frequentie kiest.",
+  sdrFull: "Uitsturing",
+  sdrOver: "overstuurd, minder versterking a.u.b.",
 };
