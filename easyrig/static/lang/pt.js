@@ -1440,4 +1440,7 @@ export default {
   crAutoN: "Leva o rádio sozinho para o sinal assim que este é legível. Depois de emitir, fica parado até escolheres outra frequência.",
   sdrFull: "Nível",
   sdrOver: "saturado, reduza o ganho",
+  e_fdv_none: "O descodificador FreeDV não está a funcionar neste momento.",
+  txFreedv: "Potência máxima em FreeDV (%)",
+  e_fdv_mode: "Para FreeDV, coloque o rádio em DATA.",
 };

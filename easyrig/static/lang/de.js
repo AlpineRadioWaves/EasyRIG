@@ -1440,4 +1440,7 @@ export default {
   crAutoN: "Zieht das Funkgerät von selbst auf das Signal, sobald es lesbar ist. Nach eigenem Senden ruht das, bis du eine andere Frequenz wählst.",
   sdrFull: "Aussteuerung",
   sdrOver: "übersteuert, bitte weniger Verstärkung",
+  e_fdv_none: "Der FreeDV-Decoder läuft gerade nicht.",
+  txFreedv: "Höchste Sendeleistung bei FreeDV (%)",
+  e_fdv_mode: "Für FreeDV bitte am Transceiver DATA wählen.",
 };

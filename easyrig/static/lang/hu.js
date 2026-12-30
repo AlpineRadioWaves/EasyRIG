@@ -1440,4 +1440,7 @@ export default {
   crAutoN: "Magától a jelre állítja a rádiót, amint az olvasható. Saját adás után szünetel, amíg másik frekvenciát nem választasz.",
   sdrFull: "Kivezérlés",
   sdrOver: "túlvezérelt, csökkentse az erősítést",
+  e_fdv_none: "A FreeDV-dekóder jelenleg nem fut.",
+  txFreedv: "Legnagyobb adóteljesítmény FreeDV-nél (%)",
+  e_fdv_mode: "FreeDV-hez állítsa a rádiót DATA módba.",
 };

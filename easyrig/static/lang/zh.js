@@ -1440,4 +1440,7 @@ export default {
   crAutoN: "信号一旦可读，即自动将电台调到该信号。自己发射后暂停，直到选择其他频率。",
   sdrFull: "电平",
   sdrOver: "过载，请降低增益",
+  e_fdv_none: "FreeDV 解码器当前未运行。",
+  txFreedv: "FreeDV 最大发射功率（%）",
+  e_fdv_mode: "使用 FreeDV 时请将电台设为 DATA 模式。",
 };

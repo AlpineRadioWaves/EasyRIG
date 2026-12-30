@@ -1440,4 +1440,7 @@ export default {
   crAutoN: "Sam dovodi uređaj na signal čim je čitljiv. Nakon vlastitog odašiljanja miruje dok ne odabereš drugu frekvenciju.",
   sdrFull: "Razina",
   sdrOver: "preopterećeno, smanjite pojačanje",
+  e_fdv_none: "FreeDV dekoder trenutačno ne radi.",
+  txFreedv: "Najveća snaga odašiljanja za FreeDV (%)",
+  e_fdv_mode: "Za FreeDV na uređaju odaberite DATA.",
 };

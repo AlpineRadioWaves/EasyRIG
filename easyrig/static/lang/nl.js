@@ -1440,4 +1440,7 @@ export default {
   crAutoN: "Zet de transceiver vanzelf op het signaal zodra het leesbaar is. Na zelf zenden rust dit tot je een andere frequentie kiest.",
   sdrFull: "Uitsturing",
   sdrOver: "overstuurd, minder versterking a.u.b.",
+  e_fdv_none: "De FreeDV-decoder draait op dit moment niet.",
+  txFreedv: "Hoogste zendvermogen bij FreeDV (%)",
+  e_fdv_mode: "Zet de transceiver voor FreeDV op DATA.",
 };

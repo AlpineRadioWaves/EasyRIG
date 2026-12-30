@@ -3,6 +3,7 @@
 The work is done by librade of the FreeDV project and by the part of freedv-backend that carries the callsign,
 see freedv/README.md. In: frames of one letter, the length (4 bytes) and the data; "A" sound (16 bit, 16000 per
 second). Out: the same kind of frames, "S" speech, as much of it as sound came in, and "J" the state as JSON.
+For sending "C" begins with a number and the callsign, "M" is the microphone and "E" the end; "T" comes back, the signal, and "D" when all is done.
 """
 
 import ctypes
@@ -17,6 +18,7 @@ import numpy as np
 RATE, SPEECH, FEATURES = 16000, 160, 36
 V2, QUIET = 0x10, 0x08
 FIRST, MOST = 1600, 8000  # samples of speech that wait before it begins, and at most
+TOP = 31000  # the loudest sample of what is sent
 LOUD = 0.35  # what the receiver likes to get, as a part of full scale
 P, F = ctypes.c_void_p, ctypes.c_float
 HEARD = ctypes.CFUNCTYPE(None, P, P, ctypes.c_int, P)
@@ -169,13 +171,31 @@ class Sender:
 
 def main():
     read, write = sys.stdin.buffer.read, sys.stdout.buffer
-    receiver, told, count = Receiver(Library()), None, 0
+    library = Library()
+    receiver, sender, told, count = Receiver(library), None, None, 0
+
+    def signal(wave):
+        data = (np.clip(wave, -1, 1) * TOP).astype("<i2").tobytes()
+        write.write(struct.pack("<cI", b"T", len(data)) + data)
+
     while True:
         head = read(5)
         if len(head) < 5:
             return
         kind, size = struct.unpack("<cI", head)
         data = read(size)
+        if kind == b"C":
+            number, call = data.split(b" ", 1)
+            sender = Sender(library, call.decode("ascii", "replace"))
+            write.write(struct.pack("<cI", b"B", len(number)) + number)  # what comes from now on belongs to it
+        elif kind == b"M" and sender:
+            signal(sender.feed(data))
+            write.flush()
+        elif kind == b"E" and sender:
+            signal(sender.end())
+            write.write(struct.pack("<cI", b"D", len(data)) + data)  # so that nobody takes it for the end of the next one
+            write.flush()
+            sender = None
         if kind != b"A":
             continue
         speech = receiver.feed(data)

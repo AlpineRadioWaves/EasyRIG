@@ -1440,4 +1440,7 @@ export default {
   crAutoN: "Amène l’appareil de lui-même sur le signal dès qu’il est lisible. Après une émission, cela s’arrête jusqu’au choix d’une autre fréquence.",
   sdrFull: "Niveau",
   sdrOver: "saturé, réduire le gain",
+  e_fdv_none: "Le décodeur FreeDV ne fonctionne pas pour le moment.",
+  txFreedv: "Puissance maximale en FreeDV (%)",
+  e_fdv_mode: "Pour FreeDV, réglez l’émetteur-récepteur sur DATA.",
 };

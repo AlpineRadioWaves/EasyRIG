@@ -1440,4 +1440,7 @@ export default {
   crAutoN: "Porta da sola la radio sul segnale appena è leggibile. Dopo una trasmissione si ferma finché non scegli un’altra frequenza.",
   sdrFull: "Livello",
   sdrOver: "sovraccarico, ridurre il guadagno",
+  e_fdv_none: "Il decoder FreeDV non è attivo al momento.",
+  txFreedv: "Potenza massima in FreeDV (%)",
+  e_fdv_mode: "Per FreeDV impostare la radio su DATA.",
 };

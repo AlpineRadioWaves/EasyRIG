@@ -1440,4 +1440,7 @@ export default {
   crAutoN: "Lleva el equipo por sí solo a la señal en cuanto es legible. Tras transmitir se detiene hasta que elijas otra frecuencia.",
   sdrFull: "Nivel",
   sdrOver: "saturado, reduzca la ganancia",
+  e_fdv_none: "El decodificador FreeDV no está en marcha en este momento.",
+  txFreedv: "Potencia máxima en FreeDV (%)",
+  e_fdv_mode: "Para FreeDV, ponga el equipo en DATA.",
 };

@@ -1440,4 +1440,7 @@ export default {
   crAutoN: "Samo ustawia radio na sygnał, gdy tylko jest czytelny. Po własnym nadawaniu odpoczywa, dopóki nie wybierzesz innej częstotliwości.",
   sdrFull: "Wysterowanie",
   sdrOver: "przesterowany, zmniejsz wzmocnienie",
+  e_fdv_none: "Dekoder FreeDV w tej chwili nie działa.",
+  txFreedv: "Najwyższa moc nadawania w FreeDV (%)",
+  e_fdv_mode: "Dla FreeDV ustaw w radiu tryb DATA.",
 };

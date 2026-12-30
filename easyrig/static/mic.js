@@ -7,6 +7,7 @@ export class Microphone {
     this.onError = onError;
     this.on = false; // the microphone is ready
     this.wanted = false; // the button is held
+    this.with = () => ({}); // what the station has to know about the page when the button is pressed
     this.level = -100;
     this.gain = 1;
     this.eq = null;
@@ -115,7 +116,7 @@ export class Microphone {
     if (on === this.wanted) return;
     if (on && (!this.on || this.ws?.readyState !== WebSocket.OPEN)) return;
     this.wanted = on;
-    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ ptt: on }));
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ ptt: on, ...(on ? this.with() : {}) }));
     this.onChange();
   }
 }

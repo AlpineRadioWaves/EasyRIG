@@ -111,6 +111,11 @@ const listen = () => { if (me.login && !receiver.on && !receiver.silent) receive
 for (const kind of ["click", "keydown"]) document.addEventListener(kind, (e) => { if (!e.target.closest?.(".sound")) listen(); }, true);
 const spectrum = new Spectrum();
 const mic = new Microphone(() => update(), (word) => say(fail(word), "mic"));
+mic.with = () => (tab === "freedv" ? { freedv: true, log: logNow().id } : {});
+let talkedOn = "";
+/** The pages with a button for talking, and the modes of the radio that go with them. */
+const talks = () => tab === "station" || (tab === "freedv" && freedv.possible);
+const spoken = (mode) => (tab === "freedv" ? ["PKTUSB", "PKTLSB"] : VOICE).includes(mode);
 mic.gain = Number(store.get("mic", 0.5));
 mic.comp = { on: store.get("comp") === "1", amount: Number(store.get("compby", 0.35)) };
 const setComp = (more) => { mic.setComp({ ...mic.comp, ...more }); store.set("comp", mic.comp.on ? "1" : ""); store.set("compby", String(mic.comp.amount)); eq.again(); update(); };
@@ -370,8 +375,12 @@ function tabs() {
 let spotAt = 0, spotPage = ""; // the frequency that was taken from a spot, and the page that suits it
 const PAGE_OF = { station: "phone", cw: "cw", digital: "ft", psk: "psk", rtty: "rtty", sstv: "sstv", freedv: "freedv" };
 /** The radio follows the page: mode and frequency. Only when somebody opens it, and never while something transmits. */
-function suitMode(id) {
-  if (!PAGE_OF[id] || rig.status !== "online" || rig.ptt || tx.on || cw.on || cw.sending) return;
+function suitMode(id, again) {
+  if (!PAGE_OF[id] || rig.status !== "online") return;
+  if (rig.ptt || tx.on || cw.on || cw.sending) {
+    if (!again) setTimeout(() => { if (tab === id) suitMode(id, true); }, 1500); // leaving a page while talking there ends that first
+    return;
+  }
   command({ dev: "place", cmd: PAGE_OF[id], stay: id === spotPage && Math.abs(rig.freq - spotAt) < 20 });
 }
 /** The server receives what the open page shows. */
@@ -497,7 +506,8 @@ function draw() {
   newSpots = ftNew = sstvRows = rttyText = pskText = pskNews = receiver.tap = null;
   if (tab !== "freedv") receiver.want("");
   setTimeout(() => receiver.watch(!!(receiver.tap || receiver.canvas || document.querySelector(".filterset")) && !!me.login));
-  if (mic.wanted && (tab !== "station" || !store.get("latch"))) mic.press(false); // the PTT is only on that page, nobody would see it elsewhere
+  if (mic.wanted && (!talks() || tab !== talkedOn || !store.get("latch"))) mic.press(false);
+  talkedOn = tab; // the PTT is only on that page, nobody would see it elsewhere
   const watched = spectrum.wanted;
   spectrum.wanted = false;
   setTimeout(() => { if (watched && !spectrum.wanted) spectrum.close(); });
@@ -824,7 +834,7 @@ function slimRig(onBand, open) {
     note.textContent = messageOf === "rig" ? message : "";
     note.hidden = !note.textContent;
   });
-  const voice = tab === "station" && tx.enabled && h("div.row.slimmic", null, micSwitch(), vuMeter(true));
+  const voice = talks() && tx.enabled && h("div.row.slimmic", null, micSwitch(), vuMeter(true));
   return h("section.panel.tight", { "aria-label": "Transceiver" }, h("div.row.apart.slimline", null, h("div.row.slimrow", null, at, what, pick), meter, h("div.row.slimrow", null, level, volumeKnob("mini"), powerKnob("mini"), voice, open)), edgeNote(), note);
 }
 
@@ -1088,7 +1098,7 @@ function vuMeter(small) {
 const OWN_STOP = { digital: () => ft.sending || ft.tune, psk: () => psk.sending, rtty: () => rtty.sending, sstv: () => sstv.sending, cw: () => /^CW/.test(rig.mode) };
 /** The PTT, only on the page for telephony. Elsewhere, while something transmits: stop and the remaining time; and after a stop the reason, which has to be confirmed. */
 function transmitPanel() {
-  const phone = tab === "station", reason = h("p"), alarm = h("div.alarm", { role: "alert" }, reason, h("button.b.main", { type: "button", onclick: () => command({ dev: "tx", cmd: "ack" }) }, t("txAck")));
+  const phone = talks(), reason = h("p"), alarm = h("div.alarm", { role: "alert" }, reason, h("button.b.main", { type: "button", onclick: () => command({ dev: "tx", cmd: "ack" }) }, t("txAck")));
   const key = h("button.ptt", { type: "button", "aria-pressed": "false", title: t("txUp"), "aria-keyshortcuts": "ArrowUp" }), latch = h("input", { type: "checkbox", checked: !!store.get("latch"), onchange: () => { mic.press(false); store.set("latch", latch.checked ? "1" : ""); update(); } });
   const left = h("strong.time"), halt = h("button.b.halt", { type: "button", onclick: () => { mic.press(false); command({ dev: "tx", cmd: "stop" }); } }, t("txHalt")), stops = h("div.row.apart", null, left, halt);
   key.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -1110,7 +1120,7 @@ function transmitPanel() {
   sendRoom.observe(box);
   let other = 0;
   live.push(() => {
-    const mine = mic.wanted && tx.on, fits = VOICE.includes(sending().mode), own = OWN_STOP[tab];
+    const mine = mic.wanted && tx.on, fits = spoken(sending().mode), own = OWN_STOP[tab];
     // What such a page sends itself it also stops itself. A moment's patience, because both messages do not come at the same time.
     if (!tx.on || own?.()) other = 0; else other ||= Date.now();
     const foreign = tx.on && !mine && (!own || (other && Date.now() - other > 1500));
@@ -1124,7 +1134,7 @@ function transmitPanel() {
     key.disabled = !mic.on || !!tx.stop || (tx.on && !mic.wanted) || rig.status !== "online" || !fits;
     both.classList.toggle("off", key.disabled);
     both.classList.toggle("on", mine);
-    key.title = t(rig.status === "online" && !fits ? "e_tx_mode" : "txUp");
+    key.title = t(rig.status === "online" && !fits ? (tab === "freedv" ? "e_fdv_mode" : "e_tx_mode") : "txUp");
     key.textContent = mine && tx.left !== null ? `PTT  ${txLeft()}` : "PTT";
     key.classList.toggle("on", mine);
     press(key, mic.wanted);
@@ -1146,7 +1156,7 @@ let upTimer = 0, upSends = false;
 const inEq = () => !!document.activeElement?.matches?.(".eqwin input:not([type=checkbox]), .eqwin select");
 // In a text of several lines the arrow moves the cursor, and in the settings and in the mail also in fields and lists.
 const inText = () => { const at = document.activeElement; return !!at && (at.matches("textarea, iframe, [contenteditable]") || (["settings", "winlink"].includes(tab) && at.matches("input:not([type=checkbox]), select"))); };
-const upKey = () => (mic.on && !inEq() && rig.status === "online" && VOICE.includes(sending().mode) && !inText() && !document.querySelector("dialog[open], .langs [aria-expanded=true]") && document.querySelector(".send:not([hidden]) .ptt")) || null;
+const upKey = () => (mic.on && !inEq() && rig.status === "online" && spoken(sending().mode) && !inText() && !document.querySelector("dialog[open], .langs [aria-expanded=true]") && document.querySelector(".send:not([hidden]) .ptt")) || null;
 const upOver = () => {
   clearTimeout(upTimer);
   upTimer = 0;
@@ -1184,7 +1194,7 @@ const USUAL = { USB: 3000, LSB: 3000, CW: 500, CWR: 500, RTTY: 500, RTTYR: 500, 
 function controls(own) {
   const all = knobList(), make = (...names) => names.map((name) => all[name]?.()).filter(Boolean);
   const group = (look, name, where, list, ...more) => h("div.knobset" + look, null, h("div.knobhead", null, h("strong", null, name), h("span.quiet", null, where), more[0]), h("div.rings", null, list), more[1]);
-  const phone = tab === "station", filter = make("width", "IF", "notch");
+  const phone = talks(), filter = make("width", "IF", "notch");
   return h("div.zone", null, h("div.zonein", null,
     phone ? group(".voice", t("auT"), t("auIn"), [volumeKnob(), micKnob(), compKnob(), eq.button()], tx.enabled && micSwitch(), vuMeter()) : group("", t("auT"), "", [volumeKnob()]),
     group("", t("rgT"), t("rgAt"), [h("div.rings", null, ...make("NR", "NB", "RF"), ...(own ? own(all) : [powerKnob()].filter(Boolean))), fronts()]),
@@ -1518,7 +1528,9 @@ function takeCall(call, quiet) {
 
 /** Digital voice. */
 function voicePage() {
-  return [h("main", null, rigPanel(placeBand("freedv")), freedvPanel({ h, t, freedv, rig, tx, receiver, press, lang, take: takeCall, live: (f) => live.push(f) }), logPanels()), side()];
+  const aside = side();
+  if (tx.enabled && freedv.possible) aside.append(levelPanel(() => freedv.on, () => freedv.sending, "freedv"));
+  return [h("main", null, rigPanel(placeBand("freedv")), freedvPanel({ h, t, freedv, rig, tx, receiver, press, lang, take: takeCall, live: (f) => live.push(f) }), logPanels()), aside];
 }
 
 function morsePage() {
@@ -2260,7 +2272,7 @@ function takeSpot(s, more, note) {
   spotPage = s.mode === "CW" ? "cw" : ["PHONE", "SSB", "AM", "FM"].includes(s.mode) ? "station" : s.mode === "RTTY" ? "rtty" : /^FT/.test(s.mode) ? "digital" : /PSK/.test(s.mode) ? "psk" : s.mode === "SSTV" ? "sstv" : "";
   command({ cmd: "freq", value: spotAt });
   const mode = spotMode(s);
-  if (mode && mode !== rig.mode) command({ cmd: "mode", value: mode });
+  if (mode && mode !== rig.mode) command({ cmd: "mode", value: mode, stay: true });
   draft = { call: s.call, ...more };
   note.textContent = `${[s.call, ...Object.entries(more).map(([key, refs]) => `${key.toUpperCase()} ${refs}`)].join(", ")}, ${spotKhz(s)} kHz: ${t("dxTaken")}`;
 }
@@ -2550,7 +2562,7 @@ const DEEP = -40, WINDOW = 12; // dB: the lowest level for sending, and how much
 let tooStrong = false; // the ALC of the radio moves although hardly anything is sent
 /** Both levels, below the UltraBeam: for FT8 and RTTY. */
 function levelPanel(listening, sending, kind) {
-  const soft = ["psk", "sstv"].includes(kind);
+  const soft = ["psk", "sstv", "freedv"].includes(kind);
   const heard = h("div"), alc = h("div"), alcText = h("strong"), rxText = h("strong");
   // The level for sending goes in decibels: every step then moves the ALC by the same amount, also far down where it matters.
   const decibel = (gain) => Math.max(DEEP, 20 * Math.log10(gain || 1e-9)), dbText = h("span.quiet"), figure = () => { dbText.textContent = `${Number(volume.value).toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} dB`; };
@@ -3480,7 +3492,7 @@ function txCard(s) {
   const c = s.tx, tick = (value) => h("input", { type: "checkbox", checked: value }), on = tick(c.enabled), limits = tick(c.limits);
   const number = (value, min, max, step = 1) => h("input.i", { type: "number", value, min, max, step, required: true }), swr = number(c.swr, 1.5, 5, 0.1), time = number(Math.round(c.seconds / 6) / 10, 0, 60, "any"), endless = h("p.warn", null, t("txEndless")), top = rig.status === "online" && rig.watts_top || 0; // stored in percent, so that it also suits another radio
   const share = (part) => number(top ? Number((part * top / 100).toFixed(top < 20 ? 1 : 0)) : part, top ? 0.1 : 1, top || 100, top ? "any" : 1), percent = (input) => (top ? Math.max(1, Math.min(100, Math.round(Number(input.value) * 100 / top))) : input.value);
-  const inWatts = (key) => (top ? t(key).replace("%", "W") : t(key)), power = share(c.power), slow = share(c.rtty ?? 50), soft = share(c.psk ?? 50), seen = share(c.sstv ?? 50);
+  const inWatts = (key) => (top ? t(key).replace("%", "W") : t(key)), power = share(c.power), slow = share(c.rtty ?? 50), soft = share(c.psk ?? 50), seen = share(c.sstv ?? 50), digital = share(c.freedv ?? 50);
   time.addEventListener("input", () => update());
   const bands = BANDS.map(([name]) => [name, tick(c.bands.includes(name))]), region = h("p"), warn = h("p.warn");
   live.push(() => {
@@ -3491,9 +3503,9 @@ function txCard(s) {
     warn.hidden = !warn.textContent;
   });
   return card(t("tTx"), t("save"), async () => {
-    s.tx = await api("PUT", "tx", { enabled: on.checked, swr: swr.value, seconds: time.value === "" ? "" : Math.round(Number(time.value) * 60), power: percent(power), rtty: percent(slow), psk: percent(soft), sstv: percent(seen), limits: limits.checked, bands: bands.filter(([, b]) => b.checked).map(([name]) => name) });
+    s.tx = await api("PUT", "tx", { enabled: on.checked, swr: swr.value, seconds: time.value === "" ? "" : Math.round(Number(time.value) * 60), power: percent(power), rtty: percent(slow), psk: percent(soft), sstv: percent(seen), freedv: percent(digital), limits: limits.checked, bands: bands.filter(([, b]) => b.checked).map(([name]) => name) });
   }, h("label.row", null, on, t("txAllow")), h("p", null, t("txN")), warn,
-  h("div.fields", null, field(t("txSwr"), swr), field(t("txTime"), time), field(inWatts("txPower"), power), field(inWatts("txRtty"), slow), field(inWatts("txPsk"), soft), field(inWatts("txSstv"), seen)), endless, h("p", null, t("txSwrN")),
+  h("div.fields", null, field(t("txSwr"), swr), field(t("txTime"), time), field(inWatts("txPower"), power), field(inWatts("txRtty"), slow), field(inWatts("txPsk"), soft), field(inWatts("txSstv"), seen), field(inWatts("txFreedv"), digital)), endless, h("p", null, t("txSwrN")),
   h("h2", null, t("txBands")), h("div.row.ticks", null, bands.map(([name, b]) => h("label.row", null, b, name))), h("p", null, t("txBandsN")),
   h("label.row", null, limits, t("txLimits")), region, h("p", null, t("txLimitsN")), h("h2", null, "Yaesu FTDX10, FTDX101"), h("p", null, t("txFtdx10")));
 }

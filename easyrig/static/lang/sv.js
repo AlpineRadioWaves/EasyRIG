@@ -1440,4 +1440,7 @@ export default {
   crAutoN: "Drar själv radion till signalen så snart den går att läsa. Efter egen sändning vilar det tills du väljer en annan frekvens.",
   sdrFull: "Utstyrning",
   sdrOver: "överstyrd, minska förstärkningen",
+  e_fdv_none: "FreeDV-avkodaren körs inte just nu.",
+  txFreedv: "Högsta sändareffekt vid FreeDV (%)",
+  e_fdv_mode: "Välj DATA på radion för FreeDV.",
 };

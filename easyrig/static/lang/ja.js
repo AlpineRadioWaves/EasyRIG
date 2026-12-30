@@ -1440,4 +1440,7 @@ export default {
   crAutoN: "信号が読めるようになると自動で無線機を合わせます。自分が送信した後は、別の周波数を選ぶまで休止します。",
   sdrFull: "レベル",
   sdrOver: "過大入力です。ゲインを下げてください",
+  e_fdv_none: "FreeDVデコーダーは現在動作していません。",
+  txFreedv: "FreeDV の最大送信電力（%）",
+  e_fdv_mode: "FreeDVでは無線機をDATAモードにしてください。",
 };

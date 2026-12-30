@@ -307,7 +307,7 @@ class Server:
         self.rtty, self.psk, self.sstv = rtty.Rtty(*shared), psk.Psk(*shared), sstv.Sstv(*shared)
         self.psk.level = self.sstv.level = self.ft.level
         self.cwread = cwread.CwReader(self.config, self.sim, self.rig, self.audio, self.tx, self.rig.changed)
-        self.freedv = freedv.FreeDV(self.sim, self.rig, self.audio, self.tx, self.rig.changed)
+        self.freedv = freedv.FreeDV(self.sim, self.rig, self.audio, self.tx, self.rig.changed, self.ft.level, lambda: self.ft.state["gain"], lambda: self.config["tx"].get("freedv", 50))
         self._receiving = asyncio.Lock()
         self.cluster = cluster.Cluster(self.config, self.sim, self.rig.changed)
         self.cluster.start()
@@ -1011,7 +1011,7 @@ class Server:
             elif page == "ft" and there:
                 return ""
             elif page == "ft" and self._hunt:
-                word = await self.rig.command({"cmd": "freq", "value": self._hunt}) or await self.rig.command({"cmd": "mode", "value": "PKTUSB"})
+                word = await self.rig.command({"cmd": "freq", "value": self._hunt}) or await self.rig.command({"cmd": "mode", "value": "PKTUSB", "stay": True})
                 if not word:
                     await self.rig.wide()
                 return word
@@ -2546,33 +2546,41 @@ class Server:
         if ws in (self.ft, self.rtty, self.psk, self.sstv):
             ws.cut()
             return
+        await self.freedv.cut(ws)
         try:
             await asyncio.wait_for(ws.send_json({"ended": True}), 1)
         except (ConnectionError, RuntimeError, asyncio.TimeoutError):
             pass  # already gone
 
     async def ws_mic(self, request):
-        """The microphone of one page. {"ptt": true} switches to transmit, binary messages are 16 kHz mono audio."""
+        """The microphone of one page. {"ptt": true} switches to transmit, with "freedv" in digital voice; binary messages are 16 kHz mono audio."""
         ws = web.WebSocketResponse(heartbeat=5, max_msg_size=16384, compress=False, autoclose=False)  # first receive, then say goodbye
         await ws.prepare(request)
         self._arrive(ws, request)
         try:
             async for msg in ws:
                 if msg.type == WSMsgType.BINARY:
-                    self.tx.audio(ws, msg.data)
+                    if not self.freedv.speech(ws, msg.data):
+                        self.tx.audio(ws, msg.data)
                 elif msg.type == WSMsgType.TEXT:
                     try:
-                        wanted = json.loads(msg.data).get("ptt")
+                        said = json.loads(msg.data)
+                        wanted = said.get("ptt")
                     except (ValueError, AttributeError):
                         continue
                     if wanted is True:
-                        error = await self.tx.press(ws, request["user"])
+                        if said.get("freedv"):
+                            error = await self.freedv.press(ws, request["user"], self._on_air(request["user"], said.get("log"))[0] or "")
+                        else:
+                            error = await self.tx.press(ws, request["user"])
                         if error:
                             await ws.send_json({"error": error})
                     else:
+                        await self.freedv.release(ws)
                         await self.tx.release(ws)
         finally:
             await self.tx.release(ws)
+            await self.freedv.cut(ws)
             self.people.pop(ws, None)
             await ws.close()
         return ws

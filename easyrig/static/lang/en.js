@@ -1440,4 +1440,7 @@ export default {
   crAutoN: "Puts the radio on the signal by itself as soon as it can be read. After you have transmitted this rests until you choose another frequency.",
   sdrFull: "Level",
   sdrOver: "overdriven, please reduce the gain",
+  e_fdv_none: "The FreeDV decoder is not running at the moment.",
+  txFreedv: "Highest transmit power for FreeDV (%)",
+  e_fdv_mode: "For FreeDV please set the transceiver to DATA.",
 };

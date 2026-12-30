@@ -171,7 +171,7 @@ The **DX-Cluster** page shows the spots as a list or on a map. On the map countr
 
 The **xOTA** page fetches BOTA, POTA, TOTA and WWFF from the internet by itself. SOTA spots come from the DX cluster, so it has to be switched on for them.
 
-**FreeDV:** the page **FREEDV** receives digital voice (RADE V2). It sets the usual frequency and DATA; the sound has to come from the same source as for FT8. If the page says how to tune, turn slowly until the field gets green; the signal has to be right to within 30 Hz. The callsign appears after some seconds. **SSB** lets you hear the signal itself. The first installation builds the decoder, which takes some minutes. EasyRIG does not transmit FreeDV yet.
+**FreeDV:** the page **FREEDV** receives digital voice (RADE V2). It sets the usual frequency and DATA; the sound has to come from the same source as for FT8. If the page says how to tune, turn slowly until the field gets green; the signal has to be right to within 30 Hz. The callsign appears after some seconds. **SSB** lets you hear the signal itself. The first installation builds the decoder, which takes some minutes. To transmit, switch **Mic** on and hold **PTT** or the up arrow key, as in SSB. At first into the dummy load: **Auto-Level** finds the level by the ALC, that takes a few transmissions. When you let go, the end with your callsign still goes out for a moment. The highest power for FreeDV is set under **Transmit and safety**.
 
 ### 8. FT8, FT4, FT2
 
@@ -477,7 +477,7 @@ Mit **Spotten** auf dieser Seite und neben **Speichern** beim Log meldest du sel
 
 Die Seite **xOTA** holt BOTA, POTA, TOTA und WWFF selbst aus dem Internet. SOTA-Spots kommen aus dem DX-Cluster, dafür muss er eingeschaltet sein.
 
-**FreeDV:** Die Seite **FREEDV** empfängt digitale Sprache (RADE V2). Sie stellt die übliche Frequenz und DATA ein; der Ton kommt von derselben Quelle wie bei FT8. Steht dort „höher“ oder „tiefer drehen“, langsam nachstimmen, bis das Feld grün wird; das Signal muss auf 30 Hz genau stimmen. Das Rufzeichen erscheint nach einigen Sekunden. Mit **SSB** hörst du das Signal selbst. Bei der ersten Installation wird der Decoder gebaut, das dauert ein paar Minuten. Senden kann EasyRIG FreeDV noch nicht.
+**FreeDV:** Die Seite **FREEDV** empfängt digitale Sprache (RADE V2). Sie stellt die übliche Frequenz und DATA ein; der Ton kommt von derselben Quelle wie bei FT8. Steht dort „höher“ oder „tiefer drehen“, langsam nachstimmen, bis das Feld grün wird; das Signal muss auf 30 Hz genau stimmen. Das Rufzeichen erscheint nach einigen Sekunden. Mit **SSB** hörst du das Signal selbst. Bei der ersten Installation wird der Decoder gebaut, das dauert ein paar Minuten. Zum Senden **Mic** einschalten und wie in SSB **PTT** oder die Pfeiltaste nach oben halten. Zuerst an der Dummyload: **Auto-Level** findet den Pegel anhand der ALC, das braucht ein paar Aussendungen. Nach dem Loslassen geht noch kurz der Schluss mit deinem Rufzeichen hinaus. Die höchste Leistung für FreeDV steht unter **Senden und Schutz**.
 
 ### 8. FT8, FT4, FT2
 

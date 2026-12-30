@@ -37,7 +37,7 @@ class AutoLevel:
         self._until, self._mark, self._steps, self._measured = 0.0, None, [], False
         self._good, self._bad = {}, {}  # for each key: the loudest level without too much ALC, the quietest one with it
         self._rest, self._low = {}, None  # what the ALC meter shows without any reason; where getting quieter began
-        self._steady, self._known, self._start = True, {}, FIRST
+        self._steady, self._share, self._known, self._start = True, 1.0, {}, FIRST
         self.output, self._moved = None, 0  # output(1 or -1) makes the sound card louder or quieter
 
     def possible(self):
@@ -58,9 +58,9 @@ class AutoLevel:
             self._save(lower)
             self.changed(lower)
 
-    def begin(self, kind, steady=True):
-        """kind: ft or psk. A transmission starts. Not steady: several signals at once have less power on average, which is no reason to get louder."""
-        self._steady = steady
+    def begin(self, kind, steady=True, share=1.0):
+        """kind: ft or psk. A transmission starts. Not steady: several signals at once have less power on average, which is no reason to get louder. share: how much of the power that is set such a signal has on average."""
+        self._steady, self._share = steady, share
         self.key = "%s %s" % (self.rig.state["band"], kind)
         others = [v for k, v in self.levels().items() if k.endswith(" " + kind)]
         self.gain = self.levels().get(self.key) or max(LOWEST, min([FIRST, *(v * 0.7 for v in others)]))
@@ -86,8 +86,8 @@ class AutoLevel:
         if not part:
             return None
         if "RFPOWER_METER_WATTS" in state["meters"]:
-            return part * watts if watts else None
-        return part
+            return part * watts * self._share if watts else None
+        return part * self._share
 
     def value(self):
         """The level for the next piece of sound."""

@@ -1440,4 +1440,7 @@ export default {
   crAutoN: "Trækker selv radioen hen på signalet, så snart det kan læses. Efter egen sending holder det pause, til du vælger en anden frekvens.",
   sdrFull: "Udstyring",
   sdrOver: "overstyret, skru ned for forstærkningen",
+  e_fdv_none: "FreeDV-dekoderen kører ikke i øjeblikket.",
+  txFreedv: "Højeste sendeeffekt ved FreeDV (%)",
+  e_fdv_mode: "Vælg DATA på radioen til FreeDV.",
 };

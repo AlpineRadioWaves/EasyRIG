@@ -102,7 +102,7 @@ class TextMode:
     async def _do_mode(self, who, user, value, msg):
         """To the data mode of the radio."""
         wanted = next((m for m in self.wanted if self.rig.caps and m in self.rig.caps["modes"]), None)
-        return await self.rig.command({"cmd": "mode", "value": wanted}) if wanted else self.key + "_mode"
+        return await self.rig.command({"cmd": "mode", "value": wanted, "stay": True}) if wanted else self.key + "_mode"
 
     async def _do_send(self, who, user, value, msg):
         """A text. live: more follows character by character until "over"."""

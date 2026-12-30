@@ -227,7 +227,7 @@ class Cw:
         other = next((m for m in ("USB", "LSB", "AM") if m in self.rig.caps["modes"]), "")
         if not other or mode not in MODES:
             return "cw_port"
-        word = await self.rig.command({"cmd": "mode", "value": other})
+        word = await self.rig.command({"cmd": "mode", "value": other, "stay": True})
         if word:
             return word
         try:
@@ -241,7 +241,7 @@ class Cw:
                 await asyncio.sleep(0.1)
             await asyncio.sleep(0.4)
         finally:
-            await self.rig.command({"cmd": "mode", "value": mode})
+            await self.rig.command({"cmd": "mode", "value": mode, "stay": True})
             if width in self.rig.caps["widths"].get(mode, []):
                 await self.rig.command({"cmd": "width", "value": width})
         return "" if self._ready else "cw_port"

@@ -861,12 +861,16 @@ class Rig(Device):
             await ask("set_freq %d" % (memory.get("freq") or freq))
             if mode in caps["modes"] and (mode != self.state["mode"] or msg["value"] != self.state["band"]):  # some radios bring a mode of their own with the band
                 await ask("set_mode %s %d" % (mode, self._width_for(mode)))
+                await ask("set_freq %d" % (memory.get("freq") or freq))  # see below
             self._put("freq", memory.get("freq") or freq)
             self._put("band", msg["value"])
         elif kind == "mode":
             if msg["value"] not in caps["modes"]:
                 return "invalid"
+            freq = self.state["freq"]
             await ask("set_mode %s %d" % (msg["value"], -1 if msg["value"] == self.state["mode"] else self._width_for(msg["value"])))
+            if msg.get("stay") is True and freq:  # some radios move with the mode, an FTDX101D for example by 700 Hz between USB and DATA
+                await ask("set_freq %d" % freq)
             await self._read_mode()
         elif kind == "width":
             mode, width = self.state["mode"], int(msg["value"])

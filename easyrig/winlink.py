@@ -456,7 +456,7 @@ class Winlink:
         """Returns the mode. With a shift VFO A listens and VFO B transmits."""
         mode = next((m for m in modes if m in rig.caps["modes"]), None)
         steps = [{"cmd": "split", "value": False}] if rig.state["split"] else []
-        steps += [{"cmd": "freq", "value": dial}, {"cmd": "mode", "value": mode}]
+        steps += [{"cmd": "freq", "value": dial}, {"cmd": "mode", "value": mode, "stay": True}]
         if shift:
             steps += [{"cmd": "copy"}, {"cmd": "split", "value": True}, {"cmd": "freq", "vfo": "B", "value": dial + shift}]
         for msg in steps:
@@ -512,7 +512,7 @@ class Winlink:
         if rig.state["split"]:
             await rig.command({"cmd": "split", "value": False})
         for key, value in before.items():
-            await rig.command({"cmd": key, "value": value})
+            await rig.command({"cmd": key, "value": value, "stay": True})
 
     def _stop_modem(self, why):
         self.cut("stop_" + why if why else "stopped")
@@ -754,7 +754,7 @@ class Winlink:
             if rig.state["split"]:
                 await rig.command({"cmd": "split", "value": False})
             for key, value in before.items():
-                await rig.command({"cmd": key, "value": value})
+                await rig.command({"cmd": key, "value": value, "stay": True})
 
     async def _invented(self, lang, modem="", station=None):
         box, language = self.box(), "de" if lang == "de" else "en"

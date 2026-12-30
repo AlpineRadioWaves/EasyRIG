@@ -1440,4 +1440,7 @@ export default {
   crAutoN: "신호를 읽을 수 있게 되면 무전기를 자동으로 맞춥니다. 직접 송신한 후에는 다른 주파수를 선택할 때까지 멈춥니다.",
   sdrFull: "레벨",
   sdrOver: "과부하입니다. 게인을 낮추세요",
+  e_fdv_none: "FreeDV 디코더가 현재 실행 중이 아닙니다.",
+  txFreedv: "FreeDV 최대 송신 출력(%)",
+  e_fdv_mode: "FreeDV를 사용하려면 무전기를 DATA 모드로 설정하세요.",
 };

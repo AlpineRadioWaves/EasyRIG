@@ -1,5 +1,101 @@
 [
   {
+    "version": "0.64.0",
+    "date": "2026-12-30",
+    "notes": {
+      "de": [
+        "FreeDV: Senden mit RADE V2, mit PTT, Mikrofon und Auto-Level wie in den anderen Betriebsarten; am Ende geht das Rufzeichen mit hinaus",
+        "Eigene höchste Sendeleistung für FreeDV unter „Senden und Schutz“",
+        "Winlink mit PACTOR, VARA und Packet: Verbindungen brachen am FTDX101D ab, weil das Gerät beim Wechsel der Betriebsart die Frequenz verschob. Die Frequenz stimmt jetzt, auch beim Klick auf einen Spot"
+      ],
+      "en": [
+        "FreeDV: transmitting with RADE V2, with PTT, microphone and Auto-Level as in the other modes; the callsign is sent along",
+        "A highest power of its own for FreeDV under \"Transmit and safety\"",
+        "Winlink with PACTOR, VARA and packet: connections were stopped with an FTDX101D because the radio moved its frequency when the mode changed. The frequency is right now, also after a click on a spot"
+      ],
+      "fr": [
+        "FreeDV : émission en RADE V2 avec PTT, micro et Auto-Level comme dans les autres modes ; l’indicatif est transmis",
+        "Puissance maximale propre à FreeDV dans les réglages d’émission",
+        "Winlink avec PACTOR, VARA et packet : avec un FTDX101D la connexion s’arrêtait, car l’appareil décalait sa fréquence au changement de mode. La fréquence est maintenant juste, aussi après un clic sur un spot"
+      ],
+      "es": [
+        "FreeDV: transmisión con RADE V2, con PTT, micrófono y Auto-Level como en los demás modos; el indicativo se envía también",
+        "Potencia máxima propia para FreeDV en los ajustes de transmisión",
+        "Winlink con PACTOR, VARA y packet: con un FTDX101D la conexión se interrumpía porque el equipo desplazaba la frecuencia al cambiar de modo. Ahora la frecuencia es correcta, también al hacer clic en un spot"
+      ],
+      "pt": [
+        "FreeDV: emissão com RADE V2, com PTT, microfone e Auto-Level como nos outros modos; o indicativo também é enviado",
+        "Potência máxima própria para FreeDV nas definições de emissão",
+        "Winlink com PACTOR, VARA e packet: num FTDX101D a ligação era interrompida porque o rádio deslocava a frequência ao mudar de modo. A frequência está agora certa, também ao clicar num spot"
+      ],
+      "it": [
+        "FreeDV: trasmissione con RADE V2, con PTT, microfono e Auto-Level come negli altri modi; viene inviato anche il nominativo",
+        "Potenza massima propria per FreeDV nelle impostazioni di trasmissione",
+        "Winlink con PACTOR, VARA e packet: con un FTDX101D la connessione si interrompeva perché la radio spostava la frequenza al cambio di modo. Ora la frequenza è giusta, anche dopo un clic su uno spot"
+      ],
+      "nl": [
+        "FreeDV: zenden met RADE V2, met PTT, microfoon en Auto-Level zoals in de andere modes; de roepnaam gaat mee",
+        "Eigen hoogste zendvermogen voor FreeDV in de zendinstellingen",
+        "Winlink met PACTOR, VARA en packet: bij een FTDX101D werd de verbinding afgebroken omdat de transceiver bij het wisselen van mode van frequentie verschoof. De frequentie klopt nu, ook na een klik op een spot"
+      ],
+      "da": [
+        "FreeDV: sending med RADE V2 med PTT, mikrofon og Auto-Level som i de andre modes; kaldesignalet sendes med",
+        "Egen højeste sendeeffekt for FreeDV i sendeindstillingerne",
+        "Winlink med PACTOR, VARA og packet: på en FTDX101D blev forbindelsen afbrudt, fordi radioen flyttede frekvensen ved skift af mode. Frekvensen passer nu, også ved klik på et spot"
+      ],
+      "sv": [
+        "FreeDV: sändning med RADE V2 med PTT, mikrofon och Auto-Level som i de andra trafiksätten; anropssignalen skickas med",
+        "Egen högsta sändareffekt för FreeDV i sändningsinställningarna",
+        "Winlink med PACTOR, VARA och packet: med en FTDX101D bröts förbindelsen eftersom radion flyttade frekvensen vid byte av trafiksätt. Frekvensen stämmer nu, även vid klick på en spot"
+      ],
+      "nb": [
+        "FreeDV: sending med RADE V2 med PTT, mikrofon og Auto-Level som i de andre modusene; kallesignalet sendes med",
+        "Egen høyeste sendeeffekt for FreeDV i sendeinnstillingene",
+        "Winlink med PACTOR, VARA og packet: med en FTDX101D ble forbindelsen avbrutt fordi radioen flyttet frekvensen ved bytte av modus. Frekvensen stemmer nå, også ved klikk på en spot"
+      ],
+      "cs": [
+        "FreeDV: vysílání v RADE V2 s PTT, mikrofonem a Auto-Level jako v ostatních druzích provozu; posílá se i volací značka",
+        "Vlastní nejvyšší výkon pro FreeDV v nastavení vysílání",
+        "Winlink s PACTOR, VARA a packet: s FTDX101D se spojení přerušilo, protože stanice při změně druhu provozu posunula kmitočet. Kmitočet teď souhlasí, i po kliknutí na spot"
+      ],
+      "pl": [
+        "FreeDV: nadawanie w RADE V2 z PTT, mikrofonem i Auto-Level jak w innych emisjach; wysyłany jest też znak",
+        "Osobna maksymalna moc dla FreeDV w ustawieniach nadawania",
+        "Winlink z PACTOR, VARA i packet: z FTDX101D połączenie było przerywane, bo radio przesuwało częstotliwość przy zmianie emisji. Częstotliwość jest teraz właściwa, także po kliknięciu spotu"
+      ],
+      "hr": [
+        "FreeDV: odašiljanje u RADE V2 s PTT-om, mikrofonom i Auto-Levelom kao u drugim vrstama rada; šalje se i pozivna oznaka",
+        "Vlastita najveća snaga za FreeDV u postavkama odašiljanja",
+        "Winlink s PACTOR, VARA i packet: s FTDX101D veza se prekidala jer je uređaj pri promjeni vrste rada pomicao frekvenciju. Frekvencija je sada točna, i nakon klika na spot"
+      ],
+      "hu": [
+        "FreeDV: adás RADE V2-vel, PTT-vel, mikrofonnal és Auto-Levellel, mint a többi üzemmódban; a hívójel is kimegy",
+        "Külön legnagyobb adóteljesítmény a FreeDV-hez az adási beállításokban",
+        "Winlink PACTOR, VARA és packet módban: FTDX101D-vel a kapcsolat megszakadt, mert a rádió üzemmódváltáskor elcsúsztatta a frekvenciát. A frekvencia most helyes, spotra kattintva is"
+      ],
+      "ru": [
+        "FreeDV: передача в RADE V2 с PTT, микрофоном и Auto-Level, как в других видах; позывной тоже передаётся",
+        "Отдельная наибольшая мощность для FreeDV в настройках передачи",
+        "Winlink с PACTOR, VARA и packet: с FTDX101D соединение прерывалось, потому что трансивер сдвигал частоту при смене вида модуляции. Теперь частота верная, в том числе после щелчка по споту"
+      ],
+      "zh": [
+        "FreeDV：使用 RADE V2 发射，PTT、麦克风和 Auto-Level 与其他模式相同；同时发送呼号",
+        "发射设置中可单独设定 FreeDV 的最大功率",
+        "Winlink 的 PACTOR、VARA 和 packet：使用 FTDX101D 时，电台在切换模式时会偏移频率，导致连接中断。现在频率正确，点击 spot 后也是如此"
+      ],
+      "ja": [
+        "FreeDV：RADE V2で送信。PTT、マイク、Auto-Levelは他のモードと同じで、コールサインも一緒に送られます",
+        "送信設定にFreeDV専用の最大送信出力を追加",
+        "WinlinkのPACTOR、VARA、packet：FTDX101Dではモード切替時に周波数がずれるため接続が中断していました。スポットをクリックした場合も含め、周波数が正しくなりました"
+      ],
+      "ko": [
+        "FreeDV: RADE V2 송신, PTT·마이크·Auto-Level은 다른 모드와 같고 호출부호도 함께 전송됩니다",
+        "송신 설정에 FreeDV 전용 최대 출력 추가",
+        "Winlink의 PACTOR, VARA, packet: FTDX101D에서 모드 전환 시 주파수가 이동하여 연결이 중단되었습니다. 이제 스폿을 클릭했을 때도 주파수가 정확합니다"
+      ]
+    }
+  },
+  {
     "version": "0.63.0",
     "date": "2026-12-30",
     "notes": {

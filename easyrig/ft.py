@@ -255,7 +255,7 @@ class Digital:
         word = await self.rig.command({"cmd": "freq", "value": round(khz * 1000)})
         wanted = next((m for m in ("PKTUSB", "USB") if m in modes), None)
         if not word and wanted and self.rig.state["mode"] != wanted:
-            word = await self.rig.command({"cmd": "mode", "value": wanted})
+            word = await self.rig.command({"cmd": "mode", "value": wanted, "stay": True})
         if not word:
             await self.rig.wide()
         return word

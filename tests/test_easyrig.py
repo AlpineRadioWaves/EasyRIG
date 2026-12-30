@@ -332,7 +332,7 @@ class SmallTest(Folder):
             self.assertEqual((count, list(array.array("h", data))), wanted)
 
     def test_transmit_settings(self):
-        good = {"enabled": True, "swr": "2,5", "seconds": 60, "power": 50, "rtty": 40, "psk": 30, "sstv": 20, "bands": ["20 m", "x"], "limits": True}
+        good = {"enabled": True, "swr": "2,5", "seconds": 60, "power": 50, "rtty": 40, "psk": 30, "sstv": 20, "freedv": 60, "bands": ["20 m", "x"], "limits": True}
         self.assertEqual(tx.check_settings(good), {**good, "swr": 2.5, "bands": ["20 m"]})
         self.assertEqual(tx.check_settings({**good, "seconds": "0"})["seconds"], 0)  # no limit, but only if it is written
         for key, value in (("swr", 1), ("swr", 9), ("seconds", 5), ("seconds", 9999), ("seconds", ""), ("seconds", None), ("seconds", -1), ("power", 0), ("power", 200), ("rtty", 0), ("rtty", 101), ("psk", 0)):
@@ -1950,6 +1950,123 @@ class FreeDVTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((voice.state["on"], voice.state["sync"], voice.state["call"]), (False, False, ""))
 
 
+@unittest.skipUnless(freedv_worker.available(), "needs the libraries of FreeDV, see freedv/build.sh")
+class FreeDVSendTest(unittest.IsolatedAsyncioTestCase):
+    """The button in digital voice: what goes on the air is a signal that another station can read."""
+
+    async def asyncSetUp(self):
+        self.rig, sound, self.air, self.on = FakeRig(), mock.Mock(), [], {"on": False}
+        self.rig.state["mode"] = "PKTUSB"
+        source = asyncio.Queue()
+        sound.listen, sound.leave = lambda: source, mock.AsyncMock()
+
+        class Sender:
+            state, asked, word = self.on, [], ""
+
+            async def press(self, who, user, data=False, power=100):
+                self.asked.append((who, user, data, power))
+                self.state["on"] = not self.word
+                return self.word
+
+            async def release(self, who=None):
+                self.state["on"] = False
+        self.sender = Sender()
+        self.sender.audio = lambda who, data: self.air.append((who, data))
+        self.voice = freedv.FreeDV(False, self.rig, sound, self.sender, asyncio.Event(), None, lambda: 0.5, lambda: 40)
+        self.assertEqual(await self.voice.press("page", "me", "OE4JHW"), "fdv_none")  # no decoder, no encoder
+        await self.voice.receive(True)
+        while not self.voice._proc:
+            await asyncio.sleep(0.01)
+
+    async def asyncTearDown(self):
+        await self.voice.receive(False)
+
+    async def test_there_and_back(self):
+        speech = audio.sim_loop()
+        self.assertEqual(await self.voice.press("page", "me", ""), "call")
+        self.assertEqual(await self.voice.press("page", "me", "oe4jhw"), "")
+        self.assertEqual(self.sender.asked, [("page", "me", freedv.MODES, 40)])
+        self.assertEqual(await self.voice.press("other", "you", "OE1AAA"), "transmitting")
+        self.assertFalse(self.voice.speech("other", speech[:1280]))
+        for i in range(0, len(speech), 1280):
+            self.assertTrue(self.voice.speech("page", speech[i:i + 1280]))
+            if i % 12800 == 0:
+                await asyncio.sleep(0.01)
+        until = time.monotonic() + 10
+        while len(self.air) < len(speech) // 1280 and time.monotonic() < until:
+            await asyncio.sleep(0.02)
+        count = len(self.air)
+        self.assertEqual({who for who, _ in self.air}, {"page"})
+        self.voice._begun -= 20  # nothing has to be waited for here
+        await self.voice.release("page")
+        self.assertEqual(len(self.air), count + 1)  # the end with the callsign
+        self.assertEqual((self.voice.state["sending"], self.on["on"], self.voice.speech("page", speech[:1280])), (False, False, False))
+        wave = np.concatenate([np.frombuffer(d, "<i2") for _, d in self.air])
+        self.assertTrue(12000 < np.abs(wave).max() < 16000)  # half as loud, as wanted
+        reader, seen = freedv_worker.Receiver(freedv_worker.Library()), []
+        for i in range(0, len(wave) - 640, 640):
+            reader.feed(wave[i:i + 640].tobytes())
+            seen.append(reader.state())
+        self.assertGreater(sum(s["sync"] for s in seen), 0.8 * len(seen))
+        self.assertIn("OE4JHW", {s["call"] for s in seen})
+
+    async def test_ends(self):
+        """A protection has ended it, the radio refuses, or the page is gone: nothing is left over."""
+        self.sender.word = "ft_mode"
+        self.assertEqual(await self.voice.press("page", "me", "OE4JHW"), "fdv_mode")
+        self.assertIsNone(self.voice._who)
+        self.sender.word = ""
+        self.assertEqual(await self.voice.press("page", "me", "OE4JHW"), "")
+        self.voice.speech("page", bytes(1280))
+        self.on["on"] = False
+        await self.voice.cut("page")
+        count = len(self.air)
+        self.assertFalse(self.voice.speech("page", bytes(1280)))
+        self.assertFalse(self.voice.state["sending"])
+        self.assertEqual(await self.voice.press("page", "me", "OE4JHW"), "")
+        await asyncio.sleep(0.2)
+        self.assertFalse(self.voice._over.is_set())  # the end of the one before is not taken for this one's
+        self.assertEqual(len(self.air), count)
+        await self.voice.receive(False)  # the page is closed, or the program has died
+        self.assertEqual((self.voice._who, self.on["on"], self.voice.state["sending"]), (None, False, False))
+
+
+class MovesTest(unittest.IsolatedAsyncioTestCase):
+    async def test_radio_that_moves_with_the_mode(self):
+        """An FTDX101D goes 700 Hz up from USB to DATA and down again. Winlink then found it beside the channel and gave up."""
+        config = Config(tempfile.mkdtemp())
+        radio = rig.Rig(config, True)
+        radio.start()
+        self.addAsyncCleanup(radio.stop)
+        until = time.monotonic() + 10
+        while radio.state["status"] != "online":
+            self.assertLess(time.monotonic(), until)
+            await asyncio.sleep(0.02)
+        link, real, data = radio._link, radio._link.ask, lambda mode: mode.startswith("PKT")
+
+        async def ask(command, timeout=0):
+            before = link.data[link.vfo][1]
+            answer = await real(command, timeout)
+            if command.startswith("set_mode"):
+                link.data[link.vfo][0] += 700 * (data(link.data[link.vfo][1]) - data(before))
+            return answer
+        link.ask = ask
+        there = lambda: (link.data[link.vfo][0], link.data[link.vfo][1])  # noqa: E731
+        self.assertEqual(await radio.command({"cmd": "mode", "value": "USB"}), "")
+        self.assertEqual(await radio.command({"cmd": "freq", "value": 14248920}), "")
+        mail = winlink.Winlink.__new__(winlink.Winlink)
+        for shift in (0, 600000):
+            await mail._tune(radio, 14103500, shift, ("PKTUSB", "USB"), 2400)
+            self.assertEqual(there(), (14103500, "PKTUSB"))
+        self.assertEqual(await radio.command({"cmd": "split", "value": False}), "")
+        mail.desk = mock.Mock(rig=radio, tx=mock.Mock(take_back=mock.AsyncMock()))
+        await mail._hand_back(mock.Mock(finish=mock.AsyncMock(return_value=True)), {"freq": 14248920, "mode": "USB", "width": 2400}, None, True)
+        self.assertEqual(there(), (14248920, "USB"))
+        config["band_memory"]["40 m"] = {"freq": 7074000, "mode": "PKTUSB"}
+        self.assertEqual(await radio.command({"cmd": "band", "value": "40 m"}), "")
+        self.assertEqual(there(), (7074000, "PKTUSB"))
+
+
 class MorseTest(unittest.IsolatedAsyncioTestCase):
     TEXT = "CQ CQ DE OE4JHW OE4JHW PSE K = UR RST 599 5NN NAME JO QTH GRAZ HW? K"
 
@@ -2405,7 +2522,7 @@ class WinlinkTest(unittest.IsolatedAsyncioTestCase):
         self.wl.write({"to": "DL1XYZ", "subject": "Hi", "text": "x"}, [])
         self.assertEqual(await self.by_radio("good"), ("done", ""))
         self.assertIn({"cmd": "freq", "value": 3607000}, self.rig.log)
-        self.assertIn({"cmd": "mode", "value": "PKTUSB"}, self.rig.log)
+        self.assertIn({"cmd": "mode", "value": "PKTUSB", "stay": True}, self.rig.log)
         self.assertEqual(self.rig.state["levels"]["RFPOWER"], 0.5)
         self.assertEqual((self.wl.state["sent"], self.wl.state["received"], self.wl.state["station"]), (1, 1, "OE3XEC"))
         seen = json.loads((self.dir / "winlink" / "mail" / "seen.json").read_text())
@@ -2494,7 +2611,7 @@ class WinlinkTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(played, b"\x00\x10" * 3200)  # a quarter of the level
         self.assertEqual([entry for entry in self.rig.log if isinstance(entry, bool)][-2:], [True, False])
         self.assertIn({"cmd": "freq", "value": 144825000}, self.rig.log)
-        self.assertIn({"cmd": "mode", "value": "PKTFM"}, self.rig.log)
+        self.assertIn({"cmd": "mode", "value": "PKTFM", "stay": True}, self.rig.log)
         self.assertIn(("l_heard", "OE1XAR-10, 48"), [(line["key"], line["text"]) for line in self.wl.state["log"]])
         seen = json.loads((self.dir / "winlink" / "mail" / "seen.json").read_text())
         self.assertEqual((seen["url"], seen["config"]["ax25"], seen["config"]["agwpe"]["radio_port"]), ("ax25+agwpe:///OE1XAR-10/OE3XZR/OE1XIK-10", {"engine": "agwpe"}, 0))
@@ -2592,7 +2709,7 @@ class WinlinkTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn({"cmd": "freq", "value": 7053000}, self.rig.log)
         self.assertEqual(self.wl.state["sent"], 1)
         self.assertEqual(await self.with_vara("varafm", {"call": "S57MK", "khz": 144675, "width": "wide"}), ("done", ""))
-        self.assertIn({"cmd": "mode", "value": "PKTFM"}, self.rig.log)
+        self.assertIn({"cmd": "mode", "value": "PKTFM", "stay": True}, self.rig.log)
         for modem, more, word in (("varahf", {"width": 1234}, "invalid"), ("varahf", {"width": [5]}, "invalid"), ("varafm", {"width": 500, "khz": 144675}, "invalid"), ("varahf", {"khz": 145000}, "wl_channel")):
             with self.assertRaises(mailbox.MailError) as caught:
                 self.wl.connect(modem, "de", {"call": "S57MK", "khz": 7054.5, **more})
@@ -6155,6 +6272,9 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
             while (msg := await ws.receive(timeout=5)).type == aiohttp.WSMsgType.BINARY:
                 pass
             self.assertEqual(json.loads(msg.data)["error"], "md_sent")
+            until_quiet = time.monotonic() + 3
+            while modem.dd <= before and time.monotonic() < until_quiet:  # the invented modem reads in a thread of its own
+                await asyncio.sleep(0.02)
             self.assertGreater(modem.dd, before)
         self.server.rig._link.ptt = False
 

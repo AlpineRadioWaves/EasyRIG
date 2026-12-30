@@ -1440,4 +1440,7 @@ export default {
   crAutoN: "Sám naladí stanici na signál, jakmile je čitelný. Po vlastním vysílání je v klidu, dokud nezvolíš jinou frekvenci.",
   sdrFull: "Vybuzení",
   sdrOver: "přebuzeno, snižte zesílení",
+  e_fdv_none: "Dekodér FreeDV právě neběží.",
+  txFreedv: "Nejvyšší výkon při FreeDV (%)",
+  e_fdv_mode: "Pro FreeDV nastavte na stanici DATA.",
 };
