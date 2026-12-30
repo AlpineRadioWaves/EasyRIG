@@ -2,31 +2,15 @@
 import { LAND } from "/static/world.js";
 import { worldMap } from "/static/map.js";
 import tzlookup from "/static/tz.js";
+import { CITIES } from "/static/cities.js";
+import { ahead } from "/static/localweather.js";
 
-// English name, German one if it differs, latitude, longitude; the first ones get their label before the others.
-const CITIES = [["London", "", 51.5, -0.1], ["New York", "", 40.7, -74], ["Tokyo", "Tokio", 35.7, 139.7], ["Sydney", "", -33.9, 151.2], ["Los Angeles", "", 34.1, -118.2], ["Moscow", "Moskau", 55.8, 37.6],
-  ["Vienna", "Wien", 48.2, 16.4], ["Beijing", "Peking", 39.9, 116.4], ["Delhi", "", 28.6, 77.2], ["São Paulo", "", -23.6, -46.6], ["Cape Town", "Kapstadt", -33.9, 18.4], ["Honolulu", "", 21.3, -157.9],
-  ["Auckland", "", -36.8, 174.8], ["Dubai", "", 25.2, 55.3], ["Chicago", "", 41.9, -87.6], ["Denver", "", 39.7, -105], ["Anchorage", "", 61.2, -149.9], ["Halifax", "", 44.6, -63.6], ["Reykjavik", "", 64.1, -21.9],
-  ["Nairobi", "", -1.3, 36.8], ["Lagos", "", 6.5, 3.4], ["Cairo", "Kairo", 30, 31.2], ["Buenos Aires", "", -34.6, -58.4], ["Lima", "", -12, -77], ["Perth", "", -32, 115.9], ["Singapore", "Singapur", 1.3, 103.8],
-  ["Novosibirsk", "Nowosibirsk", 55, 82.9], ["Vladivostok", "Wladiwostok", 43.1, 131.9], ["Yakutsk", "Jakutsk", 62, 129.7], ["Azores", "Azoren", 37.7, -25.7], ["Caracas", "", 10.5, -66.9], ["Mexico City", "Mexiko-Stadt", 19.4, -99.1],
-  ["Vancouver", "", 49.3, -123.1], ["Winnipeg", "", 49.9, -97.1], ["Toronto", "", 43.7, -79.4], ["St. John's", "", 47.6, -52.7], ["Nuuk", "", 64.2, -51.7], ["Madrid", "", 40.4, -3.7], ["Paris", "", 48.9, 2.4], ["Berlin", "", 52.5, 13.4],
-  ["Rome", "Rom", 41.9, 12.5], ["Athens", "Athen", 38, 23.7], ["Istanbul", "", 41, 29], ["Kyiv", "Kiew", 50.5, 30.5], ["Helsinki", "", 60.2, 24.9], ["Stockholm", "", 59.3, 18.1], ["Lisbon", "Lissabon", 38.7, -9.1], ["Warsaw", "Warschau", 52.2, 21],
-  ["Tehran", "Teheran", 35.7, 51.4], ["Karachi", "", 24.9, 67], ["Dhaka", "", 23.8, 90.4], ["Kathmandu", "", 27.7, 85.3], ["Colombo", "", 6.9, 79.9], ["Bangkok", "", 13.8, 100.5], ["Jakarta", "", -6.2, 106.8], ["Hong Kong", "Hongkong", 22.3, 114.2],
-  ["Seoul", "", 37.6, 127], ["Manila", "", 14.6, 121], ["Darwin", "", -12.5, 130.8], ["Adelaide", "", -34.9, 138.6], ["Brisbane", "", -27.5, 153], ["Port Moresby", "", -9.4, 147.2], ["Nouméa", "", -22.3, 166.5], ["Suva", "", -18.1, 178.4],
-  ["Apia", "", -13.8, -171.8], ["Papeete", "", -17.5, -149.6], ["Easter Island", "Osterinsel", -27.1, -109.4], ["Santiago", "", -33.4, -70.7], ["Bogotá", "", 4.7, -74.1], ["Manaus", "", -3.1, -60], ["Dakar", "", 14.7, -17.5],
-  ["Casablanca", "", 33.6, -7.6], ["Addis Ababa", "Addis Abeba", 9, 38.7], ["Johannesburg", "", -26.2, 28], ["Kinshasa", "", -4.3, 15.3], ["Mauritius", "", -20.2, 57.5], ["Antananarivo", "", -18.9, 47.5], ["Riyadh", "Riad", 24.7, 46.7],
-  ["Tashkent", "Taschkent", 41.3, 69.2], ["Yekaterinburg", "Jekaterinburg", 56.8, 60.6], ["Irkutsk", "", 52.3, 104.3], ["Magadan", "", 59.6, 150.8], ["Kamchatka", "Kamtschatka", 53, 158.7]];
+export { ahead };
+
 // Seven colours in turn, so that neighbours differ clearly.
 const COLOURS = [[214, 82, 84], [226, 148, 66], [214, 200, 82], [88, 168, 98], [86, 190, 196], [92, 116, 214], [196, 126, 206]];
 const forHour = (hour) => COLOURS[((hour % 7) + 7) % 7];
 
-/** Minutes ahead of UTC at this moment, or null if the browser does not know the zone. */
-export function ahead(zone, now = new Date()) {
-  try {
-    const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" }).formatToParts(now).map((x) => [x.type, Number(x.value)]));
-    return Math.round((Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - Math.floor(now / 6e4) * 6e4) / 6e4);
-  } catch { return null; }
-}
 export const zoneAt = (lat, lon) => { try { return tzlookup(lat, lon); } catch { return ""; } };
 export const utcName = (min) => (min ? `UTC${min < 0 ? "−" : "+"}${Math.floor(Math.abs(min) / 60)}${min % 60 ? ":" + String(Math.abs(min) % 60).padStart(2, "0") : ""}` : "UTC");
 

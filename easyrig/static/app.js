@@ -1,3 +1,4 @@
+import { weatherBar, weatherWindow } from "/static/localweather.js";
 import { equalizer } from "/static/eq.js";
 import english from "/static/lang/en.js";
 import { Receiver, TOP } from "/static/receiver.js";
@@ -1680,6 +1681,24 @@ function stationZone() {
   catch { return undefined; } // this browser does not know the zone
 }
 
+// The weather at the station, asked for again every ten minutes while a page is open.
+let sky = null, skyNext = 0, skyOf = "";
+function loadSky() {
+  const place = me.login ? me.station.locator || "" : "";
+  if (place !== skyOf) { sky = null; skyNext = 0; skyOf = place; }
+  if (!place || Date.now() < skyNext || document.hidden) return;
+  skyNext = Date.now() + 12e4; // after a failure
+  api("GET", "local").then((got) => { if (skyOf !== place) return; if (got.now || !sky) sky = got; if (got.now) skyNext = Date.now() + 6e5; update(); }).catch(() => {});
+}
+function skyWindow() {
+  if (document.querySelector("dialog.wxbox")) return;
+  const win = weatherWindow({ h, g, t, lang, api, got: () => sky, home: () => coordinates(me.station.locator || ""), zone: stationZone(), miles: me.station.units === "mi", name: me.station.qth || me.station.locator });
+  const box = h("dialog.panel.wxbox", { "aria-label": t("wtTitle"), onclose: () => box.remove() }, h("button.icon.wclose", { type: "button", title: t("wlClose"), "aria-label": t("wlClose"), onclick: () => box.close() }, "✕"), win.box);
+  document.body.append(box);
+  box.showModal();
+  win.start();
+}
+
 let zoneTools = null; // the map of the time zones and what belongs to it, loaded when it is needed first
 const zoneCode = async () => (zoneTools = zoneTools || await import("/static/timemap.js"));
 async function zoneWindow() {
@@ -1706,9 +1725,10 @@ function side() {
   };
   tick();
   clearInterval(ticker);
-  ticker = setInterval(() => { tick(); update(); }, 1000);
+  ticker = setInterval(() => { tick(); loadSky(); update(); }, 1000);
   const open = () => zoneWindow().catch(() => {});
-  return h("aside", null, h("section.panel.clock", { "aria-label": `${t("clock")}, ${t("tzMap")}`, title: t("tzMap"), role: "button", tabindex: 0, onclick: open, onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } } },
+  loadSky();
+  return h("aside", null, weatherBar({ h, g, t, lang, live: (f) => live.push(f), got: () => sky, home: () => coordinates(me.station.locator || ""), zone: stationZone, miles: () => me.station.units === "mi", open: skyWindow }), h("section.panel.clock", { "aria-label": `${t("clock")}, ${t("tzMap")}`, title: t("tzMap"), role: "button", tabindex: 0, onclick: open, onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } } },
     h("div", null, h("div.quiet", null, "UTC"), utc, utcDay), h("div", null, h("div.quiet", null, t("localT")), local, localDay)),
     rotor.enabled && rotorPanel(), antenna.enabled && antennaPanel());
 }

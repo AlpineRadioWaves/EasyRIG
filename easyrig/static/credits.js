@@ -25,6 +25,8 @@ export const SOURCES = [
   ["hamradiolog-net/spec", "ADIF, DXCC", "Weekend Software, LLC", "https://github.com/hamradiolog-net/spec"],
   ["Natural Earth, world-atlas", "DX-Cluster, Winlink", "Natural Earth, Mike Bostock", "https://www.naturalearthdata.com/"],
   ["tz-lookup, timezone-boundary-builder", "Time zones", "PhotoStructure, Dark Sky, Evan Siroky, OpenStreetMap contributors", "https://github.com/photostructure/tz-lookup"],
+  ["Open-Meteo", "Weather, CC BY 4.0", "Patrick Zippenfenig, Open-Meteo.com", "https://open-meteo.com/"],
+  ["RainViewer", "Rain radar", "", "https://www.rainviewer.com/"],
   ["Space Weather Prediction Center", "SFI, Kp, foF2, SSN", "NOAA", "https://www.swpc.noaa.gov/"],
   ["Solar Dynamics Observatory", "SDO/AIA, SDO/HMI", "NASA/SDO and the AIA, EVE, and HMI science teams", "https://sdo.gsfc.nasa.gov/"],
   ["POTA", "Parks on the Air", "", "https://pota.app/"],

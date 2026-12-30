@@ -44,7 +44,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, backup, bands, camera, camera_worker, civ, club, cluster, cw, device, drafts, export, files, filters, finder, forms, fox, ft, ftx, hamlib, keyer, level, lookup, mail, mailbox, origin, packet, pactor, pat, places, power, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
+from easyrig import audio, auth, backup, bands, camera, camera_worker, civ, club, cluster, cw, device, drafts, export, files, filters, finder, forms, fox, ft, ftx, hamlib, keyer, level, localweather, lookup, mail, mailbox, origin, packet, pactor, pat, places, power, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import awards, lotw, tqsl_worker
 from easyrig import app as server
 from easyrig.app import Server
@@ -3876,6 +3876,79 @@ class LookupTest(unittest.IsolatedAsyncioTestCase):
     def test_entities(self):
         with self.assertRaises(lookup.LookupFailed):
             lookup.parse_xml(b'<!DOCTYPE a [<!ENTITY b "c">]><a>&b;</a>')
+
+
+class LocalWeatherTest(unittest.IsolatedAsyncioTestCase):
+    """With answers in the form that Open-Meteo and RainViewer describe."""
+
+    async def asyncSetUp(self):
+        self.asked, self.fail, self.dir = [], False, tempfile.mkdtemp()
+        app = web.Application()
+        app.router.add_get("/forecast", self.forecast)
+        app.router.add_get("/air", self.air)
+        app.router.add_get("/radar", self.radar)
+        app.router.add_get("/{tile:v2/.*}", self.tile)
+        self.runner = web.AppRunner(app)
+        await self.runner.setup()
+        port = device.free_port()
+        await web.TCPSite(self.runner, "127.0.0.1", port).start()
+        self.url = "http://127.0.0.1:%d" % port
+        for name in ("FORECAST", "AIR", "RADAR"):
+            patch = mock.patch.object(localweather, name, self.url + "/" + name.lower())
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.config = Config(self.dir)
+        self.config["station"]["locator"] = "JN87DQ"
+        self.local = localweather.LocalWeather(self.config)
+
+    async def asyncTearDown(self):
+        await self.runner.cleanup()
+        shutil.rmtree(self.dir, True)
+
+    async def forecast(self, request):
+        self.asked.append(dict(request.query))
+        if self.fail:
+            return web.Response(status=503)
+        q, start = request.query, 1798624800
+        return web.json_response({"utc_offset_seconds": 3600, "current": {"time": start, "interval": 900, **{k: 7 for k in q["current"].split(",")}},
+                                  "hourly": {"time": [start + 3600 * i for i in range(26)], **{k: [i for i in range(26)] for k in q["hourly"].split(",")}},
+                                  "daily": {"time": [1798585200 + 86400 * i for i in range(10)], **{k: [None if k == "uv_index_max" else i for i in range(10)] for k in q["daily"].split(",")}}})
+
+    async def air(self, request):
+        return web.json_response({"current": {"time": 1, "european_aqi": 32, "pm10": 11.5}})
+
+    async def radar(self, request):
+        return web.json_response({"host": "https://tilecache.rainviewer.com", "radar": {"past": [{"time": int(time.time()) - 900, "path": "/v2/radar/old"}, {"time": int(time.time()) - 300, "path": "/v2/radar/new"}]}})
+
+    async def tile(self, request):
+        self.asked.append(request.path)
+        return web.Response(body=b"\x89PNG picture", content_type="image/png")
+
+    async def test_report(self):
+        got = await self.local.report()
+        self.assertEqual((got["place"], got["now"]["temp"], got["now"]["gusts"], len(got["hours"]), len(got["days"])), ((47.69, 16.29), 7, 7, 26, 10))
+        self.assertEqual((got["hours"][3]["wind"], got["days"][2]["high"], got["days"][2]["uv"], got["offset"], got["air"]["aqi"], got["air"]["ozone"]), (3, 2, None, 3600, 32, None))
+        await asyncio.gather(*(self.local.report() for _ in range(5)))
+        self.assertEqual([(q["latitude"], q["longitude"]) for q in self.asked], [("47.69", "16.29")])  # once is enough
+        self.config["station"]["locator"] = "FN31"
+        self.fail = True
+        with self.assertLogs("easyrig.localweather", "WARNING"):
+            self.assertNotIn("now", await self.local.report())  # not the weather of the other place
+        await self.local.report()
+        self.assertEqual(len(self.asked), 2)  # and not again at once
+        self.config["station"]["locator"] = ""
+        self.assertEqual(await self.local.report(), {"place": None})
+
+    async def test_radar(self):
+        with mock.patch.object(localweather, "parse_radar", lambda text: {"time": int(time.time()), "url": self.url + "/v2/radar/new"}):
+            self.assertEqual({k: v for k, v in (await self.local.radar()).items() if k != "time"}, {"zoom": 5, "x": 16, "y": 10})
+            self.assertEqual(await self.local.tile(4), b"\x89PNG picture")
+            await self.local.tile(4)
+        self.assertEqual(self.asked, ["/v2/radar/new/512/5/17/11/2/1_1.png"])
+        for host in ("https://evil.example.org", "http://tilecache.rainviewer.com", "https://rainviewer.com.example.org"):
+            with self.assertRaises(ValueError):
+                localweather.parse_radar(json.dumps({"host": host, "radar": {"past": [{"time": 1, "path": "/v2/x"}]}}))
+        self.assertEqual(localweather.parse_radar(json.dumps({"host": "https://tilecache.rainviewer.com", "radar": {"past": [{"time": 1, "path": "/v2/x"}]}}))["url"], "https://tilecache.rainviewer.com/v2/x")
 
 
 class FakeLogs:

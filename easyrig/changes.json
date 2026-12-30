@@ -15,7 +15,9 @@
         "Logbuch: An alle Dienste übertragen, für alle QSOs der Seite",
         "DX-Cluster-Karte: beim Hineinzoomen teilen sich die Punkte bis zu einzelnen Stationen mit Rufzeichen",
         "QSO loggen: Ortszeit, Rotor per Knopf über Short path oder Long path",
-        "Zeitzonenkarte: Klick auf die Uhr öffnet sie"
+        "Zeitzonenkarte: Klick auf die Uhr öffnet sie",
+        "Kleines Wetter-Panel über der Uhr, Klick öffnet Vorhersage, Regenradar, Sonne und Mond",
+        "XOTA: Datenquellen stehen wieder nebeneinander"
       ],
       "en": [
         "Net: a station is checked out with a sign for leaving (door with arrow) instead of the red X",
@@ -29,7 +31,9 @@
         "Logbook: “Send to all services”, for all QSOs of the page",
         "DX cluster map: zooming in divides the points down to single stations with callsigns",
         "Log a QSO: Local time there, turn the rotator by short path or long path",
-        "Time zone map: click the clock to open it"
+        "Time zone map: click the clock to open it",
+        "Small weather panel above the clock, a click opens forecast, rain radar, sun and moon",
+        "XOTA: data sources side by side again"
       ],
       "fr": [
         "Net : une station se désinscrit avec un symbole de sortie (porte et flèche) au lieu de la croix rouge",
@@ -43,7 +47,9 @@
         "Journal: Envoyer à tous les services, pour tous les QSO de la page",
         "Carte DX-Cluster : en zoomant, les points se divisent jusqu’aux stations avec indicatif",
         "QSO: Heure locale, rotor par Short path ou Long path",
-        "Carte des fuseaux horaires: cliquer sur l’horloge"
+        "Carte des fuseaux horaires: cliquer sur l’horloge",
+        "Petit panneau météo au-dessus de l’horloge, un clic ouvre prévisions, radar, soleil et lune",
+        "XOTA : sources de données de nouveau côte à côte"
       ],
       "es": [
         "Rueda: una estación se da de baja con un símbolo de salida (puerta con flecha) en lugar de la X roja",
@@ -57,7 +63,9 @@
         "Libro: Enviar a todos los servicios, para todos los QSO de la página",
         "Mapa del DX-Cluster: al ampliar, los puntos se dividen hasta estaciones con indicativo",
         "QSO: Hora local, rotor por Short path o Long path",
-        "Mapa de husos horarios: clic en el reloj"
+        "Mapa de husos horarios: clic en el reloj",
+        "Pequeño panel del tiempo sobre el reloj, un clic abre pronóstico, radar, sol y luna",
+        "XOTA: fuentes de datos de nuevo una al lado de otra"
       ],
       "pt": [
         "Rede: a saída de uma estação tem agora um símbolo de sair (porta com seta) em vez do X vermelho",
@@ -71,7 +79,9 @@
         "Livro: Enviar a todos os serviços, para todos os QSO da página",
         "Mapa do DX-Cluster: ao ampliar, os pontos dividem-se até às estações com indicativo",
         "QSO: Hora local, rotor por Short path ou Long path",
-        "Mapa de fusos horários: clicar no relógio"
+        "Mapa de fusos horários: clicar no relógio",
+        "Pequeno painel do tempo acima do relógio, um clique abre previsão, radar, sol e lua",
+        "XOTA: fontes de dados de novo lado a lado"
       ],
       "it": [
         "Net: una stazione si toglie con un simbolo di uscita (porta con freccia) invece della X rossa",
@@ -85,7 +95,9 @@
         "Registro: Invia a tutti i servizi, per tutti i QSO della pagina",
         "Mappa DX-Cluster: ingrandendo, i punti si dividono fino alle singole stazioni con nominativo",
         "QSO: Ora locale, rotore via Short path o Long path",
-        "Mappa dei fusi orari: clic sull’orologio"
+        "Mappa dei fusi orari: clic sull’orologio",
+        "Piccolo pannello meteo sopra l’orologio, un clic apre previsioni, radar, sole e luna",
+        "XOTA: fonti dei dati di nuovo affiancate"
       ],
       "nl": [
         "Net: een station afmelden gaat nu met een teken voor verlaten (deur met pijl) in plaats van de rode X",
@@ -99,7 +111,9 @@
         "Logboek: Naar alle diensten verzenden, voor alle QSO’s van de pagina",
         "DX-clusterkaart: bij inzoomen splitsen de punten tot losse stations met roepnaam",
         "QSO: Plaatselijke tijd, rotor via Short path of Long path",
-        "Tijdzonekaart: klik op de klok"
+        "Tijdzonekaart: klik op de klok",
+        "Klein weerpaneel boven de klok, klik opent verwachting, buienradar, zon en maan",
+        "XOTA: gegevensbronnen weer naast elkaar"
       ],
       "da": [
         "Net: en station meldes ud med et symbol for at forlade (dør med pil) i stedet for det røde X",
@@ -113,7 +127,9 @@
         "Logbog: Send til alle tjenester, for alle sidens QSO’er",
         "DX-clusterkort: ved zoom deler punkterne sig ned til enkelte stationer med kaldesignal",
         "QSO: Lokal tid, rotor ad Short path eller Long path",
-        "Tidszonekort: klik på uret"
+        "Tidszonekort: klik på uret",
+        "Lille vejrpanel over uret, klik åbner prognose, regnradar, sol og måne",
+        "XOTA: datakilder igen ved siden af hinanden"
       ],
       "sv": [
         "Nät: en station avanmäls med en symbol för att lämna (dörr med pil) i stället för det röda X:et",
@@ -127,7 +143,9 @@
         "Loggbok: Skicka till alla tjänster, för alla QSO på sidan",
         "DX-klusterkarta: vid inzoomning delas punkterna upp till enskilda stationer med anropssignal",
         "QSO: Lokal tid, rotor via Short path eller Long path",
-        "Tidszonskarta: klicka på klockan"
+        "Tidszonskarta: klicka på klockan",
+        "Liten väderpanel ovanför klockan, klick öppnar prognos, regnradar, sol och måne",
+        "XOTA: datakällor åter bredvid varandra"
       ],
       "nb": [
         "Nett: en stasjon meldes ut med et symbol for å forlate (dør med pil) i stedet for den røde X-en",
@@ -141,7 +159,9 @@
         "Loggbok: Send til alle tjenester, for alle QSO-er på siden",
         "DX-clusterkart: ved zooming deles punktene ned til enkeltstasjoner med kallesignal",
         "QSO: Lokal tid, rotor via Short path eller Long path",
-        "Tidssonekart: klikk på klokken"
+        "Tidssonekart: klikk på klokken",
+        "Lite værpanel over klokken, klikk åpner varsel, regnradar, sol og måne",
+        "XOTA: datakilder igjen ved siden av hverandre"
       ],
       "cs": [
         "Kroužek: stanice se odhlašuje značkou odchodu (dveře se šipkou) místo červeného X",
@@ -155,7 +175,9 @@
         "Deník: Odeslat všem službám, pro všechna QSO stránky",
         "Mapa DX clusteru: při přiblížení se body dělí až na jednotlivé stanice se značkou",
         "QSO: Místní čas, rotor přes Short path nebo Long path",
-        "Mapa časových pásem: kliknutím na hodiny"
+        "Mapa časových pásem: kliknutím na hodiny",
+        "Malý panel počasí nad hodinami, kliknutím předpověď, radar, slunce a měsíc",
+        "XOTA: zdroje dat opět vedle sebe"
       ],
       "pl": [
         "Kółko: stację wymeldowuje się znakiem wyjścia (drzwi ze strzałką) zamiast czerwonego X",
@@ -169,7 +191,9 @@
         "Dziennik: Wyślij do wszystkich serwisów, dla wszystkich QSO strony",
         "Mapa DX-Cluster: po przybliżeniu punkty dzielą się aż do pojedynczych stacji ze znakiem",
         "QSO: Czas miejscowy, rotor drogą Short path lub Long path",
-        "Mapa stref czasowych: kliknij zegar"
+        "Mapa stref czasowych: kliknij zegar",
+        "Mały panel pogody nad zegarem, kliknięcie otwiera prognozę, radar, słońce i księżyc",
+        "XOTA: źródła danych znów obok siebie"
       ],
       "hr": [
         "Mreža: postaja se odjavljuje znakom za izlaz (vrata sa strelicom) umjesto crvenog X",
@@ -183,7 +207,9 @@
         "Dnevnik: Pošalji svim servisima, za sve veze stranice",
         "Karta DX-Clustera: približavanjem se točke dijele do pojedinih postaja s oznakom",
         "QSO: Lokalno vrijeme, rotor preko Short path ili Long path",
-        "Karta vremenskih zona: klik na sat"
+        "Karta vremenskih zona: klik na sat",
+        "Mala ploča s vremenom iznad sata, klik otvara prognozu, radar, sunce i mjesec",
+        "XOTA: izvori podataka opet jedan pored drugoga"
       ],
       "hu": [
         "Kör: az állomás kijelentkeztetése a piros X helyett kilépés jellel történik (ajtó nyíllal)",
@@ -197,7 +223,9 @@
         "Napló: Küldés minden szolgáltatásnak, az oldal összes QSO-jához",
         "DX-Cluster térkép: nagyításkor a pontok egyes állomásokra bomlanak hívójellel",
         "QSO: Helyi idő, rotor Short path vagy Long path irányba",
-        "Időzóna-térkép: kattintás az órára"
+        "Időzóna-térkép: kattintás az órára",
+        "Kis időjárás-panel az óra felett, kattintásra előrejelzés, radar, nap és hold",
+        "XOTA: az adatforrások ismét egymás mellett"
       ],
       "ru": [
         "Круглый стол: уход станции отмечается знаком выхода (дверь со стрелкой) вместо красного X",
@@ -211,7 +239,9 @@
         "Журнал: Отправить во все службы, для всех QSO страницы",
         "Карта DX-кластера: при увеличении точки делятся до отдельных станций с позывными",
         "QSO: Местное время, поворот антенны Short path или Long path",
-        "Карта часовых поясов: щелчок по часам"
+        "Карта часовых поясов: щелчок по часам",
+        "Маленькая панель погоды над часами, щелчок открывает прогноз, радар, солнце и луну",
+        "XOTA: источники данных снова в одну строку"
       ],
       "zh": [
         "网络：电台退出按钮由红色 X 改为“离开”符号（带箭头的门）",
@@ -225,7 +255,9 @@
         "日志: 上传到所有服务, 适用于本页所有 QSO",
         "DX 集群地图：放大时各点会逐步拆分为带呼号的单个电台",
         "QSO: 当地时间, 旋转器可选 Short path 或 Long path",
-        "时区地图: 点击时钟打开"
+        "时区地图: 点击时钟打开",
+        "时钟上方的小天气面板，点击可查看预报、降雨雷达、太阳和月亮",
+        "XOTA：数据来源重新并排显示"
       ],
       "ja": [
         "ネット：局の退出ボタンを赤い X から退出の記号（矢印付きのドア）に変更",
@@ -239,7 +271,9 @@
         "ログブック: すべてのサービスに送信, ページ内の全 QSO が対象",
         "DX クラスターの地図：拡大すると点が個々の局（コールサイン付き）まで分かれます",
         "QSO: 現地時刻, ローテーターを Short path / Long path で回転",
-        "タイムゾーン地図: 時計をクリック"
+        "タイムゾーン地図: 時計をクリック",
+        "時計の上に小さな天気パネル、クリックで予報・雨雲レーダー・太陽と月を表示",
+        "XOTA：データ提供元を再び横並びに"
       ],
       "ko": [
         "네트: 무선국 체크아웃 버튼이 빨간 X 대신 나가기 기호(화살표가 있는 문)로 변경",
@@ -253,7 +287,9 @@
         "로그북: 모든 서비스로 전송, 페이지의 모든 QSO 대상",
         "DX 클러스터 지도: 확대하면 점이 호출부호가 있는 개별 무선국까지 나뉩니다",
         "QSO: 현지 시각, 로테이터 Short path / Long path 회전",
-        "시간대 지도: 시계 클릭"
+        "시간대 지도: 시계 클릭",
+        "시계 위 작은 날씨 패널, 클릭하면 예보, 강수 레이더, 태양과 달 표시",
+        "XOTA: 데이터 출처를 다시 가로로 배열"
       ]
     }
   },

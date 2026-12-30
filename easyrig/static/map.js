@@ -3,7 +3,7 @@ import { LAND, BORDERS } from "/static/world.js";
 
 const RAD = Math.PI / 180, turned = (deg) => ((deg % 360) + 540) % 360 - 180;
 /** Where sun and moon stand in the zenith, good to about half a degree. lit: part of the moon that shines. */
-function heaven(ms) {
+export function heaven(ms) {
   const d = ms / 864e5 - 10957.5, sin = (x) => Math.sin(x * RAD), cos = (x) => Math.cos(x * RAD), tilt = 23.439;
   const place = (l, b) => ({
     lon: turned(Math.atan2(sin(l) * cos(tilt) - Math.tan(b * RAD) * sin(tilt), cos(l)) / RAD - (280.46062 + 360.98564737 * d)),

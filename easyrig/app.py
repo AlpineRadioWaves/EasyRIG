@@ -25,6 +25,7 @@ from .device import NoDevice
 from .lookup import SERVICES, Lookup
 from .lotw import LotwError
 from .origin import Origins
+from .localweather import LocalWeather
 from .logbook import Logbook, LogError
 from .mailbox import MailError
 from . import awards, backup, camera, club, cluster, cw, drafts, eq, export, filters, finder, forms, net, places, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, rotor, sculan, sdr, sets, tx, ultrabeam, vara, winlink
@@ -41,7 +42,7 @@ log = logging.getLogger("easyrig")
 STATIC = Path(__file__).parent / "static"
 OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset", "/api/busy"}
 # All that the users of a club station may do, everything else is for the administrator.
-FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/camera|/ws/mic|/api/(spots|lines|worked(/grids)?|weather|sun/\w+(/film)?|xota|settings|rtty|psk|sstv|sstv/picture/\d+|album(/\d+)?|lotw|awards(/\w+(/qsos)?)?|log|log/mail|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|draft|net|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
+FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/camera|/ws/mic|/api/(spots|lines|worked(/grids)?|weather|local(/rain(/\d)?)?|sun/\w+(/film)?|xota|settings|rtty|psk|sstv|sstv/picture/\d+|album(/\d+)?|lotw|awards(/\w+(/qsos)?)?|log|log/mail|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|draft|net|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
                        r"|POST /api/(guided|album|lotw/\w+|spot|psk/sound|sstv/picture|log|log/import|log/mail|log/send|log/\d+/send|net/\w+|password|winlink/\w+)|PUT /api/(operator|targets|services|lotw|cw|eq|filters/(dx|ota)|draft/(qso|mail)|rtty|psk|sstv/picture/\d+|log/\d+)|DELETE /api/(log|album)/\d+")
 LOG_MAILS, LOG_BYTES = 10, 15_000_000  # logbooks by mail: so many for each user in an hour, and the largest
 OWN_PICTURES = 200  # so many a user can keep for sending
@@ -127,6 +128,7 @@ class Server:
         self.updater, self.system, self.origins = Updater(self._restart), System(), Origins()
         self.done, self.restart = asyncio.Event(), False
         self.lookup, self.weather, self.sun = Lookup(self.config), Weather(self.config), Sun()
+        self.local = LocalWeather(self.config)
         self.sets = sets.Sets(self.config)
         self.xota = Xota()
         self.forms = forms.Library(self.config.dir / "winlink" / "forms")
@@ -143,6 +145,9 @@ class Server:
         r.add_get("/api/me", self.me)
         r.add_get("/api/busy", self.busy)
         r.add_get("/api/weather", self.get_weather)
+        r.add_get("/api/local", self.get_local)
+        r.add_get("/api/local/rain", self.get_rain)
+        r.add_get(r"/api/local/rain/{number:[0-8]}", self.get_rain_tile)
         r.add_get(r"/api/sun/{wave:\w+}{film:(/film)?}", self.get_sun)
         r.add_get("/api/xota", self.get_xota)
         r.add_post("/api/export", self.export_settings)
@@ -841,6 +846,17 @@ class Server:
     async def get_weather(self, request):
         report = await self.weather.report()
         return web.json_response(report) if report else problem("wx", 502)
+
+    async def get_local(self, request):
+        """The weather at the station."""
+        return web.json_response(await self.local.report())
+
+    async def get_rain(self, request):
+        return web.json_response(await self.local.radar())
+
+    async def get_rain_tile(self, request):
+        raw = await self.local.tile(int(request.match_info["number"]))
+        return web.Response(body=raw, content_type="image/png", headers={"Cache-Control": "private, max-age=300"}) if raw else problem("sun", 502)
 
     async def get_sun(self, request):
         wave, film = request.match_info["wave"], bool(request.match_info["film"])

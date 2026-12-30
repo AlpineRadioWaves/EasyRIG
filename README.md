@@ -30,6 +30,8 @@ Remote control of an amateur radio station in the browser: a Raspberry Pi (or an
 | LoTW: QSOs are signed with TQSL and sent, confirmations are fetched (tested with an imitated server only) | |
 | Awards: 32 of them counted from the logbook (DXCC, WAZ, WPX, WAS, DOK, xOTA …), worked and confirmed for each band, and what is still missing | |
 | xOTA: spots of BOTA, POTA, SOTA, TOTA and WWFF with filters; a click tunes the radio and takes callsign and reference into the log, a click on the reference opens its page | |
+| Weather at the station above the clock: temperature, wind, sunrise and sunset; a click opens forecast, air quality, moon and rain radar, data from Open-Meteo.com (CC BY 4.0) and RainViewer, which get the place of the station rounded to about a kilometre | |
+| Map of the time zones behind the clock; local time of the other station and rotator by short or long path when logging | |
 | Space weather: rating of the HF bands for the own location, solar and geomagnetic values, history and 27-day forecast, data from NOAA SWPC; live pictures and 48-hour film of the sun, courtesy of NASA/SDO and the AIA, EVE, and HMI science teams | |
 | Warning close to and beyond the band limits, depending on the mode | |
 | DX cluster with filters that can be saved, as a list or as a world map with grey line, sun and moon; new countries, bands and modes in colour; a click tunes the radio and takes over the callsign; spotting a station yourself | |
