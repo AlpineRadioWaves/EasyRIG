@@ -341,6 +341,8 @@ export default {
   mailTest: "Save and send a test mail",
   mailOk: "Test mail sent to",
   e_mail_login: "Saved, but the mail server refuses the user name or password.",
+  e_mail_gmx: "Saved, but GMX refuses the login. Please switch on access by POP3 and IMAP in the email settings of the webmail; it is needed for sending, too. With two-factor authentication an application-specific password is needed as well.",
+  e_mail_google: "Saved, but Google refuses the login. The normal Google password does not work here: please switch on 2-Step Verification in the Google account, create an app password at myaccount.google.com/apppasswords and enter it here.",
   mailTry: "Trying the mail server, this can take up to a minute …",
   e_mail_dns: "Saved, but the name of the mail server was not found. Please check the spelling.",
   e_mail_port: "Saved, but the mail server accepts no connection on this port nor on 465 and 587.",

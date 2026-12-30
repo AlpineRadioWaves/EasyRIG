@@ -1421,6 +1421,37 @@ class SendMailTest(Folder):
         self.known.stop()
         self.assertEqual(why(refusing.port, "tls")[0], "cert")
 
+    def test_answer_to_a_wrong_password(self):
+        """Many servers hang up after it. Their answer has to be seen all the same."""
+        for offers in (b"LOGIN PLAIN", b"LOGIN"):
+            fake = self.server("tls", b"535 Authentication credentials invalid", offers, True)
+            with self.assertRaises(mail.MailError) as caught:
+                self.send(fake.port, "tls")
+            self.assertEqual((str(caught.exception), caught.exception.detail), ("login", "535 Authentication credentials invalid"))
+            self.assertEqual(sum(text.startswith("AUTH") for _, text in fake.said), 1)
+
+    def test_password_with_umlauts(self):
+        code = lambda text: base64.b64encode(text.encode()).decode()
+        for offers, sent in ((b"PLAIN LOGIN", ["AUTH PLAIN " + code("\0me\0Gr\u00fc\u00dfe")]), (b"LOGIN", ["AUTH LOGIN " + code("me"), code("Gr\u00fc\u00dfe")])):
+            fake = self.server("tls", b"235 ok", offers)
+            self.send(fake.port, "tls", password="Gr\u00fc\u00dfe")
+            said = [text for _, text in fake.said]
+            self.assertEqual([x for x in said if x in sent], sent)
+            self.assertRegex(said[0], r"(?i)^ehlo \[(127\.0\.0\.1|IPv6:::1)\]$")
+
+    def test_known_providers(self):
+        empty = mail.check_settings({}, {"host": "", "user": "", "password": ""})
+        check = lambda old=empty, **raw: mail.check_settings({"port": 465, "sender": "me@example.org", **raw}, old)
+        for host, server, name in (("smtp.gmx.net", "mail.gmx.net", "gmx"), ("smtp.gmx.at", "mail.gmx.net", "gmx"), ("mail.gmx.com", "mail.gmx.com", "gmx"), ("smtp.web.de", "smtp.web.de", "gmx"),
+                                   ("smtp.gmail.com", "smtp.gmail.com", "google"), ("smtp.notgmail.com", "smtp.notgmail.com", ""), ("mail.example.org", "mail.example.org", "")):
+            conf = check(host=host)
+            self.assertEqual((conf["host"], mail.provider(host), conf["user"]), (server, name, "me@example.org" if name else ""))
+        self.assertEqual(check(host="smtp.gmail.com", password="abcd efgh ijkl mnop ")["password"], "abcdefghijklmnop")
+        self.assertEqual(check(host="mail.example.org", password="abcd efgh ijkl mnop")["password"], "abcd efgh ijkl mnop")
+        old = {"host": "smtp.gmx.net", "user": "me@gmx.net", "password": "secret"}  # entered with an older version
+        self.assertEqual(check(old, host="smtp.gmx.net", user="me@gmx.net")["password"], "secret")
+        self.assertEqual(check(old, host="mail.example.org", user="me@gmx.net")["password"], "")
+
     def test_never_without_encryption(self):
         fake = self.server("plain")
         with mock.patch.object(FakeSmtp, "_talk", lambda self, line: (line.sendall(b"220 x\r\n"), line.recv(99), line.sendall(b"250 x\r\n"), self.said.append(line.recv(99)), line.close())):
@@ -6056,6 +6087,8 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
             trust = mock.patch.object(mail.ssl, "create_default_context", lambda: self.tls)
             with trust:
                 self.assertEqual((await self.call(admin, "PUT", "/api/mail", {**conf, "password": "wrong"}))[1]["error"], "mail_login")
+                with mock.patch.object(mail, "provider", return_value="gmx"):
+                    self.assertEqual((await self.call(admin, "PUT", "/api/mail", {**conf, "password": "wrong"}))[1]["error"], "mail_gmx")
                 status, answer = await self.call(admin, "PUT", "/api/mail", conf)
             self.assertEqual((status, answer["stored"], "password" in answer), (200, True, False))
             self.assertEqual(post.mails[0][0], "club@example.org")

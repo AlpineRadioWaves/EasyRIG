@@ -341,6 +341,8 @@ export default {
   mailTest: "Lagre og send testmelding",
   mailOk: "Testmelding sendt til",
   e_mail_login: "Lagret, men e-postserveren avviser brukernavn eller passord.",
+  e_mail_gmx: "Lagret, men GMX avviser innloggingen. Slå på tilgang via POP3 og IMAP i e-postinnstillingene i webmailen; det trengs også for å sende. Med tofaktorautentisering trengs i tillegg et app-passord.",
+  e_mail_google: "Lagret, men Google avviser innloggingen. Det vanlige Google-passordet virker ikke her: slå på totrinnsbekreftelse, lag et app-passord på myaccount.google.com/apppasswords og skriv det inn her.",
   mailTry: "E-postserveren prøves, det kan ta opptil et minutt …",
   e_mail_dns: "Lagret, men navnet på e-postserveren ble ikke funnet. Sjekk skrivemåten.",
   e_mail_port: "Lagret, men e-postserveren godtar ingen forbindelse på denne porten eller på 465 og 587.",

@@ -71,6 +71,13 @@ RCU-06 and SteppIR were built from the published descriptions and only tested wi
 - **SDRplay receiver:** its maker wants you to accept a licence, so this needs one extra step: `sudo bash /opt/easyrig/install.sh --sdrplay`
 - **Club station:** switch on several users under **Users**.
 
+#### Email for forgotten passwords
+
+SETTINGS > SYSTEM > sending email. EasyRIG finds port and encryption by itself. The user name is the full address.
+
+- **GMX:** server `mail.gmx.net`. In the webmail, switch on access by POP3 and IMAP in the email settings; without it GMX refuses even the right password. With two-factor authentication you also need an application-specific password.
+- **Gmail:** server `smtp.gmail.com`. The normal Google password does not work. Switch on 2-Step Verification, create an app password at `myaccount.google.com/apppasswords` and enter that.
+
 ### 6. Transmitting
 
 Transmitting is locked at first. The very first time, connect a **dummy load** and stay within reach of the radio:
@@ -365,6 +372,13 @@ RCU-06 und SteppIR sind nach den veröffentlichten Beschreibungen gebaut und bis
 - **Yaesu SCU-LAN10** (FTDX10, FTDX101, FT-710) für das Spektrum: ACC-Buchse des Transceivers zum SCU-LAN10, das SCU-LAN10 ins Netzwerk, das USB-Kabel des Transceivers bleibt am Computer von EasyRIG. Dann unter **Audio und Spektrum** auswählen und Adresse und Zugangsdaten eintragen.
 - **SDRplay-Empfänger:** Der Hersteller will eine Lizenz bestätigt haben, deshalb ein eigener Schritt: `sudo bash /opt/easyrig/install.sh --sdrplay`
 - **Klubstation:** mehrere Benutzer unter **Benutzer** einschalten.
+
+#### E-Mail für vergessene Passwörter
+
+EINSTELLUNGEN > SYSTEM > E-Mail-Versand. Port und Verschlüsselung findet EasyRIG selbst. Der Benutzername ist die vollständige Adresse.
+
+- **GMX:** Server `mail.gmx.net`. Im Webmail in den E-Mail-Einstellungen unter POP3/IMAP Abruf „POP3 und IMAP Zugriff erlauben“ einschalten, sonst lehnt GMX auch das richtige Passwort ab. Mit Zwei-Faktor-Anmeldung ist zusätzlich ein anwendungsspezifisches Passwort nötig.
+- **Gmail:** Server `smtp.gmail.com`. Das normale Google-Passwort geht nicht. Bestätigung in zwei Schritten einschalten, unter `myaccount.google.com/apppasswords` ein App-Passwort erstellen und dieses eintragen.
 
 ### 6. Senden
 

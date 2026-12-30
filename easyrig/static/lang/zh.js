@@ -341,6 +341,8 @@ export default {
   mailTest: "保存并发送测试邮件",
   mailOk: "测试邮件已发送至",
   e_mail_login: "已保存，但邮件服务器拒绝了用户名或密码。",
+  e_mail_gmx: "已保存，但 GMX 拒绝登录。请在网页邮箱的邮件设置中开启 POP3 和 IMAP 访问，发送邮件也需要它。若启用了双重验证，还需要应用专用密码。",
+  e_mail_google: "已保存，但 Google 拒绝登录。普通 Google 密码在此无效：请开启两步验证，在 myaccount.google.com/apppasswords 创建应用专用密码并填入此处。",
   mailTry: "正在测试邮件服务器，最多可能需要一分钟……",
   e_mail_dns: "已保存，但找不到邮件服务器的名称，请检查拼写。",
   e_mail_port: "已保存，但邮件服务器在此端口以及 465 和 587 均不接受连接。",

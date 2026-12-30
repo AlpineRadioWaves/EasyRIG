@@ -341,6 +341,8 @@ export default {
   mailTest: "Gem og send testmail",
   mailOk: "Testmail sendt til",
   e_mail_login: "Gemt, men mailserveren afviser brugernavn eller adgangskode.",
+  e_mail_gmx: "Gemt, men GMX afviser login. Slå adgang via POP3 og IMAP til i webmailens e-mailindstillinger; det kræves også for at sende. Med totrinsgodkendelse kræves desuden en app-adgangskode.",
+  e_mail_google: "Gemt, men Google afviser login. Den normale Google-adgangskode virker ikke her: slå totrinsbekræftelse til, opret en appadgangskode på myaccount.google.com/apppasswords og indtast den her.",
   mailTry: "Mailserveren afprøves, det kan tage op til et minut …",
   e_mail_dns: "Gemt, men mailserverens navn blev ikke fundet. Kontrollér stavemåden.",
   e_mail_port: "Gemt, men mailserveren accepterer ingen forbindelse på denne port eller på 465 og 587.",

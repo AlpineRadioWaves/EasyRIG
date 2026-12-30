@@ -341,6 +341,8 @@ export default {
   mailTest: "Enregistrer et envoyer un e-mail de test",
   mailOk: "E-mail de test envoyé à",
   e_mail_login: "Enregistré, mais le serveur de messagerie refuse le nom d’utilisateur ou le mot de passe.",
+  e_mail_gmx: "Enregistré, mais GMX refuse la connexion. Activez l’accès POP3 et IMAP dans les réglages e-mail du webmail ; il le faut aussi pour envoyer. Avec la double authentification, il faut en plus un mot de passe d’application.",
+  e_mail_google: "Enregistré, mais Google refuse la connexion. Le mot de passe Google habituel ne convient pas ici : activez la validation en deux étapes, créez un mot de passe d’application sur myaccount.google.com/apppasswords et saisissez-le ici.",
   mailTry: "Essai du serveur de messagerie, jusqu’à une minute …",
   e_mail_dns: "Enregistré, mais le nom du serveur est introuvable. Vérifiez l’orthographe.",
   e_mail_port: "Enregistré, mais le serveur n’accepte aucune connexion sur ce port ni sur 465 et 587.",

@@ -1,5 +1,6 @@
 """Sends mail through the SMTP server of the operator, always encrypted, and keeps the codes for new passwords."""
 
+import base64
 import json
 import logging
 import re
@@ -41,21 +42,61 @@ def text(lang, key):
     return json.loads(line.split(": ", 1)[1].rstrip(","))
 
 
+def server_name(host):
+    """GMX has a single name for its server, whatever people try."""
+    found = re.fullmatch(r"(?:smtp|mail)\.gmx\.(\w+)", host.lower())
+    return host if not found else "mail.gmx.com" if found[1] in ("com", "us") else "mail.gmx.net"
+
+
+def provider(host):
+    """Providers that refuse even the right password until something is switched on in the account."""
+    host = "." + host.lower()
+    if re.search(r"\.(gmx\.\w+|web\.de)$", host):
+        return "gmx"
+    return "google" if host.endswith((".gmail.com", ".googlemail.com")) else ""
+
+
 def check_settings(raw, old):
     host, sender = str(raw.get("host") or "").strip(), str(raw.get("sender") or "").strip()
     if not host:
         return {"host": "", "port": 465, "security": "tls", "user": "", "password": "", "sender": ""}
     if not re.fullmatch(r"[A-Za-z0-9.-]{1,253}", host):
         raise ValueError("invalid")
+    host, known = server_name(host), provider(host)
     if not is_address(sender):
         raise ValueError("email")
     port, user = int(raw.get("port") or 0), str(raw.get("user") or "").strip()[:200]
     if not 0 < port < 65536:
         raise ValueError("invalid")
+    user = user or (sender if known else "")
+    password = str(raw.get("password") or "")[:200]
+    if known == "google" and re.fullmatch(r"\s*(?:[a-z]{4}\s*){4}", password):
+        password = re.sub(r"\s", "", password)  # an app password is shown in four groups
     # A stored password only goes to the server it was entered for.
-    same = (host, user) == (old["host"], old["user"])
+    same = (host, user) == (server_name(old["host"]), old["user"])
     return {"host": host, "port": port, "security": "starttls" if raw.get("security") == "starttls" else "tls", "user": user,
-            "password": str(raw.get("password") or "")[:200] or (old["password"] if same else ""), "sender": sender}
+            "password": password or (old["password"] if same else ""), "sender": sender}
+
+
+def _login(server, user, password):
+    """Like smtplib, but in UTF-8 and with a single attempt: many servers hang up after a wrong password, and a second
+    attempt would then hide their answer."""
+    server.ehlo_or_helo_if_needed()
+    kinds = server.esmtp_features.get("auth", "").upper().split()
+    if not {"PLAIN", "LOGIN"} & set(kinds):
+        return server.login(user, password)
+    code64 = lambda text: base64.b64encode(text.encode("utf-8")).decode("ascii")
+    try:
+        if "PLAIN" in kinds:
+            code, said = server.docmd("AUTH", "PLAIN " + code64("\0%s\0%s" % (user, password)))
+        else:
+            code, said = server.docmd("AUTH", "LOGIN " + code64(user))
+            if code == 334:
+                code, said = server.docmd(code64(password))
+    except smtplib.SMTPServerDisconnected as err:
+        raise MailError("login", str(err)) from None
+    if code not in (235, 503):
+        raise smtplib.SMTPAuthenticationError(code, said)
 
 
 def _once(conf, message):
@@ -63,16 +104,19 @@ def _once(conf, message):
     context, talking = ssl.create_default_context(), False
     try:
         if conf["security"] == "tls":
-            server = smtplib.SMTP_SSL(conf["host"], conf["port"], timeout=WAIT, context=context)
+            server = smtplib.SMTP_SSL(conf["host"], conf["port"], timeout=WAIT, context=context, local_hostname="localhost")
         else:
-            server = smtplib.SMTP(conf["host"], conf["port"], timeout=WAIT)
+            server = smtplib.SMTP(conf["host"], conf["port"], timeout=WAIT, local_hostname="localhost")
         try:
+            # The name of a Raspberry Pi means nothing outside, so say the address, as mail programs do.
+            own = server.sock.getsockname()[0]
+            server.local_hostname = "[IPv6:%s]" % own.split("%")[0] if ":" in own else "[%s]" % own
             if conf["security"] == "starttls":
                 server.starttls(context=context)
             talking = True  # encrypted from here on
             server.sock.settimeout(30)
             if conf["user"]:
-                server.login(conf["user"], conf["password"])
+                _login(server, conf["user"], conf["password"])
             server.send_message(message)
         finally:
             try:  # how the server says goodbye does not matter, the mail is sent or the reason is known

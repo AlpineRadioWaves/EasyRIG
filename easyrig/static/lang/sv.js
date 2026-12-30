@@ -341,6 +341,8 @@ export default {
   mailTest: "Spara och skicka testmejl",
   mailOk: "Testmejl skickat till",
   e_mail_login: "Sparat, men e-postservern nekar användarnamn eller lösenord.",
+  e_mail_gmx: "Sparat, men GMX nekar inloggningen. Slå på åtkomst via POP3 och IMAP i webbmejlens e-postinställningar; det behövs även för att skicka. Med tvåfaktorsinloggning behövs dessutom ett applösenord.",
+  e_mail_google: "Sparat, men Google nekar inloggningen. Det vanliga Google-lösenordet fungerar inte här: slå på tvåstegsverifiering, skapa ett applösenord på myaccount.google.com/apppasswords och ange det här.",
   mailTry: "E-postservern provas, det kan ta upp till en minut …",
   e_mail_dns: "Sparat, men e-postserverns namn hittades inte. Kontrollera stavningen.",
   e_mail_port: "Sparat, men e-postservern tar inte emot anslutning på denna port eller på 465 och 587.",

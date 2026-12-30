@@ -341,6 +341,8 @@ export default {
   mailTest: "Guardar e enviar e-mail de teste",
   mailOk: "E-mail de teste enviado para",
   e_mail_login: "Guardado, mas o servidor de e-mail recusa o utilizador ou a palavra-passe.",
+  e_mail_gmx: "Guardado, mas o GMX recusa o acesso. Ative o acesso POP3 e IMAP nas definições de e-mail do webmail; também é preciso para enviar. Com autenticação de dois fatores é ainda necessária uma palavra-passe específica da aplicação.",
+  e_mail_google: "Guardado, mas o Google recusa o acesso. A palavra-passe normal do Google não serve aqui: ative a validação em dois passos, crie uma palavra-passe de aplicação em myaccount.google.com/apppasswords e introduza-a aqui.",
   mailTry: "A testar o servidor de e-mail, pode demorar até um minuto …",
   e_mail_dns: "Guardado, mas o nome do servidor não foi encontrado. Verifique a escrita.",
   e_mail_port: "Guardado, mas o servidor não aceita ligações nesta porta nem em 465 e 587.",

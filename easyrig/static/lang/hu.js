@@ -341,6 +341,8 @@ export default {
   mailTest: "Mentés és tesztlevél küldése",
   mailOk: "Tesztlevél elküldve ide:",
   e_mail_login: "Mentve, de a levelezőkiszolgáló elutasítja a felhasználónevet vagy a jelszót.",
+  e_mail_gmx: "Mentve, de a GMX elutasítja a bejelentkezést. Kapcsolja be a webmail e-mail-beállításaiban a POP3- és IMAP-hozzáférést; a küldéshez is kell. Kétfaktoros bejelentkezésnél alkalmazásjelszó is szükséges.",
+  e_mail_google: "Mentve, de a Google elutasítja a bejelentkezést. A szokásos Google-jelszó itt nem működik: kapcsolja be a kétlépcsős azonosítást, hozzon létre alkalmazásjelszót a myaccount.google.com/apppasswords oldalon, és írja be ide.",
   mailTry: "A levelezőkiszolgáló kipróbálása, akár egy percig is tarthat …",
   e_mail_dns: "Mentve, de a kiszolgáló neve nem található. Ellenőrizze az írásmódot.",
   e_mail_port: "Mentve, de a kiszolgáló nem fogad kapcsolatot ezen a porton, sem a 465-ös és 587-es porton.",

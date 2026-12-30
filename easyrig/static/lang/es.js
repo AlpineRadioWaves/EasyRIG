@@ -341,6 +341,8 @@ export default {
   mailTest: "Guardar y enviar correo de prueba",
   mailOk: "Correo de prueba enviado a",
   e_mail_login: "Guardado, pero el servidor de correo rechaza el usuario o la contraseña.",
+  e_mail_gmx: "Guardado, pero GMX rechaza el acceso. Active el acceso POP3 e IMAP en los ajustes de correo del webmail; también hace falta para enviar. Con autenticación de dos factores se necesita además una contraseña de aplicación.",
+  e_mail_google: "Guardado, pero Google rechaza el acceso. La contraseña normal de Google no sirve aquí: active la verificación en dos pasos, cree una contraseña de aplicación en myaccount.google.com/apppasswords e introdúzcala aquí.",
   mailTry: "Probando el servidor de correo, puede tardar hasta un minuto …",
   e_mail_dns: "Guardado, pero no se encontró el nombre del servidor. Compruebe la escritura.",
   e_mail_port: "Guardado, pero el servidor no acepta conexiones en este puerto ni en 465 y 587.",

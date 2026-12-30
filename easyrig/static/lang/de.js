@@ -341,6 +341,8 @@ export default {
   mailTest: "Speichern und Test-Mail senden",
   mailOk: "Test-Mail gesendet an",
   e_mail_login: "Gespeichert, aber der Mailserver lehnt Benutzername oder Passwort ab.",
+  e_mail_gmx: "Gespeichert, aber GMX lehnt die Anmeldung ab. Bitte im Webmail unter E-Mail > Einstellungen > POP3/IMAP Abruf „POP3 und IMAP Zugriff erlauben“ einschalten; das gilt auch fürs Senden. Mit Zwei-Faktor-Anmeldung ist zusätzlich ein anwendungsspezifisches Passwort nötig.",
+  e_mail_google: "Gespeichert, aber Google lehnt die Anmeldung ab. Das normale Google-Passwort geht hier nicht: Bitte im Google-Konto die Bestätigung in zwei Schritten einschalten, unter myaccount.google.com/apppasswords ein App-Passwort erstellen und hier eintragen.",
   mailTry: "Der Mailserver wird ausprobiert, das kann bis zu einer Minute dauern …",
   e_mail_dns: "Gespeichert, aber der Name des Mailservers wurde nicht gefunden. Bitte die Schreibweise prüfen.",
   e_mail_port: "Gespeichert, aber der Mailserver nimmt an diesem Port und an 465 und 587 keine Verbindung an.",

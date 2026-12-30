@@ -341,6 +341,8 @@ export default {
   mailTest: "Salva e invia e-mail di prova",
   mailOk: "E-mail di prova inviata a",
   e_mail_login: "Salvato, ma il server di posta rifiuta nome utente o password.",
+  e_mail_gmx: "Salvato, ma GMX rifiuta l’accesso. Attiva l’accesso POP3 e IMAP nelle impostazioni e-mail della webmail; serve anche per inviare. Con l’autenticazione a due fattori serve inoltre una password specifica per l’applicazione.",
+  e_mail_google: "Salvato, ma Google rifiuta l’accesso. La normale password Google qui non funziona: attiva la verifica in due passaggi, crea una password per le app su myaccount.google.com/apppasswords e inseriscila qui.",
   mailTry: "Prova del server di posta, può durare fino a un minuto …",
   e_mail_dns: "Salvato, ma il nome del server non è stato trovato. Controllare l’ortografia.",
   e_mail_port: "Salvato, ma il server non accetta connessioni su questa porta né su 465 e 587.",

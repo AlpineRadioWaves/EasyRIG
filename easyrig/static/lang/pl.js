@@ -341,6 +341,8 @@ export default {
   mailTest: "Zapisz i wyślij e-mail testowy",
   mailOk: "E-mail testowy wysłano na",
   e_mail_login: "Zapisano, ale serwer poczty odrzuca nazwę użytkownika lub hasło.",
+  e_mail_gmx: "Zapisano, ale GMX odrzuca logowanie. Włącz w ustawieniach poczty w webmailu dostęp przez POP3 i IMAP; jest potrzebny także do wysyłania. Przy logowaniu dwuskładnikowym potrzebne jest też hasło do aplikacji.",
+  e_mail_google: "Zapisano, ale Google odrzuca logowanie. Zwykłe hasło Google tu nie działa: włącz weryfikację dwuetapową, utwórz hasło do aplikacji na myaccount.google.com/apppasswords i wpisz je tutaj.",
   mailTry: "Trwa próba serwera poczty, może to potrwać do minuty …",
   e_mail_dns: "Zapisano, ale nie znaleziono nazwy serwera poczty. Sprawdź pisownię.",
   e_mail_port: "Zapisano, ale serwer nie przyjmuje połączeń na tym porcie ani na 465 i 587.",

@@ -341,6 +341,8 @@ export default {
   mailTest: "Opslaan en testmail verzenden",
   mailOk: "Testmail verzonden naar",
   e_mail_login: "Opgeslagen, maar de mailserver weigert gebruikersnaam of wachtwoord.",
+  e_mail_gmx: "Opgeslagen, maar GMX weigert de aanmelding. Zet in de webmail bij de e-mailinstellingen de toegang via POP3 en IMAP aan; dat is ook nodig om te verzenden. Met tweestapsverificatie is ook een app-wachtwoord nodig.",
+  e_mail_google: "Opgeslagen, maar Google weigert de aanmelding. Het gewone Google-wachtwoord werkt hier niet: zet verificatie in twee stappen aan, maak op myaccount.google.com/apppasswords een app-wachtwoord en vul dat hier in.",
   mailTry: "Mailserver wordt geprobeerd, dit kan een minuut duren …",
   e_mail_dns: "Opgeslagen, maar de naam van de mailserver is niet gevonden. Controleer de spelling.",
   e_mail_port: "Opgeslagen, maar de mailserver accepteert geen verbinding op deze poort en op 465 en 587.",

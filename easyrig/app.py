@@ -678,7 +678,10 @@ class Server:
             try:
                 worked = await self._hash(mail.send, dict(conf), conf["sender"], mail.text(lang, "m_test"), mail.text(lang, "m_testT"), True)
             except mail.MailError as err:
-                return web.json_response({"error": "mail_" + str(err), "detail": err.detail}, status=502)
+                word = str(err)
+                if word == "login":
+                    word = mail.provider(conf["host"]) or word
+                return web.json_response({"error": "mail_" + word, "detail": err.detail}, status=502)
             if worked != conf and self.config["mail"] == conf:  # another port or encryption was right
                 self.config["mail"] = worked
                 self.config.save()

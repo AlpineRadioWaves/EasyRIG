@@ -341,6 +341,8 @@ export default {
   mailTest: "Spremi i pošalji probnu poruku",
   mailOk: "Probna poruka poslana na",
   e_mail_login: "Spremljeno, ali poslužitelj e-pošte odbija korisničko ime ili lozinku.",
+  e_mail_gmx: "Spremljeno, ali GMX odbija prijavu. U postavkama e-pošte u webmailu uključite pristup putem POP3 i IMAP; potreban je i za slanje. Uz dvofaktorsku prijavu potrebna je i lozinka za aplikaciju.",
+  e_mail_google: "Spremljeno, ali Google odbija prijavu. Obična Google lozinka ovdje ne radi: uključite potvrdu u dva koraka, izradite lozinku aplikacije na myaccount.google.com/apppasswords i upišite je ovdje.",
   mailTry: "Isprobava se poslužitelj e-pošte, može trajati do minute …",
   e_mail_dns: "Spremljeno, ali ime poslužitelja nije pronađeno. Provjerite pisanje.",
   e_mail_port: "Spremljeno, ali poslužitelj ne prihvaća vezu na ovom portu ni na 465 i 587.",

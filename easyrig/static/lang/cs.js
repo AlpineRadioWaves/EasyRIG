@@ -341,6 +341,8 @@ export default {
   mailTest: "Uložit a odeslat zkušební e-mail",
   mailOk: "Zkušební e-mail odeslán na",
   e_mail_login: "Uloženo, ale poštovní server odmítá uživatelské jméno nebo heslo.",
+  e_mail_gmx: "Uloženo, ale GMX přihlášení odmítá. Zapněte ve webmailu v nastavení e-mailu přístup přes POP3 a IMAP; je potřeba i pro odesílání. Při dvoufázovém ověření je navíc nutné heslo pro aplikaci.",
+  e_mail_google: "Uloženo, ale Google přihlášení odmítá. Běžné heslo Google zde nefunguje: zapněte dvoufázové ověření, vytvořte heslo aplikace na myaccount.google.com/apppasswords a zadejte ho sem.",
   mailTry: "Zkouší se poštovní server, může to trvat až minutu …",
   e_mail_dns: "Uloženo, ale jméno poštovního serveru nebylo nalezeno. Zkontrolujte zápis.",
   e_mail_port: "Uloženo, ale server nepřijímá spojení na tomto portu ani na 465 a 587.",
