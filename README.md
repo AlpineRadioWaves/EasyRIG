@@ -56,7 +56,7 @@ To try it without a radio on Mac or Linux: `./simulation.sh`, then open <https:/
 
 ## USB box for paddle, PTT and VFO knob
 
-[EasyRIG Key](box/README.md): firmware and wiring for a Raspberry Pi Pico. New, EasyRIG does not use it yet.
+[EasyRIG Key](box/README.md): firmware and wiring for a Raspberry Pi Pico. **Untested with real parts**, and EasyRIG does not use it yet.
 
 ## Tests
 
@@ -84,7 +84,7 @@ Ohne Funkgerät ausprobieren (Mac oder Linux): `./simulation.sh`, dann <https://
 
 ### USB-Box für Paddle, PTT und VFO-Knopf
 
-[EasyRIG Key](box/README.md#deutsch): Firmware und Anschlussplan für einen Raspberry Pi Pico. Neu, EasyRIG nutzt sie noch nicht.
+[EasyRIG Key](box/README.md#deutsch): Firmware und Anschlussplan für einen Raspberry Pi Pico. **Noch nicht mit echten Teilen getestet**, und EasyRIG nutzt sie noch nicht.
 
 ## Licence
 

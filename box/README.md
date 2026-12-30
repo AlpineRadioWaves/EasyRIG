@@ -1,8 +1,10 @@
-# EasyRIG Key
+# EasyRIG Key (untested / ungetestet)
 
 A small USB box for paddle, straight key, PTT button and VFO knob, made from a Raspberry Pi Pico or Pico W. It gets its power from the USB port and needs no driver.
 
-**State:** the firmware is new. It was tested in a simulated Pico, not yet with real parts. EasyRIG itself does not use the box yet; until then `test.html` shows whether everything works. [Deutsch weiter unten](#deutsch)
+> ⚠️ **UNTESTED.** Firmware and wiring have not been tried with real parts yet, the firmware has only run in a simulated Pico. Build it at your own risk.
+
+EasyRIG itself does not use the box yet; until then `test.html` shows whether everything works. [Deutsch weiter unten](#deutsch)
 
 ![Wiring](wiring-en.svg)
 
@@ -77,7 +79,9 @@ Licence: GPLv3 like EasyRIG; for the parts of the Pico SDK and TinyUSB see `LICE
 
 Eine kleine USB-Box für Paddle, Straight Key, PTT-Taste und VFO-Knopf, gebaut aus einem Raspberry Pi Pico oder Pico W. Strom bekommt sie über USB, einen Treiber braucht sie nicht.
 
-**Stand:** Die Firmware ist neu. Sie wurde in einem nachgebildeten Pico getestet, noch nicht mit echten Teilen. EasyRIG selbst nutzt die Box noch nicht; bis dahin zeigt `test.html`, ob alles funktioniert.
+> ⚠️ **UNGETESTET.** Firmware und Anschlussplan wurden noch nicht mit echten Teilen ausprobiert, die Firmware lief bisher nur in einem nachgebildeten Pico. Nachbau auf eigenes Risiko.
+
+EasyRIG selbst nutzt die Box noch nicht; bis dahin zeigt `test.html`, ob alles funktioniert.
 
 ![Anschlussplan](wiring-de.svg)
 
