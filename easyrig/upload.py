@@ -22,7 +22,7 @@ log = logging.getLogger("easyrig")
 SERVICES = ("wavelog", "clublog")
 CLUBLOG = "https://clublog.org/realtime.php"  # the old way, for those who have not entered a token yet
 CLUBAPI = "https://clublog.org/api/v1"
-PACE = {"wavelog": 1, "clublog": 10}  # seconds between two QSOs; Club Log wants no batches here
+PACE = {"wavelog": 1, "clublog": 2}  # seconds between two QSOs; Club Log takes 60 a minute
 RETRY = (30, 120, 600, 1800)
 
 
@@ -239,6 +239,20 @@ class Uploader:
         self.log.set_upload(qso_id, service, "wait")
         self._free[service] = 0
         self.wake()
+
+    def send_all(self, rows):
+        """These QSOs to every service that does not have them yet. Returns how many go where."""
+        count = {}
+        for service in self.usable():
+            if self.conf(service)["stopped"] if service != "lotw" else False:
+                continue
+            if self.sim and service != "wavelog":
+                continue
+            for q in rows:
+                if (q["uploads"].get(service) or [""])[0] in ("", "rejected"):  # what was changed later is there already
+                    self.send(q["id"], service)
+                    count[service] = count.get(service, 0) + 1
+        return count
 
     def wake(self):
         self._wake.set()

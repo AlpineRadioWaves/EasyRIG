@@ -214,6 +214,8 @@ export default {
   u_ok: "feito",
   u_rejected: "recusado",
   upSend: "Enviar para",
+  upAll: "Enviar a todos os serviços",
+  upAllQ: "Enviar os QSO desta página a todos os serviços onde ainda faltam?",
   e_send_sim: "Da simulação nada é enviado para o Club Log.",
   e_send_unset: "Este serviço ainda não está configurado.",
   e_send_stopped: "O serviço recusou o acesso. Corrija primeiro em Third Party Integration.",

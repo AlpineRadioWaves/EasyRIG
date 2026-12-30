@@ -214,6 +214,8 @@ export default {
   u_ok: "gotovo",
   u_rejected: "odbijeno",
   upSend: "Pošalji u",
+  upAll: "Pošalji svim servisima",
+  upAllQ: "Poslati veze s ove stranice svim servisima na kojima još nedostaju?",
   e_send_sim: "Iz simulacije se ništa ne šalje u Club Log.",
   e_send_unset: "Ova usluga još nije postavljena.",
   e_send_stopped: "Usluga je odbila prijavu. Najprije to ispravite u Third Party Integration.",

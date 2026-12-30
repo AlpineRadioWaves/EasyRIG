@@ -214,6 +214,8 @@ export default {
   u_ok: "完成",
   u_rejected: "被拒绝",
   upSend: "发送到",
+  upAll: "上传到所有服务",
+  upAllQ: "将本页的 QSO 上传到所有尚缺少它们的服务？",
   e_send_sim: "模拟模式不会向 Club Log 发送任何内容。",
   e_send_unset: "该服务尚未设置。",
   e_send_stopped: "该服务拒绝了登录，请先在 Third Party Integration 中更正。",

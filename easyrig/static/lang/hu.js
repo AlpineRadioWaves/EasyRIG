@@ -214,6 +214,8 @@ export default {
   u_ok: "kész",
   u_rejected: "elutasítva",
   upSend: "Küldés ide:",
+  upAll: "Küldés minden szolgáltatásnak",
+  upAllQ: "Elküldi az oldal QSO-it minden szolgáltatásnak, ahol még hiányoznak?",
   e_send_sim: "A szimulációból semmi sem megy a Club Logba.",
   e_send_unset: "Ez a szolgáltatás még nincs beállítva.",
   e_send_stopped: "A szolgáltatás elutasította a bejelentkezést. Előbb javítsa itt: Third Party Integration.",

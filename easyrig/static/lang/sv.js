@@ -214,6 +214,8 @@ export default {
   u_ok: "klart",
   u_rejected: "nekat",
   upSend: "Skicka till",
+  upAll: "Skicka till alla tjänster",
+  upAllQ: "Skicka sidans QSO till alla tjänster där de ännu saknas?",
   e_send_sim: "Inget skickas till Club Log från simuleringen.",
   e_send_unset: "Denna tjänst är inte konfigurerad ännu.",
   e_send_stopped: "Tjänsten nekade inloggningen. Rätta det först under Third Party Integration.",

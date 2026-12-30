@@ -214,6 +214,8 @@ export default {
   u_ok: "klaar",
   u_rejected: "geweigerd",
   upSend: "Verzenden naar",
+  upAll: "Naar alle diensten verzenden",
+  upAllQ: "De QSO’s van deze pagina verzenden naar alle diensten waar ze nog ontbreken?",
   e_send_sim: "Vanuit de simulatie wordt niets naar Club Log gestuurd.",
   e_send_unset: "Deze dienst is nog niet ingesteld.",
   e_send_stopped: "De dienst heeft de aanmelding geweigerd. Corrigeer dat eerst onder Third Party Integration.",

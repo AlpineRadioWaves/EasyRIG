@@ -42,7 +42,7 @@ STATIC = Path(__file__).parent / "static"
 OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset", "/api/busy"}
 # All that the users of a club station may do, everything else is for the administrator.
 FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/camera|/ws/mic|/api/(spots|lines|worked|weather|sun/\w+(/film)?|xota|settings|rtty|psk|sstv|sstv/picture/\d+|album(/\d+)?|lotw|awards(/\w+(/qsos)?)?|log|log/mail|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|draft|net|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
-                       r"|POST /api/(guided|album|lotw/\w+|spot|psk/sound|sstv/picture|log|log/import|log/mail|log/\d+/send|net/\w+|password|winlink/\w+)|PUT /api/(operator|targets|services|lotw|cw|eq|filters/(dx|ota)|draft/(qso|mail)|rtty|psk|sstv/picture/\d+|log/\d+)|DELETE /api/(log|album)/\d+")
+                       r"|POST /api/(guided|album|lotw/\w+|spot|psk/sound|sstv/picture|log|log/import|log/mail|log/send|log/\d+/send|net/\w+|password|winlink/\w+)|PUT /api/(operator|targets|services|lotw|cw|eq|filters/(dx|ota)|draft/(qso|mail)|rtty|psk|sstv/picture/\d+|log/\d+)|DELETE /api/(log|album)/\d+")
 LOG_MAILS, LOG_BYTES = 10, 15_000_000  # logbooks by mail: so many for each user in an hour, and the largest
 OWN_PICTURES = 200  # so many a user can keep for sending
 HEADERS = {
@@ -239,6 +239,7 @@ class Server:
         r.add_post("/api/update/check", self.check_update)
         r.add_post("/api/update/install", self.install_update)
         r.add_post(r"/api/log/{id:\d+}/send", self.send_log)
+        r.add_post("/api/log/send", self.send_logs)
         r.add_get("/api/call", self.get_call)
         r.add_get("/api/lookup", self.get_lookup)
         r.add_put("/api/services", self.put_services)
@@ -2118,6 +2119,16 @@ class Server:
         if new:
             mine.uploader.logged(new)
         return new
+
+    async def send_logs(self, request):
+        """Several QSOs, those of a page of the logbook, to all services."""
+        mine, ids = self._book(request), (await request.json()).get("ids")
+        if not isinstance(ids, list) or len(ids) > 100 or not all(type(i) is int for i in ids):
+            return problem("invalid")
+        try:
+            return web.json_response({"queued": mine.uploader.send_all(mine.log.rows(list(dict.fromkeys(ids))))})
+        except UploadError as err:
+            return problem("send_" + err.word)
 
     async def send_log(self, request):
         mine = self._book(request)

@@ -214,6 +214,8 @@ export default {
   u_ok: "hotovo",
   u_rejected: "odmítnuto",
   upSend: "Odeslat do",
+  upAll: "Odeslat všem službám",
+  upAllQ: "Odeslat QSO této stránky všem službám, kde ještě chybí?",
   e_send_sim: "Ze simulace se do Club Logu nic neodesílá.",
   e_send_unset: "Tato služba ještě není nastavena.",
   e_send_stopped: "Služba přihlášení odmítla. Nejprve to opravte v Third Party Integration.",

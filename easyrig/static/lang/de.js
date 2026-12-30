@@ -214,6 +214,8 @@ export default {
   u_ok: "fertig",
   u_rejected: "abgelehnt",
   upSend: "Senden an",
+  upAll: "An alle Dienste übertragen",
+  upAllQ: "Die QSOs dieser Seite an alle Dienste übertragen, bei denen sie noch fehlen?",
   e_send_sim: "Aus der Simulation wird nichts an Club Log gesendet.",
   e_send_unset: "Dieser Dienst ist noch nicht eingerichtet.",
   e_send_stopped: "Der Dienst hat die Anmeldung abgelehnt. Bitte zuerst unter Third Party Integration korrigieren.",

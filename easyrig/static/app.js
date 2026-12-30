@@ -2822,10 +2822,17 @@ function logPage() {
       for (const b of on) b.disabled = logSkip + size() >= total;
       many.value = String(size());
     };
-    return { row: h("div.row.apart.pager", null, h("div.row", null, back, where, on), h("label.row", null, many, t("lgPer"))), paint };
+    return { row: h("div.row.apart.pager", null, h("div.row", null, h("label.row", null, many, t("lgPer")), h("div.row", null, back, where, on))), paint };
   });
   let turn = 0;
-  let again = 0;
+  let again = 0, open = {}, shown = [];
+  // What this page of the list shows and a service does not have yet.
+  const toAll = h("button.b.small", { type: "button", hidden: true, onclick: async () => {
+    if (!confirm(`${t("upAllQ")}\n\n${Object.entries(open).map(([key, n]) => `${SENDS[key]}: ${n} ${t("count")}`).join("\n")}`)) return;
+    try { await api("POST", inLog("log/send"), { ids: shown }); note.textContent = ""; } catch (err) { note.textContent = fail(err.message); }
+    load();
+  } }, t("upAll"));
+  pagers[0].row.append(toAll);
   const common = logNow().id === "club"; // the logbook of the club station, everybody deletes only his own QSOs there
   const stop = h("p.error", { role: "alert", hidden: true });
   const load = async () => {
@@ -2835,6 +2842,11 @@ function logPage() {
     if (!data.rows.length && logSkip) { logSkip = Math.floor(Math.max(0, data.total - 1) / size()) * size(); load(); return; } // the last page has become empty
     total = data.total;
     for (const p of pagers) { p.paint(); p.row.hidden = !total; }
+    const can = Object.keys(SENDS).filter((key) => (data.services || []).includes(key) && !(me.sim && key !== "wavelog"));
+    shown = data.rows.map((q) => q.id);
+    open = Object.fromEntries(can.filter((key) => !data.stopped[key]).map((key) => [key, data.rows.filter((q) => ["", "rejected"].includes((q.uploads[key] || [""])[0])).length]).filter(([, n]) => n));
+    toAll.hidden = !can.length;
+    toAll.disabled = !Object.keys(open).length;
     stop.textContent = stoppedText(data.stopped);
     stop.hidden = !stop.textContent;
     clearTimeout(again);

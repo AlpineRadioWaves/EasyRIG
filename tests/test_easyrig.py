@@ -4181,6 +4181,22 @@ class UploadTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.up.save({"clublog": {"call": "OE1ABC", "token": ""}}), {"clublog": "ok"})
         await self.until(lambda: self.states() == {"DL1ABC": {"clublog": "ok"}, "DL2ABC": {"clublog": "ok"}})
 
+    async def test_page_to_all_services(self):
+        """Only what a service does not have yet, and nothing to one that has stopped."""
+        ids = [self.qso(c) for c in ("DL1ABC", "DL2ABC", "DL3ABC")]
+        self.assertEqual(self.states(), {"DL1ABC": {}, "DL2ABC": {}, "DL3ABC": {}})  # nothing is set up yet
+        await self.up.save(self.both())
+        self.log.set_upload(ids[0], "wavelog", "ok")
+        self.log.set_upload(ids[1], "clublog", "changed")
+        self.log.set_upload(ids[2], "wavelog", "rejected", "x")
+        self.assertEqual(self.up.send_all(self.log.rows(ids)), {"wavelog": 2, "clublog": 2})
+        await self.until(lambda: self.states() == {"DL1ABC": {"wavelog": "ok", "clublog": "ok"}, "DL2ABC": {"wavelog": "ok", "clublog": "changed"}, "DL3ABC": {"wavelog": "ok", "clublog": "ok"}})
+        self.assertEqual((len(self.fake.wavelog), len(self.fake.sent)), (2, 2))
+        self.assertEqual(self.up.send_all(self.log.rows(ids)), {})
+        self.config["services"]["clublog"]["stopped"] = "403"
+        self.log.set_upload(ids[0], "clublog", "rejected")
+        self.assertEqual(self.up.send_all(self.log.rows(ids)), {})
+
     async def test_clublog_answers(self):
         self.assertEqual(await self.up.save({"clublog": self.both(token="cl_wrong")["clublog"]}), {"clublog": "cltoken"})
         self.assertTrue(self.up.stopped())

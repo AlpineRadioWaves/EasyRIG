@@ -214,6 +214,8 @@ export default {
   u_ok: "færdig",
   u_rejected: "afvist",
   upSend: "Send til",
+  upAll: "Send til alle tjenester",
+  upAllQ: "Send denne sides QSO’er til alle tjenester, hvor de stadig mangler?",
   e_send_sim: "Der sendes intet til Club Log fra simuleringen.",
   e_send_unset: "Denne tjeneste er ikke sat op endnu.",
   e_send_stopped: "Tjenesten afviste login. Ret det først under Third Party Integration.",

@@ -214,6 +214,8 @@ export default {
   u_ok: "完了",
   u_rejected: "拒否",
   upSend: "送信先：",
+  upAll: "すべてのサービスに送信",
+  upAllQ: "このページの QSO を、まだ登録されていないすべてのサービスに送信しますか？",
   e_send_sim: "シミュレーションから Club Log へは送信されません。",
   e_send_unset: "このサービスはまだ設定されていません。",
   e_send_stopped: "サービスがログインを拒否しました。先に Third Party Integration で修正してください。",
