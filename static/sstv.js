@@ -1,5 +1,6 @@
 // The page SSTV: pictures by radio. The picture to be sent is made here and handed over as raw points; the tones are made by sstvcode.py.
 
+import { called } from "./called.js";
 import { Fall, LOW, HIGH } from "./digital.js";
 import { cameraView } from "./webcam.js";
 
@@ -341,7 +342,7 @@ export function sstvPage(ctx) {
     warn.textContent = !tx.enabled ? t("txIsOff") : limit && m.seconds > limit ? t("e_sstv_long") : "";
     warn.hidden = !warn.textContent;
     goes.disabled = on || !tx.enabled || rig.status !== "online";
-    doing.textContent = on ? `${sstv.user !== me.user ? sstv.user + ", " : ""}${sstv.done} %, ${t("piLeft")} ${Math.max(0, Math.round(m.seconds * (1 - sstv.done / 100)))} s${rig.meters?.ALC > 0.1 ? `, ALC ${Math.round(rig.meters.ALC * 100)} %!` : ""}` : tx.enabled ? `${t("rtMax")} ${ctx.powerText(Math.min(tx.sstv ?? 50, tx.power ?? 100) / 100, rig.watts_top)}` : "";
+    doing.textContent = on ? `${sstv.user !== me.user ? called(me, sstv.user) + ", " : ""}${sstv.done} %, ${t("piLeft")} ${Math.max(0, Math.round(m.seconds * (1 - sstv.done / 100)))} s${rig.meters?.ALC > 0.1 ? `, ALC ${Math.round(rig.meters.ALC * 100)} %!` : ""}` : tx.enabled ? `${t("rtMax")} ${ctx.powerText(Math.min(tx.sstv ?? 50, tx.power ?? 100) / 100, rig.watts_top)}` : "";
     doing.className = on ? "warn" : "quiet";
     sent.hidden = !on;
     sent.style.top = sstv.done + "%";

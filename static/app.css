@@ -211,6 +211,7 @@ input[type=checkbox]:disabled { opacity: .5; cursor: default; }
 /* The bar gets narrower first. Whether transmitting or not, everything is equally wide. */
 .slimmeter { flex: 1 1 130px; min-width: 130px; max-width: 460px; container-type: inline-size; }
 .slimmeter .strack { position: relative; }
+.slimmeter .track > div { background: var(--good); }
 .slimmeter.sends .track > div { background: var(--bad) !important; }
 .slimtx { position: absolute; left: 6px; top: 0; font-size: 10px; line-height: 11px; color: #14171a; white-space: nowrap; text-shadow: 0 0 3px #ffffffb0, 0 0 3px #ffffffb0; }
 .slimmeter .half { display: none; }
@@ -431,6 +432,9 @@ button.awcell { cursor: pointer; }
 dialog.panel.lgfiles { width: min(680px, calc(100vw - 24px)); }
 .finely { display: flex; align-items: center; gap: 6px; }
 .finely input { flex: 1; min-width: 0; }
+.fineslide { flex: 1; min-width: 0; }
+.fineslide input { width: 100%; }
+.fineslide .scale { font-size: 11px; line-height: 1.1; }
 .finely button { min-width: 34px; padding: 2px 8px; }
 .finely + .track { margin-top: 6px; }
 .lgtime { align-items: end; }
@@ -1240,7 +1244,7 @@ dialog.panel.wxbox { width: min(1180px, calc(100vw - 24px)); padding: 0; border:
 .whours { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: thin; padding-bottom: 6px; }
 .whours > div { flex: 1 0 58px; display: grid; justify-items: center; align-content: start; gap: 8px; font-size: 14px; white-space: nowrap; }
 .whours > .wedge { flex-basis: 108px; } .whours small { font-size: 12px; } .whours b { font-weight: 400; }
-.wxday { flex: 1; display: grid; grid-template-columns: 52px 74px 34px minmax(0, 1fr) 34px; align-items: center; gap: 8px; min-height: 44px; border-top: 1px solid rgba(255, 255, 255, .16); }
+.wxday { flex: 1; display: grid; grid-template-columns: 52px 74px 40px minmax(0, 1fr) 40px; align-items: center; gap: 8px; min-height: 44px; border-top: 1px solid rgba(255, 255, 255, .16); }
 .wxday > span:nth-child(2) { display: flex; align-items: center; gap: 4px; } .wxday small { color: #8fd8ff; font-size: 12px; }
 .wxday strong, .wxday .quiet { text-align: right; }
 .wrange { position: relative; height: 5px; border-radius: 3px; background: rgba(0, 0, 0, .28); }
@@ -1256,3 +1260,49 @@ dialog.panel.wxbox { width: min(1180px, calc(100vw - 24px)); padding: 0; border:
 .wscale.aqi { background: linear-gradient(90deg, #4fd6c4, #5fc96f 25%, #f0dd4a 45%, #f2594b 65%, #95123c 85%, #6d2a86); } .wscale.uv { background: linear-gradient(90deg, #56c45c, #f3d43d 35%, #f29a3a 55%, #ea4638 75%, #a34fc9); }
 @media (max-width: 1000px) { .wxin { grid-template-columns: minmax(0, 1fr); padding: 16px; } }
 section.grow table :is(th, td) { padding-left: 6px; padding-right: 6px; }
+.fdpair { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; }
+.fdside { display: grid; gap: 10px; align-content: space-between; }
+.fdsync { padding: 9px 12px; border: 1px solid var(--field-line); border-radius: 8px; font-weight: 700; }
+.fdsync.good { background: #1f4a30; border-color: var(--good); color: #d5f5df; }
+.fdsync.warn { background: #4d3a14; border-color: var(--accent); color: #ffe6bd; }
+.fdcall { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 28px; font-weight: 700; line-height: 1.15; cursor: pointer; }
+.fdcall:disabled { color: var(--quiet); cursor: default; }
+.fdsnr { position: relative; height: 9px; margin-top: 5px; border-radius: 5px; background: linear-gradient(90deg, #c8483c, #d8b23f 35%, #4fb56c 60%); }
+.fdsnr b { position: absolute; top: -4px; width: 4px; height: 17px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .6); }
+.fdsnr b[hidden] { display: none; }
+.fdlist { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+.fdlist .call { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; }
+.fdmark b { white-space: nowrap; }
+.fdfall { cursor: default; }
+@media (max-width: 1000px) { .fdpair { grid-template-columns: minmax(0, 1fr); } }
+.crleft { display: grid; gap: 10px; min-width: 0; }
+.crfall { height: 96px; }
+.crpitch { position: absolute; top: 0; bottom: 0; width: 26px; margin-left: -13px; box-sizing: border-box; border: solid #6fd08c; border-width: 0 1px; background: rgba(111, 208, 140, .14); pointer-events: none; }
+.crtone { position: absolute; top: 0; margin-left: -6px; border: solid transparent; border-width: 9px 6px 0; border-top-color: var(--accent); pointer-events: none; }
+.cwtalk.crtext { height: 104px; min-height: 0; font-size: 17px; }
+.cwtalk.crtext .quiet { font-size: 14px; }
+.cwtalk.crtext span { opacity: 1; }
+.crbox { position: relative; }
+.crbox .b { position: absolute; top: 8px; right: 18px; }
+.crbox .cwtalk { padding-right: 110px; }
+.crtext i { opacity: .7; font-style: normal; }
+.crtext .call { display: inline; padding: 0; border: 0; border-bottom: 1px dotted; background: none; color: var(--blue); font: inherit; font-weight: 700; cursor: pointer; }
+.crscale { position: relative; height: 26px; margin-top: 5px; border-radius: 5px; background: linear-gradient(90deg, #7c2f27, #8a6a20 30%, #2f7d4a 44%, #2f7d4a 56%, #8a6a20 70%, #7c2f27); }
+.crscale i { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: rgba(255, 255, 255, .55); }
+.crscale b { position: absolute; top: -3px; width: 6px; height: 32px; margin-left: -3px; border-radius: 3px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .6); transition: left .25s; }
+.crscale b[hidden] { display: none; }
+.crbuttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+.ptrow { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto 84px auto auto; gap: 8px; align-items: center; margin: 8px 0; }
+.ptrow input { text-align: right; }
+.ptrow button { min-width: 36px; }
+.ptmeter { display: grid; grid-template-columns: 80px minmax(0, 1fr) 60px; gap: 10px; align-items: center; min-height: 22px; }
+.ptmeter strong { text-align: right; }
+@media (max-width: 560px) { .ptrow { grid-template-columns: 40px auto 1fr auto; } .ptrow > .quiet { display: none; } .ptrow > button:last-child { grid-column: 1 / -1; } }
+
+.wbar .wboth { flex-direction: column; align-items: flex-start; gap: 0; line-height: 1.15; }
+.wbar .wboth strong { font-size: 17px; }
+.wbar .wboth span { font-size: 14px; }
+.wxday strong small, .wxday .quiet small { display: block; color: inherit; font-weight: 400; }
+.w-feel .wbig { font-size: 21px; }
+@media (max-width: 560px) { .wnow { font-size: 44px; } .whead { white-space: pre-wrap; } }

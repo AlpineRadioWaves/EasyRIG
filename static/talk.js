@@ -1,5 +1,6 @@
 // What the pages RTTY and PSK have in common: received text, typing, texts on F1 to F8. What differs comes as spec.
 
+import { called } from "./called.js";
 import { fill, edit } from "./texts.js";
 
 const CALL = /\b(?:[A-Z0-9]{1,4}\/)?(?:[A-Z]{1,2}|\d[A-Z]|[A-Z]\d)\d{1,4}[A-Z]{1,4}(?:\/[A-Z0-9]{1,4})?\b/gi;
@@ -199,7 +200,7 @@ export function talkPage(ctx, spec) {
     modeText.textContent = !fits ? t(`e_${dev}_mode`) : tx.enabled ? "" : t("txIsOff");
     modeText.hidden = !modeText.textContent;
     change.hidden = !!data;
-    doing.textContent = on ? `${t("cwOn")}${state.user !== me.user ? " " + state.user : ""} ${ctx.txLeft()}${rig.meters?.ALC > 0.1 ? `, ALC ${Math.round(rig.meters.ALC * 100)} %!` : ""}` : keep.train ? t("cwTrain") : tx.enabled ? `AFSK, ${t("rtMax")} ${ctx.powerText(Math.min(tx[dev] ?? 50, tx.power ?? 100) / 100, rig.watts_top)}` : "";
+    doing.textContent = on ? `${t("cwOn")}${state.user !== me.user ? " " + called(me, state.user) : ""} ${ctx.txLeft()}${rig.meters?.ALC > 0.1 ? `, ALC ${Math.round(rig.meters.ALC * 100)} %!` : ""}` : keep.train ? t("cwTrain") : tx.enabled ? `AFSK, ${t("rtMax")} ${ctx.powerText(Math.min(tx[dev] ?? 50, tx.power ?? 100) / 100, rig.watts_top)}` : "";
     doing.className = on ? "warn" : "quiet";
     goes.textContent = t(on && keep.live && mine() ? "rtDone" : "cwSend");
     press(trains, !!keep.train);

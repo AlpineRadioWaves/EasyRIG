@@ -7,7 +7,7 @@ export function fill(ctx, text, miss) {
   const known = { MYCALL: ctx.mine(), MYNAME: me.station.name, MYQTH: me.station.qth, MYLOC: me.station.locator, CALL: read("call"), NAME: read("name"), RST: read("rst_sent") || "599" };
   let missing = "";
   const done = text.replace(/\{([A-Z]+)\}/g, (all, key) => { if (!(key in known)) return all; if (!known[key]) missing ||= key; return known[key] || ""; });
-  if (missing) { miss(` ${{ CALL: t("callsign"), NAME: t("name"), MYCALL: t("callsign"), MYNAME: t("name"), MYQTH: t("place"), MYLOC: "Locator" }[missing]} (${t(missing.startsWith("MY") ? "myStation" : "log")})`); return null; }
+  if (missing) { miss(` ${{ CALL: t("callsign"), NAME: t("name"), MYCALL: t("callsign"), MYNAME: t("name"), MYQTH: t("place"), MYLOC: "Locator" }[missing]} (${t(missing.startsWith("MY") ? "myAccount" : "log")})`); return null; }
   return done;
 }
 

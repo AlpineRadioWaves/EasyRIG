@@ -1,3 +1,4 @@
+import { called } from "./called.js";
 import { weatherBar, weatherWindow } from "./localweather.js";
 import { equalizer } from "./eq.js";
 import english from "./lang/en.js";
@@ -13,6 +14,8 @@ import { guidePage } from "./guide.js";
 import { netPanel } from "./net.js";
 import { rttyPage } from "./rtty.js";
 import { sstvPage } from "./sstv.js";
+import { freedvPanel } from "./freedv.js";
+import { cwreadPanel } from "./cwread.js";
 import { awardsPage } from "./awards.js";
 import { lotwCard } from "./lotw.js";
 import { pskPage } from "./psk.js";
@@ -96,7 +99,7 @@ async function api(method, path, body) {
 // -- state -----------------------------------------------------------------
 
 const app = document.getElementById("app");
-const rig = {}, rotor = {}, antenna = {}, sdr = {}, tx = {}, cluster = {}, ft = {}, winlink = {}, webcam = { cams: [] }, cw = {}, rtty = {}, psk = {}, sstv = {};
+const rig = {}, rotor = {}, antenna = {}, sdr = {}, tx = {}, cluster = {}, ft = {}, winlink = {}, webcam = { cams: [] }, cw = {}, rtty = {}, psk = {}, sstv = {}, freedv = {}, cwread = {};
 let spots = [], newest = 0; // of the DX cluster
 let me = {}, tab = "station", live = [], socket = null, connected = false, capsKey = "", ticker = null;
 let message = "", messageOf = "rig", messageTimer = 0, draft = {};
@@ -109,6 +112,11 @@ const listen = () => { if (me.login && !receiver.on && !receiver.silent) receive
 for (const kind of ["click", "keydown"]) document.addEventListener(kind, (e) => { if (!e.target.closest?.(".sound")) listen(); }, true);
 const spectrum = new Spectrum();
 const mic = new Microphone(() => update(), (word) => say(fail(word), "mic"));
+mic.with = () => (tab === "freedv" ? { freedv: true, log: logNow().id } : {});
+let talkedOn = "";
+/** The pages with a button for talking, and the modes of the radio that go with them. */
+const talks = () => tab === "station" || (tab === "freedv" && freedv.possible);
+const spoken = (mode) => (tab === "freedv" ? ["PKTUSB", "PKTLSB"] : VOICE).includes(mode);
 mic.gain = Number(store.get("mic", 0.5));
 mic.comp = { on: store.get("comp") === "1", amount: Number(store.get("compby", 0.35)) };
 const setComp = (more) => { mic.setComp({ ...mic.comp, ...more }); store.set("comp", mic.comp.on ? "1" : ""); store.set("compby", String(mic.comp.amount)); eq.again(); update(); };
@@ -198,7 +206,7 @@ async function leaveWindow(sure = false) { // sure: he has asked for switching o
   document.body.append(box);
   box.showModal();
   const { others, local } = await api("GET", "leave").catch(() => ({ others: [], local: true }));
-  warn.append(...(others.length ? [h("p.warn", null, `${t("lvOthers")} ${others.join(", ")}`)] : []), ...(local ? [] : [h("p.warn", null, t("lvFar"))]));
+  warn.append(...(others.length ? [h("p.warn", null, `${t("lvOthers")} ${others.map((user) => called(me, user)).join(", ")}`)] : []), ...(local ? [] : [h("p.warn", null, t("lvFar"))]));
 }
 // What somebody is writing goes to the server once a second, so that a power failure takes nothing away.
 const pageId = (() => { const make = () => Math.random().toString(36).slice(2, 12); try { return sessionStorage.page ||= make(); } catch { return make(); } })(); // the same after loading the page again
@@ -271,7 +279,7 @@ function updateWindow(info) {
     h("div.row", null, info.possible && go, h("button.b", { type: "button", onclick: () => box.close() }, t("upLater"))));
   document.body.append(box);
   box.showModal();
-  api("GET", "leave").then((a) => { others.hidden = !a.others.length; others.textContent = `${t("lvOthers")} ${a.others.join(", ")}`; }).catch(() => {});
+  api("GET", "leave").then((a) => { others.hidden = !a.others.length; others.textContent = `${t("lvOthers")} ${a.others.map((user) => called(me, user)).join(", ")}`; }).catch(() => {});
 }
 let going = false; // the page loads itself again, nobody closes it
 const reload = () => { going = true; location.reload(); };
@@ -298,7 +306,7 @@ const logNow = () => { const all = me.logs || [], id = store.get("log." + me.use
 const inLog = (path) => path + (path.includes("?") ? "&" : "?") + "log=" + logNow().id;
 function logPicker() {
   if (!me.club) return null;
-  const name = (l) => l.call || me.user;
+  const name = (l) => l.call || called(me, me.user);
   if (me.logs.length < 2) return h("span.quiet", null, `${t("logbook")}: ${name(logNow())}`);
   const pick = h("select.i", { "aria-label": t("logbook"), onchange: () => { store.set("log." + me.user, pick.value); draw(); } },
     options(me.logs.map((l) => [l.id, `${name(l)} (${t(l.id === "own" ? "lOwn" : "lClub1")})`]), logNow().id));
@@ -331,6 +339,8 @@ function connect() {
     Object.assign(rtty, data.rtty);
     Object.assign(psk, data.psk);
     Object.assign(sstv, data.sstv);
+    Object.assign(freedv, data.freedv);
+    Object.assign(cwread, data.cwread);
     if (data.sstv_rows) sstvRows?.(data.sstv_rows);
     if (data.rtty_text) rttyText?.(data.rtty_text);
     if (data.psk_text) pskText?.(data.psk_text);
@@ -359,15 +369,19 @@ function connect() {
 // -- frame -----------------------------------------------------------------
 
 function tabs() {
-  return [["station", t("phone")], ["cw", "CW"], ["digital", "FT8/4/2"], ["psk", "PSK"], ["rtty", "RTTY"], ["sstv", "SSTV"], ["winlink", "Winlink"], ["cluster", "DX-Cluster"],
+  return [["station", t("phone")], ["freedv", "FreeDV"], ["cw", "CW"], ["digital", "FT8/4/2"], ["psk", "PSK"], ["rtty", "RTTY"], ["sstv", "SSTV"], ["winlink", "Winlink"], ["cluster", "DX-Cluster"],
     ["xota", "xOTA"], ["weather", t("wx")], ["log", t("logbook")], ["awards", "Awards"], ...(webcam.cams.length ? [["webcam", "Webcam"]] : []), ["settings", t("settings")], ["about", "ABOUT"]];
 }
 
 let spotAt = 0, spotPage = ""; // the frequency that was taken from a spot, and the page that suits it
-const PAGE_OF = { station: "phone", cw: "cw", digital: "ft", psk: "psk", rtty: "rtty", sstv: "sstv" };
+const PAGE_OF = { station: "phone", cw: "cw", digital: "ft", psk: "psk", rtty: "rtty", sstv: "sstv", freedv: "freedv" };
 /** The radio follows the page: mode and frequency. Only when somebody opens it, and never while something transmits. */
-function suitMode(id) {
-  if (!PAGE_OF[id] || rig.status !== "online" || rig.ptt || tx.on || cw.on || cw.sending) return;
+function suitMode(id, again) {
+  if (!PAGE_OF[id] || rig.status !== "online") return;
+  if (rig.ptt || tx.on || cw.on || cw.sending) {
+    if (!again) setTimeout(() => { if (tab === id) suitMode(id, true); }, 1500); // leaving a page while talking there ends that first
+    return;
+  }
   command({ dev: "place", cmd: PAGE_OF[id], stay: id === spotPage && Math.abs(rig.freq - spotAt) < 20 });
 }
 /** The server receives what the open page shows. */
@@ -491,8 +505,10 @@ function draw() {
   document.documentElement.lang = lang === "zh" ? "zh-Hans" : lang; // decides which form of a character is drawn
   receiver.canvas = null;
   newSpots = ftNew = sstvRows = rttyText = pskText = pskNews = receiver.tap = null;
+  if (tab !== "freedv") receiver.want("");
   setTimeout(() => receiver.watch(!!(receiver.tap || receiver.canvas || document.querySelector(".filterset")) && !!me.login));
-  if (mic.wanted && (tab !== "station" || !store.get("latch"))) mic.press(false); // the PTT is only on that page, nobody would see it elsewhere
+  if (mic.wanted && (!talks() || tab !== talkedOn || !store.get("latch"))) mic.press(false);
+  talkedOn = tab; // the PTT is only on that page, nobody would see it elsewhere
   const watched = spectrum.wanted;
   spectrum.wanted = false;
   setTimeout(() => { if (watched && !spectrum.wanted) spectrum.close(); });
@@ -504,7 +520,7 @@ function draw() {
   if (navigator.userActivation?.hasBeenActive) listen();
   if (me.guide && tab !== "guide") { tab = "guide"; guide = { step: 0 }; }
   if (tab === "webcam" && !webcam.cams.length) tab = "station"; // unplugged
-  const pages = { station: stationPage, cw: morsePage, digital: digitalPage, psk: pskTab, rtty: rttyTab, sstv: sstvTab, cluster: clusterPage, log: logPage, awards: awardsTab, webcam: () => [h("main", null, rigPanel(), webcamPage({ h, t }, webcam.cams)), side()], weather: weatherPage, xota: xotaPage, winlink: mailPage, settings: settingsPage, about: aboutPage, guide: assistant };
+  const pages = { station: stationPage, cw: morsePage, digital: digitalPage, psk: pskTab, rtty: rttyTab, sstv: sstvTab, freedv: voicePage, cluster: clusterPage, log: logPage, awards: awardsTab, webcam: () => [h("main", null, rigPanel(), webcamPage({ h, t }, webcam.cams)), side()], weather: weatherPage, xota: xotaPage, winlink: mailPage, settings: settingsPage, about: aboutPage, guide: assistant };
   const status = h("span");
   live.push(() => {
     const busy = rig.power?.busy;
@@ -524,7 +540,7 @@ function draw() {
   // Club station: a user sees the rest of his time, the administrator who is at the station.
   const time = h("span.time", { role: "timer" });
   live.push(() => {
-    const left = secondsLeft(), who = me.admin && turn?.user ? `${t("atSt")} ${turn.user}` : "";
+    const left = secondsLeft(), who = me.admin && turn?.user ? `${t("atSt")} ${called(me, turn.user)}` : "";
     time.hidden = !me.club || !turn?.user;
     time.textContent = [who, left === null ? "" : `${t("left")} ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")}`].filter(Boolean).join(", ");
     time.classList.toggle("soon", left !== null && left < 300);
@@ -536,7 +552,7 @@ function draw() {
   live.push(() => { lost.hidden = connected; });
   const top = h("header", null, h("div.brand", null, "Easy", h("span", null, "RIG")),
       h("nav", { hidden: tab === "guide" }, tabButtons()),
-      h("div.status", null, me.sim && h("span.tag", null, t("sim")), mains, status, h("span.who", { title: `${t("inAs")} ${me.user}` }, h("span", null, `${t("inAs")} `), h("strong", null, me.user)), time, soundButton(), themeButton(), picker, out));
+      h("div.status", null, me.sim && h("span.tag", null, t("sim")), mains, status, h("span.who", { title: `${t("inAs")} ${called(me, me.user)}` }, h("span", null, `${t("inAs")} `), h("strong", null, called(me, me.user))), time, soundButton(), themeButton(), picker, out));
   app.replaceChildren(top, lost,
     h("div.page", null, ...pages[tab]()), ...(tx.enabled && tab !== "guide" ? [transmitPanel()] : []));
   if (!app.querySelector(".send")) document.documentElement.style.setProperty("--send", "0px");
@@ -693,6 +709,24 @@ function mailPage() {
     openSettings: () => { tab = "settings"; setting = ["wl_loc"].includes(winlink.error) ? "me" : "wl"; draw(); } });
 }
 
+/** The forms before the login: Enter sends them wherever the cursor is, and the cursor stands where something is still missing. */
+function gateKeys(form) {
+  const enter = (e) => {
+    if (!form.isConnected) { document.removeEventListener("keydown", enter, true); return; }
+    if (e.key !== "Enter" || e.repeat || e.isComposing || e.ctrlKey || e.altKey || e.metaKey || e.target.closest?.("button, a, select, .langs")) return;
+    e.preventDefault();
+    const send = form.querySelector("button[type=submit]");
+    if (!send.disabled) send.click();
+  };
+  setTimeout(() => {
+    if (!form.isConnected) return;
+    document.addEventListener("keydown", enter, true);
+    const fields = [...form.querySelectorAll("input.i")], at = document.activeElement;
+    if (!at || at === document.body) (fields.find((f) => !f.value) || fields.at(-1))?.focus();
+  }, 200); // the browser fills in what it knows a moment later
+  return form;
+}
+
 /** Two steps for a forgotten password: ask for a code by mail, then enter it with the new password. */
 let forgotten = "";
 function forgotPage() {
@@ -702,7 +736,7 @@ function forgotPage() {
   const asking = forgotten === "ask", button = h("button.b.main", { type: "submit" }, t(asking ? "sendCode" : "pwChange"));
   const leave = (why) => { forgotten = ""; me.why = why; draw(); };
   const picker = languagePicker();
-  return [h("div.gate", null, h("form.panel", { onsubmit: async (e) => {
+  return [h("div.gate", null, gateKeys(h("form.panel", { onsubmit: async (e) => {
     e.preventDefault();
     button.disabled = true;
     try {
@@ -717,7 +751,7 @@ function forgotPage() {
     } catch (err) { note.textContent = refusal(err); button.disabled = false; }
   } }, h("div.row.apart", null, h("div.brand", null, "Easy", h("span", null, "RIG")), picker), h("h1", null, t("forgot")), h("p", null, t(asking ? "forgotN" : "codeSent")),
   asking ? field(t("nameOrMail"), who) : [field(t("code"), code), field(t("pwNew"), visible(one))], note, button,
-  h("button.b", { type: "button", onclick: () => leave() }, t("back"))))];
+  h("button.b", { type: "button", onclick: () => leave() }, t("back")))))];
 }
 
 function gate() {
@@ -727,6 +761,7 @@ function gate() {
   const code = input({ inputmode: "numeric", autocomplete: "one-time-code", maxlength: 6 });
   const one = input({ type: "password", autocomplete: first ? "new-password" : "current-password" });
   const two = input({ type: "password", autocomplete: "new-password" });
+  const call = me.ask && input({ type: "text", name: "username", autocomplete: "username", autocapitalize: "characters", spellcheck: "false", minlength: 3, maxlength: 20 });
   const button = h("button.b.main", { type: "submit" }, t(first ? "start" : "login"));
   const user = input({ type: "text", name: "username", autocomplete: "username", autocapitalize: "none", spellcheck: "false" }), stay = h("input", { type: "checkbox" });
   if (me.why?.error && me.why.error !== "login") note.textContent = refusal(me.why);
@@ -752,7 +787,7 @@ function gate() {
       if (first && one.value !== two.value) { note.textContent = t("e_same"); return; }
       button.disabled = true;
       try {
-        await api("POST", first ? "setup" : "login", { password: one.value, remember: stay.checked, ...(first ? { code: code.value } : me.club ? { user: user.value } : {}) });
+        await api("POST", first ? "setup" : "login", { password: one.value, remember: stay.checked, ...(first ? { code: code.value, call: call?.value } : me.club ? { user: user.value } : {}) });
         me = await api("GET", "me");
         draw();
         connect();
@@ -765,10 +800,10 @@ function gate() {
   },
     h("div.row.apart", null, h("div.brand", null, "Easy", h("span", null, "RIG")), h("div.row", null, themeButton(), languagePicker())),
     busy, first && h("h1", null, t("firstT")), first && h("p", null, t("firstN")),
-    me.club ? field(t("tpUser"), user) : h("input", { type: "text", name: "username", value: "easyrig", autocomplete: "username", hidden: true }),
+    me.ask ? [field(t("firstCall"), call), h("p.quiet", null, t("firstCallN"))] : me.club ? field(t("tpUser"), user) : h("input", { type: "text", name: "username", value: "easyrig", autocomplete: "username", hidden: true }),
     first && field(t("code"), code), field(t(first ? "pwNew" : "pw"), visible(one)), first && field(t("pwAgain"), visible(two)), h("label.row", null, stay, t("stay")), note, button,
     !first && me.reset && h("button.link", { type: "button", onclick: () => { forgotten = "ask"; draw(); } }, t("forgot")));
-  return [h("div.gate", null, form)];
+  return [h("div.gate", null, gateKeys(form))];
 }
 
 // -- transceiver -----------------------------------------------------------
@@ -801,7 +836,7 @@ function slimRig(onBand, open) {
     note.textContent = messageOf === "rig" ? message : "";
     note.hidden = !note.textContent;
   });
-  const voice = tab === "station" && tx.enabled && h("div.row.slimmic", null, micSwitch(), vuMeter(true));
+  const voice = talks() && tx.enabled && h("div.row.slimmic", null, micSwitch(), vuMeter(true));
   return h("section.panel.tight", { "aria-label": "Transceiver" }, h("div.row.apart.slimline", null, h("div.row.slimrow", null, at, what, pick), meter, h("div.row.slimrow", null, level, volumeKnob("mini"), powerKnob("mini"), voice, open)), edgeNote(), note);
 }
 
@@ -975,7 +1010,7 @@ function meters() {
   }));
   live.push(() => {
     receive.classList.toggle("away", !!rig.ptt);
-    send.firstChild.textContent = tx.on ? `${t("txOn")}: ${tx.user}` : t("localTx");
+    send.firstChild.textContent = tx.on ? `${t("txOn")}: ${called(me, tx.user)}` : t("localTx");
     send.classList.toggle("away", !rig.ptt);
     title.textContent = rig.caps.dual ? "S-Meter " + vfoName(rig.vfo) : "S-Meter";
     if (rig.s === null || rig.s === undefined || rig.ptt) return;
@@ -1065,7 +1100,7 @@ function vuMeter(small) {
 const OWN_STOP = { digital: () => ft.sending || ft.tune, psk: () => psk.sending, rtty: () => rtty.sending, sstv: () => sstv.sending, cw: () => /^CW/.test(rig.mode) };
 /** The PTT, only on the page for telephony. Elsewhere, while something transmits: stop and the remaining time; and after a stop the reason, which has to be confirmed. */
 function transmitPanel() {
-  const phone = tab === "station", reason = h("p"), alarm = h("div.alarm", { role: "alert" }, reason, h("button.b.main", { type: "button", onclick: () => command({ dev: "tx", cmd: "ack" }) }, t("txAck")));
+  const phone = talks(), reason = h("p"), alarm = h("div.alarm", { role: "alert" }, reason, h("button.b.main", { type: "button", onclick: () => command({ dev: "tx", cmd: "ack" }) }, t("txAck")));
   const key = h("button.ptt", { type: "button", "aria-pressed": "false", title: t("txUp"), "aria-keyshortcuts": "ArrowUp" }), latch = h("input", { type: "checkbox", checked: !!store.get("latch"), onchange: () => { mic.press(false); store.set("latch", latch.checked ? "1" : ""); update(); } });
   const left = h("strong.time"), halt = h("button.b.halt", { type: "button", onclick: () => { mic.press(false); command({ dev: "tx", cmd: "stop" }); } }, t("txHalt")), stops = h("div.row.apart", null, left, halt);
   key.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -1087,7 +1122,7 @@ function transmitPanel() {
   sendRoom.observe(box);
   let other = 0;
   live.push(() => {
-    const mine = mic.wanted && tx.on, fits = VOICE.includes(sending().mode), own = OWN_STOP[tab];
+    const mine = mic.wanted && tx.on, fits = spoken(sending().mode), own = OWN_STOP[tab];
     // What such a page sends itself it also stops itself. A moment's patience, because both messages do not come at the same time.
     if (!tx.on || own?.()) other = 0; else other ||= Date.now();
     const foreign = tx.on && !mine && (!own || (other && Date.now() - other > 1500));
@@ -1101,7 +1136,7 @@ function transmitPanel() {
     key.disabled = !mic.on || !!tx.stop || (tx.on && !mic.wanted) || rig.status !== "online" || !fits;
     both.classList.toggle("off", key.disabled);
     both.classList.toggle("on", mine);
-    key.title = t(rig.status === "online" && !fits ? "e_tx_mode" : "txUp");
+    key.title = t(rig.status === "online" && !fits ? (tab === "freedv" ? "e_fdv_mode" : "e_tx_mode") : "txUp");
     key.textContent = mine && tx.left !== null ? `PTT  ${txLeft()}` : "PTT";
     key.classList.toggle("on", mine);
     press(key, mic.wanted);
@@ -1123,7 +1158,7 @@ let upTimer = 0, upSends = false;
 const inEq = () => !!document.activeElement?.matches?.(".eqwin input:not([type=checkbox]), .eqwin select");
 // In a text of several lines the arrow moves the cursor, and in the settings and in the mail also in fields and lists.
 const inText = () => { const at = document.activeElement; return !!at && (at.matches("textarea, iframe, [contenteditable]") || (["settings", "winlink"].includes(tab) && at.matches("input:not([type=checkbox]), select"))); };
-const upKey = () => (mic.on && !inEq() && rig.status === "online" && VOICE.includes(sending().mode) && !inText() && !document.querySelector("dialog[open], .langs [aria-expanded=true]") && document.querySelector(".send:not([hidden]) .ptt")) || null;
+const upKey = () => (mic.on && !inEq() && rig.status === "online" && spoken(sending().mode) && !inText() && !document.querySelector("dialog[open], .langs [aria-expanded=true]") && document.querySelector(".send:not([hidden]) .ptt")) || null;
 const upOver = () => {
   clearTimeout(upTimer);
   upTimer = 0;
@@ -1161,7 +1196,7 @@ const USUAL = { USB: 3000, LSB: 3000, CW: 500, CWR: 500, RTTY: 500, RTTYR: 500, 
 function controls(own) {
   const all = knobList(), make = (...names) => names.map((name) => all[name]?.()).filter(Boolean);
   const group = (look, name, where, list, ...more) => h("div.knobset" + look, null, h("div.knobhead", null, h("strong", null, name), h("span.quiet", null, where), more[0]), h("div.rings", null, list), more[1]);
-  const phone = tab === "station", filter = make("width", "IF", "notch");
+  const phone = talks(), filter = make("width", "IF", "notch");
   return h("div.zone", null, h("div.zonein", null,
     phone ? group(".voice", t("auT"), t("auIn"), [volumeKnob(), micKnob(), compKnob(), eq.button()], tx.enabled && micSwitch(), vuMeter()) : group("", t("auT"), "", [volumeKnob()]),
     group("", t("rgT"), t("rgAt"), [h("div.rings", null, ...make("NR", "NB", "RF"), ...(own ? own(all) : [powerKnob()].filter(Boolean))), fronts()]),
@@ -1485,10 +1520,25 @@ function netPage() {
   return netPanel({ h, t, api, fail, field, icon, inLog, logId: () => logNow().id, picker: logPicker, swap: logSwap(), live: (f) => live.push(f) });
 }
 
+/** A callsign that was received goes into the form below; quiet: only if nothing stands there. */
+function takeCall(call, quiet) {
+  const box = document.querySelector("form.log [data-key=call]");
+  if (!box || quiet && (draft.call || box.value.trim() || call === (logNow().call || me.station.call))) return;
+  draft.call = box.value = call;
+  box.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+/** Digital voice. */
+function voicePage() {
+  const aside = side();
+  if (tx.enabled && freedv.possible) aside.append(levelPanel(() => freedv.on, () => freedv.sending, "freedv"));
+  return [h("main", null, rigPanel(placeBand("freedv")), freedvPanel({ h, t, freedv, rig, tx, receiver, press, lang, take: takeCall, live: (f) => live.push(f) }), logPanels()), aside];
+}
+
 function morsePage() {
   const page = cwPage({ h, t, api, fail, store, rig, tx, cw, me, press, knob, command, powerKnob, powerText, txLeft, draft: () => draft, mine: () => logNow().call || me.station.call || "", live: (f) => live.push(f), update, options, field, here: () => tab === "cw" && me.login,
     note: () => (messageOf === "cw" ? message : ""), goSettings: () => { tab = "settings"; setting = "tx"; draw(); } });
-  return [h("main", null, rigPanel(placeBand("cw"), null, page.knobs), h("div.cwpair", null, receivePanel(), page.panel), logPanels()), side()];
+  return [h("main", null, rigPanel(placeBand("cw"), null, page.knobs), cwreadPanel({ h, t, cwread, rig, tx, receiver, press, lang, take: takeCall, command, live: (f) => live.push(f) }), h("div.cwpair", null, receivePanel(), page.panel), logPanels()), side()];
 }
 
 function audioView(turn) {
@@ -1569,7 +1619,7 @@ function scopeSpots(invented) {
 function spotTags(box, chosen) {
   const place = h("div.spottags"), shown = new Map(), LANES = 4;
   const said = {}; // the frequency and the log show that it worked
-  const make = (s) => h("button.spottag", { type: "button", onclick: (e) => { e.stopPropagation(); if (rig.status !== "online" || rig.ptt) { say(t(rig.ptt ? "e_transmitting" : "e_offline")); return; } takeSpot(s, s.program ? otaRefs(s, otaSpots) : {}, said); draw(); } }, s.call, s.program && h("small", null, " " + s.program.toUpperCase()));
+  const make = (s) => h("button.spottag", { type: "button", onclick: (e) => { e.stopPropagation(); if (rig.status !== "online" || rig.ptt) { say(t(rig.ptt ? "e_transmitting" : "e_offline")); return; } takeSpot(s, s.program ? otaRefs(s, otaSpots) : {}, said); if (spotPage) goSpot(s); else draw(); } }, s.call, s.program && h("small", null, " " + s.program.toUpperCase()));
   const arrange = () => {
     if (!spectrum.span || document.hidden) return;
     const w = box.clientWidth, oldest = Date.now() / 1000 - (cluster.age || 15) * 60, lanes = Array.from({ length: LANES }, () => []), seen = new Set(), now = new Set();
@@ -1873,7 +1923,7 @@ function antennaPanel() {
   return h("section.panel.tight", { "aria-label": antenna.name }, h("div.row.apart", null, h("h2", null, antenna.name), at), off, body, panelNote("antenna"));
 }
 
-const LOG_MODES = ["LSB", "USB", "CW", "AM", "FM", "RTTY", "FT8", "FT4", "FT2", "PSK31", "PSK63", "PSK125", "QPSK31", "QPSK63", "SSTV", "JS8", "DMR", "C4FM", "DSTAR"];
+const LOG_MODES = ["LSB", "USB", "CW", "AM", "FM", "RTTY", "FT8", "FT4", "FT2", "PSK31", "PSK63", "PSK125", "QPSK31", "QPSK63", "SSTV", "JS8", "FREEDV", "DMR", "C4FM", "DSTAR"];
 const REFS = ["iota", "sota", "wwff", "pota", "bota", "tota"];
 /** The radio's mode as the log knows it; DATA does not say which digital mode it is. */
 const logMode = () => ({ CWR: "CW", RTTYR: "RTTY", AMN: "AM", FMN: "FM" }[rig.mode] || (LOG_MODES.includes(rig.mode) ? rig.mode : ""));
@@ -1965,7 +2015,7 @@ function logPanels() {
     day.value = now.slice(0, 10).split("-").reverse().join(".");
     clock.value = now.slice(11, 19);
     if (!draft.khz && document.activeElement !== freq) freq.value = online ? (sending().freq / 1000).toFixed(2) : "";
-    if (!draft.mode) mode.value = tab === "rtty" ? "RTTY" : tab === "sstv" ? "SSTV" : tab === "psk" && psk.mode ? psk.mode.replace(/^B/, "") : online ? logMode() : "";
+    if (!draft.mode) mode.value = tab === "rtty" ? "RTTY" : tab === "sstv" ? "SSTV" : tab === "freedv" ? "FREEDV" : tab === "psk" && psk.mode ? psk.mode.replace(/^B/, "") : online ? logMode() : "";
     band.value = !draft.khz && online && !rig.split ? rig.band || "" : bandOf(Number(freq.value.replace(",", ".")));
     const usual = /^(CW|RTTY|Q?PSK\d+)$/.test(mode.value) ? "599" : ["FT8", "FT4", "FT2", "JS8"].includes(mode.value) ? "" : mode.value === "SSTV" ? "595" : "59";
     for (const key of Object.keys(rst)) if (draft[key] === undefined) rst[key].value = usual;
@@ -2224,7 +2274,7 @@ function takeSpot(s, more, note) {
   spotPage = s.mode === "CW" ? "cw" : ["PHONE", "SSB", "AM", "FM"].includes(s.mode) ? "station" : s.mode === "RTTY" ? "rtty" : /^FT/.test(s.mode) ? "digital" : /PSK/.test(s.mode) ? "psk" : s.mode === "SSTV" ? "sstv" : "";
   command({ cmd: "freq", value: spotAt });
   const mode = spotMode(s);
-  if (mode && mode !== rig.mode) command({ cmd: "mode", value: mode });
+  if (mode && mode !== rig.mode) command({ cmd: "mode", value: mode, stay: true });
   draft = { call: s.call, ...more };
   note.textContent = `${[s.call, ...Object.entries(more).map(([key, refs]) => `${key.toUpperCase()} ${refs}`)].join(", ")}, ${spotKhz(s)} kHz: ${t("dxTaken")}`;
 }
@@ -2510,11 +2560,11 @@ const loadWorked = async () => {
 const autoPossible = (kind) => !!kind && !!rig.caps?.meters?.includes("ALC");
 const txLevel = (kind) => (autoPossible(kind) && ft.level_auto ? ft.levels?.[`${rig.band} ${kind}`] ?? 0.03 : ft.gain);
 
-const DEEP = -40; // dB, the lowest level for sending
+const DEEP = -40, WINDOW = 12; // dB: the lowest level for sending, and how much of it the slider shows at once
 let tooStrong = false; // the ALC of the radio moves although hardly anything is sent
 /** Both levels, below the UltraBeam: for FT8 and RTTY. */
 function levelPanel(listening, sending, kind) {
-  const soft = ["psk", "sstv"].includes(kind);
+  const soft = ["psk", "sstv", "freedv"].includes(kind);
   const heard = h("div"), alc = h("div"), alcText = h("strong"), rxText = h("strong");
   // The level for sending goes in decibels: every step then moves the ALC by the same amount, also far down where it matters.
   const decibel = (gain) => Math.max(DEEP, 20 * Math.log10(gain || 1e-9)), dbText = h("span.quiet"), figure = () => { dbText.textContent = `${Number(volume.value).toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} dB`; };
@@ -2528,9 +2578,27 @@ function levelPanel(listening, sending, kind) {
     }
     wanted.send(() => ({ dev: "ft", cmd: key, value: key === "gain" ? 10 ** (s.value / 20) : Number(s.value), log: logNow().id }));
     if (key === "gain") figure();
-  } }); live.push(() => { if (!wanted.active() && ft[key] !== null) s.value = key === "gain" ? decibel(txLevel(kind)) : ft[key]; if (key === "gain") figure(); }); return s; };
+  } }); live.push(() => {
+    if (!wanted.active() && ft[key] !== null) { const now = key === "gain" ? decibel(txLevel(kind)) : ft[key]; if (key === "gain") around(s, now); s.value = now; }
+    if (key === "gain") figure();
+  }); return s; };
+  // The ALC of some radios goes from nothing to a quarter within one decibel. So the slider only shows the part around
+  // the present level, and moves on when it is let go near one of its ends.
+  let held = false;
+  const ends = h("div.scale", { "aria-hidden": true }, h("span"), h("span"));
+  const around = (s, now) => {
+    const low = Number(s.min), high = Number(s.max), near = 1.5;
+    if (held || s.dataset.from && (now >= low + near || low <= DEEP) && (now <= high - near || high >= 0)) return;
+    const from = Math.round(Math.max(DEEP, Math.min(-WINDOW, now - WINDOW / 2)));
+    s.dataset.from = from;
+    s.min = from;
+    s.max = from + WINDOW;
+    [from, from + WINDOW].forEach((v, i) => { ends.children[i].textContent = `${v} dB`.replace("-", "−"); });
+  };
   const capture = slide("capture", 0, 100, 1), volume = slide("gain", DEEP, 0, 0.1);
-  const nudge = (by) => { volume.value = Number(volume.value) + by; volume.dispatchEvent(new Event("input", { bubbles: true })); };
+  volume.addEventListener("pointerdown", () => { held = true; });
+  for (const done of ["pointerup", "pointercancel", "blur"]) volume.addEventListener(done, () => { held = false; });
+  const nudge = (by) => { const now = Number(volume.value) + by; around(volume, now); volume.value = now; volume.dispatchEvent(new Event("input", { bubbles: true })); };
   volume.dataset.fine = "1";
   const less = h("button.b.small", { type: "button", title: "−0.1 dB", "aria-label": "−0.1 dB", onclick: () => nudge(-0.1) }, "−"), louder = h("button.b.small", { type: "button", title: "+0.1 dB", "aria-label": "+0.1 dB", onclick: () => nudge(0.1) }, "+");
   const note = h("p.hint", { role: "status" });
@@ -2544,7 +2612,7 @@ function levelPanel(listening, sending, kind) {
   live.push(() => {
     const loud = soft && sending() && rig.meters?.ALC > 0.1;
     if (sending() && rig.meters?.ALC !== undefined) {
-      if (rig.meters.ALC <= 0.03) tooStrong = false;
+      if (rig.meters.ALC <= 0.05) tooStrong = false;
       else if (Number(volume.value) <= -28) tooStrong = true;
     }
     const wrong = data() && !rig.rear.usb;
@@ -2561,7 +2629,7 @@ function levelPanel(listening, sending, kind) {
     alcText.textContent = sending() ? `ALC ${Math.round(a)} %` : "";
   });
   return h("section.panel.tight", null, h("h2", null, t("ftLevels")), h("div.knob", null, h("div", null, h("span", null, t("ftSlotRx")), rxText), capture, h("div.track", null, heard)),
-    h("div.knob", null, h("div", null, h("span", null, t("ftTxL"), " ", dbText), alcText), h("div.finely", null, less, volume, louder), h("div.track", null, alc)), autoRow, rearRow, note);
+    h("div.knob", null, h("div", null, h("span", null, t("ftTxL"), " ", dbText), alcText), h("div.finely", null, less, h("div.fineslide", null, volume, ends), louder), h("div.track", null, alc)), autoRow, rearRow, note);
 }
 
 function digitalPage() {
@@ -2997,7 +3065,7 @@ function settingsPage() {
       ...(rotor.enabled ? [["rotor", "Rotor", () => t("tgT"), targetsCard()]] : []),
       ["third", "Third Party Integration", accounts, h("div.stack", null, thirdPartyCard(s, me.logs.some((l) => l.id === "own") ? "own" : "ask"), me.logs.some((l) => l.id === "own") && lotwCard(kit, s, "own"))],
       ["wl", "Winlink", () => s.winlink.call || t("st_unset"), winlinkCard(kit, s)],
-      ["acc", t("pw"), () => me.user, passwordCard()],
+      ["acc", t("pw"), () => called(me, me.user), passwordCard()],
     ] : [
       ["me", t("myAccount"), () => s.station.call, h("div.stack", null, s.operator && operatorCard(s), stationCard(s), wheelCard(), againCard())],
       ["rig", "Transceiver", () => rig.name || t("st_unset"), rigCard(s, models)],
@@ -3068,7 +3136,7 @@ function assistant() {
       { name: "Winlink", text: t("gThird"), cards: [winlinkCard(kit, s)] },
       { name: t("rtDone"), text: t("gDoneN"), cards: [h("div.stack.close", null, line(t("callsign"), () => me.station.call), line("Third Party Integration", () => Object.keys(SERVICES).filter((k) => (k in { qrz: 1, hamqth: 1 } ? s.services[k].stored : s.services[k].ready)).map((k) => SERVICES[k]).join(", ")), line("Winlink", () => s.winlink.password && s.winlink.call))] },
     ] : [
-      { name: t("myStation"), title: t("gHiE"), text: t("gHiN"), cards: [stationCard(s)] },
+      { name: t("myAccount"), title: t("gHiE"), text: t("gHiN"), cards: [stationCard(s)] },
       { name: "Transceiver", text: t("gRig"), cards: [rigCard(s, models)], keep: true },
       { name: "Rotor", text: t("gOnly"), cards: [rotorCard(s)], keep: true },
       { name: t("antenna"), text: t("gOnly"), cards: [antennaCard(s)], keep: true },
@@ -3142,7 +3210,7 @@ function stationCard(s) {
   };
   f.locator.addEventListener("input", place);
   place();
-  return card(t("myStation"), t("save"), async () => {
+  return card(t("myAccount"), t("save"), async () => {
     s.station = await api("PUT", "station", Object.fromEntries(Object.entries(f).map(([key, input]) => [key, input.value])));
     for (const key of Object.keys(f)) f[key].value = s.station[key];
     me.station = s.operator ? { ...s.station, call: me.station.call, name: me.station.name } : s.station;
@@ -3157,14 +3225,14 @@ function stationCard(s) {
 /** The same for a user of a club station: the place belongs to the station, call and name are his own. */
 function operatorCard(s) {
   const text = (value, attrs) => h("input.i", { value: value ?? "", maxlength: 60, autocomplete: "off", ...attrs });
-  const f = { call: text(s.operator.call, { autocapitalize: "characters", maxlength: 20 }), name: text(s.operator.name), email: text(s.operator.email, { type: "email" }) };
+  const f = { call: text(s.operator.call, { autocapitalize: "characters", maxlength: 20 }), name: text(s.operator.name), email: text(s.operator.email, { type: "email" }), units: h("select.i", null, options([["km", t("km")], ["mi", t("mi")]], s.operator.units)) };
   return card(t("sMe"), t("save"), async () => {
-    me.station = s.operator = await api("PUT", "operator", { call: f.call.value, name: f.name.value, email: f.email.value });
+    me.station = s.operator = await api("PUT", "operator", { call: f.call.value, name: f.name.value, email: f.email.value, units: f.units.value });
     f.call.value = s.operator.call;
     f.name.value = s.operator.name;
     f.email.value = s.operator.email;
     update();
-  }, h("div.fields", null, field(t("callsign"), f.call), field(t("name"), f.name), field(t("tpMail"), f.email)), h("p", null, t("gMail")));
+  }, h("div.fields", null, field(t("callsign"), f.call), field(t("name"), f.name), field(t("tpMail"), f.email), field(t("unit"), f.units)), h("p", null, t("gMail")));
 }
 
 function clubCards(s) {
@@ -3426,7 +3494,7 @@ function txCard(s) {
   const c = s.tx, tick = (value) => h("input", { type: "checkbox", checked: value }), on = tick(c.enabled), limits = tick(c.limits);
   const number = (value, min, max, step = 1) => h("input.i", { type: "number", value, min, max, step, required: true }), swr = number(c.swr, 1.5, 5, 0.1), time = number(Math.round(c.seconds / 6) / 10, 0, 60, "any"), endless = h("p.warn", null, t("txEndless")), top = rig.status === "online" && rig.watts_top || 0; // stored in percent, so that it also suits another radio
   const share = (part) => number(top ? Number((part * top / 100).toFixed(top < 20 ? 1 : 0)) : part, top ? 0.1 : 1, top || 100, top ? "any" : 1), percent = (input) => (top ? Math.max(1, Math.min(100, Math.round(Number(input.value) * 100 / top))) : input.value);
-  const inWatts = (key) => (top ? t(key).replace("%", "W") : t(key)), power = share(c.power), slow = share(c.rtty ?? 50), soft = share(c.psk ?? 50), seen = share(c.sstv ?? 50);
+  const inWatts = (key) => (top ? t(key).replace("%", "W") : t(key)), power = share(c.power), slow = share(c.rtty ?? 50), soft = share(c.psk ?? 50), seen = share(c.sstv ?? 50), digital = share(c.freedv ?? 50);
   time.addEventListener("input", () => update());
   const bands = BANDS.map(([name]) => [name, tick(c.bands.includes(name))]), region = h("p"), warn = h("p.warn");
   live.push(() => {
@@ -3437,9 +3505,9 @@ function txCard(s) {
     warn.hidden = !warn.textContent;
   });
   return card(t("tTx"), t("save"), async () => {
-    s.tx = await api("PUT", "tx", { enabled: on.checked, swr: swr.value, seconds: time.value === "" ? "" : Math.round(Number(time.value) * 60), power: percent(power), rtty: percent(slow), psk: percent(soft), sstv: percent(seen), limits: limits.checked, bands: bands.filter(([, b]) => b.checked).map(([name]) => name) });
+    s.tx = await api("PUT", "tx", { enabled: on.checked, swr: swr.value, seconds: time.value === "" ? "" : Math.round(Number(time.value) * 60), power: percent(power), rtty: percent(slow), psk: percent(soft), sstv: percent(seen), freedv: percent(digital), limits: limits.checked, bands: bands.filter(([, b]) => b.checked).map(([name]) => name) });
   }, h("label.row", null, on, t("txAllow")), h("p", null, t("txN")), warn,
-  h("div.fields", null, field(t("txSwr"), swr), field(t("txTime"), time), field(inWatts("txPower"), power), field(inWatts("txRtty"), slow), field(inWatts("txPsk"), soft), field(inWatts("txSstv"), seen)), endless, h("p", null, t("txSwrN")),
+  h("div.fields", null, field(t("txSwr"), swr), field(t("txTime"), time), field(inWatts("txPower"), power), field(inWatts("txRtty"), slow), field(inWatts("txPsk"), soft), field(inWatts("txSstv"), seen), field(inWatts("txFreedv"), digital)), endless, h("p", null, t("txSwrN")),
   h("h2", null, t("txBands")), h("div.row.ticks", null, bands.map(([name, b]) => h("label.row", null, b, name))), h("p", null, t("txBandsN")),
   h("label.row", null, limits, t("txLimits")), region, h("p", null, t("txLimitsN")), h("h2", null, "Yaesu FTDX10, FTDX101"), h("p", null, t("txFtdx10")));
 }
@@ -3523,6 +3591,18 @@ function sdrCard(s) {
     gainText.textContent = auto.checked ? "" : gain.value + " %";
   };
   gain.addEventListener("input", sort);
+  // The gain works at once, without saving, if the receiver is already in use.
+  const gainNow = hold("sdrgain"), hear = () => { if (sdr.enabled && sdr.source === "sdr") gainNow.send(() => ({ dev: "sdr", cmd: "gain", value: c.gain = auto.checked ? -1 : Number(gain.value) })); };
+  gain.addEventListener("input", hear);
+  auto.addEventListener("change", hear);
+  const full = h("p");
+  live.push(() => {
+    const l = sdr.level, there = sdr.status === "online" && sdr.source === "sdr" && l && l.peak !== null;
+    full.hidden = !there;
+    if (!there) return;
+    full.textContent = `${t("sdrFull")}: ${String(l.peak).replace("-", "−")} dB${l.peak > -2 ? `, ${t("sdrOver")}` : ""}${l.stage === null || l.stage === undefined ? "" : `  (RF ${l.stage}, IF ${l.behind} dB)`}`;
+    full.className = l.peak > -2 ? "warn" : "quiet";
+  });
   on.addEventListener("change", sort);
   let ports = "";
   live.push(() => {
@@ -3535,7 +3615,7 @@ function sdrCard(s) {
   const status = h("p");
   live.push(() => { status.textContent = !sdr.enabled || sdr.source === "dx" ? "" : sdr.error ? t("e_" + sdr.error) : sdr.status === "online" ? (sdr.source === "sdr" ? t("sdrOk") : sdr.source === "lan" ? "SCU-LAN10: OK" : "") : t("st_connecting"); status.className = sdr.status === "online" ? "good" : ""; });
   const rest = h("div.stack.close", null, h("div.fields", null, field(t("sdrDev"), pick), addressBox), h("div.row", null, search, found), directBox,
-    h("div.fields", null, field(t("sdrTap"), tap), offsetBox, middleBox, portBox), flipBox, h("p", null, t("sdrTapN")), h("p.warn", null, t("sdrWarn")), gainBox);
+    h("div.fields", null, field(t("sdrTap"), tap), offsetBox, middleBox, portBox), flipBox, h("p", null, t("sdrTapN")), h("p.warn", null, t("sdrWarn")), gainBox, full);
   fill([]);
   const box = card(t("scT"), t("save"), async () => {
     const chosen = pick.selectedOptions[0], net = pick.value === "rtl_tcp";
@@ -3564,7 +3644,7 @@ function thirdPages(kit, s) {
   if (!s.club_services || !s.club.call) return own;
   const club = h("div.stack", null, h("p.quiet", null, t("tpClub")), thirdPartyCard(s, "club"), lotwCard(kit, s, "club"));
   const show = (common) => { own.hidden = common; club.hidden = !common; press(one, !common); press(two, common); };
-  const one = h("button.b.small", { type: "button", onclick: () => show(false) }, `${t("lOwn")} (${s.station.call || me.user})`);
+  const one = h("button.b.small", { type: "button", onclick: () => show(false) }, `${t("lOwn")} (${s.station.call || called(me, me.user)})`);
   const two = h("button.b.small", { type: "button", onclick: () => show(true) }, `${t("lClub1")} (${s.club.call})`);
   const swap = h("div.row.netswap", { role: "group", "aria-label": t("logbook") }, one, two);
   // Of no use while everybody has only an own logbook, unless something is entered there.
@@ -3653,7 +3733,7 @@ function remoteCard(s) {
   const on = h("input", { type: "checkbox", checked: s.remote.enabled }), url = h("input.i", { type: "text", inputmode: "url", maxlength: 300, value: s.remote.url || "", placeholder: "https://example.dyndns.org:8443", autocomplete: "off", autocapitalize: "none", spellcheck: "false" }), you = h("p"), people = h("div.users");
   const show = () => {
     you.textContent = `${t("remYou")} ${t("rem_" + s.remote.you)}.`;
-    people.replaceChildren(...s.remote.people.map((p) => h("div.row.apart", null, h("strong", null, p.user), h("span", null, `${t("rem_" + p.from)}, ${p.address}`))));
+    people.replaceChildren(...s.remote.people.map((p) => h("div.row.apart", null, h("strong", null, called(me, p.user)), h("span", null, `${t("rem_" + p.from)}, ${p.address}`))));
   };
   show();
   return card(t("remT"), t("save"), async () => {
@@ -3848,7 +3928,7 @@ function exportCard() {
 
 /** What restore.py names as not taken over. */
 const partNames = (skipped) => {
-  const names = { rig: "Transceiver", rotor: "Rotor", ant: t("antenna"), snd: t("tSnd"), cam: "Webcam", tx: t("tTx"), cw: "CW", eq: t("eqT"), ft: "FT8", rtty: "RTTY", psk: "PSK", sstv: "SSTV", me: t("myStation"), third: "Third Party Integration", wl: "Winlink", modems: "Modems", dx: "DX-Cluster", club: t("users"), mail: t("mailT") };
+  const names = { rig: "Transceiver", rotor: "Rotor", ant: t("antenna"), snd: t("tSnd"), cam: "Webcam", tx: t("tTx"), cw: "CW", eq: t("eqT"), ft: "FT8", rtty: "RTTY", psk: "PSK", sstv: "SSTV", me: t("myAccount"), third: "Third Party Integration", wl: "Winlink", modems: "Modems", dx: "DX-Cluster", club: t("users"), mail: t("mailT") };
   return skipped.map((s) => names[s.part] + (s.user ? ` (${s.user === "club" ? t("clubCall") : s.user})` : "")).join(", ");
 };
 /** Everything may be different after a restart, so load the page again as soon as EasyRIG is back. */
