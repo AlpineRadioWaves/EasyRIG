@@ -4,12 +4,14 @@ import asyncio
 import base64
 import contextlib
 import copy
+import io
 import json
 import logging
 import os
 import re
 import ssl
 import time
+import zipfile
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
@@ -39,8 +41,9 @@ log = logging.getLogger("easyrig")
 STATIC = Path(__file__).parent / "static"
 OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset", "/api/busy"}
 # All that the users of a club station may do, everything else is for the administrator.
-FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/camera|/ws/mic|/api/(spots|lines|worked|weather|sun/\w+(/film)?|xota|settings|rtty|psk|sstv|sstv/picture/\d+|album(/\d+)?|lotw|awards(/\w+(/qsos)?)?|log|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|draft|net|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
-                       r"|POST /api/(guided|album|lotw/\w+|spot|psk/sound|sstv/picture|log|log/import|log/\d+/send|net/\w+|password|winlink/\w+)|PUT /api/(operator|targets|services|lotw|cw|eq|filters/(dx|ota)|draft/(qso|mail)|rtty|psk|sstv/picture/\d+|log/\d+)|DELETE /api/(log|album)/\d+")
+FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/camera|/ws/mic|/api/(spots|lines|worked|weather|sun/\w+(/film)?|xota|settings|rtty|psk|sstv|sstv/picture/\d+|album(/\d+)?|lotw|awards(/\w+(/qsos)?)?|log|log/mail|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|draft|net|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
+                       r"|POST /api/(guided|album|lotw/\w+|spot|psk/sound|sstv/picture|log|log/import|log/mail|log/\d+/send|net/\w+|password|winlink/\w+)|PUT /api/(operator|targets|services|lotw|cw|eq|filters/(dx|ota)|draft/(qso|mail)|rtty|psk|sstv/picture/\d+|log/\d+)|DELETE /api/(log|album)/\d+")
+LOG_MAILS, LOG_BYTES = 10, 15_000_000  # logbooks by mail: so many for each user in an hour, and the largest
 OWN_PICTURES = 200  # so many a user can keep for sending
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; connect-src 'self' wss:; img-src 'self' data:; "
@@ -116,7 +119,7 @@ class Server:
         self.turns, self.people = club.Turns(self.config), {}  # people: open connection -> (token, user)
         self.members, self._members_lock = {}, None  # own logbook and accounts of each user
         self.club_book = None  # the same for the club station as a whole
-        self.codes, self.mails, self._mailing = mail.Codes(), auth.Throttle(), set()
+        self.codes, self.mails, self._mailing, self._posted = mail.Codes(), auth.Throttle(), set(), {}
         self.sockets, self.models, self._tasks = {}, [], []
         self._finding = False
         self.reach = reach.Reach()
@@ -222,6 +225,8 @@ class Server:
         r.add_put(r"/api/log/{id:\d+}", self.edit_log)
         r.add_delete(r"/api/log/{id:\d+}", self.del_log)
         r.add_get("/api/log/export.{kind:adi|csv|cbr}", self.export_log)
+        r.add_get("/api/log/mail", self.get_log_mail)
+        r.add_post("/api/log/mail", self.post_log_mail)
         r.add_post("/api/log/import", self.import_log)
         r.add_get("/api/lotw", self.get_lotw)
         r.add_put("/api/lotw", self.put_lotw)
@@ -2158,6 +2163,45 @@ class Server:
             return problem(str(err))
         return web.Response(text=text, content_type="text/csv" if kind == "csv" else "text/plain", charset="utf-8",
                             headers={"Content-Disposition": 'attachment; filename="easyrig-log.%s"' % ("log" if kind == "cbr" else kind)})
+
+    async def get_log_mail(self, request):
+        """Whether mail can be sent, and the usual address: that of the user, for "admin" that of the station."""
+        own = (club.find_user(self.config, request["user"]) or {}).get("email", "")
+        return web.json_response({"ready": bool(self.config["mail"]["host"]), "to": own or (self.config["mail"]["sender"] if request["user"] == auth.ADMIN else "")})
+
+    async def post_log_mail(self, request):
+        """The logbook as ADIF by mail, with the filters of the export."""
+        data = await request.json()
+        to, lang, who, now = str(data.get("to") or "").strip(), str(data.get("lang") or "en"), request["user"], time.monotonic()
+        if not mail.is_address(to):
+            return problem("email")
+        if not self.config["mail"]["host"]:
+            return problem("lg_nomail")
+        # The mail goes out in the name of the owner, so nobody may flood others with it.
+        self._posted[who] = [t for t in self._posted.get(who, []) if now - t < 3600]
+        if len(self._posted[who]) >= LOG_MAILS:
+            return problem("lg_often", 429)
+        mine, filters = self._book(request), self._filters(request)
+        count = mine.log.find(limit=1, **filters)[0]
+        if not count:
+            return problem("lg_none")
+        station = mine.config["station"]
+        content = (await self._hash(lambda: mine.log.adif(station, **filters))).encode("utf-8")
+        name = "easyrig-%s.adi" % (re.sub(r"[^A-Z0-9]+", "-", station["call"].upper()).strip("-") or "log")
+        if len(content) > 1_000_000:
+            packed = io.BytesIO()
+            with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as box:
+                box.writestr(name, content)
+            name, content = name[:-3] + "zip", packed.getvalue()
+        if len(content) > LOG_BYTES:
+            return problem("lg_big")
+        self._posted[who].append(now)
+        text = mail.text(lang, "m_logT").replace("{call}", station["call"]).replace("{count}", str(count))
+        try:
+            await self._hash(lambda: mail.send(dict(self.config["mail"]), to, mail.text(lang, "m_log") + " " + station["call"], text, files=[(name, content)]))
+        except mail.MailError as err:
+            return web.json_response({"error": "lg_mail", "detail": err.detail or str(err)}, status=502)
+        return web.json_response({"to": to, "count": count})
 
     # -- Logbook of the World ---------------------------------------------
 

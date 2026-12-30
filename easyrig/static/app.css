@@ -426,6 +426,8 @@ button.awcell { cursor: pointer; }
 .awedit > .row { gap: 8px 18px; margin-top: 12px; }
 .awedit summary { cursor: pointer; padding: 6px 0; }
 @media (max-width: 760px) { .aw { grid-template-columns: minmax(0, 1fr); } }
+.lgmail { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; }
+.lgmail label { flex: 1 1 220px; max-width: 340px; }
 dialog.panel.lgfiles { width: min(680px, calc(100vw - 24px)); }
 .finely { display: flex; align-items: center; gap: 6px; }
 .finely input { flex: 1; min-width: 0; }

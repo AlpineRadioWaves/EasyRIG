@@ -5967,6 +5967,42 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.call(admin, "POST", "/api/users", {"name": "OE1ABC", "person": "Eva"}))[1]["users"][0]["person"], "Eva")
         self.assertEqual((await self.call(user, "GET", "/api/settings"))[1]["operator"]["call"], "OE1ABC")
 
+    async def test_logbook_by_mail(self):
+        admin = await self.club_station()
+        await self.call(admin, "POST", "/api/users", {"name": "OE1ABC", "password": "first password", "email": "max@example.org"})
+        user = (await self.person("OE1ABC", "first password"))[0]
+        self.assertEqual((await self.call(user, "GET", "/api/log/mail"))[1], {"ready": False, "to": "max@example.org"})
+        self.assertEqual((await self.call(user, "POST", "/api/log/mail", {"to": "max@example.org"}))[1]["error"], "lg_nomail")
+        post = FakeMail(self.server.certs, "tls")
+        await post.start()
+        self.addAsyncCleanup(post.stop)
+        self.server.config["mail"] = {"host": "localhost", "port": post.port, "security": "tls", "user": "robot", "password": "mail secret", "sender": "club@example.org"}
+        self.assertEqual((await self.call(user, "GET", "/api/log/mail"))[1]["ready"], True)
+        self.assertEqual((await self.call(admin, "GET", "/api/log/mail"))[1]["to"], "club@example.org")
+        send = lambda who, to, query="": self.call(who, "POST", "/api/log/mail" + query, {"to": to, "lang": "de"})
+        with mock.patch.object(mail.ssl, "create_default_context", lambda: self.tls):
+            self.assertEqual((await send(user, "max@example.org"))[1]["error"], "lg_none")
+            for call, freq in (("DL1QA", 14200000), ("DL1QB", 7100000)):
+                self.assertEqual((await self.call(user, "POST", "/api/log", {"call": call, "freq": freq, "mode": "USB"}))[0], 200)
+            for bad in ("", "max", "a@example.org, b@example.org", "a@example.org\nBcc: b@example.org"):
+                self.assertEqual((await send(user, bad))[1]["error"], "email")
+            self.assertEqual((await send(user, "friend@example.org"))[1], {"to": "friend@example.org", "count": 2})
+            self.assertEqual((post.mails[-1][0], "QSOs: 2" in post.mails[-1][1], [name for name, _ in post.files]), ("friend@example.org", True, ["easyrig-OE1ABC.adi"]))
+            text = post.files[0][1].decode()
+            self.assertTrue("DL1QA" in text and "DL1QB" in text)
+            self.assertEqual((await send(user, "max@example.org", "?band=40%20m"))[1]["count"], 1)
+            self.assertNotIn(b"DL1QA", post.files[0][1])
+            mine = self.server.members["OE1ABC"].log
+            with mock.patch.object(mine, "adif", lambda *a, **k: "x" * 1_200_000):
+                self.assertEqual((await send(user, "max@example.org"))[0], 200)
+            self.assertEqual(post.files[0][0], "easyrig-OE1ABC.zip")
+            self.server.config["mail"]["password"] = "wrong"
+            self.assertEqual((await send(user, "max@example.org"))[1], {"error": "lg_mail", "detail": "535 no"})
+            for _ in range(20):
+                status, answer = await send(user, "max@example.org")
+            self.assertEqual((status, answer["error"]), (429, "lg_often"))
+            self.assertEqual((await send(admin, "max@example.org"))[1]["error"], "lg_none")  # everybody is counted for himself
+
     async def test_net_into_the_log(self):
         admin = await self.club_station()
         await self.call(admin, "POST", "/api/users", {"name": "OE1ABC", "password": "first password"})

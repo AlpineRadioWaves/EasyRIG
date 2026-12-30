@@ -2764,6 +2764,24 @@ function logFiles(done) {
     } catch (err) { if (mine === asked) shows.textContent = fail(err.message); }
   };
   const get = (kind, name) => h("a.b", { download: "", "data-kind": kind }, name), files = [get("adi", "ADIF"), get("csv", "CSV")];
+  // The same as ADIF by mail, to the user himself or to anybody.
+  const to = h("input.i", { type: "email", required: true, maxlength: 254, autocomplete: "email", spellcheck: "false" }), told = h("p.note", { role: "status" }), post = h("button.b", { type: "submit" }, t("lgMail"));
+  const byMail = h("form.lgmail", { hidden: true, onsubmit: async (e) => {
+    e.preventDefault();
+    post.disabled = true;
+    told.className = "note";
+    told.textContent = t("lgMailing");
+    try {
+      const r = await api("POST", `log/mail?${query()}&log=${logNow().id}`, { to: to.value, lang });
+      told.className = "note good";
+      told.textContent = `${many(r.count)} ${t("count")}: ${t("lgMailed")} ${r.to}`;
+    } catch (err) {
+      told.className = "note error";
+      told.textContent = [fail(err.message), err.detail && `(${err.detail})`].filter(Boolean).join(" ");
+    }
+    post.disabled = false;
+  } }, field(t("tpMail"), to), post), noMail = h("p.quiet", { hidden: true }, t("e_lg_nomail"));
+  api("GET", "log/mail").then((r) => { to.value = r.to; byMail.hidden = !r.ready; noMail.hidden = r.ready; }).catch(() => {});
   const contest = h("input.i", { maxlength: 40, placeholder: "CQ-WW-SSB", autocapitalize: "characters", spellcheck: "false", value: store.get("contest", "") }), sent = h("input.i", { maxlength: 40, placeholder: "#", spellcheck: "false", value: store.get("exchange", "") });
   const power = h("select.i", null, options([["", "–"], ["HIGH", "High"], ["LOW", "Low"], ["QRP", "QRP"]], ""));
   const cabrillo = get("cbr", "Cabrillo");
@@ -2779,7 +2797,7 @@ function logFiles(done) {
     h("div.row.apart", null, h("h2", null, `${t("logbook")}: ${t("lgFiles")}`), h("button.icon", { type: "button", title: t("wlClose"), "aria-label": t("wlClose"), onclick: () => box.close() }, "✕")),
     may && h("section.stack.close", null, h("h3", null, t("lgIn")), h("p", null, t("lgInN")), h("div.row", null, pick, file), bar.box, says),
     h("section.stack.close", null, h("h3", null, t("lgOut")), h("p", null, t("lgOutN"), others && h("strong", null, ` ${others}`)),
-      h("div.row.lgtime", null, field(`${t("from")} (UTC)`, since), field(`${t("to")} (UTC)`, until), quick), h("p", null, shows), h("div.row", null, files)),
+      h("div.row.lgtime", null, field(`${t("from")} (UTC)`, since), field(`${t("to")} (UTC)`, until), quick), h("p", null, shows), h("div.row", null, files), byMail, noMail, told),
     h("section.stack.close", null, h("h3", null, t("lgCon")), h("div.fields", null, field("Contest", contest), field(t("lgSent"), sent), field(t("power"), power)), h("p", null, t("lgConN")),
       h("div.row", null, call ? cabrillo : h("p.warn", null, t("e_lg_own"))))));
   document.body.append(box);

@@ -164,12 +164,14 @@ def ways(conf):
     return list(dict.fromkeys(((conf["security"], conf["port"]), ("starttls" if conf["security"] == "tls" else "tls", conf["port"]), ("tls", 465), ("starttls", 587))))
 
 
-def send(conf, to, subject, body, search=False):
-    """Blocking, so call it in a thread. search: try the usual ports, too. Returns the settings that have worked."""
+def send(conf, to, subject, body, search=False, files=()):
+    """Blocking, so call it in a thread. search: try the usual ports, too. files: (name, bytes). Returns the settings that have worked."""
     message = EmailMessage()
     message["From"], message["To"], message["Subject"] = "EasyRIG <%s>" % conf["sender"], to, subject
     message["Date"], message["Message-ID"] = formatdate(), make_msgid(domain=conf["sender"].split("@")[1])
     message.set_content(body)
+    for name, data in files:
+        message.add_attachment(data, maintype="application", subtype="zip" if name.endswith(".zip") else "octet-stream", filename=name)
     first = None
     for security, port in ways(conf) if search else ways(conf)[:1]:
         now = {**conf, "security": security, "port": port}

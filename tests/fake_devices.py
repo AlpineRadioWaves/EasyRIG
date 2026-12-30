@@ -213,7 +213,9 @@ class FakeMail:
                     raw = b""
                     while not raw.endswith(b"\r\n.\r\n"):
                         raw += lines.readline()
-                    self.mails.append((to, email.message_from_bytes(raw[:-3], policy=email.policy.default).get_content()))
+                    message = email.message_from_bytes(raw[:-3], policy=email.policy.default)
+                    self.files = [(part.get_filename(), part.get_content()) for part in message.iter_attachments()]
+                    self.mails.append((to, message.get_body().get_content()))
                     say("250 ok")
                 else:
                     say("250 ok")
