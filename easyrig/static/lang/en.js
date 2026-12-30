@@ -301,7 +301,7 @@ export default {
   curveN: "Drag: the edges change the filter width, the area between them the shift, the notch its frequency",
   stay: "Do not ask again in this browser",
   users: "Users",
-  clubOn: "Several users (club station)",
+  clubOn: "Several users (club station or station owner)",
   clubN: "Only one user operates the station at a time. Everybody has “Third Party Integration” accounts of their own, you choose their logbook below. You sign in as “admin” with your present password and have no time limit.",
   maxT: "Maximum time of use (minutes)",
   pause: "Break afterwards (minutes)",

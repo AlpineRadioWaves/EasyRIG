@@ -301,7 +301,7 @@ export default {
   curveN: "Dra: kanterna ändrar filterbredden, ytan mellan dem shift, hacket notchens frekvens",
   stay: "Fråga inte igen i denna webbläsare",
   users: "Användare",
-  clubOn: "Flera användare (klubbstation)",
+  clubOn: "Flera användare (klubbstation eller stationsägare)",
   clubN: "Bara en användare i taget kör stationen. Alla har egna konton under ”Third Party Integration”, loggboken väljer du nedan. Själv loggar du in som ”admin” med ditt nuvarande lösenord och utan tidsgräns.",
   maxT: "Längsta användningstid (minuter)",
   pause: "Paus efteråt (minuter)",

@@ -301,7 +301,7 @@ export default {
   curveN: "Glisser : les flancs changent la largeur du filtre, la zone entre eux le shift, l’encoche la fréquence du notch",
   stay: "Ne plus demander dans ce navigateur",
   users: "Utilisateurs",
-  clubOn: "Plusieurs utilisateurs (station de club)",
+  clubOn: "Plusieurs utilisateurs (station de club ou propriétaire de la station)",
   clubN: "Un seul utilisateur à la fois utilise la station. Chacun a ses propres comptes sous « Third Party Integration », vous choisissez son journal ci-dessous. Vous vous connectez comme « admin » avec votre mot de passe actuel, sans limite de temps.",
   maxT: "Durée maximale (minutes)",
   pause: "Pause ensuite (minutes)",

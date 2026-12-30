@@ -301,7 +301,7 @@ export default {
   curveN: "Przeciąganie: krawędzie zmieniają szerokość filtra, obszar między nimi shift, wcięcie częstotliwość notcha",
   stay: "Nie pytaj więcej w tej przeglądarce",
   users: "Użytkownicy",
-  clubOn: "Wielu użytkowników (stacja klubowa)",
+  clubOn: "Wielu użytkowników (stacja klubowa lub właściciel stacji)",
   clubN: "Stację obsługuje zawsze tylko jeden użytkownik. Każdy ma własne konta w „Third Party Integration”, dziennik wybierasz poniżej. Ty logujesz się jako „admin” obecnym hasłem i nie masz limitu czasu.",
   maxT: "Maksymalny czas użycia (minuty)",
   pause: "Przerwa po nim (minuty)",

@@ -301,7 +301,7 @@ export default {
   curveN: "Slepen: de flanken wijzigen de filterbreedte, het vlak ertussen de shift, de inkeping de notchfrequentie",
   stay: "In deze browser niet meer vragen",
   users: "Gebruikers",
-  clubOn: "Meerdere gebruikers (clubstation)",
+  clubOn: "Meerdere gebruikers (clubstation of stationseigenaar)",
   clubN: "Er bedient steeds maar één gebruiker het station. Iedereen heeft eigen accounts onder “Third Party Integration”, het logboek kies je hieronder. Zelf meld je je aan als “admin” met je huidige wachtwoord en zonder tijdslimiet.",
   maxT: "Maximale gebruiksduur (minuten)",
   pause: "Pauze daarna (minuten)",

@@ -301,7 +301,7 @@ export default {
   curveN: "Træk: kanterne ændrer filterbredden, fladen imellem shift, hakket notchens frekvens",
   stay: "Spørg ikke igen i denne browser",
   users: "Brugere",
-  clubOn: "Flere brugere (klubstation)",
+  clubOn: "Flere brugere (klubstation eller stationsejer)",
   clubN: "Kun én bruger betjener stationen ad gangen. Alle har egne konti under “Third Party Integration”, og logbogen vælger du nedenfor. Selv logger du ind som “admin” med din nuværende adgangskode og uden tidsgrænse.",
   maxT: "Maksimal brugstid (minutter)",
   pause: "Pause bagefter (minutter)",

@@ -301,7 +301,7 @@ export default {
   curveN: "Táhnutím: okraje mění šířku filtru, plocha mezi nimi posun, zářez kmitočet notche",
   stay: "V tomto prohlížeči se už neptat",
   users: "Uživatelé",
-  clubOn: "Více uživatelů (klubová stanice)",
+  clubOn: "Více uživatelů (klubová stanice nebo majitel stanice)",
   clubN: "Stanici obsluhuje vždy jen jeden uživatel. Každý má vlastní účty v „Third Party Integration“, deník určíte níže. Vy se přihlašujete jako „admin“ se současným heslem a nemáte časový limit.",
   maxT: "Nejdelší doba používání (minuty)",
   pause: "Následná přestávka (minuty)",

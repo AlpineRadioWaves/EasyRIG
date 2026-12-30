@@ -301,7 +301,7 @@ export default {
   curveN: "Povlačenjem: rubovi mijenjaju širinu filtra, površina između njih shift, urez frekvenciju notcha",
   stay: "Ne pitaj više u ovom pregledniku",
   users: "Korisnici",
-  clubOn: "Više korisnika (klupska postaja)",
+  clubOn: "Više korisnika (klupska postaja ili vlasnik postaje)",
   clubN: "Postajom uvijek upravlja samo jedan korisnik. Svatko ima vlastite račune u „Third Party Integration”, a dnevnik određujete dolje. Vi se prijavljujete kao „admin” trenutačnom lozinkom i nemate vremensko ograničenje.",
   maxT: "Najdulje korištenje (minute)",
   pause: "Stanka nakon toga (minute)",

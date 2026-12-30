@@ -301,7 +301,7 @@ export default {
   curveN: "Ziehen: die Flanken ändern die Filterbreite, die Fläche dazwischen den Shift, die Kerbe die Notch-Frequenz",
   stay: "In diesem Browser nicht mehr fragen",
   users: "Benutzer",
-  clubOn: "Mehrere Benutzer (Klubstation)",
+  clubOn: "Mehrere Benutzer (Klubstation oder Stationsbesitzer)",
   clubN: "Es bedient immer nur ein Benutzer die Station. Jeder hat eigene Zugänge unter „Third Party Integration“, sein Logbuch legst du unten fest. Du selbst meldest dich als „admin“ mit deinem bisherigen Passwort an und hast kein Zeitlimit.",
   maxT: "Maximale Nutzungsdauer (Minuten)",
   pause: "Pause danach (Minuten)",

@@ -301,7 +301,7 @@ export default {
   curveN: "Húzással: a szélek a szűrő szélességét, a köztük lévő terület a shiftet, a bevágás a notch frekvenciáját állítja",
   stay: "Ebben a böngészőben ne kérdezze többet",
   users: "Felhasználók",
-  clubOn: "Több felhasználó (klubállomás)",
+  clubOn: "Több felhasználó (klubállomás vagy állomástulajdonos)",
   clubN: "Az állomást egyszerre csak egy felhasználó kezeli. Mindenkinek saját fiókjai vannak itt: „Third Party Integration”, a naplót lent adja meg. Ön „admin” néven, a jelenlegi jelszavával jelentkezik be, időkorlát nélkül.",
   maxT: "Leghosszabb használat (perc)",
   pause: "Utána szünet (perc)",

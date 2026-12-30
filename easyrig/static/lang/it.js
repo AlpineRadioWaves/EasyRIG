@@ -301,7 +301,7 @@ export default {
   curveN: "Trascinare: i fianchi cambiano la larghezza del filtro, l’area tra loro lo shift, la tacca la frequenza del notch",
   stay: "Non chiedere più in questo browser",
   users: "Utenti",
-  clubOn: "Più utenti (stazione di club)",
+  clubOn: "Più utenti (stazione di club o proprietario della stazione)",
   clubN: "Un solo utente alla volta usa la stazione. Ognuno ha i propri account in “Third Party Integration”, il registro si sceglie qui sotto. Tu accedi come “admin” con la password attuale e non hai limiti di tempo.",
   maxT: "Durata massima d’uso (minuti)",
   pause: "Pausa successiva (minuti)",
