@@ -28,7 +28,7 @@ from . import pat
 from .audio import Output
 from .device import NoDevice
 from .keying import Keying
-from .tasks import end
+from .tasks import end, gone
 
 log = logging.getLogger("easyrig.vara")
 VERSION = "1.3.0"
@@ -277,8 +277,7 @@ class Modem:
         quiet = await self.tx.modem_key(False)
         process, self._process = self._process, None
         if process and process.returncode is None:
-            process.kill()
-            await process.wait()
+            await gone(process)
         self.keying.stop()
         for server in self._servers:
             server.close()

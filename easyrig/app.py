@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+import collections
 import contextlib
 import copy
 import io
@@ -9,6 +10,7 @@ import json
 import logging
 import os
 import re
+import socket
 import ssl
 import time
 import types
@@ -29,10 +31,10 @@ from .origin import Origins
 from .localweather import LocalWeather
 from .logbook import Logbook, LogError
 from .mailbox import MailError
-from . import awards, backup, bluetooth, camera, club, cluster, cw, cwread, drafts, eq, export, files, filters, finder, forms, freedv, js8, js8text, logins, net, network, places, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, ptlevel, rotor, sculan, sdr, sets, tx, ultrabeam, vara, winlink
+from . import awards, backup, bluetooth, camera, diary, club, cluster, cw, cwread, drafts, eq, export, files, filters, finder, forms, freedv, js8, js8text, logins, net, network, places, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, ptlevel, rotor, sculan, sdr, sets, tx, ultrabeam, vara, winlink
 from .rig import FTDX10, Rig, check_connectors, check_settings
-from .tasks import end
-from .system import System, characters, size
+from .tasks import end, gone, within
+from .system import System, characters, memory, size
 from .weather import WAVES, Sun, Weather, place
 from .xota import Xota
 from .update import RUNNING, Updater, UpdateError
@@ -45,6 +47,7 @@ OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/a
 # All that the users of a club station may do, everything else is for the administrator.
 FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/camera|/ws/mic|/api/(spots|lines|worked(/grids)?|weather|local(/rain(/\d)?)?|sun/\w+(/film)?|xota|settings|js8(/box)?|rtty|psk|sstv|sstv/picture/\d+|album(/\d+)?|lotw|awards(/\w+(/qsos)?)?|log|log/mail|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|draft|net|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
                        r"|POST /api/(guided|album|lotw/\w+|spot|js8/length|psk/sound|sstv/picture|log|log/import|log/mail|log/send|log/\d+/send|net/\w+|password|winlink/\w+)|PUT /api/(operator|services|lotw|cw|eq|filters/(dx|ota)|draft/(qso|mail)|rtty|psk|sstv/picture/\d+|log/\d+)|DELETE /api/(log|album)/\d+")
+PATIENCE = 10  # seconds for one message to one page
 LOG_MAILS, LOG_BYTES = 10, 15_000_000  # logbooks by mail: so many for each user in an hour, and the largest
 OWN_PICTURES = 200  # so many a user can keep for sending
 HEADERS = {
@@ -271,6 +274,8 @@ class Server:
         r.add_put("/api/modems", self.put_modems)
         r.add_post("/api/modems/probe", self.probe_modem)
         r.add_get("/api/bluetooth", self.get_bluetooth)
+        r.add_get("/api/diary", self.get_diary)
+        r.add_post("/api/diary/mail", self.post_diary_mail)
         r.add_post("/api/bluetooth", self.post_bluetooth)
         r.add_get(r"/api/gateways/{modem:\w+}", self.get_gateways)
         r.add_get(r"/api/gateways/{modem:\w+}/own", self.get_own_gateways)
@@ -344,7 +349,8 @@ class Server:
         self._members_lock = asyncio.Lock()
         await self._sync_members()
         await self.origins.refresh()
-        self._tasks = [asyncio.ensure_future(t) for t in (self._watch_networks(), self._broadcast(), self._housekeeping(), self._announce(), self.uploader.run(), self._night(), self._clock(), self._backups(), self.cameras.watch())]
+        self._tasks = [asyncio.ensure_future(self._steady(work)) for work in (self._watch_networks, self._broadcast, self._housekeeping, self._announce, self.uploader.run, self._night, self._clock, self._backups, self.cameras.watch,
+                                                                              diary.Watch(self._note).beat)]
         try:
             await self.done.wait()
         finally:
@@ -401,6 +407,8 @@ class Server:
 
     def _arrive(self, ws, request):
         ws["where"], ws["address"] = self._where(request), request.remote
+        if request["user"] not in {user for _, user in self.people.values()}:
+            log.info("%s is here, from %s, %s", called(self.config, request["user"]), request.remote, ws["where"])
         self.people[ws] = (request["token"], request["user"])
         if club.is_admin(self.config, request["user"]) and network.state(self.system.network_dir).get("word") == "trying":
             self._keeping = asyncio.ensure_future(self._came_back(ws, request))
@@ -439,6 +447,74 @@ class Server:
         remote = self.config["remote"]
         return web.json_response({"remote": remote["enabled"], "local": local, "url": remote.get("url", "") if remote["enabled"] else ""})
 
+    async def _steady(self, work):
+        """What has to run as long as the server does. An error in there must not leave all pages standing still."""
+        while True:
+            try:
+                await work()
+                return
+            except Exception:
+                log.exception("%s ended, it starts again", getattr(work, "__name__", work))
+                await asyncio.sleep(1)
+
+    def _note(self):
+        """Once in a while for the log file: whether something grows."""
+        people = sorted({called(self.config, user) for _, user in list(self.people.values())})
+        try:
+            size = "%d MB" % (memory() / 1e6)
+        except (OSError, ValueError, IndexError):
+            size = "?"
+        return "memory %s, connections %d, users: %s" % (size, len(self.people), ", ".join(people) or "-")
+
+    def _say(self, ws, data):
+        """To one page, without waiting for it. Whoever does not take it is cut off after a while: then his page connects
+        again by itself instead of standing still."""
+        out = ws.setdefault("out", collections.deque())
+        out.append(data)
+        if not ws.get("writer"):
+            ws["writer"] = asyncio.ensure_future(self._write(ws, out))
+
+    @staticmethod
+    def _busy(ws):
+        room = ws.get("room")
+        return bool(ws.get("writer")) or bool(room) and not room()
+
+    async def _write(self, ws, out):
+        """One after the other: two at the same time would mix up the compression of some versions of aiohttp."""
+        why = ""
+        try:
+            while out and not why:
+                if len(out) > 300:
+                    why = "too slow"
+                else:
+                    await asyncio.wait_for(ws.send_json(out.popleft()), PATIENCE)
+        except (ConnectionError, RuntimeError, asyncio.TimeoutError) as err:
+            why = type(err).__name__
+        except Exception:
+            log.exception("sending failed")
+            why = "error"
+        finally:
+            ws["writer"] = None
+        if why:
+            out.clear()
+            if self.sockets.pop(ws, None) is not None:
+                log.info("connection of %s cut off: %s", called(self.config, self.people.get(ws, ("", "?"))[1]), why)
+            if ws.get("line"):
+                ws["line"].abort()
+        else:
+            self.rig.changed.set()  # what has changed meanwhile
+
+    @staticmethod
+    def _give_way(request):
+        """For sound and pictures. On a narrow line they get only what is left, or everything else would wait behind them
+        for many seconds. Returns a function that tells whether there is room for the next piece."""
+        line = request.transport
+        plug = line.get_extra_info("socket") if line else None
+        if plug is not None:
+            with contextlib.suppress(OSError):
+                plug.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 32768)
+        return lambda: line is None or line.get_write_buffer_size() < 12000
+
     async def _broadcast(self):
         """Send changes to all open pages, at most ten times a second."""
         while True:
@@ -464,14 +540,17 @@ class Server:
                 await self._tell(news)
             rows, self.sstv.fresh = self.sstv.fresh, []
             if rows:  # only where they are looked at, they need some bandwidth
-                await self._tell({"sstv_rows": rows, "sstv": {"rx": self.sstv.state["rx"]}}, "sstv")
+                await self._tell({"sstv_rows": rows, "sstv": {"rx": self.sstv.state["rx"]}}, "sstv", True)
             r, p = self.rtty.state, self.psk.state
             self.tx.look(self.ft.span() if self.ft.state.get("on") else self.js8.span() if self.js8.state["on"] else (r["low"] - 50, r["shift"] + 100) if r["on"] else (p["hz"] - 100, 200) if p["on"] else (1100, 1300) if self.sstv.state["on"] else (1050, 900) if self.freedv.state["on"] else None)
             for ws, last in list(self.sockets.items()):
-                await self._push(ws, last)
+                self._push(ws, last)
             await asyncio.sleep(0.1)
 
-    async def _push(self, ws, last):
+    def _push(self, ws, last):
+        """What has changed since the last time. A page that is still busy with that gets it later, and then at once."""
+        if self._busy(ws):
+            return
         diff, user = {}, self.people.get(ws, ("", ""))[1]
         mine = self.winlink if user == auth.ADMIN else getattr(self.members.get(user), "winlink", None)
         for name, device in (("book", types.SimpleNamespace(state=self.books.get(user, {}))), *([("winlink", mine)] if mine else []), *([("webcam", self.cameras)] if self._may_look(user) else []), ("rig", self.rig), ("rotor", self.rotor), ("antenna", self.antenna), ("sdr", self.sdr), ("tx", self.tx), ("cluster", self.cluster), ("ft", self.ft), ("rtty", self.rtty), ("psk", self.psk), ("js8", self.js8), ("sstv", self.sstv), ("freedv", self.freedv), ("cwread", self.cwread), ("cw", self.cw)):
@@ -481,10 +560,7 @@ class Server:
                 seen.update(changed)
                 diff[name] = changed
         if diff:
-            try:
-                await asyncio.wait_for(ws.send_json(diff), 5)
-            except (ConnectionError, RuntimeError, asyncio.TimeoutError):
-                self.sockets.pop(ws, None)
+            self._say(ws, diff)
 
     async def _housekeeping(self):
         while True:
@@ -551,12 +627,11 @@ class Server:
     def _turn(self):
         return {"turn": {"user": self.turns.holder, "left": self.turns.left()} if self.config["club"]["on"] else None}
 
-    async def _tell(self, news=None, page=""):
-        for ws in [w for w in self.sockets if not page or w.get("page") == page]:
-            try:
-                await asyncio.wait_for(ws.send_json(news or self._turn()), 5)
-            except (ConnectionError, RuntimeError, asyncio.TimeoutError):
-                self.sockets.pop(ws, None)
+    async def _tell(self, news=None, page="", spare=False):
+        """spare: pictures, which may have a gap where the line is too narrow."""
+        for ws in list(self.sockets):
+            if (not page or ws.get("page") == page) and not (spare and self._busy(ws)):
+                self._say(ws, news or self._turn())
 
     async def _sync_members(self):
         """Uploads of a user go on while somebody else is at the station."""
@@ -775,7 +850,7 @@ class Server:
                 if address and (address != known or (proc and proc.returncode is not None)):
                     if proc and proc.returncode is None:
                         proc.terminate()
-                        await proc.wait()
+                        await gone(proc)
                     proc, known = await asyncio.create_subprocess_exec(
                         "avahi-publish", "-a", "-R", "easyrig.local", address,
                         stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL), address
@@ -1049,9 +1124,9 @@ class Server:
                 if on and name not in shown and decoder is self.sstv and self.sstv.waiting() and not shown & {"ft", "js8", "psk", "rtty", "freedv"}:
                     continue
                 if name == page and not on and decoder.state.get("possible", True):
-                    await decoder.receive(True)
+                    await within(decoder.receive(True), 10, "starting to receive " + name)
                 elif on and not decoder.state["sending"] and (not self.sockets or name not in shown and page in ("phone", *decoders)):
-                    await decoder.receive(False)
+                    await within(decoder.receive(False), 25, "ending to receive " + name)
         return ""
 
     async def _night(self):
@@ -1064,7 +1139,7 @@ class Server:
             wanted = s.waiting() and not shown & {"ft", "js8", "psk", "rtty", "freedv"}
             if wanted != s.state["on"] and (wanted or not self.sockets):
                 async with self._receiving:
-                    await s.receive(wanted)
+                    await within(s.receive(wanted), 25, "receiving pictures")
 
     async def _place(self, data):
         """Somebody opened a page or chose a band there: to the frequency and the mode that belong to it."""
@@ -1732,6 +1807,31 @@ class Server:
         log.warning("set %s loaded by %s", which, request["user"])
         asyncio.get_running_loop().call_later(1, self._restart)
         return web.json_response(report)
+
+    async def get_diary(self, request):
+        """The log file, for looking into a fault. Only for administrators: there are names and addresses in it."""
+        text = await asyncio.get_running_loop().run_in_executor(None, diary.read, self.config.dir)
+        return web.Response(body=text, content_type="text/plain", charset="utf-8", headers={"Content-Disposition": 'attachment; filename="easyrig-log.txt"'})
+
+    async def post_diary_mail(self, request):
+        """The same by mail, to whoever shall look at it."""
+        data = await request.json()
+        to, lang, who = str(data.get("to") or "").strip(), str(data.get("lang") or "en"), request["user"]
+        word = self._may_mail(who, to)
+        if word:
+            return problem(word, 429 if word == "lg_often" else 400)
+
+        def work():
+            packed = io.BytesIO()
+            with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as box:
+                box.writestr("easyrig-log.txt", diary.read(self.config.dir))
+            mail.send(dict(self.config["mail"]), to, "EasyRIG %s: %s %s" % (__version__, mail.text(lang, "diary"), self.config["station"]["call"]), mail.text(lang, "m_diaryT"), files=[("easyrig-log.zip", packed.getvalue())])
+        self._posted[who].append(time.monotonic())
+        try:
+            await self._hash(work)
+        except mail.MailError as err:
+            return web.json_response({"error": "lg_mail", "detail": err.detail or str(err)}, status=502)
+        return web.json_response({"to": to})
 
     async def get_system(self, request):
         if not self.system.requests:
@@ -2475,18 +2575,23 @@ class Server:
         own = (club.find_user(self.config, request["user"]) or {}).get("email", "")
         return web.json_response({"ready": bool(self.config["mail"]["host"]), "to": own or (self.config["mail"]["sender"] if request["user"] == auth.ADMIN else "")})
 
+    def _may_mail(self, who, to):
+        """'' or the reason why not. The mail goes out in the name of the owner, so nobody may flood others with it."""
+        now = time.monotonic()
+        if not mail.is_address(to):
+            return "email"
+        if not self.config["mail"]["host"]:
+            return "lg_nomail"
+        self._posted[who] = [t for t in self._posted.get(who, []) if now - t < 3600]
+        return "lg_often" if len(self._posted[who]) >= LOG_MAILS else ""
+
     async def post_log_mail(self, request):
         """The logbook as ADIF by mail, with the filters of the export."""
         data = await request.json()
         to, lang, who, now = str(data.get("to") or "").strip(), str(data.get("lang") or "en"), request["user"], time.monotonic()
-        if not mail.is_address(to):
-            return problem("email")
-        if not self.config["mail"]["host"]:
-            return problem("lg_nomail")
-        # The mail goes out in the name of the owner, so nobody may flood others with it.
-        self._posted[who] = [t for t in self._posted.get(who, []) if now - t < 3600]
-        if len(self._posted[who]) >= LOG_MAILS:
-            return problem("lg_often", 429)
+        word = self._may_mail(who, to)
+        if word:
+            return problem(word, 429 if word == "lg_often" else 400)
         mine, filters = self._book(request), self._filters(request)
         count = mine.log.find(limit=1, **filters)[0]
         if not count:
@@ -2636,12 +2741,12 @@ class Server:
     async def ws_state(self, request):
         ws = web.WebSocketResponse(heartbeat=15, max_msg_size=4096)
         await ws.prepare(request)
-        last = {}
+        last, ws["line"], ws["room"] = {}, request.transport, self._give_way(request)
         self.sockets[ws] = last
         self._arrive(ws, request)
-        await ws.send_json(self._turn())
-        await self._push(ws, last)
-        slow = set()
+        self._say(ws, self._turn())
+        self.rig.changed.set()
+        slow, page = set(), None
 
         async def run(data):
             if data.get("dev") == "cw":
@@ -2675,8 +2780,8 @@ class Server:
                 error = await {"rotor": self.rotor, "antenna": self.antenna, "sdr": self.sdr, "tx": self.tx}.get(str(data.get("dev")), self.rig).command(data)
             if error and not ws.closed:
                 last.clear()  # show the real state again
-                await ws.send_json({"error": error, "dev": str(data.get("dev") or "rig")[:10]})
-                await self._push(ws, last)
+                self._say(ws, {"error": error, "dev": str(data.get("dev") or "rig")[:10]})
+                self.rig.changed.set()
         try:
             async for msg in ws:
                 if msg.type != WSMsgType.TEXT:
@@ -2689,7 +2794,13 @@ class Server:
                     if data.get("dev") == "antenna" or data.get("dev") in ("cw", "cwread", "rtty", "psk", "js8", "sstv") and data["cmd"] != "beat":  # its controller may take seconds, and STOP must not wait for that
                         slow.add(asyncio.ensure_future(run(data)))
                         slow = {task for task in slow if not task.done()}
+                    elif data.get("dev") == "page":  # the receivers are the same for all users: what is done for one of them must not stop the others
+                        page = asyncio.ensure_future(run(data))
+                        slow.add(page)
                     else:
+                        if page and data.get("dev") != "tx":
+                            await asyncio.wait({page}, timeout=2)
+                            page = None
                         await run(data)
         finally:
             await self.tx.release(ws)  # he was sending in telegraphy
@@ -2707,6 +2818,7 @@ class Server:
         ws = web.WebSocketResponse(heartbeat=15, max_msg_size=1024, compress=False)
         await ws.prepare(request)
         self._arrive(ws, request)
+        room = self._give_way(request)
 
         async def pump(source, again=True):
             queue, shown, before = source.listen(), None, 0 if source is self.freedv else 1
@@ -2722,7 +2834,8 @@ class Server:
                         if channels != before:
                             before = channels
                             await ws.send_json({"channels": channels})
-                        await ws.send_bytes(data)
+                        if room():
+                            await ws.send_bytes(data)
                     except asyncio.TimeoutError:
                         if self.audio.error and self.audio.error != shown:
                             shown = self.audio.error
@@ -2768,7 +2881,7 @@ class Server:
     async def _no_camera(self, ws):
         """It may no longer be seen by this user, so its tab goes away."""
         with contextlib.suppress(ConnectionError, RuntimeError):
-            await ws.send_json({"webcam": {"cams": []}})
+            self._say(ws, {"webcam": {"cams": []}})
 
     async def ws_camera(self, request):
         """The pictures of one camera, each a JPEG. As soon as nobody is connected here, the camera is switched off."""
@@ -2780,12 +2893,15 @@ class Server:
             self.people.pop(ws, None)
             await ws.close()
             return ws
-        pictures = source.listen()
+        pictures, room = source.listen(), self._give_way(request)
 
         async def pump():
             while self._may_look(request["user"]) and self.cameras.camera(source.name) is source:
                 what = await pictures.get()
-                await (ws.send_json({"error": what}) if isinstance(what, str) else ws.send_bytes(what))
+                if isinstance(what, str):
+                    await ws.send_json({"error": what})
+                elif room():
+                    await ws.send_bytes(what)
             await ws.close()
 
         task = asyncio.ensure_future(pump())
@@ -2803,11 +2919,13 @@ class Server:
         ws = web.WebSocketResponse(heartbeat=15, max_msg_size=1024, compress=False)
         await ws.prepare(request)
         self._arrive(ws, request)
-        lines = self.sdr.listen()
+        lines, room = self.sdr.listen(), self._give_way(request)
 
         async def pump():
             while True:
-                await ws.send_bytes(await lines.get())
+                line = await lines.get()
+                if room():
+                    await ws.send_bytes(line)
 
         task = asyncio.ensure_future(pump())
         try:

@@ -1610,4 +1610,9 @@ export default {
   lg_low: "Sändareffekten ligger kvar på minimum tills du höjer den eller modemet svarar.",
   r_btpin: "Koden godtogs inte, eller så avvisade enheten parkopplingen.",
   r_btaway: "Enheten svarar inte. Är den påslagen, i närheten och inte redan ansluten till en annan dator?",
+  diary: "Loggfil",
+  diaryN: "Vad EasyRIG har rapporterat på sistone, för felsökning. Den innehåller anropssignaler och nätverksadresser, men inga lösenord.",
+  diaryGet: "Hämta loggfil",
+  diaryMail: "Skicka loggen med e-post",
+  m_diaryT: "Bifogat finns loggen från EasyRIG för felsökning.",
 };

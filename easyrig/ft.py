@@ -22,7 +22,7 @@ from . import files, fox, ftx
 from .bands import band_of
 from .countries import country
 from .level import AutoLevel, scaled
-from .tasks import end
+from .tasks import end, gone
 
 log = logging.getLogger("easyrig.ft")
 CALL = re.compile(r"(?:[A-Z0-9]{1,4}/)?(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{3,8}(?:/[A-Z0-9]{1,4})?")
@@ -1036,7 +1036,13 @@ def mixer(device):
 
     async def ask(*args):
         proc = await asyncio.create_subprocess_exec("amixer", "-c", m.group(1), *args, env={"LC_ALL": "C", "PATH": "/usr/bin:/bin"}, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
-        return (await proc.communicate())[0].decode(errors="replace")
+        try:
+            return (await asyncio.wait_for(proc.communicate(), 5))[0].decode(errors="replace")
+        except asyncio.TimeoutError:
+            log.warning("amixer does not answer")
+            return ""
+        finally:
+            await gone(proc)
     return ask
 
 

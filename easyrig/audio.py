@@ -14,7 +14,7 @@ import shutil
 import sys
 import time
 
-from .tasks import end
+from .tasks import end, gone, over
 
 log = logging.getLogger("easyrig.audio")
 RATE = 16000
@@ -53,7 +53,12 @@ async def _list_devices(sim):
         return []
     proc = await asyncio.create_subprocess_exec("arecord", "-l", env={"LC_ALL": "C", "PATH": "/usr/bin:/bin"},
                                                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
-    out, _ = await proc.communicate()
+    try:
+        out, _ = await asyncio.wait_for(proc.communicate(), 10)
+    except asyncio.TimeoutError:
+        out = b""
+    finally:
+        await gone(proc)
     return parse_cards(out.decode(errors="replace"))
 
 
@@ -116,7 +121,7 @@ class Output:
         if proc and proc.returncode is None:
             proc.stdin.close()
             try:
-                good = await asyncio.wait_for(proc.wait(), longest) == 0
+                good = await over(proc, longest) == 0
             except asyncio.TimeoutError:
                 pass
         await self.stop()
@@ -125,8 +130,7 @@ class Output:
     async def stop(self):
         proc, self._proc = self._proc, None
         if proc and proc.returncode is None:
-            proc.kill()
-            await proc.wait()
+            await gone(proc)
 
 
 class AudioHub:
@@ -243,6 +247,5 @@ class AudioHub:
                 log.warning("audio input: %s", err)
             finally:
                 if proc and proc.returncode is None:
-                    proc.kill()
-                    await proc.wait()
+                    await gone(proc)
             await asyncio.sleep(3)

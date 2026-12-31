@@ -1610,4 +1610,9 @@ export default {
   lg_low: "The transmit power stays at minimum until you raise it again or the modem answers.",
   r_btpin: "The code was not accepted, or the device refused pairing.",
   r_btaway: "The device does not answer. Is it switched on, nearby and not already connected to another computer?",
+  diary: "Log file",
+  diaryN: "What EasyRIG has reported lately, for looking into faults. It contains callsigns and network addresses, but no passwords.",
+  diaryGet: "Download log file",
+  diaryMail: "Send log file by e-mail",
+  m_diaryT: "Attached is the log file of EasyRIG for looking into a fault.",
 };

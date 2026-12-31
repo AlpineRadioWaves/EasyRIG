@@ -24,7 +24,7 @@ import aiohttp
 from . import mailbox, packet, pactor, pat, reach, vara
 from .device import NoDevice
 from .mailbox import MailError, Mailbox, Message, compose
-from .tasks import end
+from .tasks import end, gone
 from .weather import place
 
 log = logging.getLogger("easyrig.winlink")
@@ -634,8 +634,7 @@ class Winlink:
         finally:
             self._http = None
             if process and process.returncode is None:
-                process.kill()  # everything received is already on the disk
-                await process.wait()
+                await gone(process)  # everything received is already on the disk
             await asyncio.get_running_loop().run_in_executor(None, os.sync)
             shutil.rmtree(work, ignore_errors=True)
 

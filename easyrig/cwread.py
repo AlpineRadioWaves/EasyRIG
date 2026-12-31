@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .audio import RATE
 from .keyer import CODES
-from .tasks import end
+from .tasks import end, gone
 
 log = logging.getLogger("easyrig.cwread")
 NOTHING = {"wpm": None, "off": None, "tone": None, "tail": ""}
@@ -132,8 +132,7 @@ class CwReader:
             await end(reader)
             self._proc = None
             if proc.returncode is None:
-                proc.kill()
-                await proc.wait()
+                await gone(proc)
 
     def _follow(self, freq):
         """The radio was tuned: the same signal has another tone now, or it is another signal."""

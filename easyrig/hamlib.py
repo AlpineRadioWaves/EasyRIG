@@ -10,6 +10,7 @@ import shutil
 from pathlib import Path
 
 from .bands import BANDS
+from .tasks import gone
 
 OWN = "/opt/easyrig/hamlib/bin"
 NOT_RADIOS = {"Hamlib", "FLRig", "TRXManager", "N3FJP", "SDR Radio"}
@@ -35,7 +36,12 @@ async def _output(name, *args):
         return ""
     proc = await asyncio.create_subprocess_exec(path, *args, stdin=asyncio.subprocess.DEVNULL,
                                                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
-    out, _ = await proc.communicate()
+    try:
+        out, _ = await asyncio.wait_for(proc.communicate(), 30)
+    except asyncio.TimeoutError:
+        return ""
+    finally:
+        await gone(proc)
     return out.decode("utf-8", "replace")
 
 

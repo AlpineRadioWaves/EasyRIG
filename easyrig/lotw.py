@@ -19,6 +19,7 @@ import time
 import aiohttp
 
 from . import __version__, tqsl_worker
+from .tasks import gone, over
 
 log = logging.getLogger("easyrig")
 UPLOAD = "https://lotw.arrl.org/lotw/upload"
@@ -94,10 +95,9 @@ class Lotw:
     async def _end(work):
         try:
             work.stdin.close()
-            await asyncio.wait_for(work.wait(), 5)
+            await over(work, 5)
         except (asyncio.TimeoutError, OSError):
-            work.kill()
-            await work.wait()
+            await gone(work)
 
     async def look(self):
         """Which certificates are there?"""

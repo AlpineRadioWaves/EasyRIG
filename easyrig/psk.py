@@ -18,7 +18,7 @@ from . import textmode
 from .pskcode import MODES, RATE, Demodulator, Modulator, encode
 from .psktext import Reader, clean
 from .rtty import World
-from .tasks import end
+from .tasks import end, gone
 from .textmode import HIGH, LOW, LOWER, TextMode
 
 log = logging.getLogger("easyrig.psk")
@@ -138,8 +138,7 @@ class Psk(TextMode):
             await self.audio.leave(queue)
             await end(reader)
             if proc and proc.returncode is None:
-                proc.kill()
-                await proc.wait()
+                await gone(proc)
             self.signals, self.signals_new = [], True
             self.changed.set()
 

@@ -1610,4 +1610,9 @@ export default {
   lg_low: "La potenza resta al minimo finché non viene aumentata o il modem risponde.",
   r_btpin: "Il codice non è stato accettato, oppure il dispositivo ha rifiutato l’associazione.",
   r_btaway: "Il dispositivo non risponde. È acceso, vicino e non già connesso a un altro computer?",
+  diary: "File di registro",
+  diaryN: "Ciò che EasyRIG ha segnalato di recente, per cercare guasti. Contiene nominativi e indirizzi di rete, ma nessuna password.",
+  diaryGet: "Scarica il registro",
+  diaryMail: "Invia il registro via e-mail",
+  m_diaryT: "In allegato il registro di EasyRIG per la ricerca del guasto.",
 };

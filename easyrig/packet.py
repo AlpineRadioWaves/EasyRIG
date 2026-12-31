@@ -18,7 +18,7 @@ import time
 from .audio import RATE, Output
 from .device import NoDevice
 from .keying import Keying
-from .tasks import end
+from .tasks import end, gone
 
 log = logging.getLogger("easyrig.packet")
 # baud -> modes of the radio, half the width on the air, centre of the tones, longest packet, packets at a time
@@ -204,8 +204,7 @@ class Modem:
         quiet = await self.tx.modem_key(False)
         process, self._process = self._process, None
         if process and process.returncode is None:
-            process.kill()
-            await process.wait()
+            await gone(process)
         await end(*self._tasks)
         self.keying.stop()
         if self._tones is not None:

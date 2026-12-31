@@ -22,7 +22,7 @@ from .bands import band_of
 from .ftx import RATE, WORK, Resampler
 from .js8text import FAST, FIRST, LAST, NORMAL, SLOW, TURBO, ULTRA
 from .level import scaled
-from .tasks import end
+from .tasks import end, gone
 
 log = logging.getLogger("easyrig.js8")
 KEEP, CHUNK, LOW, HIGH = 300, 640, 200, 3000
@@ -662,8 +662,7 @@ class Js8:
                 line = await asyncio.wait_for(proc.stdout.readline(), 20)
             except (asyncio.TimeoutError, asyncio.CancelledError):  # its answer would be taken for that to the next request
                 if proc.returncode is None:
-                    proc.kill()
-                    await proc.wait()
+                    await gone(proc)
                 raise
             if not line:
                 raise RuntimeError("the modem has ended")
@@ -680,8 +679,7 @@ class Js8:
     async def _quit(self):
         proc, self._proc = self._proc, None
         if proc and proc.returncode is None and not self.state["sending"]:
-            proc.kill()
-            await proc.wait()
+            await gone(proc)
 
 
 # -- an invented band for the simulation -------------------------------------------------

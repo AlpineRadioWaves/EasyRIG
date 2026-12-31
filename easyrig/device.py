@@ -8,7 +8,7 @@ import socket
 import time
 
 from . import hamlib
-from .tasks import end
+from .tasks import end, gone, over
 
 log = logging.getLogger("easyrig.device")
 
@@ -82,10 +82,9 @@ class Device:
         if proc and proc.returncode is None:
             proc.terminate()
             try:
-                await asyncio.wait_for(proc.wait(), 3)
+                await over(proc, 3)
             except asyncio.TimeoutError:
-                proc.kill()
-                await proc.wait()
+                await gone(proc)
 
     async def _run(self):
         while True:

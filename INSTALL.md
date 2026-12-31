@@ -300,6 +300,8 @@ The terminal asks for the user name and password of the Linux system, not for th
 | Messages if something goes wrong | `journalctl -u easyrig` |
 | Ports | `/etc/easyrig.conf`; if 443 is taken, EasyRIG uses 8443 |
 
+If something does not work, **SYSTEM → Log file → Download log file** saves what EasyRIG has reported lately, and **Send log file by e-mail** sends it to an address of your choice (**Sending email** must be set up under SYSTEM for that). It contains callsigns and network addresses, but no passwords. If EasyRIG stops answering, it restarts itself after two minutes at most and notes where it was stuck.
+
 ### Address and name in the network
 
 Under **SETTINGS > SYSTEM > Network and remote operation** you see the current IP address and choose between DHCP and a fixed address. So that nobody locks himself out, a new address is first tried for five minutes: log in at the new address as administrator and it stays. Otherwise the old setting returns by itself, also after a power failure. A fixed address should lie outside the range the router hands out by DHCP. This works with NetworkManager (Raspberry Pi OS since 2023, most desktops), systemd-networkd and netplan (Ubuntu Server), */etc/network/interfaces* (Debian) and dhcpcd (older Raspberry Pi OS), but not inside a container, which gets its address from outside. The name (hostname) can be changed there, too; afterwards the certificate has to be installed on your devices again.
@@ -625,6 +627,8 @@ Das Terminal fragt nach Benutzername und Passwort des Linux-Systems, nicht nach 
 | Entfernen | `sudo bash /opt/easyrig/install.sh --uninstall`, mit `--purge` auch das Logbuch |
 | Meldungen, wenn etwas nicht klappt | `journalctl -u easyrig` |
 | Ports | `/etc/easyrig.conf`; ist 443 belegt, nimmt EasyRIG 8443 |
+
+Geht etwas nicht, speichert **SYSTEM → Protokoll → Protokoll herunterladen**, was EasyRIG in letzter Zeit gemeldet hat, und **Protokoll per E-Mail senden** schickt es an eine Adresse deiner Wahl (dafür muss unter SYSTEM der E-Mail-Versand eingerichtet sein). Es stehen Rufzeichen und Netzwerkadressen darin, aber keine Passwörter. Antwortet EasyRIG nicht mehr, startet es sich nach höchstens zwei Minuten selbst neu und vermerkt, woran es hing.
 
 ### Adresse und Name im Netzwerk
 

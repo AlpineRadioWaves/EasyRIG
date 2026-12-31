@@ -22,7 +22,7 @@ from . import freedv_worker
 from .audio import CHUNK, RATE, sim_loop
 from .hamlib import RigError
 from .level import scaled
-from .tasks import end
+from .tasks import end, gone
 from .textmode import MODES
 
 log = logging.getLogger("easyrig.freedv")
@@ -198,8 +198,7 @@ class FreeDV:
             await self.audio.leave(queue)
             await end(reader)
             if proc.returncode is None:
-                proc.kill()
-                await proc.wait()
+                await gone(proc)
 
     async def _collect(self, stream, sounds):
         while True:

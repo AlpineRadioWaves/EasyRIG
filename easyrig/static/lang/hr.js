@@ -1610,4 +1610,9 @@ export default {
   lg_low: "Snaga slanja ostaje na minimumu dok je ne povećate ili modem ne odgovori.",
   r_btpin: "Kod nije prihvaćen ili je uređaj odbio uparivanje.",
   r_btaway: "Uređaj ne odgovara. Je li uključen, u blizini i nije već povezan s drugim računalom?",
+  diary: "Zapisnik",
+  diaryN: "Što je EasyRIG u zadnje vrijeme javljao, za traženje pogrešaka. Sadrži pozivne znakove i mrežne adrese, ali ne i lozinke.",
+  diaryGet: "Preuzmi zapisnik",
+  diaryMail: "Pošalji zapisnik e-poštom",
+  m_diaryT: "U prilogu je zapisnik programa EasyRIG za traženje greške.",
 };

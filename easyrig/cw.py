@@ -17,7 +17,7 @@ from pathlib import Path
 from .device import check_port, valid_port
 from .hamlib import RigError
 from .keyer import CODES, TOKEN
-from .tasks import end
+from .tasks import end, gone
 
 log = logging.getLogger("easyrig.cw")
 MODES = ("CW", "CWR")
@@ -154,8 +154,7 @@ class Cw:
         reader, self._reader = self._reader, None
         await end(reader)
         if proc and proc.returncode is None:
-            proc.kill()  # the system closes the port and with that both lines go off
-            await proc.wait()
+            await gone(proc)  # the system closes the port and with that both lines go off
 
     async def _listen(self, proc):
         while True:

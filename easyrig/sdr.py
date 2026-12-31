@@ -17,7 +17,7 @@ from pathlib import Path
 from . import sculan
 from .civ import stretch
 from .sdr_worker import COLUMNS, FLOOR, PER_SECOND, STEP
-from .tasks import end
+from .tasks import end, gone, over
 
 log = logging.getLogger("easyrig.sdr")
 SPANS = [10_000, 20_000, 50_000, 100_000, 200_000, 500_000, 1_000_000, 2_000_000]
@@ -40,8 +40,7 @@ async def list_devices(sim):
         return {"error": "sdr_open", "devices": []}
     finally:
         if proc.returncode is None:
-            proc.kill()
-            await proc.wait()
+            await gone(proc)
 
 
 def check_settings(raw, old):
@@ -173,10 +172,9 @@ class Sdr:
         if proc and proc.returncode is None:
             proc.stdin.close()  # the worker gives the receiver back and ends
             try:
-                await asyncio.wait_for(proc.wait(), 4)
+                await over(proc, 4)
             except asyncio.TimeoutError:
-                proc.kill()
-                await proc.wait()
+                await gone(proc)
 
     def _show(self, start, span, levels):
         line = struct.pack("<dd", start, span) + levels

@@ -2,12 +2,13 @@
 
 import argparse
 import asyncio
+import faulthandler
 import logging
 import signal
 import sys
 from pathlib import Path
 
-from . import __version__
+from . import __version__, diary
 
 
 def main():
@@ -34,6 +35,8 @@ def main():
         return 0
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    faulthandler.enable()  # a crash, or systemd after a long silence, leaves a trace in the journal
+    diary.begin(args.data)
     from .app import Server
 
     async def run():

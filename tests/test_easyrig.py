@@ -46,7 +46,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, backup, bands, bluetooth, camera, camera_worker, civ, club, cluster, cw, device, drafts, export, files, filters, finder, cwread, forms, fox, freedv, freedv_worker, ft, ftx, hamlib, js8, js8_worker, js8box, js8text, network, keyer, level, localweather, logins, lookup, morse, mail, mailbox, origin, packet, pactor, pat, places, power, ptlevel, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
+from easyrig import audio, auth, backup, bands, bluetooth, camera, camera_worker, diary, civ, club, cluster, cw, device, drafts, export, files, filters, finder, cwread, forms, fox, freedv, freedv_worker, ft, ftx, hamlib, js8, js8_worker, js8box, js8text, network, keyer, level, localweather, logins, lookup, morse, mail, mailbox, origin, packet, pactor, pat, places, power, ptlevel, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import awards, lotw, tqsl_worker
 from easyrig import app as server
 from easyrig.app import Server
@@ -57,7 +57,7 @@ from easyrig.countries import country
 from easyrig.device import NoDevice
 from easyrig.mailbox import MailError
 from easyrig.logbook import LogError, Logbook, clean
-from easyrig.tasks import end
+from easyrig.tasks import end, gone, over, within
 from fake_air import Air, Station
 from fake_noaa import FakeNoaa
 from fake_xota import FakeSpots
@@ -2972,6 +2972,66 @@ class PactorTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((modem.host, modem.linked, list(folder.iterdir())), (False, False, []))
 
 
+class TasksTest(unittest.IsolatedAsyncioTestCase):
+    async def test_program_with_unread_output(self):
+        """Process.wait() of Python 3.11 never returns here."""
+        for size in (10, 400_000):
+            proc = await asyncio.create_subprocess_exec(sys.executable, "-c", "import sys, time\nsys.stdout.write('x' * %d)\nsys.stdout.flush()\ntime.sleep(60)" % size, stdout=asyncio.subprocess.PIPE)
+            await asyncio.sleep(0.6)
+            with self.assertRaises(asyncio.TimeoutError):
+                await over(proc, 0.1)
+            begun = time.monotonic()
+            await gone(proc)
+            await gone(proc)
+            self.assertLess(time.monotonic() - begun, 2)
+            self.assertIsNotNone(proc.returncode)
+        await gone(None)
+
+    async def test_task_that_never_ends(self):
+        free = asyncio.Event()
+
+        async def stubborn():
+            while not free.is_set():
+                with contextlib.suppress(asyncio.CancelledError):
+                    await asyncio.sleep(60)
+        task = asyncio.ensure_future(stubborn())
+        await asyncio.sleep(0)
+        with mock.patch("easyrig.tasks.LONGEST", 0.8), self.assertLogs("easyrig.tasks", "ERROR") as logs:
+            await end(task, None)
+            self.assertIn("stubborn", logs.output[0])
+            self.assertFalse(await within(asyncio.sleep(9), 0.1, "sleeping"))
+        self.assertTrue(await within(asyncio.sleep(0), 1, "sleeping"))
+        free.set()
+        await end(task)
+
+
+class DiaryTest(unittest.IsolatedAsyncioTestCase):
+    async def test_file_and_watch(self):
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        root, before, level = logging.getLogger(), list(logging.getLogger().handlers), logging.getLogger().level
+        root.setLevel(logging.INFO)
+        self.addCleanup(root.setLevel, level)
+        diary.begin(folder)
+        mine = [h for h in root.handlers if h not in before]
+        self.addCleanup(lambda: [(root.removeHandler(h), h.close()) for h in mine])
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as systemd, mock.patch.object(diary, "STUCK", 0.5):
+            systemd.bind(str(folder / "notify"))
+            systemd.settimeout(3)
+            with mock.patch.dict("os.environ", {"NOTIFY_SOCKET": str(folder / "notify")}):
+                watch = asyncio.ensure_future(diary.Watch().beat())
+                await asyncio.sleep(0.2)
+                self.assertEqual(systemd.recv(100), b"WATCHDOG=1")
+                time.sleep(3)  # the server hangs right here
+                await asyncio.sleep(1.2)
+                watch.cancel()
+                await asyncio.gather(watch, return_exceptions=True)
+        text = diary.read(folder).decode()
+        self.assertIn("stuck here", text)
+        self.assertIn("the server hangs right here", text)  # and says where
+        self.assertIn("did not answer for", text)
+
+
 class BluetoothTest(unittest.IsolatedAsyncioTestCase):
     def test_messages(self):
         """What goes over D-Bus comes back the same, with all the gaps between the parts."""
@@ -3407,10 +3467,11 @@ class WinlinkTest(unittest.IsolatedAsyncioTestCase):
         async def never():
             far.dead = True
             self.wl.cut("stopped")
-        with mock.patch.object(pactor.FarModem, "TRIES", 1):
+        with mock.patch.object(pactor.FarModem, "TRIES", 1), mock.patch.dict("os.environ", {"FAKE_PAT": "silent"}):
             modem.host = modem.linked = False
             self.wl.connect("pactor", "de", {"call": "oe3xec", "khz": "3608.5"})
             while self.wl.state["phase"] != "dial":
+                self.assertTrue(self.wl.busy(), (self.wl.state["error"], modem.buffer, modem.host, far.calls))
                 await asyncio.sleep(0.02)
             await never()
             await asyncio.wait_for(asyncio.shield(self.wl._task), 40)
@@ -6475,6 +6536,63 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(r.status, 200)
             self.assertIn("default-src 'self'", r.headers["Content-Security-Policy"])
 
+    async def test_one_page_hangs(self):
+        """A page that takes nothing any more is cut off, and the others hear everything without waiting."""
+        await self.login()
+        async with self.http.ws_connect(self.base + "/ws", headers=self.own) as good, self.http.ws_connect(self.base + "/ws", headers=self.own) as bad:
+            await good.receive_json(timeout=5)
+            await bad.receive_json(timeout=5)
+            stuck = list(self.server.sockets)[-1]
+
+            async def never(data):
+                await asyncio.sleep(60)
+            with mock.patch("easyrig.app.PATIENCE", 4), mock.patch.object(type(stuck), "send_json", lambda ws, data, real=type(stuck).send_json: never(data) if ws is stuck else real(ws, data)):
+                begun = time.monotonic()
+                self.server._all_sent = asyncio.ensure_future(self.server._tell({"hello": 1}))
+                while (await good.receive_json(timeout=3)).get("hello") != 1:
+                    pass
+                self.assertLess(time.monotonic() - begun, 2)
+                while stuck in self.server.sockets:
+                    await asyncio.sleep(0.1)
+                self.assertLess(time.monotonic() - begun, 8)
+            while (await bad.receive(timeout=5)).type not in (aiohttp.WSMsgType.CLOSED, aiohttp.WSMsgType.CLOSE, aiohttp.WSMsgType.ERROR, aiohttp.WSMsgType.CLOSING):
+                pass  # its browser connects again
+
+    async def test_receiver_hangs(self):
+        """What stands still for one user must not stop the clicks of the others."""
+        await self.login()
+
+        async def never(on):
+            await asyncio.sleep(600)
+        async with self.http.ws_connect(self.base + "/ws", headers=self.own) as one, self.http.ws_connect(self.base + "/ws", headers=self.own) as other:
+            with mock.patch.object(self.server.cwread, "receive", never), self.assertLogs("easyrig.tasks", "ERROR") as logs:
+                begun = time.monotonic()
+                await one.send_json({"dev": "page", "cmd": "cw"})
+                await asyncio.sleep(0.3)
+                await other.send_json({"dev": "page", "cmd": "psk"})
+                await other.send_json({"dev": "rig", "cmd": "freq", "value": 14_111_000})
+                while self.server.rig.state["freq"] != 14_111_000:
+                    await asyncio.sleep(0.05)
+                self.assertLess(time.monotonic() - begun, 4)
+                while not self.server.psk.state["on"]:
+                    await asyncio.sleep(0.05)
+                self.assertLess(time.monotonic() - begun, 13)
+            self.assertIn("cw", logs.output[0])
+            self.assertIn("in never", logs.output[0])  # the log names the place
+
+    async def test_goes_on_after_an_error(self):
+        """An error while sending news must not leave all pages standing still."""
+        await self.login()
+        with mock.patch.object(self.server.tx, "look", side_effect=[KeyError("x")] + [None] * 10000):
+            await asyncio.sleep(2)
+        async with self.http.ws_connect(self.base + "/ws", headers=self.own) as ws:
+            await ws.receive_json(timeout=5)
+            await self.server._tell({"alive": 1})
+            seen = [await ws.receive_json(timeout=5) for _ in range(4)]
+            self.assertTrue(any("rig" in s for s in seen))
+        async with self.http.get(self.base + "/api/diary") as r:
+            self.assertEqual((r.status, r.headers["Content-Type"]), (200, "text/plain; charset=utf-8"))
+
     async def test_logins(self):
         await self.login()
         async def rows(query=""):
@@ -7711,6 +7829,14 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
             with mock.patch.object(mine, "adif", lambda *a, **k: "x" * 1_200_000):
                 self.assertEqual((await send(user, "max@example.org"))[0], 200)
             self.assertEqual(post.files[0][0], "easyrig-OE1ABC.zip")
+            # The log file of EasyRIG goes the same way, but only for administrators.
+            self.assertEqual((await self.call(user, "POST", "/api/diary/mail", {"to": "max@example.org"}))[0], 403)
+            self.assertEqual((await self.call(admin, "POST", "/api/diary/mail", {"to": "max"}))[1]["error"], "email")
+            (Path(self.server.config.dir) / diary.NAME).write_text("this is what happened\n")
+            self.assertEqual((await self.call(admin, "POST", "/api/diary/mail", {"to": "friend@example.org", "lang": "de"}))[1], {"to": "friend@example.org"})
+            self.assertEqual((post.mails[-1][0], post.files[0][0]), ("friend@example.org", "easyrig-log.zip"))
+            with zipfile.ZipFile(io.BytesIO(post.files[0][1])) as box:
+                self.assertIn(b"this is what happened", box.read("easyrig-log.txt"))
             self.server.config["mail"]["password"] = "wrong"
             self.assertEqual((await send(user, "max@example.org"))[1], {"error": "lg_mail", "detail": "535 no"})
             for _ in range(20):

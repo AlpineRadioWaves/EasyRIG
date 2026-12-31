@@ -1610,4 +1610,9 @@ export default {
   lg_low: "Vysílací výkon zůstává na minimu, dokud ho nezvýšíte nebo modem neodpoví.",
   r_btpin: "Kód nebyl přijat, nebo zařízení párování odmítlo.",
   r_btaway: "Zařízení neodpovídá. Je zapnuté, poblízku a není už spojené s jiným počítačem?",
+  diary: "Záznam",
+  diaryN: "Co EasyRIG v poslední době hlásil, pro hledání chyb. Obsahuje volací značky a síťové adresy, ale žádná hesla.",
+  diaryGet: "Stáhnout záznam",
+  diaryMail: "Poslat protokol e-mailem",
+  m_diaryT: "V příloze je protokol EasyRIG pro hledání závady.",
 };

@@ -1610,4 +1610,9 @@ export default {
   lg_low: "Moc nadawania pozostaje minimalna, aż ją zwiększysz lub modem odpowie.",
   r_btpin: "Kod nie został przyjęty albo urządzenie odrzuciło parowanie.",
   r_btaway: "Urządzenie nie odpowiada. Czy jest włączone, w pobliżu i niepołączone z innym komputerem?",
+  diary: "Plik dziennika",
+  diaryN: "Co EasyRIG ostatnio zgłaszał, do szukania usterek. Zawiera znaki i adresy sieciowe, ale żadnych haseł.",
+  diaryGet: "Pobierz plik dziennika",
+  diaryMail: "Wyślij dziennik e-mailem",
+  m_diaryT: "W załączniku jest dziennik EasyRIG do szukania usterki.",
 };

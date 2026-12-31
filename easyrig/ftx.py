@@ -17,6 +17,8 @@ import shutil
 import struct
 import sys
 import time
+
+from .tasks import gone
 from pathlib import Path
 
 RATE = 16000  # of the sound in EasyRIG
@@ -173,8 +175,7 @@ async def decode(folder, samples, mode, early=0.0, depth=3, hertz=1500, call="",
         text = (await asyncio.wait_for(proc.communicate(), 14))[0].decode("ascii", "replace")
     except (asyncio.TimeoutError, asyncio.CancelledError):
         if proc.returncode is None:
-            proc.kill()
-            await proc.wait()
+            await gone(proc)
         raise
     found = {}
     for line in text.splitlines():
@@ -195,8 +196,7 @@ async def decode_fox(folder, samples, start):
         text = (await asyncio.wait_for(proc.communicate(), 10))[0].decode("ascii", "replace")
     except (asyncio.TimeoutError, asyncio.CancelledError):
         if proc.returncode is None:
-            proc.kill()
-            await proc.wait()
+            await gone(proc)
         raise
     finally:
         path.unlink(missing_ok=True)

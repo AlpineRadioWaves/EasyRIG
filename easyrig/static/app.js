@@ -187,7 +187,8 @@ function goodbye(why) {
   webcam.cams = [];
   draw();
 }
-const logout = async () => { try { await api("POST", "logout"); } catch { /* already out */ } goodbye(); };
+/** Also if the station does not answer: then the browser goes on trying to tell it, but nobody has to wait for that. */
+const logout = async () => { await Promise.race([api("POST", "logout").catch(() => { /* already out */ }), new Promise((done) => setTimeout(done, 3000))]); goodbye(); };
 /** Switch the radio off? If EasyRIG has never switched it on, it might stay off. */
 function offWindow() {
   const box = h("dialog.panel.leavebox", { "aria-label": t("pwAsk"), onclose: () => box.remove() }, h("h2", null, t("pwAsk")), h("p" + (rig.power?.proven ? "" : ".error"), null, t(rig.power?.proven ? "pwBack" : "pwTry")),
@@ -4264,8 +4265,31 @@ function systemCards(s) {
   const packages = packageCard();
   return h("div.stack", null, head, loadCard(packages.show), h("div.cols", null, updateCard(), packages.box),
     h("section.panel", null, h("h2", null, t("sysPower")), h("div.row", null, ask("reboot", "sysBoot"), ask("poweroff", "sysOff")), h("p", null, t("sysOffN")), note, me.leave && leaveSwitch()),
+    diaryCard(),
     h("section.panel", null, h("h2", null, "Terminal"), h("p", null, t("sysTermN")), system.terminal ? null : h("p.warn", null, t("e_sys_no")),
       h("div", null, h("a.b" + (system.terminal ? ".main" : ""), { href: "/terminal#" + lang, target: "_blank", rel: "noopener" }, t("sysTerm")))));
+}
+
+/** The log file: to the own computer or by mail to whoever shall look at it. */
+function diaryCard() {
+  const to = h("input.i", { type: "email", required: true, maxlength: 254, autocomplete: "email", spellcheck: "false" }), told = h("p.note", { role: "status" }), post = h("button.b", { type: "submit" }, t("diaryMail"));
+  const byMail = h("form.lgmail", { hidden: true, onsubmit: async (e) => {
+    e.preventDefault();
+    post.disabled = true;
+    told.className = "note";
+    told.textContent = t("lgMailing");
+    try {
+      const r = await api("POST", "diary/mail", { to: to.value, lang });
+      told.className = "note good";
+      told.textContent = `${t("diary")}: ${t("lgMailed")} ${r.to}`;
+    } catch (err) {
+      told.className = "note error";
+      told.textContent = [fail(err.message), err.detail && `(${err.detail})`].filter(Boolean).join(" ");
+    }
+    post.disabled = false;
+  } }, field(t("tpMail"), to), post), noMail = h("p.quiet", { hidden: true }, t("e_lg_nomail"));
+  api("GET", "log/mail").then((r) => { to.value = r.to; byMail.hidden = !r.ready; noMail.hidden = r.ready; }).catch(() => {});
+  return h("section.panel", null, h("h2", null, t("diary")), h("p", null, t("diaryN")), h("div", null, h("a.b", { href: "/api/diary", download: "easyrig-log.txt" }, t("diaryGet"))), byMail, noMail, told);
 }
 
 function leaveSwitch() {

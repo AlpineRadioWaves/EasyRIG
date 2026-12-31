@@ -388,6 +388,9 @@ User=easyrig
 Group=easyrig
 Restart=always
 RestartSec=5
+# If the server does not give a sign of life for so long it is stuck, and starts again.
+WatchdogSec=120
+NotifyAccess=main
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 NoNewPrivileges=yes

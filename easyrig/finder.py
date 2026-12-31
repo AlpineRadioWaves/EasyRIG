@@ -14,6 +14,7 @@ import tty
 
 from . import hamlib, ultrabeam
 from .device import check_port, NoDevice
+from .tasks import gone
 
 SPEEDS = (38400, 9600, 19200, 4800, 115200, 57600)
 CHIPS = ("CP210", "Silicon", "FTDI", "FT232", "USB")
@@ -88,8 +89,7 @@ async def ask(model, port, baud, civ=""):
         return None
     finally:
         if proc.returncode is None:
-            proc.kill()
-            await proc.wait()
+            await gone(proc)
     m = re.search(rb"^\s*(\d{5,12})\s*$", out, re.M)
     return int(m.group(1)) if m and proc.returncode == 0 and int(m.group(1)) >= 30_000 else None
 
@@ -153,8 +153,7 @@ async def heading(model, port, baud):
         return None
     finally:
         if proc.returncode is None:
-            proc.kill()
-            await proc.wait()
+            await gone(proc)
     m = re.search(rb"^\s*(-?\d+(?:\.\d+)?)\s*\n\s*-?\d+(?:\.\d+)?\s*$", out, re.M)
     return round(float(m.group(1))) if m and proc.returncode == 0 and -360 <= float(m.group(1)) <= 720 else None
 

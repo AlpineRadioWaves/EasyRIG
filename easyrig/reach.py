@@ -18,6 +18,7 @@ from pathlib import Path
 import aiohttp
 
 from . import __version__
+from .tasks import gone, over
 
 log = logging.getLogger("easyrig.reach")
 CYCLE = "https://services.swpc.noaa.gov/json/solar-cycle/predicted-solar-cycle.json"
@@ -143,13 +144,12 @@ class Reach:
             (work / "in.dat").write_text(text, "ascii")
             process = await asyncio.create_subprocess_exec(str(tool[0]), "--run-dir=%s" % work, str(tool[1]), "in.dat", "out.txt", cwd=str(work),
                                                            stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
-            await asyncio.wait_for(process.wait(), 60)
+            await over(process, 60)
             return results((work / "out.txt").read_text("ascii", "replace"))
         except (OSError, asyncio.TimeoutError) as err:
             log.error("VOACAP: %s", err or "timeout")
             return []
         finally:
             if process and process.returncode is None:
-                process.kill()
-                await process.wait()
+                await gone(process)
             shutil.rmtree(work, ignore_errors=True)

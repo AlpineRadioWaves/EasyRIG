@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 
 from . import files, places
-from .tasks import end
+from .tasks import end, gone
 from .textmode import LOWER, MODES, TextMode
 
 log = logging.getLogger("easyrig.sstv")
@@ -248,8 +248,7 @@ class Sstv(TextMode):
                 self._proc, self.seen = None, []
                 self._put(rx=None, tune=None)
                 if proc and proc.returncode is None:
-                    proc.kill()
-                    await proc.wait()
+                    await gone(proc)
             await asyncio.sleep(5)
 
     def _event(self, e):

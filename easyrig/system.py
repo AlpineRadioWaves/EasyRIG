@@ -93,6 +93,11 @@ def _read(path):
         return ""
 
 
+def memory():
+    """Bytes in use by EasyRIG and everything it has started."""
+    return _processes()[1]
+
+
 def _processes():
     """CPU seconds and memory of EasyRIG and the programs it has started."""
     children, facts = {}, {}

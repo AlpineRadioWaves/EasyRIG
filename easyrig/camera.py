@@ -10,7 +10,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-from .tasks import end
+from .tasks import end, gone, over
 
 log = logging.getLogger("easyrig.camera")
 MOST = 2
@@ -76,10 +76,9 @@ class Camera:
         if proc and proc.returncode is None:
             proc.stdin.close()  # it switches the camera off and ends
             try:
-                await asyncio.wait_for(proc.wait(), 3)
+                await over(proc, 3)
             except asyncio.TimeoutError:
-                proc.kill()
-                await proc.wait()
+                await gone(proc)
 
     def _give(self, what):
         for pictures in self._viewers:
@@ -147,8 +146,7 @@ class Cameras:
                 found = []
             finally:
                 if proc.returncode is None:
-                    proc.kill()
-                    await proc.wait()
+                    await gone(proc)
         # Those somebody has set up come first, so that a third one does not push them out.
         self.found = sorted(found, key=lambda c: c["id"] not in self.config["webcam"]["cams"])[:MOST]
         self.show()
