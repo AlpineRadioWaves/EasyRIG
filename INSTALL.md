@@ -316,6 +316,21 @@ A VPN counts as remote, too. If the router gives VPN devices addresses of the ho
 
 EasyRIG keeps colours, language, views, filters and equalizer for each user, so they are the same on every computer. Mic gain, compressor and volume are kept for each device as well, because they depend on microphone and loudspeaker; a new device begins with the values used last.
 
+### Text commands
+
+The callsign field also takes commands. They count after **Enter** and are not logged as a QSO:
+
+| Type | What it does |
+|---|---|
+| 160, 80, 40 … 144, 432 | change to this band |
+| 14234.4, 1843, 144300 | to this frequency in kHz |
+| CW, SSB, USB, LSB, AM, FM | change the mode; SSB takes the usual sideband |
+| MIC, NOMIC | microphone in Computer audio on or off |
+| SYNCALL | send missing QSOs to all services under Third Party Integration (after a question) and fetch confirmations |
+| GETCONF | fetch new confirmations from LoTW |
+| TEXT | show this list |
+| ABOUT, SET | open ABOUT or the settings |
+
 ### Test mode
 
 Type **easyrig** into the callsign field on the page **PHONE**. From then on you can try out or show everything with your real radio: nothing is transmitted, logged, uploaded or spotted, transmitting is only simulated. Reception, tuning, rotor and antenna are real. A striped bar shows this on all pages; **End test mode** there ends it, and the test QSOs disappear. The test mode is only for the user who switched it on. Going on the air with Winlink is not possible meanwhile.
@@ -649,6 +664,21 @@ Der Zugriff von außerhalb des lokalen Netzwerks ist zunächst ausgeschaltet. Ei
 Auch ein VPN gilt als remote. Gibt der Router VPN-Geräten Adressen aus dem Heimnetz, sehen sie für EasyRIG lokal aus.
 
 Farbschema, Sprache, Ansichten, Filter und Equalizer speichert EasyRIG für jeden Benutzer, sie sind daher an jedem Computer gleich. Mic-Gain, Kompressor und Lautstärke gelten zusätzlich je Gerät, weil sie von Mikrofon und Lautsprecher abhängen; ein neues Gerät beginnt mit den zuletzt verwendeten Werten.
+
+### Textbefehle
+
+Das Feld Rufzeichen nimmt auch Befehle an. Sie zählen nach **Enter** und werden nicht als QSO gespeichert:
+
+| Eingabe | Was passiert |
+|---|---|
+| 160, 80, 40 … 144, 432 | auf dieses Band wechseln |
+| 14234.4, 1843, 144300 | auf diese Frequenz in kHz |
+| CW, SSB, USB, LSB, AM, FM | Betriebsart wechseln; SSB nimmt das übliche Seitenband |
+| MIC, NOMIC | Mikrofon in Computer Audio ein oder aus |
+| SYNCALL | fehlende QSOs an alle Dienste unter Third Party Integration senden (nach einer Rückfrage) und Bestätigungen holen |
+| GETCONF | neue Bestätigungen von LoTW holen |
+| TEXT | diese Liste zeigen |
+| ABOUT, SET | ABOUT oder die Einstellungen öffnen |
 
 ### Testmodus
 

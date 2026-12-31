@@ -5772,6 +5772,23 @@ class UploadTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.up.save({"clublog": {"call": "OE1ABC", "token": ""}}), {"clublog": "ok"})
         await self.until(lambda: self.states() == {"DL1ABC": {"clublog": "ok"}, "DL2ABC": {"clublog": "ok"}})
 
+    async def test_everything_that_is_missing(self):
+        """SYNCALL: what was never sent goes out, what was refused or changed does not go again."""
+        ids = [self.qso("DL%dABC" % n) for n in range(1, 5)]
+        self.assertEqual(self.up.missing(), {})
+        await self.up.save(self.both())
+        self.log.set_upload(ids[0], "wavelog", "ok")
+        self.log.set_upload(ids[1], "clublog", "rejected", "x")
+        self.assertEqual(self.up.missing(), {"wavelog": {"missing": 3, "stopped": "", "many": False}, "clublog": {"missing": 3, "stopped": "", "many": False}})
+        self.assertEqual((self.up.send_missing([]), len(self.fake.sent)), ({}, 0))
+        with mock.patch.object(upload, "MASS", 2):  # that belongs to the page of Club Log
+            self.assertTrue(self.up.missing()["clublog"]["many"])
+            self.assertEqual(self.up.send_missing(["clublog"]), {})
+        self.assertEqual(self.up.send_missing(["wavelog", "clublog", "other"]), {"wavelog": 3, "clublog": 3})
+        await self.until(lambda: self.states()["DL4ABC"] == {"wavelog": "ok", "clublog": "ok"} and self.states()["DL2ABC"] == {"wavelog": "ok", "clublog": "rejected"} and self.states()["DL1ABC"]["clublog"] == "ok")
+        self.assertEqual((len(self.fake.wavelog), len(self.fake.sent)), (3, 3))
+        self.assertEqual([s["missing"] for s in self.up.missing().values()], [0, 0])
+
     async def test_page_to_all_services(self):
         """Only what a service does not have yet, and nothing to one that has stopped."""
         ids = [self.qso(c) for c in ("DL1ABC", "DL2ABC", "DL3ABC")]
@@ -7167,7 +7184,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual([r["call"] for r in book.find(limit=9)[1]], ["DL1QA"])
                 self.assertEqual((await put(admin, "DL1QC"))[0], 200)
                 self.assertEqual([(r["call"], r.get("test")) for r in (await rows(admin))[1]["rows"]], [("DL1QC", None)])
-                for method, path in (("POST", "/api/spot"), ("POST", "/api/log/import"), ("DELETE", "/api/log/1"), ("PUT", "/api/log/1"), ("POST", "/api/log/send"), ("POST", "/api/winlink/connect")):
+                for method, path in (("POST", "/api/spot"), ("POST", "/api/log/import"), ("DELETE", "/api/log/1"), ("PUT", "/api/log/1"), ("POST", "/api/log/send"), ("POST", "/api/log/sync"), ("POST", "/api/winlink/connect")):
                     self.assertEqual(await self.call(user, method, path, {}), (409, {"error": "test_no"}), path)
 
                 # A restart does not end it, because then he would suddenly transmit.
@@ -7185,6 +7202,17 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
                 await self.call(user, "POST", "/api/test", {"on": True})
         await self.call(user, "POST", "/api/logout", {})
         self.assertEqual((self.server.tests, tx.testing), ({}, set()))
+
+    async def test_sync_all(self):
+        """In the common logbook only administrators send everything."""
+        admin = await self.club_station()
+        await self.call(admin, "POST", "/api/users", {"name": "OE1ABC", "password": "first password", "log": "both"})
+        user = (await self.person("OE1ABC", "first password"))[0]
+        for who, book, status in ((admin, "club", 200), (user, "own", 200), (user, "club", 403)):
+            self.assertEqual((await self.call(who, "GET", "/api/log/sync?log=" + book))[0], status)
+            self.assertEqual((await self.call(who, "POST", "/api/log/sync?log=" + book, {"services": ["clublog"]}))[0], status)
+        self.assertEqual((await self.call(user, "GET", "/api/log/sync"))[1], {"services": {}, "confirm": False})
+        self.assertEqual((await self.call(user, "POST", "/api/log/sync", {}))[1]["error"], "invalid")
 
     async def test_own_pages(self):
         """Volume, microphone, colours: each user has his own."""

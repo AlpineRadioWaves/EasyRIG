@@ -47,10 +47,10 @@ log = logging.getLogger("easyrig")
 STATIC = Path(__file__).parent / "static"
 OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset", "/api/busy"}
 # All that the users of a club station may do, everything else is for the administrator.
-FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/camera|/ws/mic|/api/(spots|lines|worked(/grids)?|weather|local(/rain(/\d)?)?|sun/\w+(/film)?|xota|settings|js8(/box)?|rtty|psk|sstv|sstv/picture/\d+|album(/\d+)?|lotw|awards(/\w+(/qsos)?)?|log|log/mail|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|prefs|draft|net|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
-                       r"|POST /api/(guided|album|lotw/\w+|spot|test|js8/length|psk/sound|sstv/picture|log|log/import|log/mail|log/send|log/\d+/send|net/\w+|password|winlink/\w+)|PUT /api/(operator|services|lotw|cw|eq|prefs|filters/(dx|ota)|draft/(qso|mail)|rtty|psk|sstv/picture/\d+|log/\d+)|DELETE /api/(log|album)/\d+")
+FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/camera|/ws/mic|/api/(spots|lines|worked(/grids)?|weather|local(/rain(/\d)?)?|sun/\w+(/film)?|xota|settings|js8(/box)?|rtty|psk|sstv|sstv/picture/\d+|album(/\d+)?|lotw|awards(/\w+(/qsos)?)?|log|log/mail|log/sync|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|prefs|draft|net|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
+                       r"|POST /api/(guided|album|lotw/\w+|spot|test|js8/length|psk/sound|sstv/picture|log|log/import|log/mail|log/send|log/sync|log/\d+/send|net/\w+|password|winlink/\w+)|PUT /api/(operator|services|lotw|cw|eq|prefs|filters/(dx|ota)|draft/(qso|mail)|rtty|psk|sstv/picture/\d+|log/\d+)|DELETE /api/(log|album)/\d+")
 # The test mode: what would go out to others or change the real logbook. The radio itself is guarded in tx.py.
-NOT_IN_TEST = re.compile(r"POST /api/(spot|log/(import|send|\d+/send)|lotw/(sync|all|send)|winlink/connect)|(PUT|DELETE) /api/log/\d+|GET /ws/modem(/level)?")
+NOT_IN_TEST = re.compile(r"POST /api/(spot|log/(import|send|sync|\d+/send)|lotw/(sync|all|send)|winlink/connect)|(PUT|DELETE) /api/log/\d+|GET /ws/modem(/level)?")
 PATIENCE = 10  # seconds for one message to one page
 LOG_MAILS, LOG_BYTES = 10, 15_000_000  # logbooks by mail: so many for each user in an hour, and the largest
 OWN_PICTURES = 200  # so many a user can keep for sending
@@ -275,6 +275,8 @@ class Server:
         r.add_post("/api/update/install", self.install_update)
         r.add_post(r"/api/log/{id:\d+}/send", self.send_log)
         r.add_post("/api/log/send", self.send_logs)
+        r.add_get("/api/log/sync", self.get_log_sync)
+        r.add_post("/api/log/sync", self.post_log_sync)
         r.add_get("/api/call", self.get_call)
         r.add_get("/api/lookup", self.get_lookup)
         r.add_put("/api/services", self.put_services)
@@ -2621,6 +2623,25 @@ class Server:
             return web.json_response({"queued": mine.uploader.send_all(mine.log.rows(list(dict.fromkeys(ids))))})
         except UploadError as err:
             return problem("send_" + err.word)
+
+    async def get_log_sync(self, request):
+        """What the services do not have yet, and whether confirmations can be fetched."""
+        mine = self._book(request)
+        if mine is self.club_book and not club.is_admin(self.config, request["user"]):
+            return problem("admin", 403)
+        return web.json_response({"services": mine.uploader.missing(), "confirm": mine.uploader.lotw.can_ask()})
+
+    async def post_log_sync(self, request):
+        """All that has never been sent. The page has shown before how many that are."""
+        mine, wanted = self._book(request), (await request.json()).get("services")
+        if mine is self.club_book and not club.is_admin(self.config, request["user"]):
+            return problem("admin", 403)
+        if not isinstance(wanted, list):
+            return problem("invalid")
+        try:
+            return web.json_response({"queued": mine.uploader.send_missing(wanted)})
+        except LotwError as err:
+            return problem("lotw_" + err.word)
 
     async def send_log(self, request):
         mine = self._book(request)

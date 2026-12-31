@@ -23,6 +23,7 @@ SERVICES = ("wavelog", "clublog")
 CLUBLOG = "https://clublog.org/realtime.php"  # the old way, for those who have not entered a token yet
 CLUBAPI = "https://clublog.org/api/v1"
 PACE = {"wavelog": 1, "clublog": 2}  # seconds between two QSOs; Club Log takes 60 a minute
+MASS = 500  # Club Log wants larger logs as a file on its page
 RETRY = (30, 120, 600, 1800)
 
 
@@ -252,6 +253,29 @@ class Uploader:
                 if (q["uploads"].get(service) or [""])[0] in ("", "rejected"):  # what was changed later is there already
                     self.send(q["id"], service)
                     count[service] = count.get(service, 0) + 1
+        return count
+
+    def missing(self):
+        """How many QSOs each service has never got. many: too many to go one by one."""
+        found = {}
+        for service in self.usable():
+            cert = self.lotw.cert() if service == "lotw" else None
+            count = self.log.count_unsent(service, *((cert["first"], cert["last"]) if cert else ("", "")))
+            found[service] = {"missing": count, "stopped": self.conf(service)["stopped"] if service in SERVICES else "", "many": service == "clublog" and count > MASS}
+        return found
+
+    def send_missing(self, wanted):
+        """All of them, to these services. Returns how many go where."""
+        count = {}
+        for service, state in self.missing().items():
+            if service not in wanted or not state["missing"] or state["stopped"] or state["many"] or self.sim and service != "wavelog":
+                continue
+            if service == "lotw":
+                count[service] = self.lotw.send()
+            else:
+                count[service] = self.log.queue_unsent(service, "", "")
+                self._free[service] = 0
+        self.wake()
         return count
 
     def wake(self):
