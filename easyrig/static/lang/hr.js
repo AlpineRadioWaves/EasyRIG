@@ -682,6 +682,7 @@ export default {
   stop_time: "Odašiljanje zaustavljeno: dosegnuto je najdulje vrijeme.",
   stop_lost: "Odašiljanje zaustavljeno: prekinuta je veza s mikrofonom.",
   stop_radio: "Odašiljanje završeno: primopredajnik je sam prešao na prijem ili ne odgovara.",
+  stop_blind: "Odašiljanje završeno: primopredajnik ne javlja SWR. Bez te vrijednosti nema zaštite.",
   stop_band: "Odašiljanje zaustavljeno: izvan dopuštenih opsega.",
   stop_antenna: "Odašiljanje zaustavljeno: antena se pomiče.",
   stop_stuck: "PAŽNJA: Primopredajnik ne prelazi na prijem. Odmah ga isključite!",

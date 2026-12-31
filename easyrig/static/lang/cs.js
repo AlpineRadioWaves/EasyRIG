@@ -682,6 +682,7 @@ export default {
   stop_time: "Vysílání zastaveno: dosažena nejdelší doba.",
   stop_lost: "Vysílání zastaveno: ztraceno spojení s mikrofonem.",
   stop_radio: "Vysílání ukončeno: transceiver sám přešel na příjem nebo neodpovídá.",
+  stop_blind: "Vysílání ukončeno: transceiver nehlásí SWR. Bez této hodnoty chybí ochrana.",
   stop_band: "Vysílání zastaveno: mimo povolená pásma.",
   stop_antenna: "Vysílání zastaveno: anténa se pohybuje.",
   stop_stuck: "POZOR: Transceiver nepřechází na příjem. Ihned jej vypněte!",

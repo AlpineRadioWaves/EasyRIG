@@ -682,6 +682,7 @@ export default {
   stop_time: "Zenden gestopt: maximale zendtijd bereikt.",
   stop_lost: "Zenden gestopt: verbinding met de microfoon verbroken.",
   stop_radio: "Zenden beëindigd: de transceiver schakelde zelf naar ontvangst of antwoordt niet.",
+  stop_blind: "Zenden beëindigd: de transceiver meldt geen SWR. Zonder die waarde ontbreekt de beveiliging.",
   stop_band: "Zenden gestopt: buiten de toegestane banden.",
   stop_antenna: "Zenden gestopt: de antenne beweegt.",
   stop_stuck: "LET OP: De transceiver schakelt niet naar ontvangst. Zet hem onmiddellijk uit!",

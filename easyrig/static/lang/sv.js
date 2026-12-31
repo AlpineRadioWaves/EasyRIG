@@ -682,6 +682,7 @@ export default {
   stop_time: "Sändning stoppad: längsta sändtid nådd.",
   stop_lost: "Sändning stoppad: förbindelsen med mikrofonen bröts.",
   stop_radio: "Sändning avslutad: transceivern gick själv till mottagning eller svarar inte.",
+  stop_blind: "Sändning avslutad: transceivern anger inget SWR. Utan det värdet saknas skyddet.",
   stop_band: "Sändning stoppad: utanför tillåtna band.",
   stop_antenna: "Sändning stoppad: antennen rör sig.",
   stop_stuck: "VARNING: Transceivern går inte till mottagning. Stäng av den genast!",

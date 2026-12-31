@@ -682,6 +682,7 @@ export default {
   stop_time: "Nadawanie zatrzymane: osiągnięto maksymalny czas.",
   stop_lost: "Nadawanie zatrzymane: utracono połączenie z mikrofonem.",
   stop_radio: "Nadawanie zakończone: transceiver sam przeszedł na odbiór lub nie odpowiada.",
+  stop_blind: "Nadawanie zakończone: transceiver nie podaje SWR. Bez tej wartości brakuje ochrony.",
   stop_band: "Nadawanie zatrzymane: poza dozwolonymi pasmami.",
   stop_antenna: "Nadawanie zatrzymane: antena się porusza.",
   stop_stuck: "UWAGA: Transceiver nie przechodzi na odbiór. Natychmiast go wyłącz!",

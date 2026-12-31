@@ -682,6 +682,7 @@ export default {
   stop_time: "Az adás leállt: letelt a leghosszabb idő.",
   stop_lost: "Az adás leállt: megszakadt a kapcsolat a mikrofonnal.",
   stop_radio: "Az adás véget ért: a rádió magától vételre váltott, vagy nem válaszol.",
+  stop_blind: "Az adás véget ért: a rádió nem közli az SWR-t. Enélkül hiányzik a védelem.",
   stop_band: "Az adás leállt: az engedélyezett sávokon kívül.",
   stop_antenna: "Az adás leállt: az antenna mozog.",
   stop_stuck: "FIGYELEM: A rádió nem vált vételre. Azonnal kapcsolja ki!",

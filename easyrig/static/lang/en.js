@@ -682,6 +682,7 @@ export default {
   stop_time: "Transmission stopped: maximum time reached.",
   stop_lost: "Transmission stopped: connection to the microphone lost.",
   stop_radio: "Transmission ended: the transceiver switched to receive by itself or does not answer.",
+  stop_blind: "Transmission ended: the transceiver does not tell the SWR. Without it the protection is missing.",
   stop_band: "Transmission stopped: outside of the allowed bands.",
   stop_antenna: "Transmission stopped: the antenna is moving.",
   stop_stuck: "WARNING: The transceiver does not switch to receive. Please switch it off at once!",

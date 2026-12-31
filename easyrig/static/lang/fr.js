@@ -682,6 +682,7 @@ export default {
   stop_time: "Émission arrêtée : durée maximale atteinte.",
   stop_lost: "Émission arrêtée : liaison avec le micro perdue.",
   stop_radio: "Émission terminée : l’appareil est repassé seul en réception ou ne répond pas.",
+  stop_blind: "Émission terminée : l’appareil n’indique pas le ROS. Sans cette valeur, la protection manque.",
   stop_band: "Émission arrêtée : hors des bandes autorisées.",
   stop_antenna: "Émission arrêtée : l’antenne bouge.",
   stop_stuck: "ATTENTION : l’appareil ne repasse pas en réception. Éteignez-le immédiatement !",

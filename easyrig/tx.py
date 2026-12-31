@@ -23,6 +23,7 @@ VOICE = ("USB", "LSB", "AM", "AMN", "FM", "FMN")
 SILENCE = 1.0  # seconds without audio from the page
 PATIENCE = 3.0  # the same for telegraphy, where the page only says that it is still there
 BLIND = 3.0  # seconds without a reading of the SWR
+RESTS = 4.0  # telegraphy: seconds of keying in which the radio always says that it receives
 LONGEST = 12  # seconds that a PACTOR modem transmits without a break
 
 
@@ -358,12 +359,15 @@ class Transmitter:
     async def _watch(self):
         high, seen, fresh = 0, self.rig.readings, time.monotonic()
         measures = "SWR" in self.rig.caps["meters"]
+        sent = None  # when the radio last said that it transmits
         while self.state["on"]:
             now, rig = time.monotonic(), self.rig
             why, swr = "", None
             reading = rig.readings
             if reading != seen:
                 seen, value = reading, rig.state["meters"].get("SWR")
+                if not rig.unkeyed or sent and self._cw and not self._cw.level:
+                    sent = now  # a rest in keying is no reason, however long it is
                 if value is not None or not measures:
                     fresh = now
                 if value is not None and value >= self.config["tx"]["swr"]:
@@ -378,9 +382,12 @@ class Transmitter:
                 why = "lost"
             elif now >= self._until:
                 why = "time"
-            elif rig.state["status"] != "online" or not rig.keyed or now - fresh > BLIND:
+            elif rig.state["status"] != "online" or not rig.keyed:
                 why = "radio"
-            elif rig.unkeyed >= 3:
+            elif now - fresh > BLIND:
+                why = "blind"
+            # In telegraphy many radios go to receive in every pause between two words, and some never say that they transmit.
+            elif rig.unkeyed >= 3 if not self._cw else sent and now - sent > RESTS:
                 why = "radio"  # switched off at the radio itself or by its own protection
             elif self._band():
                 why = "band"

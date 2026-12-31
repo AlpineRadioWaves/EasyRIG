@@ -3511,6 +3511,43 @@ class CwTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await self.cw.send(self.me, "x", {"text": text}), word)
         self.assertFalse(self.rig.keyed)
 
+    async def test_other_line(self):
+        """New settings while the radio is in CW: they work at once, and the radio is in CW again."""
+        await self.ready()
+        self.config["keyer"]["line"] = "rts"
+        self.assertEqual(await self.cw.restart(), "")
+        self.assertEqual((self.cw.state["status"], self.rig.state["mode"], self.rig.keyed), ("online", "CW", False))
+        self.assertIn({"cmd": "mode", "value": "USB", "stay": True}, self.rig.log)
+        self.notes.write_text("")
+        self.assertEqual(await self.cw.send(self.me, "x", {"text": "e", "speed": 20}), "")
+        await self.until(lambda: not self.cw.state["on"])
+        keyed = [int(line.split()[1]) for line in self.notes.read_text().splitlines() if line.split()[2] == "1"]
+        self.assertTrue(keyed and all(bits & termios.TIOCM_RTS and not bits & termios.TIOCM_DTR for bits in keyed), keyed)
+
+    async def test_pauses_on_receive(self):
+        """The radio says in every pause that it receives. Only one that stays there while it is keyed was switched off."""
+        await self.ready()
+        self.rig.state["meters"] = {"SWR": 1.2}
+        stays = [False]
+
+        async def answers():
+            while True:
+                await asyncio.sleep(0.02)
+                self.rig.unkeyed = self.rig.unkeyed + 1 if stays[0] or not self.cw.level or int(time.monotonic() * 2) % 2 else 0
+        task = asyncio.ensure_future(answers())
+        self.addCleanup(task.cancel)
+        self.assertEqual(await self.cw.send(self.me, "x", {"text": "CQ CQ DE X", "speed": 30, "hang": 900}), "")
+        await self.until(lambda: not self.cw.state["on"], 15)
+        self.assertIsNone(self.tx.state["stop"])
+        self.assertEqual(self.cw.state["lines"][-1]["text"], "CQ CQ DE X")
+        with mock.patch.object(tx, "RESTS", 1.0):
+            self.assertEqual(await self.cw.send(self.me, "x", {"text": "0" * 40, "speed": 20}), "")
+            await self.until(lambda: self.rig.unkeyed == 0)
+            await asyncio.sleep(0.1)
+            stays[0] = True
+            await self.until(lambda: not self.cw.state["on"])
+        self.assertEqual((self.tx.state["stop"]["why"], self.rig.keyed), ("radio", False))
+
     async def test_by_hand(self):
         await self.ready()
         dit, t0 = 0.06, 100.0
@@ -7784,7 +7821,7 @@ class HamlibTest(unittest.IsolatedAsyncioTestCase):
 
                     with mock.patch.object(radio, "_get", blind):  # no SWR, no transmission
                         await wait(lambda: sender.state["stop"])
-                    self.assertEqual((sender.state["stop"]["why"], fake.values["TX"]), ("radio", "0"))
+                    self.assertEqual((sender.state["stop"]["why"], fake.values["TX"]), ("blind", "0"))
                     await sender.acknowledge()
                     self.assertEqual(fake.values["RM6"], swr)
 

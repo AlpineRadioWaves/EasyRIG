@@ -682,6 +682,7 @@ export default {
   stop_time: "Transmisión detenida: tiempo máximo alcanzado.",
   stop_lost: "Transmisión detenida: se perdió la conexión con el micrófono.",
   stop_radio: "Transmisión terminada: el transceptor pasó solo a recepción o no responde.",
+  stop_blind: "Transmisión terminada: el transceptor no indica la ROE. Sin ese valor falta la protección.",
   stop_band: "Transmisión detenida: fuera de las bandas permitidas.",
   stop_antenna: "Transmisión detenida: la antena se está moviendo.",
   stop_stuck: "ATENCIÓN: El transceptor no pasa a recepción. ¡Apáguelo de inmediato!",

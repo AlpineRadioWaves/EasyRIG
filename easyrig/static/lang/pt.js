@@ -682,6 +682,7 @@ export default {
   stop_time: "Emissão parada: tempo máximo atingido.",
   stop_lost: "Emissão parada: ligação ao microfone perdida.",
   stop_radio: "Emissão terminada: o transcetor passou sozinho a receção ou não responde.",
+  stop_blind: "Emissão terminada: o transcetor não indica o SWR. Sem esse valor falta a proteção.",
   stop_band: "Emissão parada: fora das bandas permitidas.",
   stop_antenna: "Emissão parada: a antena está a mover-se.",
   stop_stuck: "ATENÇÃO: O transcetor não passa a receção. Desligue-o imediatamente!",

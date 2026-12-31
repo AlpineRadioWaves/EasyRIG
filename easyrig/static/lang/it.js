@@ -682,6 +682,7 @@ export default {
   stop_time: "Trasmissione fermata: durata massima raggiunta.",
   stop_lost: "Trasmissione fermata: connessione al microfono persa.",
   stop_radio: "Trasmissione terminata: il ricetrasmettitore è passato da solo in ricezione o non risponde.",
+  stop_blind: "Trasmissione terminata: il ricetrasmettitore non comunica il ROS. Senza questo valore manca la protezione.",
   stop_band: "Trasmissione fermata: fuori dalle bande consentite.",
   stop_antenna: "Trasmissione fermata: l’antenna si muove.",
   stop_stuck: "ATTENZIONE: il ricetrasmettitore non passa in ricezione. Spegnilo subito!",

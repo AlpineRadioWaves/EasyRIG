@@ -1266,10 +1266,9 @@ class Server:
         except (ValueError, TypeError) as err:
             return problem(str(err) if str(err) in ("port", "port_used") else "invalid")
         await self.tx.release()
-        await self.cw.close()
         self.config["keyer"] = conf
         self.config.save()
-        self.cw.start_task()
+        await self.cw.restart()  # saved in any case; the page shows whether the key is connected
         return web.json_response(conf)
 
     async def get_cw(self, request):

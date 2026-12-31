@@ -682,6 +682,7 @@ export default {
   stop_time: "Senden gestoppt: längste Sendezeit erreicht.",
   stop_lost: "Senden gestoppt: Verbindung zum Mikrofon unterbrochen.",
   stop_radio: "Senden beendet: Der Transceiver hat selbst auf Empfang geschaltet oder antwortet nicht.",
+  stop_blind: "Senden beendet: Der Transceiver meldet kein SWR. Ohne diesen Wert fehlt der Schutz.",
   stop_band: "Senden gestoppt: außerhalb der erlaubten Bänder.",
   stop_antenna: "Senden gestoppt: Die Antenne bewegt sich.",
   stop_stuck: "ACHTUNG: Der Transceiver schaltet nicht auf Empfang. Bitte sofort am Gerät ausschalten!",

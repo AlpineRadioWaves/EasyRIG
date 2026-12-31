@@ -106,6 +106,17 @@ class Cw:
         await end(self._task)
         await self._end_keyer()
 
+    async def restart(self):
+        """With new settings. A radio that is in CW leaves that mode for a moment, or the key would stay off until somebody changes it."""
+        await self.close()
+        self._put(status="offline")
+        self.start_task()
+        until = time.monotonic() + 3
+        while self.state["status"] == "offline" and self.rig.state["status"] == "online" and time.monotonic() < until:
+            await asyncio.sleep(0.05)
+        async with self._lock:
+            return await self.connect()
+
     # -- the program that keys --------------------------------------------
 
     def _order(self, **order):
