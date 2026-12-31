@@ -512,7 +512,11 @@
       if (path === "log") return { ...log(query), services: SERVICES };
       if (path === "local") return localWeather();
       if (path === "local/rain") return { time: Math.floor(now() / 600) * 600 - 600, zoom: 5, x: 16, y: 10 };
-      if (path === "worked") return { ...A.answers.worked, stations: [...new Set([...rows.map((q) => q.call.split("/").reduce((a, b) => (b.length > a.length ? b : a))), ...A.answers.spots.filter((_, i) => i % 6 === 2).map((s) => s.call)])] };
+      if (path === "worked") { // as if some of them had been worked today
+        const day = (at) => new Date(at * 1000).toISOString().slice(0, 10), days = Object.fromEntries(A.answers.spots.filter((_, i) => i % 6 === 2).map((s) => [`${s.call} ${day(s.time)} ${s.band}`, []]));
+        for (const q of rows) days[`${q.call} ${q.time.slice(0, 10)} ${q.band}`] = ["sota", "wwff", "pota", "bota", "tota"].filter((k) => q[k]).map((k) => `${k} ${q[k]}`);
+        return { ...A.answers.worked, days };
+      }
       if (path === "logins") {
         const at = Math.floor(Date.now() / 1000), me = { user: "OE4JHW", place: "local", address: "192.168.1.23", failed: "", now: false };
         const all = [{ ...me, begun: at - 720, last: at, now: true }, { ...me, user: "", place: "net", address: "203.0.113.7", failed: "password", begun: at - 9000, last: at - 9000 }, { ...me, place: "net", address: "198.51.100.42", begun: at - 97000, last: at - 91300 }];

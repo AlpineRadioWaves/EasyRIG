@@ -162,6 +162,16 @@ input[type=checkbox]:disabled { opacity: .5; cursor: default; }
 .three button { position: relative; height: 26px; padding: 0; border: 0; background: none; color: var(--quiet); font-size: 11.5px; font-weight: 700; cursor: pointer; }
 .three button[aria-pressed=true] { color: #fff; }
 .three button:disabled { cursor: default; }
+.ftwith > :nth-child(5) { grid-column: span 2; }
+.compact .two.ftwith { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.knob.robot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.robot > .three { width: max-content; max-width: 100%; }
+.robot .three button { padding: 0 10px; white-space: nowrap; }
+.b.cqkey[aria-pressed=true] { background: #2f9e58; border-color: #2f9e58; color: #fff; font-weight: 700; }
+.saving { display: grid; gap: 6px; }
+.saving .track { height: 8px; overflow: hidden; }
+.saving i { display: block; height: 100%; background: var(--good); transform-origin: left; animation: saving 5s linear forwards; }
+@keyframes saving { from { transform: scaleX(0); } }
 .knob > .notchline { min-height: 0; height: 22px; padding: 0 2px 0 7px; font-size: 13px; color: var(--quiet); }
 .notchline span { overflow: hidden; text-overflow: ellipsis; }
 .notchline strong { margin-left: auto; color: var(--accent); }
@@ -480,6 +490,9 @@ dialog.panel.lgfiles { width: min(680px, calc(100vw - 24px)); }
 .park[hidden] { display: none; }
 .places { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .places .b { padding: 0 6px; }
+/* Flat, so that more fits below them. */
+aside .places .b.b, aside .sides .b.b { min-height: 30px; }
+@media (pointer: coarse) { aside .places .b.b, aside .sides .b.b { min-height: 38px; } }
 .go { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; align-items: end; }
 .halt { border-color: var(--bad); color: var(--bad-text); }
 .fill { background: var(--accent); }
