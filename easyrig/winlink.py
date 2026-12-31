@@ -36,6 +36,7 @@ MOST_FILES = 5_000_000  # bytes, far more than Winlink takes
 IDLE = {"phase": "idle", "link": {}, "modem": "", "since": 0, "now": None, "sent": 0, "received": 0, "ask": None, "log": [], "error": "", "detail": "", "station": "", "seq": 0}
 MODEMS = ("telnet", "varahf", "varafm", "pactor", "packet")
 RADIO = {"pactor": (1800, 30_000), "packet": (1800, 1_300_000), "varahf": (1800, 54_000), "varafm": (28_000, 1_300_000)}  # these transmit; kHz
+PUBLIC = "PUBLIC"
 PROFILES, SAVED = 20, 200  # at most so many for one user, and own frequencies in one profile
 ALONE = 60  # seconds without an open page of this user, then a connection by radio ends
 GOODBYE = {"telnet": 8, "pactor": 90, "packet": 60, "varahf": 60, "varafm": 60}  # seconds that a polite end may take
@@ -107,7 +108,15 @@ def check_saved(modem, raw):
 
 
 def new_profile(call="", name=""):
-    return {"id": "p" + secrets.token_hex(4), "name": name, "call": call, "password": "", "folders": [], "contacts": [], "stations": {}, "number": 1, "saved": []}
+    return {"id": "p" + secrets.token_hex(4), "name": name, "call": call, "password": "", "folders": [], "contacts": [], "stations": {}, "number": 1, "saved": [], "codes": PUBLIC}
+
+
+def check_codes(text):
+    """The service codes: which stations Winlink lists. PUBLIC are those of amateur radio."""
+    codes = list(dict.fromkeys(str(text or "").upper().replace(",", " ").split())) or [PUBLIC]
+    if len(codes) > 10 or not all(re.fullmatch(r"[A-Z0-9-]{2,20}", c) for c in codes):
+        raise MailError("wl_codes")
+    return " ".join(codes)
 
 
 class Winlink:
@@ -151,13 +160,16 @@ class Winlink:
         if profile is not None and profile != self.config["winlink"]["id"]:
             raise MailError("wl_profile")
 
+    def codes(self):
+        return self.config["winlink"].get("codes") or PUBLIC
+
     def list_profiles(self):
         """For the switch: with the unread messages, sorted so that nothing jumps."""
         found = []
         for p in self.profiles():
             box = self.box(p)
             unread = sum(r[1]["unread"] for b in ("in", *box.own) for r in box.rows(b))
-            found.append({"id": p["id"], "name": p["name"], "call": self.call_of(p), "own": p["call"], "password": bool(p["password"]), "active": p["id"] == self.config["winlink"]["id"], "unread": unread})
+            found.append({"id": p["id"], "name": p["name"], "call": self.call_of(p), "own": p["call"], "password": bool(p["password"]), "codes": p.get("codes") or PUBLIC, "active": p["id"] == self.config["winlink"]["id"], "unread": unread})
         return sorted(found, key=lambda p: ((p["name"] or p["call"]).casefold(), p["id"]))
 
     def switch(self, which):
@@ -238,6 +250,7 @@ class Winlink:
             raise MailError("call")
         if len(password) > 40 or not password.isascii() or not password.isprintable():
             raise MailError("invalid")
+        codes = check_codes(raw["codes"]) if "codes" in raw else None
         self._free()
         which, name = raw.get("id"), " ".join(str(raw.get("name") or "").split())[:40]
         mine = self.config["winlink"]
@@ -258,6 +271,8 @@ class Winlink:
         target["call"] = call
         if "name" in raw:
             target["name"] = name
+        if codes:
+            target["codes"] = codes
         if which == "":
             mine["others"].append(target)
         self.config.save()
@@ -450,7 +465,7 @@ class Winlink:
         if modem in ("varahf", "varafm"):
             return vara.Modem(modem, conf, station["width"], self.call, Path(self.main.dir) / "xara", desk.audio, desk.tx, desk.rig, self._status, self.cut)
         if modem == "pactor":
-            return pactor.Modem(conf, Path(self.main.dir))
+            return pactor.FarModem(conf, Path(self.main.dir), self.cut) if pactor.remote(conf["port"]) else pactor.Modem(conf, Path(self.main.dir))
         return packet.Modem(conf, self.call, self.home / "direwolf", desk.audio, desk.tx, desk.rig, lambda call, level: self._note("l_heard", "%s, %d" % (call, level)), self.cut)
 
     async def _tune(self, rig, dial, shift, modes, width):
@@ -478,6 +493,7 @@ class Winlink:
             raise MailError(word)
         self._note("l_check", pactor.MODELS[link.conf["model"]][0] if modem == "pactor" else "Direwolf, %d Bd" % link.conf["speed"] if modem == "packet" else "xara " + vara.VERSION)
         await link.check()
+        await rig.hush(False)  # it answers again
         alone, calm = None, False
         try:
             self._note("l_tune", "%.3f kHz" % (dial / 1000))
@@ -508,8 +524,15 @@ class Winlink:
     async def _hand_back(self, link, alone, calm):
         rig = self.desk.rig
         await end(alone)
-        if not await link.finish(calm):
+        if getattr(link, "gone", False):
+            await rig.hush(True)  # nobody can tell the modem to stop, so the radio must not send what it wants
+            self._note("l_gone")
+            self.touch(phase="ending")
+        quiet = await link.finish(calm)
+        if not quiet:
+            await rig.hush(True)
             self._note("l_loud")
+            self._note("l_low")
         await self.desk.tx.take_back()
         for _ in range(30):  # the last burst may still be on the air
             if not rig.state["ptt"]:
@@ -517,6 +540,8 @@ class Winlink:
             await asyncio.sleep(0.1)
         if await rig.modem_sound(False):
             self._note("l_rear")
+        if quiet:
+            await rig.hush(False)
         if rig.state["split"]:
             await rig.command({"cmd": "split", "value": False})
 
@@ -587,7 +612,7 @@ class Winlink:
                 s.bind(("127.0.0.1", 0))
                 port = s.getsockname()[1]
             settings = {"mycall": self.call, "secure_login_password": self.config["winlink"]["password"], "locator": self.main["station"]["locator"][:6],
-                        "http_addr": "127.0.0.1:%d" % port, "auto_download_size_limit": -1, "version_reporting_disabled": True, "listen": []}
+                        "service_codes": self.codes().split(), "http_addr": "127.0.0.1:%d" % port, "auto_download_size_limit": -1, "version_reporting_disabled": True, "listen": []}
             if link:
                 settings.update(link.pat(work))
             fd = os.open(work / "config.json", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -726,7 +751,7 @@ class Winlink:
                 return "md_silent" if self.state["modem"] == "pactor" else "wl_lost", failed.group(1)
             for start, error in (("Unable to establish connection to remote: ", "wl_noanswer" if self.state["modem"] in RADIO else "wl_net"), ("Exchange failed: ", "wl_lost" if self.state["modem"] not in RADIO or self._link == "real" else "wl_noanswer")):
                 if line.startswith(start):
-                    return error, line[len(start):]
+                    return error, "" if error == "wl_noanswer" and line.endswith("connection lost") else line[len(start):]  # there was none
         return "wl_lost", ""
 
     async def _watch(self, ws, alive):

@@ -12,11 +12,14 @@ import logging
 import os
 import re
 import select
+import socket
 import struct
 import sys
 import termios
 import time
+import tty
 
+from . import bluetooth
 from .device import NoDevice, check_port, valid_port
 
 log = logging.getLogger("easyrig.pactor")
@@ -32,11 +35,31 @@ LIMITS = {"ptc2": (10, 1000), "dr7400": (30, 6000), "dr7800": (30, 6000), "dr940
 CHANNEL = 31  # as Pat uses it
 CENTRE = 1500  # Hz, middle of the tones; this far below the channel the radio is tuned in USB
 WIDTH = {1: 500, 2: 500, 3: 2400, 4: 2400}  # Hz on the air
+AIR = "bt:"  # in front of the address of a Bluetooth device
+NET = 3000  # the TCP port of the DR-9400, it cannot be changed there
+DEAF = 8  # seconds without an answer over the network or Bluetooth: the line is gone
 NAMES = re.compile(rb"PTC-?\s?(?:III|II)\w*|P[4X]\s?dragon[^\r\n]{0,20}|DR-?\d{4}|SCS[^\r\n]{0,30}", re.I)
 
 
 def limits(model):
     return LIMITS.get(model, (30, 3000))
+
+
+def remote(port):
+    """Over the network or Bluetooth, and not with a cable that ends here."""
+    return bool(port) and not port.startswith("/")
+
+
+def _port(text):
+    port = str(text or "").strip()
+    if port[:3].lower() == AIR:
+        if not bluetooth.ADDRESS.fullmatch(port[3:].upper()):
+            raise ValueError("port")
+        return AIR + port[3:].upper()
+    port = valid_port(port)
+    if remote(port) and not 1 <= int(port.rsplit(":", 1)[1]) <= 65535:
+        raise ValueError("port")
+    return port
 
 
 def check_settings(raw):
@@ -50,7 +73,7 @@ def check_settings(raw):
     if model and model not in MODELS:
         raise ValueError("invalid")
     level, (low, high) = number("level", 1, 4, 3), limits(model)
-    return {"enabled": bool(raw.get("enabled")), "model": model, "port": valid_port(raw.get("port")), "baud": number("baud", 2400, 3_000_000, MODELS[model][2] if model else 57600),
+    return {"enabled": bool(raw.get("enabled")), "model": model, "port": _port(raw.get("port")), "baud": number("baud", 2400, 3_000_000, MODELS[model][2] if model else 57600),
             "level": min(level, MODELS[model][1]) if model else level, "psk": number("psk", low, high, 140), "fsk": number("fsk", low, high, 60),
             "jack": raw.get("jack") is not False}  # connected to RTTY/DATA of an FTDX10 or FTDX101, see rig.modem_sound()
 
@@ -83,9 +106,70 @@ class Modem:
         remember(self.folder, self.conf)
 
     async def finish(self, calm):
-        """Also after a normal end: Pat may have gone in the middle of something."""
+        """Also after a normal end: Pat may have gone in the middle of something. False: the modem does not answer."""
         quiet = await silence(self.conf["port"], self.conf["baud"], True) or await silence(self.conf["port"], self.conf["baud"], True)
         forget(self.folder)
+        return quiet
+
+
+class FarModem(Modem):
+    """The same over the network or Bluetooth.
+
+    One line stays open from the beginning to the end, because the modem has only one to give. Pat gets a virtual
+    serial port. If the line breaks the modem goes on by itself: then gone is set and cut() is called, and whoever
+    has lent the radio has to keep it quiet until the modem answers again.
+    """
+
+    TRIES = 15  # after the line has broken, 2 seconds apart
+
+    def __init__(self, conf, folder, cut):
+        super().__init__(conf, folder)
+        self.gone, self._cut, self._line, self._bridge = False, cut, None, None
+
+    async def check(self):
+        self._line = await _thread(open_line, self.conf["port"], self.conf["baud"])
+        if not (await self._hush(False) or await self._hush(False)):
+            self._drop()
+            raise NoDevice("silent")
+
+    async def _hush(self, awake):
+        try:
+            if not self._line:
+                self._line = await _thread(open_line, self.conf["port"], self.conf["baud"])
+            return await _thread(_quieten, self._line, awake)
+        except (NoDevice, OSError) as err:
+            log.warning("the modem at %s: %s", self.conf["port"], err)
+            self._drop()
+            return False
+
+    def _drop(self):
+        line, self._line = self._line, None
+        if line:
+            line.close()
+
+    def pat(self, work):
+        self._bridge = Bridge(self._line, self._lost)
+        return {"pactor": {**super().pat(work)["pactor"], "path": self._bridge.path, "baudrate": 115200}}
+
+    def _lost(self):
+        log.error("the line to the modem at %s is gone", self.conf["port"])
+        self.gone = True
+        self._cut("md_gone")
+
+    async def finish(self, calm):
+        if self._bridge:
+            self._bridge.stop()
+        if self.gone:
+            self._drop()
+        quiet = False
+        for turn in range(self.TRIES):
+            quiet = await self._hush(True)
+            if quiet:
+                break
+            await asyncio.sleep(2 if self.gone or turn else 0.2)
+        self._drop()
+        if quiet:
+            forget(self.folder)  # else the next start of EasyRIG tries again
         return quiet
 
 
@@ -106,6 +190,10 @@ def _crc(data):
         for _ in range(8):
             crc = crc >> 1 ^ 0x8408 if crc & 1 else crc >> 1
     return crc ^ 0xFFFF
+
+
+def _thread(work, *args):
+    return asyncio.get_running_loop().run_in_executor(None, work, *args)
 
 
 class Line:
@@ -152,8 +240,24 @@ class Line:
             struct.pack_into("=II", data, 36, baud, baud)
             fcntl.ioctl(self.fd, 0x402C542B, bytes(data))  # TCSETS2
 
+    def coded(self, data):
+        """As it goes over this line."""
+        return data
+
+    def take(self):
+        """What is there just now. Raises BlockingIOError for nothing, and NoDevice if the line is gone."""
+        try:
+            data = os.read(self.fd, 4096)
+        except BlockingIOError:
+            raise
+        except OSError:
+            data = b""
+        if not data:
+            raise NoDevice("cable")
+        return data
+
     def write(self, data):
-        until = time.monotonic() + 2
+        data, until = self.coded(data), time.monotonic() + 2
         while data:
             if time.monotonic() > until or not select.select([], [self.fd], [], 1)[1]:
                 raise NoDevice("silent")
@@ -163,14 +267,201 @@ class Line:
         """Everything that comes until it has been quiet for a while."""
         found, until = b"", time.monotonic() + most
         while time.monotonic() < until and select.select([self.fd], [], [], min(quiet if found else most, max(0, until - time.monotonic())))[0]:
-            data = os.read(self.fd, 4096)
-            if not data:
-                raise NoDevice("cable")
-            found += data
+            try:
+                found += self.take()
+            except BlockingIOError:
+                pass
         return found
 
     def close(self):
         os.close(self.fd)
+
+
+class Far(Line):
+    """The same over the network or Bluetooth, where there is no baud rate.
+
+    Behind the TCP port of a modem there may be a telnet server, which doubles the byte 255 and asks what it may do.
+    It gives itself away with its first two bytes.
+    """
+
+    WILL, WONT, DO, DONT, IAC = 251, 252, 253, 254, 255
+    WANTED = {0, 1, 3}  # binary, echo, no "go ahead"
+
+    def __init__(self, port):
+        if port.startswith(AIR):
+            self._socket, self._telnet = bluetooth.dial(port[3:]), False
+        else:
+            self._telnet = None
+            self._socket = self._call(port)
+        self._rest, self._told = b"", set()
+        self._socket.setblocking(False)
+        self.fd = self._socket.fileno()
+
+    def _call(self, port):
+        host, number = port.rsplit(":", 1)
+        for turn in range(5):
+            try:
+                s = socket.create_connection((host, int(number)), 4)
+            except OSError as err:
+                log.info("%s: %s", port, err)
+                raise NoDevice("net")
+            s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+            if hasattr(socket, "TCP_USER_TIMEOUT"):
+                s.setsockopt(socket.IPPROTO_TCP, socket.TCP_USER_TIMEOUT, int(DEAF * 1000))
+            # It takes one caller at a time, and may not have noticed yet that the last one is gone.
+            try:
+                first = s.recv(2, socket.MSG_PEEK) if select.select([s], [], [], 0.4)[0] else None
+                if first != b"":
+                    if first and len(first) > 1:  # known before anything is written
+                        self._telnet = first[0] == self.IAC and self.WILL <= first[1] < self.IAC
+                    return s
+            except OSError:
+                pass
+            s.close()
+            time.sleep(0.6)
+        raise NoDevice("busy")
+
+    def coded(self, data):
+        return data.replace(b"\xff", b"\xff\xff") if self._telnet else data
+
+    def take(self):
+        data = self._rest + super().take()
+        if self._telnet is None:
+            self._telnet = len(data) > 1 and data[0] == self.IAC and data[1] >= self.WILL and data[1] != self.IAC
+        if not self._telnet:
+            return data
+        out, at, self._rest = b"", 0, b""
+        while at < len(data):
+            sign = data.find(b"\xff", at)
+            if sign < 0:
+                out += data[at:]
+                break
+            out += data[at:sign]
+            verb = data[sign + 1] if sign + 1 < len(data) else None
+            if verb == self.IAC:
+                out, at = out + b"\xff", sign + 2
+            elif verb is None or verb >= self.WILL and sign + 2 >= len(data):
+                self._rest = data[sign:]  # the end comes with the next piece
+                break
+            elif verb >= self.WILL:
+                self._agree(verb, data[sign + 2])
+                at = sign + 3
+            elif verb == 250:  # a longer message, up to IAC SE
+                end = data.find(b"\xff\xf0", sign)
+                if end < 0:
+                    self._rest = data[sign:] if len(data) - sign < 500 else b""
+                    break
+                at = end + 2
+            else:
+                at = sign + 2
+        return out
+
+    def _agree(self, verb, option):
+        """Everything as it is, without a special meaning of line ends."""
+        if verb in (self.WONT, self.DONT) or (verb, option) in self._told:
+            return
+        self._told.add((verb, option))
+        yes = option in self.WANTED
+        answer = (self.DO if yes else self.DONT) if verb == self.WILL else (self.WILL if yes and option != 1 else self.WONT)
+        try:
+            os.write(self.fd, bytes([self.IAC, answer, option]))
+        except OSError:
+            pass
+
+    def close(self):
+        self._socket.close()
+
+
+def open_line(port, baud):
+    return Far(port) if remote(port) else Line(port, baud)
+
+
+class Bridge:
+    """A virtual serial port for Pat, at the other end the line to a modem far away."""
+
+    def __init__(self, line, lost):
+        self.line, self._lost, self._asked = line, lost, None
+        self._pty, self._held = os.openpty()  # held until Pat has opened it, without anybody it would count as gone
+        tty.setraw(self._held)
+        os.set_blocking(self._pty, False)
+        self.path, self._loop = os.ttyname(self._held), asyncio.get_running_loop()
+        self._out = {self.line.fd: b"", self._pty: b""}
+        self._loop.add_reader(self._pty, self._from_pat)
+        self._loop.add_reader(self.line.fd, self._from_modem)
+        self._clock = asyncio.ensure_future(self._watch())
+
+    def _send(self, fd, data):
+        waiting, self._out[fd] = self._out[fd], self._out[fd] + data
+        if not waiting:
+            self._flush(fd)
+
+    def _flush(self, fd):
+        try:
+            self._out[fd] = self._out[fd][os.write(fd, self._out[fd]):]
+        except BlockingIOError:
+            pass
+        except OSError:
+            self._out[fd] = b""
+            if fd == self.line.fd:
+                self._broken()
+            return
+        if self._out[fd]:
+            self._loop.add_writer(fd, self._flush, fd)
+        else:
+            self._loop.remove_writer(fd)
+
+    def _from_pat(self):
+        try:
+            data = os.read(self._pty, 4096)
+        except BlockingIOError:
+            return
+        except OSError:  # Pat has gone
+            self._loop.remove_reader(self._pty)
+            return
+        if self._held is not None:
+            os.close(self._held)
+            self._held = None
+        self._asked = self._asked or time.monotonic()
+        self._send(self.line.fd, self.line.coded(data))
+
+    def _from_modem(self):
+        try:
+            data = self.line.take()
+        except BlockingIOError:
+            return
+        except NoDevice:
+            self._broken()
+            return
+        self._asked = None
+        if data:
+            self._send(self._pty, data)
+
+    async def _watch(self):
+        """The modem answers everything at once. If it does not, nobody can stop it any more."""
+        while True:
+            await asyncio.sleep(0.5)
+            if self._asked and time.monotonic() - self._asked > DEAF:
+                self._broken()
+                return
+
+    def _broken(self):
+        if self.line:
+            self.stop()
+            self._lost()
+
+    def stop(self):
+        """The line itself stays open."""
+        if not self.line:
+            return
+        self._clock.cancel()
+        for fd in (self.line.fd, self._pty):
+            self._loop.remove_reader(fd)
+            self._loop.remove_writer(fd)
+        for fd in (self._pty, self._held):
+            if fd is not None:
+                os.close(fd)
+        self.line = None
 
 
 def _wake(line, tries, most=1.0):
@@ -206,26 +497,31 @@ def _standby(line):
     return b"cmd:" in line.read(0.2, 0.8)
 
 
+def _quieten(line, awake):
+    if not awake and _wake(line, 2, 0.4):  # no hostmode; there may still be a connection
+        line.write(b"DD\r")
+        if b"cmd:" in line.read(0.2, 0.8):
+            return True
+    return _standby(line) or _standby(line)
+
+
 def _silence(port, baud, awake):
-    line = Line(port, baud)
+    line = open_line(port, baud)
     try:
-        if not awake and _wake(line, 2, 0.4):  # no hostmode; there may still be a connection
-            line.write(b"DD\r")
-            if b"cmd:" in line.read(0.2, 0.8):
-                return True
-        return _standby(line) or _standby(line)
+        return _quieten(line, awake)
     finally:
         line.close()
 
 
 def _probe(port, baud):
     """Find the modem at this port. Nothing is transmitted."""
-    dragon = re.search(r"PXdragon.?9400", port, re.I)  # the name of the USB port
-    speeds = list(dict.fromkeys([*([2_000_000] if dragon else []), baud, *BAUDS]))
+    # The name of the USB port or of the Bluetooth device, and only this one is reached over the network.
+    dragon = port.endswith(":%d" % NET) or re.search(r"PXdragon.*9400", bluetooth.NAMES.get(port[3:], "") if port.startswith(AIR) else port, re.I)
+    speeds = [baud] if remote(port) else list(dict.fromkeys([*([2_000_000] if dragon else []), baud, *BAUDS]))
     # First only ENTER, at all baud rates. Then the harder way, in case a program has left the modem in hostmode.
     for speed, rouse in [(s, lambda line, s=s: _wake(line, 4 if s == baud else 2)) for s in speeds] + [(s, _standby) for s in speeds]:
         try:
-            line = Line(port, speed)
+            line = open_line(port, speed)
         except NoDevice as err:
             if str(err) == "silent" and speed != baud:
                 continue  # this adapter cannot do that baud rate
@@ -238,8 +534,12 @@ def _probe(port, baud):
             names = [n.decode("latin-1").strip() for n in NAMES.findall(text)]
             lines = [" ".join("".join(chr(c) if 32 <= c < 127 else " " for c in part).split()) for part in re.split(rb"[\r\n]+", text)]
             lines = [part for part in lines if part and part.lower() not in ("version", "cmd:")]
+            net = {}
+            if dragon:
+                line.write(b"net ip\r")
+                net = {kind.decode().lower(): address.decode() for kind, address in re.findall(rb"\b(w?lan)\s*:\s*(\d+\.\d+\.\d+\.\d+)", line.read(0.4, 2), re.I) if address != b"0.0.0.0"}
             # It pretends to be a PTC-IIpro, for old programs.
-            return {"baud": speed, "name": MODELS["dr9400"][0] if dragon else max(names, key=len) if names else "", "text": lines[:6]}
+            return {"baud": speed, "net": net, "name": MODELS["dr9400"][0] if dragon else max(names, key=len) if names else "", "text": lines[:6]}
         finally:
             line.close()
     raise NoDevice("silent")
@@ -264,21 +564,22 @@ async def silence(port, baud, awake=False):
 class Terminal:
     """The plain line to the modem for the web page: what is typed goes there, what it says comes back."""
 
-    def __init__(self, port, baud):
-        self.line, self._said = Line(port, baud), asyncio.Queue()
+    def __init__(self, line):
+        self.line, self._said = line, asyncio.Queue()
         self._loop = asyncio.get_running_loop()
         self._loop.add_reader(self.line.fd, self._ready)
 
     def _ready(self):
         try:
-            data = os.read(self.line.fd, 4096)
+            data = self.line.take()
         except BlockingIOError:
             return
-        except OSError:
-            data = b""
-        if not data:
+        except NoDevice:
             self._loop.remove_reader(self.line.fd)  # the cable has been pulled
-        self._said.put_nowait(data)
+            self._said.put_nowait(b"")
+            return
+        if data:
+            self._said.put_nowait(data)
 
     async def read(self):
         """The next piece; empty when the modem is gone."""
@@ -306,6 +607,10 @@ class Terminal:
         self.line.close()
 
 
+async def terminal(port, baud):
+    return Terminal(await _thread(open_line, port, baud))
+
+
 # -- after a crash ------------------------------------------------------------
 
 
@@ -318,12 +623,26 @@ def forget(folder):
     (folder / "pactor-active").unlink(missing_ok=True)
 
 
+_running = []
+
+
+async def _chase(folder, conf):
+    for _ in range(5):
+        if await silence(conf["port"], conf["baud"]):
+            forget(folder)
+            return
+        await asyncio.sleep(3)
+
+
 async def recover(folder):
     note = folder / "pactor-active"
     if note.exists():
         try:
             conf = json.loads(note.read_text())
             log.warning("the last connection was not ended properly, silencing the modem")
+            if remote(conf["port"]):  # may take a while or not be there, so nothing waits for it
+                _running.append(asyncio.ensure_future(_chase(folder, conf)))
+                return
             await silence(conf["port"], conf["baud"])
         except (ValueError, KeyError):
             pass

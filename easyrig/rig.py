@@ -235,6 +235,7 @@ class Rig(Device):
         self.restore, self.unkeyed = [], 0  # menu items to set back; how often the radio denied that it transmits
         self.readings = 0  # how often the meters were read
         self.max_power = lambda: 1.0
+        self._loud = None  # the power before hush()
         self.locked = lambda: False  # while a modem uses the radio it has to stay where it is
         self._mark = config.dir / "transmitting"  # still there after a crash: the radio may be stuck
         self._jack, self._modem = config.dir / "modem-sound", False  # the note: DATA listens to the jack and not to USB; a modem needs that now
@@ -692,8 +693,9 @@ class Rig(Device):
                 value = await self._get("get_level STRENGTH")
                 self._put("s", None if value is None else int(float(value)))
                 self._put("meters", {})
-            if slow:
-                await self._read_slow(*slow[turn % len(slow)])
+            brisk = self.locked() and not self.state["ptt"]  # a modem listens only for moments, so the signal is what counts
+            if slow and not (brisk and turn % 4):
+                await self._read_slow(*slow[turn // 4 % len(slow) if brisk else turn % len(slow)])
             if turn % 8 == 0 and self.caps["vfos"]:
                 await self._read_vfo()
                 await self._read_receivers()
@@ -705,7 +707,7 @@ class Rig(Device):
                     await self.modem_sound(False)  # did not work before, or EasyRIG broke down meanwhile
             self._remember()
             turn += 1
-            await asyncio.sleep(max(0.05, 0.2 - (time.monotonic() - begun)))
+            await asyncio.sleep(max(0.03, (0.06 if self.locked() else 0.2) - (time.monotonic() - begun)))
 
     async def _read_mode(self):
         if "get_mode" in self._missing:
@@ -819,6 +821,22 @@ class Rig(Device):
         except (RigError, OSError, RuntimeError, AttributeError) as err:
             log.warning("cannot switch the audio source for DATA: %s", err)
             return "rear"
+
+    async def hush(self, on):
+        """The lowest power there is, also while it transmits: for a modem that keys the radio and does not listen any more."""
+        limits = (self.caps or {}).get("levels", {}).get("RFPOWER")
+        if not limits or self.state["status"] != "online" or not self._link or on == (self._loud is not None):
+            return
+        value, self._loud = (limits["min"], self.state["levels"].get("RFPOWER")) if on else (self._loud, None)
+        if value is None:
+            return
+        log.warning("power %s", "to the minimum, the modem cannot be reached" if on else "as before")
+        try:
+            await self._do({"cmd": "level", "name": "RFPOWER", "value": value})
+            if on and self._modem:
+                await self.modem_sound(False)  # without its sound there is nothing to send
+        except (RigError, OSError, RuntimeError) as err:
+            log.error("cannot set the power: %s", err)
 
     async def usb_sound(self):
         """Before anything that sends its sound over USB. Only where a modem at the other jack is known to EasyRIG."""
@@ -966,6 +984,8 @@ class Rig(Device):
             return "transmitting"
         if self.locked() and msg["cmd"] not in ("level", "func", "notch", "front"):
             return "tx_lent"
+        if msg["cmd"] == "level" and msg.get("name") == "RFPOWER":
+            self._loud = None  # somebody has chosen it
         try:
             return await self._do(msg) or ""
         except RigError as err:

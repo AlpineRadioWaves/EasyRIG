@@ -212,7 +212,7 @@ If nobody moves the mouse on the page for six minutes, transmitting stops. EasyR
 ### 9. Winlink
 
 1. Create an account on <https://www.winlink.org/user> if you do not have one yet.
-2. In the settings under **Winlink** enter callsign and Winlink password. Each user has his own mailbox. The locator of the station needs 6 characters.
+2. In the settings under **Winlink** enter callsign and Winlink password. Each user has his own mailbox. The **service codes** decide which stations are listed: `PUBLIC` is amateur radio, `SKKM` for example emergency radio in Austria. The locator of the station needs 6 characters.
 3. On the page **WINLINK** write messages; they wait in the outbox. **Connect** sends them and fetches new ones.
 
 The connection goes over the internet (Telnet) or over radio with VARA, a PACTOR modem or packet radio, see below. Administrators switch the modems on and off under **Modems**. The installer also downloads the program Pat for this, checked with its checksum.
@@ -251,6 +251,7 @@ For the modems of SCS: PTC-II, IIe, IIex, IIpro, IIusb, IIIusb, DR-7400, DR-7800
 2. FTDX10 and FTDX101: if the cable is in the jack RTTY/DATA, there is nothing to change in the menu of the radio. EasyRIG sets **REAR SELECT** of the mode DATA to **DATA** for the connection and back to **USB** afterwards, also after an error or a power failure. If the modem is connected in another way, switch off **Modem is connected to the RTTY/DATA jack** under **Modems**.
 3. In the settings under **Modems** choose model and port, then press **Check modem**. EasyRIG asks the modem for its name, finds the baud rate and transmits nothing. If it does not answer, **Terminal to the modem** shows what it says. This also works in the simulation. Switch PACTOR on and save.
 4. Under **Transmit and safety** allow transmitting and set the power. The limits for bands, SWR and antenna there count for PACTOR, too.
+   A modem can also be reached over the **network** (LAN, WLAN) or **Bluetooth**, chosen under **Port**. The PXdragon DR-9400 always uses port 3000, and **Check modem** shows its address while it is connected by USB. For Bluetooth, **Search for Bluetooth devices**, then **Connect**, and briefly press RESET at the PXdragon meanwhile; the computer with EasyRIG has to be within reach. The cable to the transceiver stays. If the connection to the modem breaks while transmitting, EasyRIG sets the radio to its lowest power until the modem answers again. *Not yet tested with a real modem.*
 5. On the page **WINLINK** choose PACTOR and the station to call. The list comes from Winlink; the frequency is the centre of the channel. Listen whether it is free, then **Connect**. EasyRIG tunes the radio 1.5 kHz lower in DATA-U as soon as the station is chosen, and leaves it there after the connection.
 6. Set the levels: **Modem levels** next to **Connect** shows the values of the modem. **FSK-Tune** and **PSK-Tune** transmit for at most 10 seconds on the frequency of the radio, best into a dummy load. The ALC should only just begin to move. **Save** keeps the values.
 
@@ -537,7 +538,7 @@ Bewegt sechs Minuten lang niemand auf der Seite die Maus, hört das Senden auf. 
 ### 9. Winlink
 
 1. Falls noch nicht vorhanden, auf <https://www.winlink.org/user> ein Konto anlegen.
-2. In den Einstellungen unter **Winlink** Rufzeichen und Winlink-Passwort eintragen. Jeder Benutzer hat sein eigenes Postfach. Der Locator der Station braucht 6 Stellen.
+2. In den Einstellungen unter **Winlink** Rufzeichen und Winlink-Passwort eintragen. Jeder Benutzer hat sein eigenes Postfach. Die **Service Codes** bestimmen, welche Stationen in der Liste stehen: `PUBLIC` ist Amateurfunk, `SKKM` zum Beispiel der Notfunk in Österreich. Der Locator der Station braucht 6 Stellen.
 3. Auf der Seite **WINLINK** Nachrichten schreiben, sie warten im Postausgang. **Verbinden** sendet sie und holt neue.
 
 Die Verbindung geht über das Internet (Telnet) oder über Funk mit VARA, einem PACTOR-Modem oder Packet Radio, siehe unten. Admins schalten die Modems unter **Modems** ein und aus. Das dafür nötige Programm Pat lädt die Installation mit und prüft es anhand der Prüfsumme.
@@ -576,6 +577,7 @@ Für die Modems von SCS: PTC-II, IIe, IIex, IIpro, IIusb, IIIusb, DR-7400, DR-78
 2. FTDX10 und FTDX101: Steckt das Kabel in der Buchse RTTY/DATA, ist im Menü des Geräts nichts umzustellen. EasyRIG stellt **REAR SELECT** der Betriebsart DATA für die Verbindung auf **DATA** und danach zurück auf **USB**, auch nach einem Fehler oder Stromausfall. Ist das Modem anders angeschlossen, unter **Modems** den Schalter **Modem hängt an der Buchse RTTY/DATA** ausschalten.
 3. In den Einstellungen unter **Modems** Modell und Anschluss wählen, dann **Modem prüfen** drücken. EasyRIG fragt das Modem nach seinem Namen, findet die Baudrate und sendet nichts. Antwortet es nicht, zeigt **Terminal zum Modem**, was es sagt. Das geht auch in der Simulation. PACTOR einschalten und speichern.
 4. Unter **Senden und Schutz** das Senden erlauben und die Leistung einstellen. Die Grenzen für Bänder, SWR und Antenne gelten auch für PACTOR.
+   Das Modem lässt sich auch über das **Netzwerk** (LAN, WLAN) oder **Bluetooth** erreichen, zu wählen unter **Anschluss**. Der PXdragon DR-9400 benutzt immer Port 3000, seine Adresse zeigt **Modem prüfen**, solange er über USB angeschlossen ist. Für Bluetooth **Bluetooth-Geräte suchen**, dann **Verbinden** und dabei am PXdragon kurz RESET drücken; der Rechner mit EasyRIG muss in Reichweite sein. Das Kabel zum Transceiver bleibt. Reißt die Verbindung zum Modem beim Senden ab, stellt EasyRIG das Gerät auf kleinste Leistung, bis das Modem wieder antwortet. *Noch nicht mit einem echten Modem getestet.*
 5. Auf der Seite **WINLINK** PACTOR und die Gegenstation wählen. Die Liste kommt von Winlink, die Frequenz ist die Mitte des Kanals. Hören, ob er frei ist, dann **Verbinden**. EasyRIG stellt das Gerät 1,5 kHz tiefer auf DATA-U, sobald die Station gewählt ist, und lässt es nach der Verbindung dort.
 6. Die Pegel einstellen: **Modempegel** neben **Verbinden** zeigt die Werte des Modems. **FSK-Tune** und **PSK-Tune** senden höchstens 10 Sekunden auf der Frequenz des Transceivers, am besten an einer Dummyload. Die ALC soll gerade erst anfangen auszuschlagen. **Speichern** behält die Werte.
 

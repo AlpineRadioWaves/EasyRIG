@@ -5,6 +5,8 @@ remote(connected) gets a function to send with and returns what is called with e
 
 import os
 import re
+import select
+import socket
 import termios
 import threading
 
@@ -60,9 +62,11 @@ class FakeModem(Line):
         elif word.startswith("U "):
             self._signal(word[2:])
         elif word[:4] in self.level:
-            if word[5:]:
-                self.level[word[:4]] = min(2000, int(word[5:]))
+            if word.split()[1:]:
+                self.level[word[:4]] = min(2000, int(word.split()[1]))
             self.say(b"\r\n%s TX AUDIO LEVEL (PEAK-TO-PEAK, mV): %d\r\n" % (word[:4].encode(), self.level[word[:4]]))
+        if word == "NET IP":
+            self.say(b"\r\nlan: 192.168.0.148\r\nwlan: 192.168.0.82\r\n")
         if word.startswith("VER"):
             self.say(b"\r" + text.encode() + self.BANNER)
         elif word.startswith("BAD"):
@@ -150,3 +154,55 @@ class FakeModem(Line):
 
     def _gone(self):
         self.linked = False
+
+
+class Network:
+    """The TCP port of a modem: one caller at a time, either plain or a telnet server."""
+
+    def __init__(self, modem, telnet=False):
+        self.modem, self.telnet, self.dead, self.calls, self.doubled = modem, telnet, False, 0, 0  # dead: the radio link to it is broken, nobody is told
+        self._server = socket.create_server(("127.0.0.1", 0))
+        self.port = "127.0.0.1:%d" % self._server.getsockname()[1]
+        self._modem = os.open(modem.port, os.O_RDWR | os.O_NOCTTY)
+        threading.Thread(target=self._serve, daemon=True).start()
+
+    def close(self):
+        self._server.close()
+        if self._modem is not None:
+            os.close(self._modem)
+        self._modem = None
+
+    def _serve(self):
+        while True:
+            try:
+                caller, _ = self._server.accept()
+            except OSError:
+                return
+            self.calls += 1
+            if self.dead:
+                caller.close()
+                continue
+            if self.telnet:
+                caller.sendall(b"\xff\xfb\x03\xff\xfb\x01\xff\xfe\x01\xff\xfd\x00")
+            with caller:
+                self._talk(caller)
+
+    def _talk(self, caller):
+        while True:
+            for side in select.select([caller, self._modem], [], [], 0.2)[0]:
+                try:
+                    data = caller.recv(4096) if side is caller else os.read(self._modem, 4096)
+                except OSError:
+                    return
+                if not data:
+                    return
+                if self.dead:
+                    continue
+                if side is caller:
+                    if self.telnet:
+                        data = re.sub(rb"\xff[\xfb-\xfe].", b"", data, flags=re.S)
+                        self.doubled += data.count(b"\xff\xff")
+                        data = data.replace(b"\xff\xff", b"\xff")
+                    os.write(self._modem, data)
+                else:
+                    caller.sendall(data.replace(b"\xff", b"\xff\xff") if self.telnet else data)

@@ -46,7 +46,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, backup, bands, camera, camera_worker, civ, club, cluster, cw, device, drafts, export, files, filters, finder, cwread, forms, fox, freedv, freedv_worker, ft, ftx, hamlib, js8, js8_worker, js8box, js8text, network, keyer, level, localweather, logins, lookup, morse, mail, mailbox, origin, packet, pactor, pat, places, power, ptlevel, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
+from easyrig import audio, auth, backup, bands, bluetooth, camera, camera_worker, civ, club, cluster, cw, device, drafts, export, files, filters, finder, cwread, forms, fox, freedv, freedv_worker, ft, ftx, hamlib, js8, js8_worker, js8box, js8text, network, keyer, level, localweather, logins, lookup, morse, mail, mailbox, origin, packet, pactor, pat, places, power, ptlevel, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import awards, lotw, tqsl_worker
 from easyrig import app as server
 from easyrig.app import Server
@@ -64,7 +64,7 @@ from fake_xota import FakeSpots
 from fake_devices import FakeMail, FakeRotator, FakeRcu06, FakeRtlTcp, FakeSteppir, FakeUltrabeam
 from fake_ftdx10 import FTDX101, FakeRadio
 from fake_icom import FakeIcom
-from fake_ptc import FakeModem
+from fake_ptc import FakeModem, Network
 from fake_smtp import FakeSmtp
 from fake_sculan import FakeScuLan, tool as sculan
 
@@ -1762,7 +1762,7 @@ class RestoreTest(Folder):
         main["services"]["wavelog"].update(url="https://log.example.org", key="wl123", station="2", stations=[{"id": "2", "name": "Home", "call": "OE1ABC", "active": True}])
         main["services"]["clublog"].update(call="OE1ABC", token="cl_clubpass")
         main["winlink"].update(call="OE1ABC", password="wlpass", folders=[{"id": "f0a1b2c3d", "name": "Notfunk"}], contacts=[{"name": "Eva", "address": "OE2EVA"}],
-                               stations={"varahf": {"call": "OE3XYZ", "khz": 3580.0, "width": 2300}}, number=12, name="Privat",
+                               stations={"varahf": {"call": "OE3XYZ", "khz": 3580.0, "width": 2300}}, number=12, name="Privat", codes="PUBLIC SKKM",
                                saved=[{"id": "s0a1b2c3d", "modem": "pactor", "name": "Nacht", "grid": "JN78sb", "station": {"call": "OE3XEC", "khz": 3608.5}}],
                                others=[{**winlink.new_profile("OEH41", "Rotes Kreuz"), "id": "p0a1b2c3d", "password": "otherpass"}])
         main["club"].update(on=True, call="OE4XYZ", users=[{"name": n, "email": "", "log": "both", "access": "both", "admin": n == "Max", **auth.hash_password("user " + n)} for n in ("Eva", "Max")])
@@ -2183,7 +2183,7 @@ class MovesTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(there(), (14103500, "PKTUSB"))
         self.assertEqual(await radio.command({"cmd": "split", "value": False}), "")
         mail.desk = mock.Mock(rig=radio, tx=mock.Mock(take_back=mock.AsyncMock()))
-        await mail._hand_back(mock.Mock(finish=mock.AsyncMock(return_value=True)), None, True)
+        await mail._hand_back(mock.Mock(gone=False, finish=mock.AsyncMock(return_value=True)), None, True)
         self.assertEqual(there(), (14103500, "PKTUSB"))  # stays with the station
         config["band_memory"]["40 m"] = {"freq": 7074000, "mode": "PKTUSB"}
         self.assertEqual(await radio.command({"cmd": "band", "value": "40 m"}), "")
@@ -2834,6 +2834,13 @@ class FakeRig:
         self.log.append("jack" if on else "usb")
         return ""
 
+    async def hush(self, on):
+        if on != (self.loud is not None):
+            self.log.append("hush" if on else "loud")
+            self.loud, self.state["levels"]["RFPOWER"] = (self.state["levels"]["RFPOWER"], 0) if on else (None, self.loud)
+
+    loud = None
+
     async def usb_sound(self):
         self.jack = False
 
@@ -2902,7 +2909,52 @@ class PactorTest(unittest.IsolatedAsyncioTestCase):
         found = await pactor.probe(str(port), 115200)
         self.assertEqual((found["baud"], found["name"]), (2_000_000, "PXdragon DR-9400"))
         self.assertLess(time.monotonic() - begun, 5)
+        self.assertEqual(found["net"], {"lan": "192.168.0.148", "wlan": "192.168.0.82"})
         self.assertEqual(pactor.check_settings({"model": "dr9400"})["baud"], 2_000_000)
+
+    async def test_far_away(self):
+        """Over the network: the same answers, also with a telnet server in between, and only one caller at a time."""
+        for good in ("192.168.1.7:3000", "pxdragon-wlan:3000", "bt:aa:bb:cc:dd:ee:ff"):
+            self.assertTrue(pactor.remote(pactor.check_settings({"port": good})["port"]))
+        self.assertEqual(pactor.check_settings({"port": "bt:aa:bb:cc:dd:ee:ff"})["port"], "bt:AA:BB:CC:DD:EE:FF")
+        for bad in ("bt:1", "bt:aa:bb:cc:dd:ee:ff:00", "x:0", "x:99999", "x"):
+            with self.assertRaises(ValueError, msg=bad):
+                pactor.check_settings({"port": bad})
+        for telnet in (False, True):
+            modem = self.modem()
+            far = Network(modem, telnet)
+            self.addCleanup(far.close)
+            self.assertEqual((await pactor.probe(far.port, 57600))["name"], "SCS PTC-IIpro")
+            modem.host = modem.linked = True
+            self.assertTrue(await pactor.silence(far.port, 57600))
+            self.assertFalse(modem.host or modem.linked)
+            shell = await pactor.terminal(far.port, 57600)
+            await shell.write(b"BAD\xff\r")
+            said = b""
+            while b"UNKNOWN COMMAND" not in said:
+                said += await asyncio.wait_for(shell.read(), 5)
+            self.assertNotIn(b"\xff", said)
+            self.assertEqual(shell.signals(), {})
+            await shell.close()
+            self.assertEqual(far.doubled, int(telnet))
+        far.dead = True
+        with mock.patch.object(pactor.time, "sleep"), self.assertRaises(NoDevice) as caught:
+            await pactor.probe(far.port, 57600)
+        self.assertEqual(str(caught.exception), "busy")
+        far.close()
+        with self.assertRaises(NoDevice) as caught:
+            await pactor.probe("127.0.0.1:9", 57600)
+        self.assertEqual(str(caught.exception), "net")
+
+    async def test_over_bluetooth(self):
+        modem = self.modem()
+        far = Network(modem)
+        self.addCleanup(far.close)
+        host, port = far.port.split(":")
+        with mock.patch.object(bluetooth, "dial", lambda address: socket.create_connection((host, int(port)))):
+            self.assertEqual((await pactor.probe("bt:AA:BB:CC:DD:EE:FF", 57600))["name"], "SCS PTC-IIpro")
+            with mock.patch.dict(bluetooth.NAMES, {"AA:BB:CC:DD:EE:FF": "SCS PXdragon 9400 on BT-USB"}):
+                self.assertEqual((await pactor.probe("bt:AA:BB:CC:DD:EE:FF", 57600))["name"], "PXdragon DR-9400")
 
     async def test_modem_left_in_hostmode(self):
         modem = self.modem()
@@ -2918,6 +2970,73 @@ class PactorTest(unittest.IsolatedAsyncioTestCase):
         pactor.remember(folder, {"port": modem.port, "baud": 57600})
         await pactor.recover(folder)
         self.assertEqual((modem.host, modem.linked, list(folder.iterdir())), (False, False, []))
+
+
+class BluetoothTest(unittest.IsolatedAsyncioTestCase):
+    def test_messages(self):
+        """What goes over D-Bus comes back the same, with all the gaps between the parts."""
+        kind = "a{oa{sa{sv}}}"
+        thing = {"/org/bluez/hci0": {"org.bluez.Adapter1": {"Powered": ("b", True), "Alias": ("s", "Büro"), "UUIDs": ("as", ["a", "bcd"]), "RSSI": ("n", -48), "Big": ("t", 1 << 40), "Two": ("(yu)", (7, 9)), "None": ("ai", [])}}}
+        out = bytearray()
+        for part, value in ((kind, thing), ("y", 5), ("g", "a{sv}"), ("d", 0.5)):
+            bluetooth.put(out, part, value)
+        got = bluetooth.Reader(bytes(out))
+        self.assertEqual(got.get(kind), {"/org/bluez/hci0": {"org.bluez.Adapter1": {k: v for k, (_, v) in thing["/org/bluez/hci0"]["org.bluez.Adapter1"].items()}}})
+        self.assertEqual((got.get("y"), got.get("g"), got.get("d")), (5, "a{sv}", 0.5))
+        self.assertEqual(bluetooth.split("sa{sv}(ia(yv))aas"), ["s", "a{sv}", "(ia(yv))", "aas"])
+        with self.assertRaises(ValueError):
+            bluetooth.Reader(b"\x05\0\0\0ab").get("s")
+
+    def test_channel_of_the_serial_line(self):
+        self.assertEqual(bluetooth.channels(bytes.fromhex("35133511090004350c350319010035051900030803")), [3])
+        self.assertEqual(bluetooth.channels(bytes.fromhex("3500")), [])
+
+    async def test_searching_and_pairing(self):
+        air = bluetooth.Bluetooth(True)
+        with mock.patch.object(bluetooth.asyncio, "sleep", lambda s, real=asyncio.sleep: real(0.01)):
+            self.assertEqual(air.info()["devices"], [])
+            await air.seek()
+            await asyncio.sleep(0)
+            self.assertTrue(air.info()["seeking"])
+            self.assertEqual([d["modem"] for d in air.info()["devices"]], [True, False])  # the modem first
+            which = air.info()["devices"][0]["id"]
+            await air.pair("nonsense")
+            self.assertEqual(air.info()["busy"], "")
+            await air.pair(which)
+            self.assertEqual(air.info()["busy"], which)
+            await asyncio.gather(*air._tasks.values())
+        self.assertEqual((air.info()["paired"], air.info()["busy"]), (which, ""))
+        await air.forget(which)
+        self.assertFalse(any(d["paired"] for d in air.info()["devices"]))
+        await air.close()
+
+    async def test_questions(self):
+        """Only the device that somebody is pairing here gets an answer."""
+        air = bluetooth.Bluetooth()
+        air._adapter, mine = "/org/bluez/hci0", "/org/bluez/hci0/dev_AA_BB_CC_DD_EE_FF"
+        with self.assertRaises(bluetooth.BusError):
+            await air._agent("RequestAuthorization", [mine])
+        air.state["busy"] = "AA:BB:CC:DD:EE:FF"
+        with self.assertRaises(bluetooth.BusError):
+            await air._agent("RequestPinCode", ["/org/bluez/hci0/dev_11_22_33_44_55_66"])
+        for member, args, kind, value, good in (("RequestPinCode", [mine], "pin", "1234", ("s", ("1234",))), ("RequestPasskey", [mine], "pin", "0042", ("u", (42,))), ("RequestConfirmation", [mine, 42], "same", True, ("", ())),
+                                                ("RequestConfirmation", [mine, 42], "same", False, None), ("RequestPinCode", [mine], "pin", "", None)):
+            asked = asyncio.ensure_future(air._agent(member, args))
+            await asyncio.sleep(0.01)
+            self.assertEqual(air.state["ask"]["kind"], kind)
+            air.reply(value)
+            if good:
+                self.assertEqual(await asked, good)
+            else:
+                with self.assertRaises(bluetooth.BusError):
+                    await asked
+            self.assertIsNone(air.state["ask"])
+
+    async def test_without_bluetooth(self):
+        air = bluetooth.Bluetooth()
+        with mock.patch.dict("os.environ", {"DBUS_SYSTEM_BUS_ADDRESS": "unix:path=/nonexistent"}):
+            await air.seek()
+        self.assertEqual(air.info()["problem"], "btno")
 
 
 class LevelsTest(unittest.IsolatedAsyncioTestCase):
@@ -3182,11 +3301,12 @@ class WinlinkTest(unittest.IsolatedAsyncioTestCase):
         self.wl.drop_frequency(new["id"])
         self.assertEqual(self.wl.own_frequencies("pactor"), [])
 
-    async def by_radio(self, kind, station=None, then=None):
-        """A connection with PACTOR; the modem is asked for its prompt before and after it."""
-        modem = FakeModem()
-        self.addCleanup(modem.close)
-        self.config["modems"]["pactor"].update(enabled=True, model="ptc2pro", port=modem.port)
+    async def by_radio(self, kind, station=None, then=None, far=None):
+        """A connection with PACTOR; the modem is asked for its prompt before and after it. far: a modem in the network."""
+        modem = far.modem if far else FakeModem()
+        if not far:
+            self.addCleanup(modem.close)
+        self.config["modems"]["pactor"].update(enabled=True, model="ptc2pro", port=(far or modem).port)
         self.config["station"]["iaru"] = 1
         with mock.patch.dict("os.environ", {"FAKE_PAT": kind}), mock.patch.object(winlink, "ALONE", 1):
             self.wl.connect("pactor", "de", station or {"call": "oe3xec", "khz": "3608.5"})
@@ -3222,6 +3342,73 @@ class WinlinkTest(unittest.IsolatedAsyncioTestCase):
                 self.wl.connect("pactor", "de", bad)
             self.assertEqual(str(caught.exception), word)
 
+    async def test_modem_in_the_network(self):
+        """A connection over the network, with and without telnet in between, and one that breaks."""
+        self.config["tx"].update(enabled=True, power=50)
+        for telnet in (False, True):
+            modem = FakeModem()
+            far = Network(modem, telnet)
+            self.addCleanup(modem.close)
+            self.addCleanup(far.close)
+            self.assertEqual(await self.by_radio("good", far=far), ("done", ""))
+            self.assertEqual(far.calls, 1)  # one line from the beginning to the end
+
+        async def breaks():
+            seen = self.dir / "winlink" / "mail" / "seen.json"
+            while not seen.exists() or not os.path.exists(json.loads(seen.read_text() or "{}")["config"]["pactor"]["path"]):
+                await asyncio.sleep(0.05)
+            path = json.loads((self.dir / "winlink" / "mail" / "seen.json").read_text())["config"]["pactor"]["path"]
+            self.assertTrue(path.startswith("/dev/"), path)
+            fd = os.open(path, os.O_RDWR | os.O_NOCTTY)
+            os.write(fd, b"\r")
+            await asyncio.sleep(0.3)
+            self.assertIn(b"cmd:", os.read(fd, 100))
+            far.dead = True
+            os.write(fd, b"\r")
+            while self.rig.loud is None:
+                await asyncio.sleep(0.05)
+            self.assertTrue(self.tx.lent())  # nobody else gets the radio as long as the modem may still send
+            self.assertEqual(self.rig.state["levels"]["RFPOWER"], 0)
+            os.close(fd)
+            far.dead = False
+        (self.dir / "winlink" / "mail" / "seen.json").unlink()
+        with mock.patch.object(pactor, "DEAF", 0.5):
+            self.assertEqual(await self.by_radio("silent", far=far, then=breaks), ("failed", "md_gone"))
+        self.assertIsNone(self.rig.loud)  # it has answered again
+        self.assertEqual(self.rig.state["levels"]["RFPOWER"], 0.5)
+
+        async def never():
+            far.dead = True
+            self.wl.cut("stopped")
+        with mock.patch.object(pactor.FarModem, "TRIES", 1):
+            modem.host = modem.linked = False
+            self.wl.connect("pactor", "de", {"call": "oe3xec", "khz": "3608.5"})
+            while self.wl.state["phase"] != "dial":
+                await asyncio.sleep(0.02)
+            await never()
+            await asyncio.wait_for(asyncio.shield(self.wl._task), 40)
+        self.assertEqual(self.rig.state["levels"]["RFPOWER"], 0)  # stays quiet
+        self.assertIn("l_low", [line["key"] for line in self.wl.state["log"]])
+        self.assertTrue((self.dir / "pactor-active").exists())  # and the next start tries again
+        far.dead = False
+        await pactor.recover(self.dir)
+        await asyncio.gather(*pactor._running)
+        self.assertFalse((self.dir / "pactor-active").exists())
+
+    async def test_service_codes(self):
+        self.wl.save_account({"codes": " public, skkm  PUBLIC "})
+        self.assertEqual((self.wl.codes(), self.wl.list_profiles()[0]["codes"]), ("PUBLIC SKKM", "PUBLIC SKKM"))
+        self.assertEqual(await self.session(), ("done", ""))
+        self.assertEqual(json.loads((self.dir / "winlink" / "mail" / "seen.json").read_text())["config"]["service_codes"], ["PUBLIC", "SKKM"])
+        self.wl.save_account({"name": "x"})
+        self.assertEqual(self.wl.codes(), "PUBLIC SKKM")  # not mentioned, not changed
+        self.wl.save_account({"codes": ""})
+        self.assertEqual(self.wl.codes(), "PUBLIC")
+        for bad in ("A", "PUBLIC;x", "x" * 21, " ".join("C%d" % n for n in range(11))):
+            with self.assertRaises(mailbox.MailError) as caught:
+                self.wl.save_account({"codes": bad})
+            self.assertEqual(str(caught.exception), "wl_codes")
+
     async def test_connected_only_with_an_answer(self):
         """A modem that says "connected" while it is still calling is not believed."""
         self.config["tx"].update(enabled=True, power=50)
@@ -3231,6 +3418,7 @@ class WinlinkTest(unittest.IsolatedAsyncioTestCase):
         self.tx._put = lambda **new: (lent.append(new["lent"]) if "lent" in new else None, put(**new))[1]
         self.assertEqual(await self.by_radio("early"), ("failed", "wl_noanswer"))
         self.assertNotIn("online", seen)
+        self.assertEqual(self.wl.state["detail"], "")  # "connection lost" would be wrong
         self.assertNotIn("l_online", [line["key"] for line in self.wl.state["log"]])
         self.assertEqual((lent[0], lent[-1]), (True, False))
         seen.clear()
@@ -6543,7 +6731,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.call(user, "POST", "/api/winlink/account", {"call": "OE1XYZ", "password": "Secret1"}))[0], 200)
         settings = (await self.call(user, "GET", "/api/settings"))[1]
         self.assertEqual(settings["winlink"], {"call": "OE1XYZ", "own": "OE1XYZ", "password": True, "modems": ["sim", "telnet"], "profile": "p0",
-                                               "profiles": [{"id": "p0", "name": "", "call": "OE1XYZ", "own": "OE1XYZ", "password": True, "active": True, "unread": 0}]})
+                                               "profiles": [{"id": "p0", "name": "", "call": "OE1XYZ", "own": "OE1XYZ", "password": True, "codes": "PUBLIC", "active": True, "unread": 0}]})
         self.assertNotIn("Secret1", json.dumps([settings, (await self.call(user, "GET", "/api/winlink"))[1]]))
         self.assertEqual((await self.call(admin, "PUT", "/api/modems", {"telnet": {"enabled": False}}))[0], 200)
         self.assertEqual((await self.call(user, "POST", "/api/winlink/connect", {"modem": "telnet"}))[0], 400)
@@ -7162,7 +7350,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
                 seen += msg.data
             return seen
 
-        for port, error in (("/dev/ttyNOTHING", "md_cable"), ("example.org:23", "md_cable"), ("/etc/passwd", "invalid")):
+        for port, error in (("/dev/ttyNOTHING", "md_cable"), ("127.0.0.1:9", "md_net"), ("/etc/passwd", "invalid")):
             async with self.http.ws_connect(way + port, headers=self.own) as ws:
                 self.assertEqual((await ws.receive_json(timeout=5))["error"], error)
         async with self.http.ws_connect(way + modem.port, headers=self.own) as ws:
@@ -8266,6 +8454,23 @@ class HamlibTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(fake.values["EX010414"], "0")
                 self.assertEqual(await radio.modem_sound(False), "")
                 self.assertEqual((fake.values["EX010414"], radio.state["rear"]["usb"], note.exists()), ("1", True, False))
+                # A modem that keys the radio and cannot be reached any more: lowest power, no sound, and back afterwards.
+                power = fake.values["PC"]
+                self.assertEqual(await radio.modem_sound(True), "")
+                fake.values["TX"] = "1"
+                await wait(lambda: radio.state["ptt"])
+                await radio.hush(True)
+                await radio.hush(True)
+                self.assertEqual((fake.values["PC"], fake.values["EX010414"]), ("005", "1"))
+                fake.values["TX"] = "0"
+                await wait(lambda: not radio.state["ptt"])
+                await radio.hush(False)
+                self.assertEqual(fake.values["PC"], power)
+                await radio.hush(True)
+                self.assertEqual(await radio.command({"cmd": "level", "name": "RFPOWER", "value": 0.2}), "")
+                await radio.hush(False)  # somebody has chosen another power meanwhile
+                self.assertEqual(fake.values["PC"], "020")
+                self.assertEqual(await radio.command({"cmd": "level", "name": "RFPOWER", "value": int(power) / 100}), "")
                 note.write_text("")  # the power failed during a connection
                 fake.values["EX010414"] = "0"
                 await wait(lambda: fake.values["EX010414"] == "1" and not note.exists())

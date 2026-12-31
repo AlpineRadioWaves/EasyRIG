@@ -19,7 +19,7 @@ if (modem) {
   echo.onchange = () => { try { localStorage.setItem("easyrig.echo", echo.checked ? "1" : "0"); } catch { /* private window */ } term.focus(); };
   for (const b of new Set([modem.get("baud"), "829440", "115200", "57600", "38400", "19200", "9600"])) baud.add(new Option(b, b));
   baud.value = modem.get("baud");
-  baud.parentNode.hidden = baud.value === USB; // the USB port of a DR-9400: nothing to choose
+  baud.parentNode.hidden = baud.value === USB || !modem.get("port").startsWith("/"); // the USB port of a DR-9400, the network or Bluetooth: nothing to choose
   baud.onchange = () => { modem.set("baud", baud.value); const old = ws; ws = null; term.reset(); if (old) { old.onclose = () => connect(); old.close(); } else connect(); term.focus(); };
 }
 const term = new Terminal({ cursorBlink: true, fontSize: 15, fontFamily: "ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', monospace", scrollback: 5000,
@@ -42,7 +42,7 @@ function connect() {
     if (typeof e.data === "string") {
       const got = JSON.parse(e.data);
       error = got.error || error;
-      if (got.port) term.write(`\x1b[90m${got.port}, ${String(got.baud) === USB ? t("ptUsb") : `${got.baud} Bd`}${Object.entries(got.signals).map(([name, on]) => `, ${name} ${on ? "1" : "0"}`).join("")}\x1b[0m\r\n`);
+      if (got.port) term.write(`\x1b[90m${got.port}${!got.baud ? "" : String(got.baud) === USB ? ", " + t("ptUsb") : `, ${got.baud} Bd`}${Object.entries(got.signals).map(([name, on]) => `, ${name} ${on ? "1" : "0"}`).join("")}\x1b[0m\r\n`);
     }
     else term.write(new Uint8Array(e.data));
   };

@@ -93,6 +93,10 @@ install_packages() {
   quiet apt-get -o DPkg::Lock::Timeout=600 update
   quiet apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends python3 python3-aiohttp openssl ca-certificates curl \
     alsa-utils avahi-daemon avahi-utils iproute2
+  # For a PACTOR modem over Bluetooth, where the computer has it.
+  if [ -d /sys/class/bluetooth ] && ! command -v bluetoothctl >/dev/null; then
+    apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends bluez >/dev/null 2>&1 </dev/null || true
+  fi
   /usr/bin/python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' ||
     die "Dieses System ist zu alt, EasyRIG braucht Python 3.9 oder neuer." "This system is too old, EasyRIG needs Python 3.9 or newer."
 }
@@ -337,6 +341,7 @@ install_app() {
 
   id easyrig >/dev/null 2>&1 || useradd --system --home-dir $DATA --no-create-home --shell /usr/sbin/nologin easyrig
   usermod -aG dialout,audio,plugdev,video easyrig # video: webcams
+  if getent group bluetooth >/dev/null; then usermod -aG bluetooth easyrig; fi
   install -d -o easyrig -g easyrig -m 700 $DATA
 
   # ModemManager takes USB serial adapters for modems and disturbs the CAT connection.
@@ -396,7 +401,7 @@ ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectControlGroups=yes
 RestrictSUIDSGID=yes
-RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK AF_BLUETOOTH
 
 [Install]
 WantedBy=multi-user.target

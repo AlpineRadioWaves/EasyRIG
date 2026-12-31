@@ -29,7 +29,7 @@ from .origin import Origins
 from .localweather import LocalWeather
 from .logbook import Logbook, LogError
 from .mailbox import MailError
-from . import awards, backup, camera, club, cluster, cw, cwread, drafts, eq, export, files, filters, finder, forms, freedv, js8, js8text, logins, net, network, places, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, ptlevel, rotor, sculan, sdr, sets, tx, ultrabeam, vara, winlink
+from . import awards, backup, bluetooth, camera, club, cluster, cw, cwread, drafts, eq, export, files, filters, finder, forms, freedv, js8, js8text, logins, net, network, places, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, ptlevel, rotor, sculan, sdr, sets, tx, ultrabeam, vara, winlink
 from .rig import FTDX10, Rig, check_connectors, check_settings
 from .tasks import end
 from .system import System, characters, size
@@ -131,7 +131,8 @@ class Server:
         self._finding = False
         self.reach = reach.Reach()
         self.books = {}  # user -> logbook -> its state, see Logbook.turn()
-        self._gateways = {}  # modem -> (when, stations, for which locator)
+        self._gateways = {}  # modem, service codes -> (when, stations, for which locator)
+        self.bluetooth = bluetooth.Bluetooth(self.sim)
         self.updater, self.system, self.origins = Updater(self._restart), System(), Origins()
         self.pretend = {"rows": [{"id": "00000000-0000-4000-8000-000000000001", "device": "eth0", "kind": "lan", "name": "LAN", "mac": "02:00:00:00:00:01", "auto": True, "now": "192.168.1.50", "prefix": 24,
                                   "gateway": "192.168.1.1", "servers": ["192.168.1.1"], "dns": [], "address": "", "fixed": 24}], "state": {}, "addresses": ["192.168.1.50"]}
@@ -269,6 +270,8 @@ class Server:
         r.add_put("/api/services", self.put_services)
         r.add_put("/api/modems", self.put_modems)
         r.add_post("/api/modems/probe", self.probe_modem)
+        r.add_get("/api/bluetooth", self.get_bluetooth)
+        r.add_post("/api/bluetooth", self.post_bluetooth)
         r.add_get(r"/api/gateways/{modem:\w+}", self.get_gateways)
         r.add_get(r"/api/gateways/{modem:\w+}/own", self.get_own_gateways)
         r.add_get("/api/winlink", self.get_winlink)
@@ -355,6 +358,7 @@ class Server:
             await self.tx.stop()  # before everything else
             await self.cw.close()
             await self.winlink.close()
+            await self.bluetooth.close()
             await end(*self._tasks)
             for ws in list(self.people):
                 await ws.close(code=1001)
@@ -1823,18 +1827,18 @@ class Server:
         user, token, modem = request["user"], request["token"], None
         try:
             conf = winlink.check_modems({"pactor": {"port": request.query.get("port"), "baud": request.query.get("baud")}})["pactor"]
-            if not conf["port"].startswith("/dev/"):
+            if not conf["port"]:
                 raise NoDevice("cable")
             if self.tx.lent() or self.tx.state["on"] or any(w and w.busy() for w in [self.winlink, *(m.winlink for m in self.members.values())]):
                 raise NoDevice("wait")
-            modem = pactor.Terminal(conf["port"], conf["baud"])
+            modem = await pactor.terminal(conf["port"], conf["baud"])
         except (NoDevice, ValueError, TypeError) as err:
             await ws.send_json({"error": {"wait": "wl_wait"}.get(str(err), "md_" + str(err)) if isinstance(err, NoDevice) else "invalid"})
             await ws.close()
             return ws
         self._arrive(ws, request)
         log.warning("terminal to the modem opened by %s from %s", user, request.remote)
-        await ws.send_json({"port": conf["port"].rsplit("/", 1)[-1], "baud": conf["baud"], "signals": modem.signals()})
+        await ws.send_json({"port": conf["port"].rsplit("/", 1)[-1], "baud": 0 if pactor.remote(conf["port"]) else conf["baud"], "signals": modem.signals()})
 
         async def show():
             while True:
@@ -2003,6 +2007,28 @@ class Server:
         self.config.save()
         return web.json_response(self.config["modems"])
 
+    async def get_bluetooth(self, request):
+        """What the search shows; a page asks every second, nothing happens by it."""
+        return web.json_response(self.bluetooth.info())
+
+    async def post_bluetooth(self, request):
+        """Look for devices, pair one or forget it. Only for administrators, like all settings."""
+        data = await request.json()
+        what, which, air = data.get("do"), str(data.get("id") or ""), self.bluetooth
+        if what in ("open", "seek"):
+            await (air.open() if what == "open" else air.seek())
+        elif what == "pair":
+            await air.pair(which)
+        elif what == "forget":
+            if self.tx.lent():
+                return problem("wl_wait")
+            await air.forget(which)
+        elif what == "answer":
+            air.reply(data.get("value"))
+        else:
+            return problem("invalid")
+        return web.json_response(air.info())
+
     async def probe_modem(self, request):
         """Ask the modem who it is; nothing is transmitted. Works in the simulation, too."""
         data = await request.json()
@@ -2012,6 +2038,8 @@ class Server:
                 return problem("port")
             if self.tx.lent() or any(w and w.busy() for w in [self.winlink, *(m.winlink for m in self.members.values())]):
                 return problem("wl_wait")
+            if self.sim and conf["port"][3:] == bluetooth.EXAMPLES[0][0]:
+                return web.json_response({"baud": conf["baud"], "name": pactor.MODELS["dr9400"][0], "net": {"lan": "192.168.1.60"}, "text": ["Simulation"]})
             return web.json_response(await pactor.probe(conf["port"], conf["baud"]))
         except NoDevice as err:
             return problem("md_" + str(err))
@@ -2023,7 +2051,8 @@ class Server:
         modem = request.match_info["modem"]
         if modem not in winlink.RADIO:
             return problem("invalid", 404)
-        kept, basis = self._gateways.get(modem), (self.config["station"]["locator"], self.config["modems"]["packet"]["speed"])
+        which = modem, self._mine(request).winlink.codes()
+        kept, basis = self._gateways.get(which), (self.config["station"]["locator"], self.config["modems"]["packet"]["speed"])
         if not kept or "fresh" in request.query or time.time() - kept[0] > 21600 or kept[2] != basis:
             try:
                 rows = await self._mine(request).winlink.gateways(modem)
@@ -2031,7 +2060,7 @@ class Server:
                 return problem(str(err))
             except (ValueError, KeyError, TypeError):
                 return problem("wl_list")
-            kept = self._gateways[modem] = (time.time(), rows, basis)
+            kept = self._gateways[which] = (time.time(), rows, basis)
         return web.json_response({"time": int(kept[0]), **await self._reachable(modem, kept[1])})
 
     async def get_own_gateways(self, request):

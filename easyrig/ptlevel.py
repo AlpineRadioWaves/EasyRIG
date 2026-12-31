@@ -40,7 +40,8 @@ class Levels:
         if self._own:
             if not await pactor.silence(self.conf["port"], self.conf["baud"]) and not await pactor.silence(self.conf["port"], self.conf["baud"]):
                 raise NoDevice("silent")
-            self.line = pactor.Terminal(self.conf["port"], self.conf["baud"])
+            self.line = await pactor.terminal(self.conf["port"], self.conf["baud"])
+        await self.rig.hush(False)
         for kind in COMMANDS:
             value = await self._read(kind)
             if value is not None:
@@ -172,6 +173,8 @@ class Levels:
                     if not self.rig.state["ptt"]:
                         break
                     await asyncio.sleep(0.05)
+            if self.rig.state["ptt"]:
+                await self.rig.hush(True)  # it cannot be reached, or does not listen
         self._sent = False
         await self.tx.take_back()
         for _ in range(40):
@@ -181,6 +184,8 @@ class Levels:
         else:
             word = "pt_loud"
         await self.rig.modem_sound(False)
+        if not word:
+            await self.rig.hush(False)
         if self._own and not word:
             pactor.forget(self.folder)
         return word

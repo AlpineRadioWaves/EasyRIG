@@ -623,13 +623,14 @@ export function winlinkPage(ctx) {
       h("div.wltools", null, h("button.b.small.main", { type: "button", onclick: () => compose() }, draw("write", 15), t("wlNew")), h("div", null, reply, replyAll, forward), h("div", null, archive, trash, unread), target,
         h("div", null, h("button.b.small", { type: "button", onclick: () => act(pickForm) }, draw("form"), t("foT")), tool("pos", t("wlPos"), position), tool("book", t("wlBook"), () => book())), h("div.wlgo", null, modem, station, shell, loudness, go)), note,
       h("div.wlgrid", null, boxes, h("div.wlmid", null, h("div.wlfind", null, search), list), read)),
-    h("section.panel.tight", { "aria-label": "Modem" }, h("div.row.apart", null, h("div.row.slimrow", null, h("h2", null, "Modem"), state), h("div.row.slimrow", null, since, halt)), locked, ask,
+    h("section.panel.tight", { "aria-label": "Modem" }, h("div.row.apart.wlhead", null, h("div.row.slimrow", null, h("h2", null, "Modem"), state), h("div.row.slimrow", null, since, halt)), locked, ask,
       h("div.wlses", null, h("div.stack.close", null, direction, track, sums, setup), log))), side()];
 }
 
 /** The profiles of a user, in the settings: a callsign with its password and its own mailbox. */
 export function winlinkCard({ h, t, api, fail, card, field, options, visible }, s) {
   const call = h("input.i", { maxlength: 12, autocomplete: "off", autocapitalize: "characters", spellcheck: "false" }), name = h("input.i", { maxlength: 40 });
+  const codes = h("input.i", { maxlength: 200, autocomplete: "off", autocapitalize: "characters", spellcheck: "false", placeholder: "PUBLIC" });
   const secret = h("input.i", { type: "password", autocomplete: "new-password", maxlength: 40 }), forget = h("input", { type: "checkbox" }), drop = h("label.row", null, forget, t("wlForget"));
   const error = h("p.error.note", { role: "alert" }), choice = h("select.i", { onchange: () => show(choice.value) });
   const away = h("button.b.small", { type: "button", onclick: async () => {
@@ -645,6 +646,7 @@ export function winlinkCard({ h, t, api, fail, card, field, options, visible }, 
     call.placeholder = p?.call || "";
     call.required = !p;
     name.value = p?.name || "";
+    codes.value = p?.codes || "PUBLIC";
     secret.value = "";
     secret.placeholder = p?.password ? t("tpKept") : "";
     forget.checked = false;
@@ -653,10 +655,10 @@ export function winlinkCard({ h, t, api, fail, card, field, options, visible }, 
   };
   show(s.winlink.profile);
   return card("Winlink", t("save"), async () => {
-    const { id } = await api("POST", "winlink/account", { id: choice.value, name: name.value, call: call.value, password: secret.value, forget: forget.checked });
+    const { id } = await api("POST", "winlink/account", { id: choice.value, name: name.value, call: call.value, password: secret.value, codes: codes.value, forget: forget.checked });
     await fresh();
     show(id);
-  }, h("p", null, t("wlAccN")), h("p", null, t("wlProfN")), h("div.fields", null, field(t("wlProf"), choice), field(t("wlName"), name), field(t("callsign"), call), field(t("wlPw"), visible(secret))), drop, h("div.row", null, away), error, h("p", null, t("wlPwN2")), h("p", null, t("wlPwN3")),
+  }, h("p", null, t("wlAccN")), h("p", null, t("wlProfN")), h("div.fields", null, field(t("wlProf"), choice), field(t("wlName"), name), field(t("callsign"), call), field(t("wlPw"), visible(secret)), field("Service Codes", codes)), h("p", null, t("wlCodesN")), drop, h("div.row", null, away), error, h("p", null, t("wlPwN2")), h("p", null, t("wlPwN3")),
   h("p", null, h("a", { href: "https://www.winlink.org/user", target: "_blank", rel: "noopener noreferrer" }, "winlink.org")));
 }
 
@@ -686,12 +688,59 @@ export function formsCard(kit) {
   return h("section.panel", null, h("h1", null, t("foT")), state, loader(kit, show), packs, h("p", null, t("foOwnN")), h("div.row", null, h("button.b", { type: "button", onclick: () => file.click() }, t("foOwn")), file), error);
 }
 
+/** A modem that is reached over the network or Bluetooth: address and port, or looking for devices and pairing one. */
+function airLink({ h, t, api, fail, field }, now, chosen) {
+  const [, was = "", number = "3000"] = /^([^/].*):(\d+)$/.exec(now.startsWith("bt:") ? "" : now) || [];
+  const host = h("input.i", { value: was, placeholder: "192.168.1.60", autocomplete: "off", spellcheck: "false", maxlength: 100 }), tcp = h("input.i", { type: "number", min: 1, max: 65535, value: number });
+  let taken = now.startsWith("bt:") ? now.slice(3) : "", timer = 0, wanted = "";
+  const which = h("p"), list = h("div.stack.close"), note = h("p", { role: "status" }), ask = h("div.stack.close", { role: "alert" });
+  const say = async (what, more = {}) => { try { show(await api("POST", "bluetooth", { do: what, ...more })); } catch (err) { note.className = "error"; note.textContent = fail(err.message); } };
+  const seek = h("button.b", { type: "button", onclick: () => say("seek") }, t("btSeek"));
+  const box = h("div.stack.close", null, which, h("div.row", null, seek), note, ask, list, h("p", null, t("btN")));
+  let drawn = "", asked = "";
+  const take = (d) => { taken = d.id; wanted = ""; chosen(d); };
+  const show = (s) => {
+    const mine = s.devices.find((d) => d.id === taken);
+    if (wanted && s.paired === wanted) take(s.devices.find((d) => d.id === wanted) || { id: wanted, name: "" });
+    which.textContent = taken ? `${t("btMine")} ${mine?.name || taken}` : t("btNone");
+    which.className = taken ? "good" : "";
+    seek.disabled = s.seeking || !!s.busy || !!s.problem;
+    const wrong = s.problem || s.error;
+    note.className = wrong ? "error" : "";
+    note.textContent = wrong ? fail("md_" + wrong) : s.busy ? t("btPairing") : s.seeking ? t("btSeeking") : "";
+    const key = JSON.stringify([s.devices.map((d) => [d.id, d.name, d.paired, Math.round((d.rssi ?? 0) / 5)]), taken, !!s.busy]);
+    if (key !== drawn) {
+      drawn = key;
+      list.replaceChildren(...s.devices.map((d) => h("div.row.apart.btdev", null, h("span", null, h("strong", null, d.name || d.id), h("span.quiet", null, ` ${[d.name && d.id, d.rssi !== null && `${d.rssi} dBm`, d.paired && t("btPaired")].filter(Boolean).join(", ")}`)), h("span.row", null,
+        d.id !== taken && h("button.b.small", { type: "button", disabled: !!s.busy, onclick: () => { if (d.paired) { take(d); say("open"); } else { wanted = d.id; say("pair", { id: d.id }); } } }, t(d.paired ? "wlTake" : "btPair")),
+        d.paired && h("button.b.small", { type: "button", disabled: !!s.busy, onclick: () => { if (confirm(`${t("btDrop")}: ${d.name || d.id}?`)) { if (d.id === taken) taken = ""; say("forget", { id: d.id }); } } }, t("btDrop"))))));
+    }
+    const question = JSON.stringify(s.ask);
+    if (question !== asked) {
+      asked = question;
+      const code = h("input.i", { maxlength: 16, autocomplete: "off" }), answer = (value) => say("answer", { value }), button = (label, act, main) => h("button.b" + (main ? ".main" : ""), { type: "button", onclick: act }, label);
+      ask.replaceChildren(...(!s.ask ? [] : s.ask.kind === "pin" ? [h("div.row.low", null, field(t("btPin"), code), button("OK", () => answer(code.value), true), button(t("cancel"), () => answer("")))]
+        : s.ask.kind === "same" ? [h("p", null, t("btSame"), " ", h("strong", null, s.ask.code)), h("div.row", null, button(t("yes"), () => answer(true), true), button(t("no"), () => answer(false)))]
+        : [h("p", null, t("btShow"), " ", h("strong", null, s.ask.code))]));
+      if (s.ask?.kind === "pin") code.focus();
+    }
+  };
+  const poll = async () => {
+    clearTimeout(timer);
+    if (!box.isConnected || box.hidden) return; // nobody looks any more
+    try { show(await api("GET", "bluetooth")); } catch { /* the next time */ }
+    timer = setTimeout(poll, 1000);
+  };
+  return { netBox: h("div.stack.close", null, h("div.fields", null, field(t("ptHost"), host), field(t("ptTcp"), tcp)), h("p", null, t("ptNetN"))), btBox: box, set: (ip) => { host.value = ip; tcp.value = 3000; },
+    net: () => (host.value.trim() ? `${host.value.trim()}:${tcp.value || 3000}` : ""), bt: () => (taken ? "bt:" + taken : ""), look: () => { setTimeout(() => say("open").then(poll)); } };
+}
+
 /** The modems, only for administrators. */
 export function modemCards({ h, t, api, card, me, field, options, fail, portPicker }, s) {
   const p = s.modems.pactor, models = s.pactor_models, tick = (on) => h("input", { type: "checkbox", checked: on });
   const telnet = tick(s.modems.telnet.enabled), pactor = tick(p.enabled), number = (value) => h("input.i", { type: "number", min: 10, max: 6000, step: 10, value }), jack = tick(p.jack !== false);
   const model = h("select.i", { onchange: () => fit(true) }, options([["", t("choose")], ...models.map((m) => [m.id, m.name])], p.model));
-  const port = portPicker(s.ports, p.port), baud = h("select.i"), level = h("select.i"), psk = number(p.psk), fsk = number(p.fsk);
+  const port = portPicker(s.ports, /^\//.test(p.port) ? p.port : ""), link = airLink({ h, t, api, fail, field, options }, p.port, (d) => { if (/9400/.test(d.name)) { model.value = "dr9400"; fit(true); } }), baud = h("select.i"), level = h("select.i"), psk = number(p.psk), fsk = number(p.fsk);
   // At its USB port the DR-9400 only answers at one speed. That number says nothing to anybody, and there is nothing to choose.
   const USB = 2000000, speedName = (b) => (b === USB ? t("ptUsb") : `${b} Bd`);
   const setBaud = (value) => {
@@ -705,7 +754,13 @@ export function modemCards({ h, t, api, card, me, field, options, fail, portPick
     setBaud(fresh ? m.baud : p.baud);
   };
   fit(false);
-  const values = () => ({ enabled: pactor.checked, model: model.value, port: port.value(), baud: Number(baud.value), level: Number(level.value), psk: Number(psk.value), fsk: Number(fsk.value), jack: jack.checked });
+  const values = () => ({ enabled: pactor.checked, model: model.value, port: where(), baud: Number(baud.value) || p.baud, level: Number(level.value), psk: Number(psk.value), fsk: Number(fsk.value), jack: jack.checked });
+  const usb = h("div.fields", null, port.box, field(t("baud"), baud)), kinds = [["usb", t("ptLnUsb")], ["net", t("ptLnNet")], ["bt", "Bluetooth"]];
+  const kind = h("select.i", { onchange: () => { swap(); found.replaceChildren(); if (kind.value === "bt") link.look(); } }, options(kinds, !p.port || p.port[0] === "/" ? "usb" : p.port.startsWith("bt:") ? "bt" : "net"));
+  const where = () => (kind.value === "usb" ? port.value() : kind.value === "net" ? link.net() : link.bt());
+  const far = h("p", null, t("ptFarN")), swap = () => { usb.hidden = kind.value !== "usb"; link.netBox.hidden = kind.value !== "net"; link.btBox.hidden = kind.value !== "bt"; far.hidden = kind.value === "usb"; };
+  swap();
+  if (kind.value === "bt") link.look();
   const found = h("div", { role: "status" });
   const check = h("button.b", { type: "button", onclick: async () => {
     check.disabled = true;
@@ -714,14 +769,15 @@ export function modemCards({ h, t, api, card, me, field, options, fail, portPick
       const r = await api("POST", "modems/probe", values());
       const same = (text) => text.toLowerCase().replace(/[^a-z0-9]/g, ""), known = [...models].sort((a, b) => b.name.length - a.name.length).find((m) => same(r.name + r.text.join("")).includes(same(m.name.split(" ").pop())));
       if (known && !model.value) { model.value = known.id; fit(true); }
-      setBaud(r.baud);
-      found.replaceChildren(h("p.good", null, `${t("ptFound")} ${r.name || "?"}, ${speedName(r.baud)}`), ...r.text.map((line) => h("p.finger", null, line)));
+      if (kind.value === "usb") setBaud(r.baud);
+      found.replaceChildren(h("p.good", null, [`${t("ptFound")} ${r.name || "?"}`, kind.value === "usb" && speedName(r.baud)].filter(Boolean).join(", ")), ...r.text.map((line) => h("p.finger", null, line)),
+        ...Object.entries(r.net || {}).map(([way, ip]) => h("p", null, `${way.toUpperCase()}: ${ip} `, kind.value !== "net" && h("button.b.small", { type: "button", onclick: () => { link.set(ip); kind.value = "net"; swap(); found.replaceChildren(); } }, t("ptUseNet")))));
     } catch (err) { found.replaceChildren(h("p.error", null, fail(err.message))); }
     check.disabled = false;
   } }, t("ptCheck"));
   const terminal = h("button.b", { type: "button", onclick: () => {
-    if (!port.value()) { found.replaceChildren(h("p.error", null, fail("port"))); return; }
-    window.open(`/terminal#${document.documentElement.lang.slice(0, 2)}?${new URLSearchParams({ port: port.value(), baud: baud.value })}`, "_blank", "noopener");
+    if (!where()) { found.replaceChildren(h("p.error", null, fail("port"))); return; }
+    window.open(`/terminal#${document.documentElement.lang.slice(0, 2)}?${new URLSearchParams({ port: where(), baud: baud.value || p.baud })}`, "_blank", "noopener");
   } }, t("ptTerm"));
   const k = s.modems.packet, packet = tick(k.enabled), speed = h("select.i", null, options([[1200, t("pk1200")], [300, t("pk300")]], k.speed)), loud = h("input.i", { type: "number", min: 1, max: 100, value: k.level, required: true }), delay = h("input.i", { type: "number", min: 100, max: 1000, step: 10, value: k.delay, required: true });
   const a = s.modems.varahf, b = s.modems.varafm, hf = tick(a.enabled), fm = tick(b.enabled), licence = tick(a.licence || b.licence), decibel = (value) => h("input.i", { type: "number", min: -30, max: 0, value, required: true }), loudHf = decibel(a.drive), loudFm = decibel(b.drive);
@@ -730,7 +786,7 @@ export function modemCards({ h, t, api, card, me, field, options, fail, portPick
     h("p", null, t("moN")), part(t("mo_telnet"), telnet, h("p", null, t("moTel")), me.sim && h("p", null, t("moSim"))),
     part("VARA HF", hf, h("div.fields", null, field(t("vaDrive"), loudHf)), h("p", null, t("vaN")), h("p", null, t("ptLvlN")), h("label.row", null, licence, t("vaLic")), h("p", null, t("vaLicN")), me.sim && h("p", null, t("vaSim"))),
     part("VARA FM", fm, h("div.fields", null, field(t("vaDrive"), loudFm))),
-    part("PACTOR", pactor, h("div.fields", null, field(t("model"), model), port.box, field(t("baud"), baud), field(t("ptLevel"), level), field(t("ptPsk"), psk), field(t("ptFsk"), fsk)), h("div.row", null, check, terminal), found,
+    part("PACTOR", pactor, h("div.fields", null, field(t("model"), model), field(t("port"), kind)), usb, link.netBox, link.btBox, far, h("div.fields", null, field(t("ptLevel"), level), field(t("ptPsk"), psk), field(t("ptFsk"), fsk)), h("div.row", null, check, terminal), found,
       h("p", null, t("ptN")), h("p", null, t("ptLvlN")), h("label.row", null, jack, t("ptJack")), h("p", null, t("ptRear")), me.sim && h("p", null, t("ptSim"))),
     part(t("mo_packet"), packet, h("div.fields", null, field(t("pkSpeed"), speed), field(t("pkLevel"), loud), field(t("pkDelay"), delay)), !me.sim && !s.direwolf && h("p.warn", null, t("pkMissing")),
       h("p", null, t("pkN")), h("p", null, t("pkLvlN")), h("p", null, t("pkRear")), me.sim && h("p", null, t("pkSim"))));

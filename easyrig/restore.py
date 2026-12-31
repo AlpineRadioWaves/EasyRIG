@@ -92,7 +92,7 @@ def _profile(raw, old):
     if any(not re.fullmatch(r"s[0-9a-f]{8}", s["id"]) for s in saved):
         raise ValueError("invalid")
     return {"id": which, "name": line(raw.get("name"), 40), "saved": saved, "call": call, "password": password or (old["password"] if call == old["call"] else ""), "folders": folders + [f for f in old["folders"] if f["id"] not in kept],
-            "contacts": winlink.check_contacts(raw.get("contacts") or []), "stations": stations, "number": max(1, min(999_999, int(raw.get("number") or 1)))}
+            "contacts": winlink.check_contacts(raw.get("contacts") or []), "stations": stations, "number": max(1, min(999_999, int(raw.get("number") or 1))), "codes": winlink.check_codes(raw.get("codes"))}
 
 
 def _antenna(raw, old, sim):
