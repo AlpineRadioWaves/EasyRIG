@@ -21,6 +21,7 @@ import { lotwCard } from "./lotw.js";
 import { pskPage } from "./psk.js";
 import { js8Page } from "./js8.js";
 import { PROGRAMS as USED, SOURCES as DATA } from "./credits.js";
+import { read, sideband, showList, syncAll, getConfirmations } from "./commands.js";
 import { winlinkPage, winlinkCard, modemCards, formsCard } from "./winlink.js";
 
 // -- helpers ---------------------------------------------------------------
@@ -2286,8 +2287,17 @@ function logPanels() {
     time.textContent = `${sure ? "" : "≈ "}${t("hisTime")} ${now.toLocaleTimeString("en-GB", { timeZone: zone, hourCycle: "h23", hour: "2-digit", minute: "2-digit" })}${day(zone) === day(stationZone()) ? "" : ` (${now.toLocaleDateString(lang, { timeZone: zone, weekday: "short" })})`}`;
     time.title = `${zone}, ${zoneTools.utcName(zoneTools.ahead(zone, now))}`;
   });
+  const order = () => read(call.value, rig.caps?.bands || [], bandOf);
   const describe = () => {
     heading = null;
+    const wish = order();
+    if (wish) { // not a callsign: see commands.js
+      zone = "";
+      for (const a of links) a.hidden = true;
+      about.replaceChildren(h("strong.tag.land", null, wish.band || wish.mode || (wish.hz ? `${khzText(wish.hz)} kHz` : wish.word)), h("span", null, "Enter ↵"));
+      update();
+      return;
+    }
     const name = typed(), home = coordinates(me.station.locator || ""), there = coordinates(f.locator.value.trim()), near = there || (country?.at ? { lat: country.at[0], lon: country.at[1] } : country);
     zone = "";
     sure = !!there;
@@ -2331,7 +2341,7 @@ function logPanels() {
     }
   };
   const history = async () => {
-    const name = typed(), base = name.split("/").reduce((a, b) => (b.length > a.length ? b : a), ""), mine = ++turn, search = name.length > 2;
+    const name = order() ? "" : typed(), base = name.split("/").reduce((a, b) => (b.length > a.length ? b : a), ""), mine = ++turn, search = name.length > 2;
     try {
       const [info, log] = await Promise.all([name ? api("GET", inLog("call?call=" + encodeURIComponent(name))).catch(() => ({})) : {},
         api("GET", inLog("log?limit=5" + (search ? "&call=" + encodeURIComponent(base) : "")))]);
@@ -2373,8 +2383,17 @@ function logPanels() {
     call.focus();
   };
 
+  const obey = (wish) => {
+    clear();
+    const wrong = doOrder(wish);
+    note.className = "note " + (wrong ? "error" : "good");
+    note.textContent = wrong || (wish.word ? "" : wish.band || wish.mode || `${khzText(wish.hz)} kHz`);
+  };
+  call.addEventListener("keydown", (e) => { const wish = e.key === "Enter" && !e.isComposing && order(); if (wish) { e.preventDefault(); obey(wish); } });
   const form = h("form.panel.tight.log", { onsubmit: async (e) => {
     e.preventDefault();
+    const wish = order();
+    if (wish) { obey(wish); return; }
     const entry = { call: typed(), mode: mode.value, freq: Math.round(Number(freq.value.replace(",", ".")) * 1000) || 0 };
     for (const [key, input] of [...Object.entries(f), ...Object.entries(rst), ...refs]) entry[key] = input.value;
     if (rig.split && !draft.khz && sending() !== rig) entry.freq_rx = (rig.freq / 1e6).toFixed(6);
@@ -2409,6 +2428,41 @@ function logPanels() {
   const shut = () => { past.hidden = store.get("lastq") === "1"; recent.classList.toggle("grow", !past.hidden); flip.textContent = `${t(past.hidden ? "unfold" : "fold")} ${past.hidden ? "▾" : "▴"}`; flip.setAttribute("aria-expanded", String(!past.hidden)); };
   shut();
   return [form, recent];
+}
+
+const khzText = (hz) => (hz / 1000).toLocaleString(lang, { maximumFractionDigits: 3, useGrouping: false });
+/** Carries out what was typed into the callsign field. Returns what went wrong or "". */
+function doOrder({ band, there, hz, mode, word }) {
+  const kit = { h, t, api, fail, inLog, many: (n) => n.toLocaleString(lang) };
+  if (word === "TEXT") showList(kit);
+  else if (word === "SYNCALL") syncAll(kit);
+  else if (word === "GETCONF") getConfirmations(kit);
+  else if (word === "ABOUT") open("about");
+  else if (word === "SET") open("settings");
+  else if (word === "MIC") mic.start();
+  else if (word === "NOMIC") mic.stop();
+  if (word) return "";
+  if (rig.status !== "online" || rig.ptt) return t(rig.ptt ? "e_transmitting" : "e_offline");
+  if (band) {
+    if (!there) return t("cmdNo");
+    const page = PAGE_OF[tab];
+    command(page && page !== "phone" ? { dev: "place", cmd: page, band } : { cmd: "band", value: band });
+    return "";
+  }
+  const usual = sideband(hz || rig.freq);
+  if (mode) {
+    const wanted = mode === "SSB" ? usual : mode;
+    if (!rig.caps.modes.includes(wanted)) return t("cmdNo");
+    command({ cmd: "mode", value: wanted, stay: true });
+    return "";
+  }
+  if (bandOf(hz / 1000) && !rig.caps.bands.includes(bandOf(hz / 1000))) return t("cmdNo");
+  spotAt = hz;
+  spotPage = tab;
+  command({ cmd: "freq", value: hz });
+  // On another band the other sideband may be usual.
+  if (["USB", "LSB"].includes(rig.mode) && rig.mode !== usual && bandOf(hz / 1000) !== rig.band) command({ cmd: "mode", value: usual, stay: true });
+  return "";
 }
 
 let lastLogged = null; // to spot a station just after it went into the log
