@@ -428,7 +428,7 @@
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><radialGradient id="g"><stop offset="0" stop-color="${a}"/><stop offset=".8" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></radialGradient><filter id="f"><feGaussianBlur stdDeviation="7"/></filter></defs><rect width="512" height="512" fill="#000"/><circle cx="256" cy="256" r="190" fill="${b}" filter="url(#f)"/><circle cx="256" cy="256" r="180" fill="url(#g)"/>${spots}<text x="256" y="490" fill="#aaa" font-family="sans-serif" font-size="20" text-anchor="middle">DEMO</text></svg>`;
   };
   const kept = {}; // small things that may be changed here until the page is loaded again
-  const FREE = /^(draft\/|filters\/|targets$|cw$|rtty$|psk$|eq$|guided$)/;
+  const FREE = /^(draft\/|filters\/|targets$|cw$|rtty$|psk$|eq$|prefs$|guided$)/;
 
   // -- leading a net, like net.py ------------------------------------------------
   const net = { net: null, names: ["Alpenland-Runde"] };

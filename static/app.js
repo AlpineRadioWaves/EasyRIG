@@ -27,8 +27,67 @@ import { winlinkPage, winlinkCard, modemCards, formsCard } from "./winlink.js";
 
 const store = {
   get(key, fallback) { try { return localStorage.getItem("easyrig." + key) ?? fallback; } catch { return fallback; } },
-  set(key, value) { try { localStorage.setItem("easyrig." + key, value); } catch { /* private window */ } },
+  set(key, value) {
+    if (store.get(key) === String(value)) return;
+    try { localStorage.setItem("easyrig." + key, value); } catch { /* private window */ }
+    prefs.changed(key, String(value));
+  },
 };
+/** The server keeps all that for each user, see prefs.py. The browser only has a copy, so that the page can be drawn at once. */
+const prefs = (() => {
+  const OWN = ["mic", "comp", "compby", "volume", "silent", "cwloud", "wheel"]; // depends on the device
+  const HERE = /^(front|device|prefsof|echo|log\..*|dx|ota)$/; // means something only in this browser
+  const PLAIN = /^[A-Za-z0-9_.]{1,40}$/;
+  let user = null, news = {}, timer = 0, device = "";
+  const local = () => { try { return Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith("easyrig.")).map((k) => [k.slice(8), localStorage.getItem(k)]).filter(([k]) => PLAIN.test(k) && !HERE.test(k))); } catch { return {}; } };
+  const sort = (all) => { const parts = { common: {}, own: {} }; for (const [k, v] of Object.entries(all)) parts[OWN.includes(k) ? "own" : "common"][k] = v; return parts; };
+  const send = async (leaving) => {
+    clearTimeout(timer);
+    const now = news;
+    if (!user || !Object.keys(now).length) return;
+    news = {};
+    try {
+      const answer = await fetch("/api/prefs", { method: "PUT", keepalive: !!leaving, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ device, ...sort(now) }) });
+      if (answer.status >= 500) throw new Error("later");
+    } catch { news = { ...now, ...news }; timer = setTimeout(send, 5000); }
+  };
+  addEventListener("pagehide", () => send(true));
+  document.addEventListener("visibilitychange", () => { if (document.hidden) send(true); });
+  return {
+    changed(key, value) {
+      if (HERE.test(key)) return;
+      news[key] = value; // before the login: chosen there, so it counts for whoever logs in
+      if (user) { clearTimeout(timer); timer = setTimeout(send, 800); }
+    },
+    /** Before the pages of a user are drawn. True if something is different now. */
+    async load(name) {
+      if (user === name) return false;
+      clearTimeout(timer);
+      user = null;
+      const chosen = news, before = local();
+      try {
+        device = localStorage.getItem("easyrig.device") || "";
+        if (!device) { device = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join(""); localStorage.setItem("easyrig.device", device); }
+        const got = await api("GET", "prefs?device=" + device), last = localStorage.getItem("easyrig.prefsof"), mine = !last || last === name, old = sort(before);
+        // Up to 0.72 only the browser had this: the first one to log in takes it along.
+        const common = got.any || !mine ? got.common : old.common, own = got.known || !mine || !Object.keys(old.own).length ? got.own : old.own;
+        const all = { ...common, ...own };
+        for (const key of ["lang", "theme"]) if (!(key in all) && key in before) all[key] = before[key]; // as the login has just looked
+        Object.assign(all, chosen);
+        for (const key of Object.keys(before)) if (!(key in all)) localStorage.removeItem("easyrig." + key);
+        for (const [key, value] of Object.entries(all)) localStorage.setItem("easyrig." + key, value);
+        localStorage.setItem("easyrig.prefsof", name);
+        user = name;
+        const known = { ...got.common, ...(got.known ? got.own : {}) };
+        news = Object.fromEntries(Object.entries(all).filter(([key, value]) => PLAIN.test(key) && known[key] !== value));
+        send();
+        return true;
+      } catch { news = chosen; return false; } // as before: what the browser knows
+    },
+    leave() { user = null; news = {}; clearTimeout(timer); },
+    flush: () => send(true),
+  };
+})();
 // One file per language under lang/; only English and the chosen one are loaded.
 // In the order of their own names, those with other letters at the end.
 const LANGS = { cs: "Čeština", da: "Dansk", de: "Deutsch", en: "English", es: "Español", fr: "Français", hr: "Hrvatski", it: "Italiano", hu: "Magyar",
@@ -108,8 +167,6 @@ let me = {}, tab = only || "station", live = [], socket = null, connected = fals
 let message = "", messageOf = "rig", messageTimer = 0, draft = {};
 let turn = null, turnAt = 0; // club station: who is at the station, and when we heard it
 const receiver = new Receiver(() => update());
-receiver.volume = Number(store.get("volume", 0.6));
-receiver.silent = store.get("silent") === "yes";
 /** Receiving never needs a button. Browsers only play sound after a click or a key, so the first one starts it. */
 const listen = () => { if (me.login && !only && !receiver.on && !receiver.silent) receiver.start().catch(() => receiver.stop()); };
 for (const kind of ["click", "keydown"]) document.addEventListener(kind, (e) => { if (!e.target.closest?.(".sound")) listen(); }, true);
@@ -120,8 +177,21 @@ let talkedOn = "";
 /** The pages with a button for talking, and the modes of the radio that go with them. */
 const talks = () => tab === "station" || (tab === "freedv" && freedv.possible);
 const spoken = (mode) => (tab === "freedv" ? ["PKTUSB", "PKTLSB"] : VOICE).includes(mode);
-mic.gain = Number(store.get("mic", 0.5));
-mic.comp = { on: store.get("comp") === "1", amount: Number(store.get("compby", 0.35)) };
+/** What is kept takes effect. */
+async function adopt() {
+  receiver.setVolume(Number(store.get("volume", 0.6)));
+  receiver.silence(store.get("silent") === "yes");
+  mic.setGain(Number(store.get("mic", 0.5)));
+  mic.setComp({ on: store.get("comp") === "1", amount: Number(store.get("compby", 0.35)) });
+  document.documentElement.classList.toggle("light", store.get("theme") === "light");
+  const wish = store.get("lang");
+  if (wish && wish !== lang && LANGS[wish]) await speak(wish).catch(() => { /* no connection: the language stays */ });
+}
+/** Who is logged in here? Then with his own settings. */
+async function whoAmI() {
+  me = await api("GET", "me");
+  if (me.login && await prefs.load(me.user)) await adopt();
+}
 const setComp = (more) => { mic.setComp({ ...mic.comp, ...more }); store.set("comp", mic.comp.on ? "1" : ""); store.set("compby", String(mic.comp.amount)); eq.again(); update(); };
 
 const VOICE = ["USB", "LSB", "AM", "AMN", "FM", "FMN"];
@@ -172,6 +242,7 @@ function command(msg) {
 /** Back to the login; why: what the server said, for example that somebody else is at the station. */
 function goodbye(why) {
   me = { ...me, login: false, why };
+  prefs.leave();
   if (mic.on) mic.stop();
   const old = socket;
   socket = null;
@@ -188,7 +259,7 @@ function goodbye(why) {
   draw();
 }
 /** Also if the station does not answer: then the browser goes on trying to tell it, but nobody has to wait for that. */
-const logout = async () => { await Promise.race([api("POST", "logout").catch(() => { /* already out */ }), new Promise((done) => setTimeout(done, 3000))]); goodbye(); };
+const logout = async () => { await Promise.race([prefs.flush(), new Promise((done) => setTimeout(done, 1500))]); await Promise.race([api("POST", "logout").catch(() => { /* already out */ }), new Promise((done) => setTimeout(done, 3000))]); goodbye(); };
 /** Switch the radio off? If EasyRIG has never switched it on, it might stay off. */
 function offWindow() {
   const box = h("dialog.panel.leavebox", { "aria-label": t("pwAsk"), onclose: () => box.remove() }, h("h2", null, t("pwAsk")), h("p" + (rig.power?.proven ? "" : ".error"), null, t(rig.power?.proven ? "pwBack" : "pwTry")),
@@ -380,7 +451,7 @@ function connect() {
     update();
     setTimeout(async () => {
       const before = me.version;
-      try { me = await api("GET", "me"); } catch { /* server restarts */ }
+      try { await whoAmI(); } catch { /* server restarts */ }
       if (me.version !== before) { reload(); return; } // updated: the page itself is old now
       if (me.login) connect(); else draw();
     }, 2000);
@@ -867,7 +938,7 @@ function gate() {
       button.disabled = true;
       try {
         await api("POST", first ? "setup" : "login", { password: one.value, remember: stay.checked, ...(first ? { code: code.value, call: call?.value } : me.club ? { user: user.value } : {}) });
-        me = await api("GET", "me");
+        await whoAmI();
         draw();
         connect();
       } catch (err) {
@@ -4475,6 +4546,7 @@ function aboutPage() {
 // -- start -----------------------------------------------------------------
 
 await speak(store.get("lang") || wanted()).catch(() => { /* English is always there */ });
-me = await api("GET", "me");
+await adopt();
+await whoAmI();
 draw();
 connect();
