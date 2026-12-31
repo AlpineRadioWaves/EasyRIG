@@ -52,6 +52,7 @@ DEFAULTS = {
     "setup_code": "",
     "owner": None,  # the callsign that the built-in account goes by, "" for "admin" as in older versions, None: to be asked at the first login
     "band_memory": {},
+    "connectors": {},  # number of the model -> number of the antenna connector -> name and bands for transmitting (None: all)
 }
 
 

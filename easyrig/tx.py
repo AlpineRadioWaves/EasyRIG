@@ -110,6 +110,10 @@ class Transmitter:
             return "tx_antenna"
         return ""
 
+    def _connector(self):
+        """The antenna connector chosen at the radio may be only for some bands, or only for receiving."""
+        return "" if self.rig.connector_allowed(band_of(self.rig.tx_freq())) else "tx_ant"
+
     def refusal(self, data=False, cw=None):
         r = self.rig.state
         if self._lent:
@@ -126,7 +130,7 @@ class Transmitter:
             return "cw_mode" if cw else "ft_mode" if data else "tx_mode"
         if not self.sim and not cw and not self.sound.device:
             return "tx_sound"
-        return self._band() or self._antenna()
+        return self._band() or self._connector() or self._antenna()
 
     # -- on and off -------------------------------------------------------
 
@@ -134,7 +138,7 @@ class Transmitter:
         """Returns an error word or ''. data: tones from this computer instead of a microphone (or the modes that suit them), cw: what keys (see cw.py), power: not more than this, least: seconds one piece of data takes."""
         async with self._lock:
             word = self.refusal(data, cw)
-            if word in ("", "tx_mode", "ft_mode", "cw_mode", "tx_band", "tx_split", "tx_antenna"):  # all that depends on what may have changed a moment ago
+            if word in ("", "tx_mode", "ft_mode", "cw_mode", "tx_band", "tx_split", "tx_ant", "tx_antenna"):  # all that depends on what may have changed a moment ago
                 try:
                     if time.monotonic() - self._looked > FRESH:
                         await self.rig.refresh()
@@ -179,7 +183,7 @@ class Transmitter:
         """Somebody is about to press the button: look at the radio meanwhile, that saves the time later. Transmits nothing."""
         async with self._lock:
             begun = time.monotonic()
-            if self.refusal() not in ("", "tx_mode", "tx_band", "tx_split", "tx_antenna"):
+            if self.refusal() not in ("", "tx_mode", "tx_band", "tx_split", "tx_ant", "tx_antenna"):
                 return
             try:
                 await self.rig.refresh()
@@ -279,7 +283,7 @@ class Transmitter:
                         await self.rig.command({"cmd": "level", "name": "RFPOWER", "value": levels["max"] * limit})
                 except (RigError, OSError, RuntimeError, AttributeError):
                     word = "offline"
-            word = word or self._moved(sent, modes) or self._antenna()
+            word = word or self._moved(sent, modes) or self._connector() or self._antenna()
             if not word:
                 self._lent = {"sent": sent, "modes": modes, "low": low, "high": high, "cut": cut}
                 self._guard = asyncio.ensure_future(self._watch_modem())
@@ -341,6 +345,8 @@ class Transmitter:
                 why = "stuck"  # PACTOR changes between sending and listening every few seconds
             elif rig.state["status"] == "online" and self._moved(self._lent["sent"], self._lent["modes"]):
                 why = "moved"
+            elif rig.state["status"] == "online" and self._connector():
+                why = "ant"
             elif self._channel(self._lent["low"], self._lent["high"]) or not self.config["tx"]["enabled"]:
                 why = "band"
             elif self.antenna.state["enabled"] and self.antenna.state["moving"]:
@@ -391,6 +397,8 @@ class Transmitter:
                 why = "radio"  # switched off at the radio itself or by its own protection
             elif self._band():
                 why = "band"
+            elif self._connector():
+                why = "ant"
             elif self._cw and not self._cw.alive():
                 why = "keyer"
             elif self.antenna.state["enabled"] and self.antenna.state["moving"]:

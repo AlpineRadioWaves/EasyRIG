@@ -62,7 +62,7 @@ class FakeRadio:
         else:
             key = next((k for k in sorted(self.values, key=len, reverse=True) if line.startswith(k)), None)
             if key and re.fullmatch(r"[0-9A-H+-]+", line[len(key):]):
-                self.values[key] = line[len(key):]
+                self.values[key] = line[len(key):] + ("0" if key in ("AN0", "AN1") else "")  # answered with a fixed digit more
                 if key in ("RF0", "RF1"):  # set with 1 to 5, answered with 6 to A
                     self.values[key] = "6789A"[int(self.values[key]) - 1]
                 return

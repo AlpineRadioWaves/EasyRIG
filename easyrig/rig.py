@@ -45,6 +45,10 @@ TWO_RECEIVERS = {1040, 1044, 1032, 1029, 1030, 1050, 1002, 1003, 1024, 1004, 102
                  3078, 3092, 3056, 3075,  # Icom IC-7610, IC-7760, IC-7800, IC-785x
                  2039, 2029, 2043, 2047, 16008}  # Kenwood TS-990S, Elecraft K3, K3S, K4, Ten-Tec Orion
 RECEIVERS = {"A": "01", "B": "10", "AB": "00"}  # FTDX101, command FR: main and sub, 0 = receive, 1 = mute
+MOST_ANTS = {3068: 2, 1037: 3}  # Icom IC-9100: the others belong to one band each; Yaesu FTDX3000: Hamlib names one too many
+NO_ANTS = {3070, 2019, 2020}  # Icom IC-7100 and two handhelds: the band decides
+RX_ANT = {3026, 3027, 3047, 3057, 3056, 3062, 3063, 3075, 3078}  # Icom with a connector only for receiving, on or off for each antenna
+ANT5_RX = {1029, 1030, 1032}  # Yaesu FT-2000, FTDX9000, FTDX5000: number 5 is the one only for receiving
 LETTER = {"VFOA": "A", "Main": "A", "MainA": "A", "VFOB": "B", "Sub": "B", "MainB": "B"}
 METERS = ("RFPOWER_METER_WATTS", "RFPOWER_METER", "ALC", "COMP_METER", "SWR")
 VOICE_STEPS = [300, 400, 600, 850, 1100, 1200, 1500, 1650, 1800, 1950, 2100, 2200, 2300, 2400, 2500, 2600,
@@ -71,6 +75,29 @@ def front_end(caps, model):
     return found
 
 
+def antennas(caps, model):
+    """[[number, name as at the radio]] of the connectors that can be chosen."""
+    numbers = [] if model in NO_ANTS else [n for n in caps.get("ants") or [] if n <= MOST_ANTS.get(model, 5)]
+    names = {3: "ANT3/RX"} if model in FTDX101 else {5: "ANT RX"} if model in ANT5_RX else {}
+    return [[n, names.get(n, "ANT%d" % n)] for n in numbers] if len(numbers) > 1 else []
+
+
+def check_connectors(raw, numbers, bands):
+    """Names and allowed bands of the antenna connectors, from the page or a file."""
+    found = {}
+    for n in numbers:
+        one = raw.get(str(n)) or {}
+        name, on = " ".join(str(one.get("name") or "").split()), one.get("bands")
+        if len(name) > 12 or not name.isprintable() or on is not None and (not isinstance(on, list) or any(b not in BY_NAME for b in on)):
+            raise ValueError("invalid")
+        found[str(n)] = {"name": name, "bands": None if on is None or bands and set(bands) <= set(on) else [b for b in BY_NAME if b in on]}
+    return found
+
+
+def check_all_connectors(raw):
+    return {str(int(model)): check_connectors(each, [int(n) for n in each if n in ("1", "2", "3", "4", "5")], []) for model, each in list(raw.items())[:50]}
+
+
 def web_caps(caps, model=0):
     """Only what the page shows: a control the radio does not have must not appear."""
     widths = {}
@@ -92,6 +119,7 @@ def web_caps(caps, model=0):
         "modes": caps["modes"], "bands": caps["bands"], "widths": widths,
         "levels": {k: v for k, v in levels.items() if v["max"] > v["min"]},
         "funcs": funcs, "front": front_end(caps, model), "front_vhf": model in ONE_ON_VHF,
+        "ants": antennas(caps, model), "ant_rx": model in RX_ANT,
         "smeter": "STRENGTH" in caps["get"],
         "scope": "SPECTRUM" in caps["funcs"],  # sends its spectrum over the same line, see civ.py
         "meters": [m for m in METERS if m in caps["get"]],
@@ -117,6 +145,7 @@ class SimLink:
         start = {"MICGAIN": 0.45, "COMP": 0.35, "RF": 1.0, "RFPOWER": 0.8, "IF": 0, "NOTCHF": 1000, "CWPITCH": 600, "NR": 0.533, "NB": 5}
         self.level = {k: max(v["min"], min(v["max"], start[k])) for k, v in caps["levels"].items()}
         self.level.update({k: 0 for k in caps["front"]})
+        self.ant, self.ant_rx = {self.a: 1, self.b: 1}, 0
         self.func = {f: int(f == "COMP") for f in caps["funcs"]}
         self.s, self.ptt, self.voice, self.usb, self.rear, self.rear_ssb = -15.0, False, lambda: 0.0, True, 10, 50  # rear: RPORT GAIN
 
@@ -152,6 +181,12 @@ class SimLink:
         elif name == "get_vfo_info":
             f, m, w = self.data[arg[0]]
             return {"Freq": str(f), "Mode": m, "Width": str(w)}
+        elif name == "get_ant" and self.caps["ants"]:
+            return {"AntCurr": "ANT%d" % self.ant[self.vfo], "Option": str(self.ant_rx)}
+        elif name == "set_ant" and self.caps["ants"]:
+            self.ant[self.vfo], self.ant_rx = int(arg[0]), int(arg[1])
+            if not self.caps["dual"]:
+                self.ant = dict.fromkeys(self.ant, int(arg[0]))
         elif name == "vfo_op" and arg[0] == "CPY":
             self.data[self.b if self.vfo == self.a else self.a] = list(now)
         elif name == "set_split_vfo":
@@ -217,7 +252,7 @@ class Rig(Device):
         self.state = {"status": status, "error": error, "sim": self.sim, "name": name, "caps": None,
                       "freq": 0, "band": "", "mode": "", "width": 0, "vfo": "A", "other": None, "split": False, "tx": "A", "rx": "", "ptt": False,
                       "s": None, "meters": {}, "levels": {}, "funcs": {}, "front": {}, "watts": None, "watts_top": None, "rear": None, "rear_ssb": None,
-                      "power": self._power()}
+                      "ant": None, "ant_tx": None, "ant_rx": None, "ants": [], "power": self._power()}
         self._power_of = None
         self._note()
 
@@ -432,6 +467,8 @@ class Rig(Device):
             self._put("freq", int(float((await ask("get_freq"))["Frequency"])))
             self._put("band", band_of(self.state["freq"]))
             await self._read_mode()
+            if self.guarded():
+                await self._read_antenna()
         finally:
             if not self.sim:
                 await ask("set_cache 500")
@@ -610,6 +647,8 @@ class Rig(Device):
         self._put("freq", int(float(freq["Frequency"])))
         await self._read_mode()
         await self._read_watts()
+        self.name_antennas()
+        await self._read_antenna()
         for kind, name in slow:
             await self._read_slow(kind, name)
         self._put("caps", self.caps)
@@ -658,6 +697,8 @@ class Rig(Device):
             if turn % 8 == 0 and self.caps["vfos"]:
                 await self._read_vfo()
                 await self._read_receivers()
+            if turn % 4 == 2:
+                await self._read_antenna()
             if turn % 40 == 1:
                 await self._read_rear()
                 if self._jack.exists() and not self._modem and not self.state["ptt"]:
@@ -675,6 +716,72 @@ class Rig(Device):
             return
         self._put("mode", got.get("Mode", ""))
         self._put("width", int(float(got.get("Passband") or 0)))
+
+    # -- the antenna connectors -----------------------------------------------
+
+    def _model(self):
+        return self.config["rig"]["model"] or FTDX10
+
+    def name_antennas(self):
+        """What the page shows, also after a change of the settings."""
+        if self.caps:
+            own = self.config["connectors"].get(str(self._model()), {})
+            self._put("ants", [{"n": n, "label": label, "name": own.get(str(n), {}).get("name", ""), "bands": own.get(str(n), {}).get("bands")} for n, label in self.caps["ants"]])
+
+    def guarded(self):
+        """Is there a connector on which not every band may be used for transmitting?"""
+        return any(a["bands"] is not None for a in self.state["ants"])
+
+    def connector_allowed(self, band):
+        """May be transmitted on this band with the antenna in use? If the radio does not tell which one that is: no."""
+        if not self.guarded():
+            return True
+        now = next((a for a in self.state["ants"] if a["n"] == self.state["ant_tx"]), None)
+        return bool(now) and (now["bands"] is None or band in now["bands"])
+
+    async def _read_antenna(self):
+        if not self.caps["ants"]:
+            return
+        s, option = self.state, None
+        if self.config["rig"]["model"] in FTDX101 and not self.sim:  # each receiver has its own, and Hamlib only tells that of the one in use
+            both = {}
+            for letter, digit in (("A", "0"), ("B", "1")):
+                if letter in (s["vfo"], s["tx"]):
+                    got = re.fullmatch(r"AN%s([1-3])\d?;" % digit, await self._get("send_cmd AN%s;" % digit, "Reply") or "")
+                    both[letter] = int(got[1]) if got else None
+            now, sends = both.get(s["vfo"]), both.get(s["tx"])
+        elif self.sim:
+            link = self._link
+            now, sends, option = [link.ant[link.a if letter == "A" else link.b] for letter in (s["vfo"], s["tx"])] + [link.ant_rx]
+        elif "get_ant 0" in self._missing:
+            return
+        else:
+            try:
+                answer = await self._link.ask("get_ant 0")
+            except RigError as err:
+                if err.code in (-1, -4, -11):
+                    self._missing.add("get_ant 0")
+                answer = {}
+            got = re.fullmatch(r"ANT([1-5])", answer.get("AntCurr", ""))
+            now = sends = int(got[1]) if got else None
+            option = answer.get("Option")
+        self._put("ant", now)
+        self._put("ant_tx", sends)
+        self._put("ant_rx", str(option) == "1" if self.caps["ant_rx"] and option is not None else None)
+
+    async def _set_antenna(self, number, receive):
+        """receive: the additional connector only for receiving, which some Icoms switch on and off."""
+        if self.config["rig"]["model"] in FTDX101 and not self.sim:
+            item = "AN" + ("1" if self.state["vfo"] == "B" else "0")
+            for attempt in range(2):  # as in _menu(), but the radio answers with one more digit than it was told
+                got = (await self._link.ask("send_raw ; %s%d;%s;" % (item, number, item))).get("Send raw answer", "")
+                if re.match(r"%s%d\d?;" % (item, number), got):
+                    break
+                if attempt:
+                    raise RigError(-9)
+        else:
+            await self._link.ask("set_ant %d %d" % (number, bool(receive)))
+        await self._read_antenna()
 
     async def _read_rear(self):
         """How the radio takes the sound for DATA: its RPORT GAIN, and whether it listens to the USB cable at all."""
@@ -934,6 +1041,16 @@ class Rig(Device):
                 # Some Icoms switch the other one off, and a radio may not take every position on every band.
                 for each in caps["front"]:
                     await self._read_front(each, True)
+        elif kind == "ant":
+            if int(msg["value"]) not in [n for n, _ in caps["ants"]] or self.state["ant"] is None:
+                return "invalid"
+            await self._read_antenna()  # the option must stay as it is at the radio
+            await self._set_antenna(int(msg["value"]), self.state["ant_rx"])
+        elif kind == "antrx":
+            if not caps["ant_rx"] or self.state["ant"] is None:
+                return "invalid"
+            await self._read_antenna()
+            await self._set_antenna(self.state["ant"], msg["value"] is True)
         elif kind == "rear":
             name, items = ("rear_ssb", SSB_REAR) if msg.get("for") == "ssb" else ("rear", DATA_AUDIO)
             if self.state[name] is None:

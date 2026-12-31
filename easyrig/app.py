@@ -11,6 +11,7 @@ import os
 import re
 import ssl
 import time
+import types
 import zipfile
 from pathlib import Path
 from urllib.parse import quote, urlsplit
@@ -28,8 +29,8 @@ from .origin import Origins
 from .localweather import LocalWeather
 from .logbook import Logbook, LogError
 from .mailbox import MailError
-from . import awards, backup, camera, club, cluster, cw, cwread, drafts, eq, export, files, filters, finder, forms, freedv, js8, js8text, net, network, places, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, ptlevel, rotor, sculan, sdr, sets, tx, ultrabeam, vara, winlink
-from .rig import Rig, check_settings
+from . import awards, backup, camera, club, cluster, cw, cwread, drafts, eq, export, files, filters, finder, forms, freedv, js8, js8text, logins, net, network, places, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, ptlevel, rotor, sculan, sdr, sets, tx, ultrabeam, vara, winlink
+from .rig import FTDX10, Rig, check_connectors, check_settings
 from .tasks import end
 from .system import System, characters, size
 from .weather import WAVES, Sun, Weather, place
@@ -52,6 +53,11 @@ HEADERS = {
     "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY",
     "Permissions-Policy": "microphone=(self), camera=(), geolocation=()",
 }
+
+
+def called(config, user):
+    """The name that a person sees; the built-in account goes by the callsign of the owner."""
+    return club.owner(config) if user == auth.ADMIN else user
 
 
 def problem(word, status=400):
@@ -116,7 +122,7 @@ class Server:
         self.rotors = []
         self.audio.device = self.config["audio"]["device"]
         self.audio.ears = self.rig.ears
-        self.sessions, self.throttle = auth.Sessions(self.config), auth.Throttle()
+        self.sessions, self.throttle, self.logins = auth.Sessions(self.config), auth.Throttle(), logins.Logins(self.config.dir)
         self.turns, self.people = club.Turns(self.config), {}  # people: open connection -> (token, user)
         self.members, self._members_lock = {}, None  # own logbook and accounts of each user
         self.club_book = None  # the same for the club station as a whole
@@ -124,6 +130,7 @@ class Server:
         self.sockets, self.models, self._tasks = {}, [], []
         self._finding = False
         self.reach = reach.Reach()
+        self.books = {}  # user -> logbook -> its state, see Logbook.turn()
         self._gateways = {}  # modem -> (when, stations, for which locator)
         self.updater, self.system, self.origins = Updater(self._restart), System(), Origins()
         self.pretend = {"rows": [{"id": "00000000-0000-4000-8000-000000000001", "device": "eth0", "kind": "lan", "name": "LAN", "mac": "02:00:00:00:00:01", "auto": True, "now": "192.168.1.50", "prefix": 24,
@@ -190,6 +197,8 @@ class Server:
         r.add_put("/api/sdr", self.put_sdr)
         r.add_put("/api/tx", self.put_tx)
         r.add_put("/api/keyer", self.put_keyer)
+        r.add_put("/api/connectors", self.put_connectors)
+        r.add_get("/api/logins", self.get_logins)
         r.add_get("/api/rtty", self.get_rtty)
         r.add_get("/api/sstv", self.get_sstv)
         r.add_post("/api/sstv/picture", self.post_picture)
@@ -358,6 +367,7 @@ class Server:
             for device in (self.antenna, self.rotor, self.rig):
                 await device.stop()
             await runner.cleanup()
+            self.logins.close()
             if redirect:
                 await redirect.cleanup()
 
@@ -460,7 +470,7 @@ class Server:
     async def _push(self, ws, last):
         diff, user = {}, self.people.get(ws, ("", ""))[1]
         mine = self.winlink if user == auth.ADMIN else getattr(self.members.get(user), "winlink", None)
-        for name, device in (*([("winlink", mine)] if mine else []), *([("webcam", self.cameras)] if self._may_look(user) else []), ("rig", self.rig), ("rotor", self.rotor), ("antenna", self.antenna), ("sdr", self.sdr), ("tx", self.tx), ("cluster", self.cluster), ("ft", self.ft), ("rtty", self.rtty), ("psk", self.psk), ("js8", self.js8), ("sstv", self.sstv), ("freedv", self.freedv), ("cwread", self.cwread), ("cw", self.cw)):
+        for name, device in (("book", types.SimpleNamespace(state=self.books.get(user, {}))), *([("winlink", mine)] if mine else []), *([("webcam", self.cameras)] if self._may_look(user) else []), ("rig", self.rig), ("rotor", self.rotor), ("antenna", self.antenna), ("sdr", self.sdr), ("tx", self.tx), ("cluster", self.cluster), ("ft", self.ft), ("rtty", self.rtty), ("psk", self.psk), ("js8", self.js8), ("sstv", self.sstv), ("freedv", self.freedv), ("cwread", self.cwread), ("cw", self.cw)):
             seen = last.setdefault(name, {})
             changed = {k: v for k, v in device.state.items() if k not in seen or seen[k] != v}
             if changed:
@@ -494,7 +504,14 @@ class Server:
         while True:
             await asyncio.sleep(1)
             for token, _ in list(self.people.values()):
-                self.sessions.user(token)  # an open page keeps its login alive
+                user = self.sessions.user(token)  # an open page keeps its login alive
+                if user:
+                    self.logins.seen(token, called(self.config, user))
+            for user in {user for _, user in self.people.values()}:
+                now = {which: self._book_for(user, which).log.turn() for which in self._logs(user) if user == auth.ADMIN or user in self.members}
+                if self.books.get(user) != now:  # the open pages mark who is in the log
+                    self.books[user] = now
+                    self.rig.changed.set()
             if not self.config["club"]["on"]:
                 continue
             over = self.turns.tick({user for _, user in self.people.values()})
@@ -510,6 +527,7 @@ class Server:
         if user in self.members:
             self.members[user].winlink.cut("over")
         self.sessions.drop_user(user)
+        self.logins.left(user=called(self.config, user))
         await self._hang_up(lambda token, who: who == user, over)
 
     async def _hang_up(self, which, over=False):
@@ -569,7 +587,10 @@ class Server:
 
     def _book_of(self, request, wanted):
         logs = self._logs(request["user"])
-        return self.club_book if (wanted if wanted in logs else logs[0]) == "club" else self._mine(request)
+        return self._book_for(request["user"], wanted if wanted in logs else logs[0])
+
+    def _book_for(self, user, which):
+        return self.club_book if which == "club" else self if user == auth.ADMIN else self.members[user]
 
     async def put_club(self, request):
         try:
@@ -788,6 +809,7 @@ class Server:
                 if refused:
                     return web.json_response(refused, status=401)
             request["token"], request["user"] = token, user
+            self.logins.seen(token, called(self.config, user), self._where(request), request.remote)
         try:
             response = await handler(request)
         except (json.JSONDecodeError, UnicodeDecodeError):
@@ -926,6 +948,7 @@ class Server:
                 break
         if not right or not name:
             self.throttle.failed(who)
+            self.logins.failed(called(self.config, known[0][0]) if known else "", self._where(request), who)
             return problem("password", 403)
         self.throttle.ok(who)
         if name != auth.ADMIN and name not in self.members:
@@ -944,6 +967,7 @@ class Server:
         user = self.sessions.user(token)
         self.sessions.drop(token)
         if token:
+            self.logins.left(token)
             await self._hang_up(lambda other, who: other == token)
         if user and user == self.turns.holder and user not in {who for _, who in self.people.values()}:
             self.turns.leave()
@@ -1172,6 +1196,23 @@ class Server:
         self.config.save()
         await self.rig.restart()
         return web.json_response(self.config["rig"])
+
+    async def put_connectors(self, request):
+        """Names of the antenna connectors of the radio in use, and the bands on which each may transmit."""
+        if self.rig.state["status"] != "online" or not self.rig.caps["ants"]:
+            return problem("offline")
+        try:
+            conf = check_connectors(await request.json(), [n for n, _ in self.rig.caps["ants"]], self.rig.caps["bands"])
+        except (ValueError, TypeError, AttributeError):
+            return problem("invalid")
+        await self.tx.release()
+        self.config["connectors"][str(self.config["rig"]["model"] or FTDX10)] = conf
+        self.config.save()
+        self.rig.name_antennas()
+        return web.json_response(conf)
+
+    async def get_logins(self, request):
+        return web.json_response(self.logins.list(str(request.query.get("user") or "")[:60], request.query.get("failed") == "1"))
 
     def _own_port(self, name, port):
         """Two devices on one serial port would disturb each other."""

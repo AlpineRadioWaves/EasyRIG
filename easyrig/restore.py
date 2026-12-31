@@ -13,7 +13,7 @@ from .steppir import BAUDS
 from .upload import UploadError, base_url
 
 NAMES = {"rig": "rig", "rotor": "rotor", "targets": "rotor", "antenna": "ant", "audio": "snd", "sdr": "snd", "sculan": "snd", "tx": "tx", "keyer": "tx", "cw": "cw", "eq": "eq", "filters": "dx", "ft": "ft", "rtty": "rtty", "rtty_texts": "rtty", "psk": "psk", "psk_texts": "psk", "sstv": "sstv", "station": "me",
-         "services": "third", "winlink": "wl", "modems": "modems", "cluster": "dx", "club": "club", "mail": "mail", "leave": "me", "backup": "me", "webcam": "cam", "band_memory": "rig"}
+         "services": "third", "winlink": "wl", "modems": "modems", "cluster": "dx", "club": "club", "mail": "mail", "leave": "me", "backup": "me", "webcam": "cam", "band_memory": "rig", "connectors": "rig"}
 
 
 def line(value, size=200):
@@ -197,7 +197,7 @@ def plan(raw, main, me, *, sim, models, rotors, sounds, details, stored):
     for key, check in (("rig", lambda v: rig.check_settings(v, models) if v.get("model") else {**main["rig"]}), ("rotor", lambda v: rotor.check_settings(v, rotors, sim)), ("antenna", lambda v: _antenna(v, main["antenna"], sim)),
                        ("audio", sound), ("sdr", lambda v: _sdr(v, main["sdr"])), ("sculan", lambda v: sculan.check_settings(v, main["sculan"])), ("tx", lambda v: {**tx.check_settings(v), "enabled": False}), ("keyer", cw.check_settings), ("ft", _ft), ("rtty", rtty.check_settings), ("psk", psk.check_settings), ("sstv", sstv.check_settings),
                        ("cluster", lambda v: cluster.check_settings(v, main["cluster"])), ("modems", winlink.check_modems), ("leave", lambda v: {"ask": v.get("ask") is True}), ("webcam", camera.check_settings), ("backup", lambda v: {"stick": v.get("stick") is not False}), ("mail", lambda v: mail.check_settings(v, main["mail"])),
-                       ("band_memory", _memory), ("club", of_club)):
+                       ("band_memory", _memory), ("connectors", rig.check_all_connectors), ("club", of_club)):
         station.update(part("", s, key, check))
     names = {u["name"].casefold(): u["name"] for u in station.get("club", main["club"])["users"]}
     users = {names[n.casefold()]: own(names[n.casefold()], v, stored(names[n.casefold()])) for n, v in (raw.get("users") or {}).items() if isinstance(v, dict) and n.casefold() in names}

@@ -86,7 +86,7 @@ Transmitting is locked at first. The very first time, connect a **dummy load** a
 
 1. Under **My account** choose your IARU region.
 2. Set the time-out timer (TOT) at the radio itself. It still works if the computer fails, and it is a must if you switch off the time limit of EasyRIG (*Maximum time* 0).
-3. Under **Transmit and safety** allow transmitting, set *Maximum power* to 10 % and switch on only the bands you have an antenna for.
+3. Under **Transceiver > Transmit and safety** allow transmitting, set *Maximum power* to 10 % and switch on only the bands you have an antenna for.
 4. On the page **PHONE** switch **Mic** on at **Computer audio**, talk and set **Mic gain** so that the level meter beside it stays green, hold **PTT** or the up arrow key and watch power, ALC and SWR.
 5. Pull the network cable of your PC while transmitting: the radio has to switch to receive after about one second.
 
@@ -411,7 +411,7 @@ Senden ist zunächst gesperrt. Beim allerersten Mal eine **Dummyload** anschlie�
 
 1. Unter **Mein Account** die IARU-Region wählen.
 2. Am Funkgerät selbst die Sendezeitbegrenzung (TOT) einstellen. Sie wirkt auch, wenn der Computer ausfällt, und ist Pflicht, wenn du die Begrenzung in EasyRIG abschaltest (*Längste Sendezeit* 0).
-3. Unter **Senden und Schutz** das Senden erlauben, *Höchste Sendeleistung* auf 10 % stellen und nur Bänder einschalten, für die eine Antenne da ist.
+3. Unter **Transceiver > Senden und Schutz** das Senden erlauben, *Höchste Sendeleistung* auf 10 % stellen und nur Bänder einschalten, für die eine Antenne da ist.
 4. Auf der Seite **PHONIE** bei **Computer Audio** den Schalter **Mic** einschalten, sprechen und **Mic-Gain** so einstellen, dass die Aussteuerungsanzeige daneben grün bleibt, dann **PTT** oder die Pfeiltaste nach oben gedrückt halten und Leistung, ALC und SWR beobachten.
 5. Während des Sendens das Netzwerkkabel am PC ziehen: Das Gerät muss nach etwa einer Sekunde auf Empfang gehen.
 

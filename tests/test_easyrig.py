@@ -46,7 +46,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, backup, bands, camera, camera_worker, civ, club, cluster, cw, device, drafts, export, files, filters, finder, cwread, forms, fox, freedv, freedv_worker, ft, ftx, hamlib, js8, js8_worker, js8box, js8text, network, keyer, level, localweather, lookup, morse, mail, mailbox, origin, packet, pactor, pat, places, power, ptlevel, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
+from easyrig import audio, auth, backup, bands, camera, camera_worker, civ, club, cluster, cw, device, drafts, export, files, filters, finder, cwread, forms, fox, freedv, freedv_worker, ft, ftx, hamlib, js8, js8_worker, js8box, js8text, network, keyer, level, localweather, logins, lookup, morse, mail, mailbox, origin, packet, pactor, pat, places, power, ptlevel, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import awards, lotw, tqsl_worker
 from easyrig import app as server
 from easyrig.app import Server
@@ -2696,6 +2696,12 @@ class FakeRig:
     def sending(self):
         return [{k: self.state[k] for k in ("freq", "mode", "width")}]
 
+    def connector_allowed(self, band):
+        return True
+
+    def tx_freq(self):
+        return self.state["freq"]
+
     async def refresh(self):
         pass
 
@@ -3370,6 +3376,41 @@ class WinlinkTest(unittest.IsolatedAsyncioTestCase):
         out = wl.box().list("out")
         self.assertEqual(len(out), 1)
         self.assertTrue(wl.box().read("out", out[0]["mid"]).get("X-P2Ponly"))  # nor does Telnet later
+
+
+class LoginsTest(unittest.TestCase):
+    def test_visits(self):
+        folder, clock = Path(tempfile.mkdtemp()), [1_800_000_000.0]
+        self.addCleanup(shutil.rmtree, folder, True)
+        with mock.patch.object(logins.time, "time", lambda: clock[0]):
+            book = logins.Logins(folder)
+            book.seen("t1", "Eva", "net", "203.0.113.5")
+            for _ in range(40):
+                clock[0] += 30
+                book.seen("t1", "Eva")
+            self.assertEqual([(r["last"] - r["begun"], r["now"]) for r in book.list()["rows"]], [(1200, True)])
+            book.close()
+            book = logins.Logins(folder)  # EasyRIG was restarted
+            clock[0] += 60
+            book.seen("t1", "Eva", "net", "203.0.113.5")
+            self.assertEqual([r["last"] - r["begun"] for r in book.list()["rows"]], [1260])
+            clock[0] += 3600  # remembered login, comes back later
+            book.seen("t1", "Eva")
+            self.assertEqual(len(book.list()["rows"]), 1)
+            book.seen("t1", "Eva", "local", "192.168.1.9")
+            self.assertEqual([(r["place"], r["now"]) for r in book.list()["rows"]], [("local", True), ("net", False)])
+            book.left(user="Eva")
+            self.assertFalse(book.list()["rows"][0]["now"])
+            clock[0] += 91 * 86400
+            self.assertEqual(book.list()["rows"], [])
+            book.close()
+        (folder / "logins.sqlite3").write_bytes(b"broken" * 200)
+        for rest in folder.glob("logins.sqlite3-*"):
+            rest.unlink()
+        book = logins.Logins(folder)
+        book.failed("", "net", "203.0.113.5")
+        self.assertEqual(len(book.list(failed=True)["rows"]), 1)
+        book.close()
 
 
 class CwTest(unittest.IsolatedAsyncioTestCase):
@@ -6079,6 +6120,68 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(r.status, 200)
             self.assertIn("default-src 'self'", r.headers["Content-Security-Policy"])
 
+    async def test_logins(self):
+        await self.login()
+        async def rows(query=""):
+            async with self.http.get(self.base + "/api/logins" + query) as r:
+                self.assertEqual(r.status, 200)
+                return await r.json()
+        await rows()  # the page is used: a visit begins
+        for user, password in (("OE4JHW", "geheim-falsch"), ("hunter2-secret", "x")):
+            self.server.config["club"]["on"] = True
+            self.assertEqual((await self.post("/api/login", {"user": user, "password": password}))[0], 403)
+        self.server.config["club"]["on"] = False
+        got = await rows()
+        self.assertEqual([(r["user"], r["failed"], r["now"], r["place"]) for r in got["rows"]], [("", "password", False, "local"), ("OE4JHW", "password", False, "local"), ("OE4JHW", "", True, "local")])
+        self.assertEqual((got["users"], got["days"]), (["OE4JHW"], 90))
+        self.assertEqual(len((await rows("?failed=1"))["rows"]), 2)
+        self.assertEqual((await rows("?user=nobody"))["rows"], [])
+        self.assertFalse([f for f in self.dir.glob("logins*") if b"geheim-falsch" in f.read_bytes() or b"hunter2" in f.read_bytes()])
+        self.assertIsNone(server.FOR_USERS.fullmatch("GET /api/logins"))
+        await self.post("/api/logout", {})
+        self.assertFalse(any(r["now"] for r in self.server.logins.list()["rows"]))
+
+    async def test_in_the_log(self):
+        """The spots mark who is in the log already, and the open pages hear of every change."""
+        await self.login()
+        async def stations():
+            async with self.http.get(self.base + "/api/worked") as r:
+                return (await r.json())["stations"]
+        self.assertEqual(await stations(), [])
+        async with self.http.ws_connect(self.base + "/ws", headers=self.own) as ws:
+            async def told():
+                while True:
+                    got = await asyncio.wait_for(ws.receive_json(), 10)
+                    if "book" in got:
+                        return got["book"]["own"]
+            first = await told()
+            await self.post("/api/log", {"call": "OE/DL1ABC/P", "mode": "CW", "freq": 14030000})
+            second = await told()
+            self.assertNotEqual(first, second)
+            other = sqlite3.connect(self.dir / "logbook.sqlite3")  # an import has its own connection
+            with other:
+                other.execute("UPDATE qso SET name = 'Eva'")
+            other.close()
+            self.assertNotEqual(await told(), second)
+        self.assertEqual(await stations(), ["DL1ABC"])
+
+    async def test_connectors(self):
+        await self.login()
+        async def put(path, data):
+            async with self.http.put(self.base + path, json=data, headers=self.own) as r:
+                return await r.json()
+        self.assertEqual(await put("/api/connectors", {}), {"error": "offline"})  # an FTDX10 has only one
+        self.server.config["rig"].update(model=1040, maker="Yaesu", name="FTDX-101D")
+        await self.server.rig.restart()
+        for _ in range(60):
+            await asyncio.sleep(0.1)
+            if self.server.rig.state["ant"]:
+                break
+        self.assertEqual(await put("/api/connectors", {"1": {"name": "x" * 20}}), {"error": "invalid"})
+        self.assertEqual((await put("/api/connectors", {"3": {"name": "Beverage", "bands": []}}))["3"], {"name": "Beverage", "bands": []})
+        self.assertEqual(self.server.rig.state["ants"][2], {"n": 3, "label": "ANT3/RX", "name": "Beverage", "bands": []})
+        self.assertIsNone(server.FOR_USERS.fullmatch("PUT /api/connectors"))
+
     async def test_import(self):
         await self.login()
         _, file = await self.post("/api/export", {"passwords": True, "password": PASSWORD})
@@ -6884,7 +6987,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("<MODE:4>MFSK<SUBMODE:3>FT2", text)
         self.assertIn("<TIME_ON:6>" + time.strftime("%H%M%S", time.gmtime(began)), text)
         async with self.http.get(self.base + "/api/worked") as r:
-            self.assertEqual(await r.json(), {"countries": ["Spain"], "calls": ["EA4QZT 20 m FT2"], "places": {"Spain": ["20 m", "DIGI"]}})
+            self.assertEqual(await r.json(), {"stations": ["EA4QZT"], "countries": ["Spain"], "calls": ["EA4QZT 20 m FT2"], "places": {"Spain": ["20 m", "DIGI"]}})
 
     async def test_terminal_to_the_modem(self):
         await self.login()
@@ -7840,6 +7943,91 @@ class HamlibTest(unittest.IsolatedAsyncioTestCase):
                 await radio.stop()
                 fake.close()
                 shutil.rmtree(folder, True)
+
+    async def test_ftdx101_antennas(self):
+        """The real rigctld and a radio in software: each receiver has its own connector, and one may only be for some bands."""
+        folder, fake = tempfile.mkdtemp(), FakeRadio(**{**FTDX101, "AN0": "10", "AN1": "30"})
+        config = Config(folder)
+        config["rig"] = {**config["rig"], "model": 1040, "maker": "Yaesu", "name": "FTDX101D", "port": fake.port, "baud": 38400}
+        config["tx"] = {**config["tx"], "enabled": True}
+        config["station"]["iaru"] = 1
+        config["connectors"]["1040"] = {"1": {"name": "Yagi", "bands": ["20 m"]}, "2": {"name": "", "bands": ["40 m"]}, "3": {"name": "", "bands": []}}
+        radio = rig.Rig(config)
+        sender = tx.Transmitter(config, False, radio, mock.Mock(state={"enabled": False}), mock.Mock(device="none"), asyncio.Event())
+
+        async def wait(check):
+            until = time.monotonic() + 30
+            while not check():
+                self.assertLess(time.monotonic(), until, (radio.state, fake.heard[-20:]))
+                await asyncio.sleep(0.02)
+
+        with mock.patch.object(tx.Output, "start", mock.AsyncMock()):
+            radio.start()
+            try:
+                await wait(lambda: radio.state["status"] == "online" and radio.state["ant"])
+                self.assertEqual([(a["label"], a["name"]) for a in radio.state["ants"]], [("ANT1", "Yagi"), ("ANT2", ""), ("ANT3/RX", "")])
+                self.assertEqual((radio.state["ant"], radio.state["ant_tx"], radio.state["ant_rx"], sender.refusal()), (1, 1, None, ""))
+                self.assertEqual(await radio.command({"cmd": "ant", "value": 2}), "")
+                self.assertEqual((fake.values["AN0"], fake.values["AN1"], radio.state["ant"]), ("20", "30", 2))
+                self.assertEqual(await sender.press("me", "admin"), "tx_ant")
+                self.assertNotIn("TX1", fake.heard)
+                fake.values["AN0"] = "10"  # at the radio, a moment before the button is pressed
+                self.assertEqual(await sender.press("me", "admin"), "")
+                self.assertEqual(await radio.command({"cmd": "ant", "value": 2}), "transmitting")
+                await sender.release("me")
+                fake.values["AN0"] = "30"
+                self.assertEqual(await sender.press("me", "admin"), "tx_ant")
+                await wait(lambda: radio.state["ant"] == 3)
+                for bad in (0, 4, "x", None):
+                    self.assertEqual(await radio.command({"cmd": "ant", "value": bad}), "invalid")
+                self.assertEqual(await radio.command({"cmd": "antrx", "value": True}), "invalid")
+                self.assertEqual(await radio.command({"cmd": "vfo", "value": "B"}), "")
+                self.assertEqual(await radio.command({"cmd": "ant", "value": 1}), "")
+                self.assertEqual((fake.values["AN0"], fake.values["AN1"], radio.state["ant"]), ("30", "10", 1))
+            finally:
+                await sender.stop()
+                await radio.stop()
+                fake.close()
+                shutil.rmtree(folder, True)
+
+    async def test_antennas_of_others(self):
+        """Through Hamlib. The switch of an Icom for its receiving antenna stays as it is when the antenna is changed."""
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        config = Config(folder)
+        config["rig"]["model"] = 3078
+        radio, now = rig.Rig(config), {"AntCurr": "ANT1", "Option": "1"}
+
+        async def ask(command, timeout=0):
+            name, *rest = command.split()
+            if name == "set_ant":
+                now.update(AntCurr="ANT" + rest[0], Option=rest[1])
+            elif name != "get_ant":
+                raise rig.RigError(-11)
+            return dict(now)
+        radio._link = mock.Mock(ask=ask)
+        radio.caps = rig.web_caps(hamlib.sim_radio(3078)["caps"], 3078)
+        radio.state["status"] = "online"
+        self.assertEqual((radio.caps["ants"], radio.caps["ant_rx"]), ([[1, "ANT1"], [2, "ANT2"]], True))
+        self.assertEqual(await radio.command({"cmd": "ant", "value": 2}), "invalid")  # not known yet which one is in use
+        await radio._read_antenna()
+        self.assertEqual(await radio.command({"cmd": "ant", "value": 2}), "")
+        self.assertEqual((now, radio.state["ant"], radio.state["ant_rx"]), ({"AntCurr": "ANT2", "Option": "1"}, 2, True))
+        self.assertEqual(await radio.command({"cmd": "antrx", "value": False}), "")
+        self.assertEqual((now, radio.state["ant_rx"]), ({"AntCurr": "ANT2", "Option": "0"}, False))
+        for model in (1042, 3073, 3070):  # one connector, or the band decides
+            self.assertEqual(rig.antennas(hamlib.sim_radio(model)["caps"], model), [])
+        self.assertEqual([n for _, n in rig.antennas(hamlib.sim_radio(1032)["caps"], 1032)][-1], "ANT RX")
+        # A connector for only some bands, and the radio does not tell which one it uses: better not.
+        config["connectors"]["3078"] = rig.check_connectors({"1": {"name": " Dipol ", "bands": ["40 m"]}}, [1, 2], ["40 m", "20 m"])
+        self.assertEqual(config["connectors"]["3078"], {"1": {"name": "Dipol", "bands": ["40 m"]}, "2": {"name": "", "bands": None}})
+        radio.name_antennas()
+        for number, band, allowed in ((1, "40 m", True), (1, "20 m", False), (2, "20 m", True), (None, "40 m", False)):
+            radio.state["ant_tx"] = number
+            self.assertEqual(radio.connector_allowed(band), allowed)
+        for bad in ({"1": {"name": "x" * 13}}, {"1": {"bands": ["19 m"]}}, {"1": {"bands": "20 m"}}):
+            with self.assertRaises(ValueError):
+                rig.check_connectors(bad, [1, 2], [])
 
     async def test_ftdx101_split(self):
         """Main and Sub are A and B, both receive in split, and what counts for transmitting is B."""

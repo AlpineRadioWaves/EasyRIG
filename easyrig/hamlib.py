@@ -112,10 +112,19 @@ def parse_caps(text):
         "free": sorted(set(free)),
         "bands": bands,
         "preamp": [int(w[:-2]) for w in words("Preamp") if re.fullmatch(r"\d+dB", w)],
+        "ants": connectors(text),
         "att": [int(w[:-2]) for w in words("Attenuator") if re.fullmatch(r"\d+dB", w)],
         "baud": int(speed.group(2)) if speed else 0,
         "slow": int(speed.group(1)) if speed else 0,
     }
+
+
+def connectors(text):
+    """The numbers of the antenna connectors, if there is more than one and they can be read and switched."""
+    if not all(re.search(r"^Can %s Ant:\s*Y" % what, text, re.M) for what in ("get", "set")):
+        return []
+    found = {int(n) for line in re.findall(r"Antenna list:(.*)", text) for n in re.findall(r"\bANT([1-5])\b", line)}
+    return sorted(found) if len(found) > 1 else []
 
 
 async def model_caps(model):

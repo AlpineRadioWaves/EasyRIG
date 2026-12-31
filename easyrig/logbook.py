@@ -256,6 +256,10 @@ class Logbook:
                 by_id[up["qso"]][up["service"]] = [up["state"], up["detail"]]
         return total, rows
 
+    def turn(self):
+        """Another one after every change, also by an import, which has a connection of its own."""
+        return "%d.%d" % (self.db.total_changes, self.db.execute("PRAGMA data_version").fetchone()[0])
+
     def worked(self):
         """Countries and stations in the log, for marking what is new."""
         lands = [r[0] for r in self.db.execute("SELECT DISTINCT country FROM qso WHERE country != ''")]
@@ -264,7 +268,8 @@ class Logbook:
         for land, band, kind in self.db.execute("""SELECT DISTINCT country, band, CASE WHEN mode = 'CW' THEN 'CW' WHEN mode IN ('SSB', 'FM', 'AM', 'DIGITALVOICE') THEN 'PHONE' ELSE 'DIGI' END
                                                    FROM qso WHERE country != ''"""):
             places.setdefault(land, set()).update((band, kind))
-        return {"countries": lands, "calls": calls, "places": {land: sorted(p) for land, p in places.items()}}
+        stations = {max(r[0].split("/"), key=len) for r in self.db.execute("SELECT DISTINCT call FROM qso")}  # with /P or in another country it is the same one
+        return {"stations": sorted(stations), "countries": lands, "calls": calls, "places": {land: sorted(p) for land, p in places.items()}}
 
     def known(self, call):
         """Name, location and locator from the latest QSO with this station that has them."""
