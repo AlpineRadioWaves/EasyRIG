@@ -1040,8 +1040,9 @@ function slimMeter(powers) {
     const now = performance.now();
     if (top === null || power >= top || now - since > 3000) { top = power; since = now; }
     bar.style.width = smeterWidth(power) + "%";
+    if (tx.lent && calm.top !== null) top = calm.top;
     peak.style.left = smeterWidth(top) + "%";
-    peak.hidden = !!tx.lent || smeterWidth(top) <= 0;
+    peak.hidden = smeterWidth(top) <= 0;
   });
   return box;
 }
@@ -1052,14 +1053,21 @@ const smeterWidth = (db) => Math.max(0, Math.min(100, (db <= 0 ? 9 + db / 6 : 9 
 const smeterText = (db) => (db > 0 ? "S9+" + db : "S" + Math.max(0, Math.round(9 + db / 6)));
 
 /** For a modem that sends and listens in turn: every meter keeps its place and its last value while the other half is going on. */
-const calm = { s: null, at: 0, was: false, tx: {}, now: {} };
+const calm = { s: null, top: null, since: 0, seen: 0, at: 0, was: false, tx: {}, now: {} };
 function calmMeters() {
   const now = performance.now(), on = !!rig.ptt;
   if (on !== calm.was) { calm.was = on; calm.at = now; if (on) calm.now = {}; }
   if (on) {
     for (const [key, value] of Object.entries(rig.meters || {})) calm.now[key] = Math.max(calm.now[key] ?? -Infinity, value); // the highest of this transmission
     if (now - calm.at > 400) calm.tx = { ...calm.now };
-  } else if (now - calm.at > 400 && typeof rig.s === "number") calm.s = calm.s === null ? rig.s : calm.s + (rig.s - calm.s) * 0.35; // right after sending it still reads nothing
+  } else if (typeof rig.s === "number" && now - calm.at > 60) {
+    // Up at once, down slowly; right after sending it still reads nothing, so it does not fall then.
+    const gone = Math.min(1, (now - calm.seen) / 1000);
+    if (calm.s === null || rig.s >= calm.s) calm.s = rig.s;
+    else if (now - calm.at > 400) calm.s = Math.max(rig.s, calm.s - 24 * gone);
+    if (calm.top === null || calm.s >= calm.top || now - calm.since > 2500) { calm.top = calm.s; calm.since = now; }
+  }
+  calm.seen = now;
 }
 
 function meters() {
@@ -1093,7 +1101,7 @@ function meters() {
     return h("div.tx", null, h("span", null, name), h("div.track", null, b), v);
   }));
   const watts = has("RFPOWER_METER_WATTS") ? "RFPOWER_METER_WATTS" : "RFPOWER_METER", half = h("span.rxtx");
-  const line = (name, color, read) => { const b = h("div"), v = h("strong"); b.style.background = `var(${color})`; return { el: h("div.tx", null, h("span", null, name), h("div.track", null, b), v), show: () => { const [wide, text] = read(); b.style.width = Math.max(0, Math.min(100, wide)) + "%"; v.textContent = text; return b; } }; };
+  const line = (name, color, read) => { const b = h("div"), v = h("strong"), mark = h("div.peak", { hidden: true }); b.style.background = `var(${color})`; return { mark, el: h("div.tx", null, h("span", null, name), h("div.held", null, h("div.track", null, b), mark), v), show: () => { const [wide, text] = read(); b.style.width = Math.max(0, Math.min(100, wide)) + "%"; v.textContent = text; return b; } }; };
   const of = (key) => { const found = list.find(([k]) => k === key), x = calm.tx[key]; return x === undefined ? [0, "–"] : [found[3](x), found[4](x)]; };
   const both = [rig.caps.smeter && line("S-Meter", "--good", () => (calm.s === null ? [0, "–"] : [smeterWidth(calm.s), smeterText(Math.round(calm.s))])), has(watts) && line(t("power"), "--bad", () => of(watts)), has("ALC") && line("ALC", "--accent", () => of("ALC")), has("SWR") && line("SWR", "--good", () => of("SWR"))].filter(Boolean);
   const steady = h("div.steady", null, h("div.keyed", null, half), both.map((x) => x.el));
@@ -1106,10 +1114,11 @@ function meters() {
     half.textContent = rig.ptt ? "TX" : "RX";
     half.classList.toggle("on", !!rig.ptt);
     for (const x of both) x.show();
+    if (rig.caps.smeter) { const m = both[0].mark; m.hidden = calm.top === null || smeterWidth(calm.top) <= 0; m.style.left = smeterWidth(calm.top ?? -60) + "%"; }
   });
   live.push(() => {
     if (tx.lent) return;
-    calm.s = null;
+    calm.s = calm.top = null;
     calm.tx = {};
     receive.classList.toggle("away", !!rig.ptt);
     send.firstChild.textContent = tx.on ? `${t("txOn")}: ${called(me, tx.user)}` : t("localTx");
