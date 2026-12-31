@@ -3804,7 +3804,7 @@ function networkCard(s) {
     const row = list.find((r) => r.id === chosen) || list[0], look = JSON.stringify([net.can, trying, row]);
     if (rows.dataset.now !== look) {
       rows.dataset.now = look;
-      rows.replaceChildren(...(!net.can ? [h("p", null, t("sysMac"))] : trying ? [] : row ? [form(row)] : [h("p.warn", null, t("nwNm"))]));
+      rows.replaceChildren(...(!net.can ? [h("p", null, t("sysMac"))] : trying ? [] : row ? [form(row)] : [h("p.warn", null, t(net.outside ? "nwOut" : "nwNm"))]));
       const name = h("input.i.nwname", { value: net.host, maxlength: 63, autocomplete: "off", autocapitalize: "none", spellcheck: "false" });
       rename.replaceChildren(...(!net.can || trying ? [] : [h("h2", null, t("nwName")), h("p", null, t("nwNameN")), h("form.row", { onsubmit: (e) => { e.preventDefault(); send({ name: name.value }, t("nwNameQ").replace("{url}", url(name.value.trim().toLowerCase() + ".local"))); } }, name, h("button.b", { type: "submit" }, t("nwRename")))]));
     }
