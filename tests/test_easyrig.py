@@ -3032,6 +3032,33 @@ class BluetoothTest(unittest.IsolatedAsyncioTestCase):
                     await asked
             self.assertIsNone(air.state["ask"])
 
+    async def test_why_pairing_failed(self):
+        """An adapter that only pairs together with its serial line, and what the page is told otherwise."""
+        which = "AA:BB:CC:DD:EE:FF"
+        for name, opens, refused, wanted in (("AuthenticationFailed", False, False, ("btpin", "")), ("ConnectionAttemptFailed", False, False, ("btaway", "")), ("Failed", False, False, ("btpair", "")),
+                                             ("AuthenticationFailed", True, False, ("", which)), ("AuthenticationCanceled", True, True, ("", "")), ("AlreadyExists", False, False, ("", which))):
+            air, tried = bluetooth.Bluetooth(), []
+
+            async def call(path, interface, member, *args, **more):
+                if member == "Pair":
+                    air._refused = refused
+                    raise bluetooth.BusError("org.bluez.Error." + name, "Page Timeout")
+            air._bus, air._adapter = types.SimpleNamespace(call=call, close=lambda: None), "/org/bluez/hci0"
+            air._things = {"/org/bluez/hci0": {"org.bluez.Adapter1": {"Powered": True}}}
+
+            def dial(address):
+                tried.append(address)
+                if not opens:
+                    raise NoDevice("bt")
+                return mock.Mock()
+            with mock.patch.object(bluetooth, "dial", dial):
+                await air.pair(which)
+                await air._tasks["pair"]
+            self.assertEqual((air.state["error"], air.state["paired"]), wanted, name)
+            self.assertEqual(air.state["detail"], "%s Page Timeout" % name if wanted[0] else "")
+            self.assertEqual(bool(tried), not refused and name != "AlreadyExists")
+            self.assertEqual(air.state["busy"], "")
+
     async def test_without_bluetooth(self):
         air = bluetooth.Bluetooth()
         with mock.patch.dict("os.environ", {"DBUS_SYSTEM_BUS_ADDRESS": "unix:path=/nonexistent"}):

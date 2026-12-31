@@ -204,8 +204,8 @@ class Bluetooth:
 
     def __init__(self, sim=False):
         self.sim, self._bus, self._things, self._adapter, self._lock, self._tasks, self._asked, self._seen = sim, None, {}, "", asyncio.Lock(), {}, None, 0.0
-        self.state = {"problem": "", "seeking": False, "busy": "", "ask": None, "error": "", "paired": ""}
-        self._known = set()  # paired in the simulation
+        self.state = {"problem": "", "seeking": False, "busy": "", "ask": None, "error": "", "detail": "", "paired": ""}
+        self._known, self._refused = set(), False  # paired in the simulation; somebody pressed "cancel"
 
     def info(self):
         """What the page shows; it asks every second while somebody looks."""
@@ -293,7 +293,7 @@ class Bluetooth:
 
     async def seek(self):
         await self.open()
-        self.state["error"] = ""
+        self.state.update(error="", detail="")
         if not self.state["problem"] and not self.state["busy"]:
             self._start("seek", self._seek())
 
@@ -334,7 +334,8 @@ class Bluetooth:
         await self.open()
         if self.state["problem"] or self.state["busy"] or not ADDRESS.fullmatch(address):
             return
-        self.state.update(busy=address, error="", ask=None, paired="")
+        self.state.update(busy=address, error="", detail="", ask=None, paired="")
+        self._refused = False
         self._start("pair", self._pair(address))
 
     async def _pair(self, address):
@@ -356,18 +357,34 @@ class Bluetooth:
             if not self._things.get(path, {}).get("org.bluez.Device1", {}).get("Paired"):
                 try:
                     await self._bus.call(path, "org.bluez.Device1", "Pair", most=PATIENCE)
-                except BusError as err:
-                    if not err.name.endswith("AlreadyExists"):
-                        raise
-            await self._bus.call(path, "org.freedesktop.DBus.Properties", "Set", "ssv", "org.bluez.Device1", "Trusted", ("b", True))
+                except (BusError, asyncio.TimeoutError) as err:
+                    if not getattr(err, "name", "").endswith("AlreadyExists"):
+                        log.warning("pairing with %s: %s", address, err)
+                        # Some simple adapters only do that together with the serial line.
+                        if self._refused or not await self._try(address):
+                            raise
+            try:
+                await self._bus.call(path, "org.freedesktop.DBus.Properties", "Set", "ssv", "org.bluez.Device1", "Trusted", ("b", True))
+            except BusError as err:
+                log.info("not trusted: %s", err)
             self.state["paired"] = address
         except (BusError, OSError, asyncio.TimeoutError) as err:
-            log.warning("pairing with %s: %s", address, err)
-            self.state["error"] = "btpair"
+            why = getattr(err, "name", "") or type(err).__name__
+            self.state["error"] = "" if self._refused else "btpin" if "Authentication" in why else "btaway" if "ConnectionAttempt" in why or "NotAvailable" in why or "UnknownObject" in why else "btpair"
+            self.state["detail"] = "" if self._refused else " ".join([why.rsplit(".", 1)[-1], *err.args[1:2]])[:120]
         except NoDevice as err:
             self.state["error"] = str(err)
         finally:
             self.state.update(busy="", ask=None)
+
+    async def _try(self, address):
+        """Open the serial line and close it again. BlueZ asks for the code meanwhile, if one is needed."""
+        try:
+            line = await asyncio.get_running_loop().run_in_executor(None, dial, address)
+        except NoDevice:
+            return False
+        line.close()
+        return True
 
     async def forget(self, address):
         await self.open()
@@ -382,6 +399,7 @@ class Bluetooth:
     def reply(self, value):
         """To the question that the page shows: a code, or True and False."""
         if self._asked and not self._asked.done():
+            self._refused = self._refused or not value
             self._asked.set_result(value)
 
     # -- questions of BlueZ --------------------------------------------------------
@@ -403,7 +421,7 @@ class Bluetooth:
         if member not in kinds:
             raise no
         self._asked = asyncio.get_running_loop().create_future()
-        self.state["ask"] = {"kind": kinds[member], "code": "%06d" % args[1] if member == "RequestConfirmation" else ""}
+        self.state["ask"] = {"kind": kinds[member], "code": "%06d" % args[1] if member == "RequestConfirmation" else "1234" if member == "RequestPinCode" else ""}  # the usual one of such adapters
         try:
             value = await asyncio.wait_for(self._asked, PATIENCE)
         except asyncio.TimeoutError:
