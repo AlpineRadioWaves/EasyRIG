@@ -325,6 +325,14 @@ function logPicker() {
 }
 const secondsLeft = () => (turn && turn.left !== null ? Math.max(0, turn.left - (performance.now() - turnAt) / 1000) : null);
 
+let testing = false; // the test mode of this user, see post_test in app.py
+/** On all pages as long as the test mode is on. */
+function testBanner() {
+  const error = h("span.error", { role: "alert" });
+  return h("div.testing", { role: "status" }, h("strong", null, t("testT")), h("span", null, t("testN")), error, h("button.b", { type: "button", onclick: async () => {
+    try { await api("POST", "test", { on: false }); } catch (err) { error.textContent = fail(err.message); }
+  } }, t("testEnd")));
+}
 function connect() {
   if (!me.login) return;
   const ws = socket = new WebSocket(`wss://${location.host}/ws`);
@@ -340,6 +348,7 @@ function connect() {
     Object.assign(antenna, data.antenna);
     Object.assign(sdr, data.sdr);
     Object.assign(webcam, data.webcam);
+    if (data.test && data.test.on !== testing) { testing = data.test.on; draw(); }
     if (data.book) bookChanged(data.book);
     Object.assign(tx, data.tx);
     Object.assign(cluster, data.cluster);
@@ -555,7 +564,9 @@ const topRow = new ResizeObserver(([{ target }]) => {
   target.classList.toggle("one", 83 + wide(target.querySelector("nav"), 4) + 14 + wide(target.querySelector(".status"), 12) + 44 + 3 * 14 <= target.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
   const nav = target.querySelector("nav"), small = getComputedStyle(nav).flexWrap === "nowrap", all = target.offsetHeight, stays = small ? nav.offsetHeight + 8 : all;
   document.documentElement.style.setProperty("--keep", stays - all + "px");
-  document.documentElement.style.setProperty("--head", stays + "px");
+  const test = app.querySelector("div.testing"); // stays below it
+  document.documentElement.style.setProperty("--bar", stays + "px");
+  document.documentElement.style.setProperty("--head", stays + (test ? test.offsetHeight + 4 : 0) + "px");
 });
 
 function draw() {
@@ -621,7 +632,7 @@ function draw() {
       h("nav", { hidden: tab === "guide" }, tabButtons()),
       h("div.status", null, me.sim && h("span.tag", null, t("sim")), mains, status, h("span.who", { title: `${t("inAs")} ${called(me, me.user)}` }, h("span", null, `${t("inAs")} `), h("strong", null, called(me, me.user))), time, soundButton(), themeButton(), picker, out),
       tab !== "guide" && tabs().some(([id]) => id === "settings") && gear);
-  app.replaceChildren(top, lost,
+  app.replaceChildren(top, lost, ...(testing ? [testBanner()] : []),
     h("div.page", null, ...pages[tab]().filter((part) => !only || part.tagName !== "ASIDE")), ...(tx.enabled && tab !== "guide" ? [transmitPanel()] : []));
   if (!app.querySelector(".send")) document.documentElement.style.setProperty("--send", "0px");
   topRow.disconnect();
@@ -2235,7 +2246,7 @@ function logPanels() {
   const fill = (log, base, search) => {
     none.hidden = log.rows.length > 0;
     rows.replaceChildren(...log.rows.map((q) => h("tr", null, h("td", null, q.time.slice(0, 16)), h("th", { scope: "row" }, q.call), h("td", null, q.name), h("td", null, q.band),
-      h("td", null, q.submode || q.mode), h("td", null, q.rst_sent), h("td", null, q.rst_rcvd), h("td", null, REFS.concat("ref").map((k) => q[k]).filter(Boolean).join(", ")), h("td", null, q.comment), h("td", null, h("div.row.sends", null, uploads(q, log.services, history), tools(q, history))))));
+      h("td", null, q.submode || q.mode), h("td", null, q.rst_sent), h("td", null, q.rst_rcvd), h("td", null, REFS.concat("ref").map((k) => q[k]).filter(Boolean).join(", ")), h("td", null, q.comment), h("td", null, q.test ? h("span.tag.boss", null, "TEST") : h("div.row.sends", null, uploads(q, log.services, history), tools(q, history))))));
     stop.textContent = stoppedText(log.stopped);
     stop.hidden = !stop.textContent;
     clearTimeout(again);
@@ -2273,6 +2284,11 @@ function logPanels() {
       describe();
     } catch { /* the page reconnects by itself */ }
   };
+  call.addEventListener("input", async () => {
+    if (tab === "station" && typed().replace(/\s+/g, " ") === "HELLO JOSHUA") { clear(); import("/static/joshua.js").then((m) => m.greet(h, t)); return; }
+    if (tab !== "station" || testing || typed() !== "EASYRIG") return;
+    try { await api("POST", "test", { on: true }); clear(); note.textContent = ""; } catch (err) { note.className = "note error"; note.textContent = fail(err.message); }
+  });
   call.addEventListener("input", () => { country = null; source = ""; turn++; describe(); clearTimeout(timer); timer = setTimeout(history, 250); });
   f.locator.addEventListener("input", describe);
   const clear = () => {
@@ -2311,7 +2327,7 @@ function logPanels() {
     field("RST " + t("sentL"), rst.rst_sent), field("RST " + t("rcvdL"), rst.rst_rcvd)),
   h("div.entry.second", null, field(t("name"), f.name), field(t("place"), f.qth), field("Locator", f.locator), field(t("comment"), f.comment)),
   h("div.entry.third", null, refs.map(([key, input]) => field(key.toUpperCase(), input))),
-  h("div.row", null, h("button.b.main", { type: "submit" }, t("save")), h("button.b", { type: "button", title: "ESC", onclick: () => { note.textContent = ""; clear(); } }, t("clear")), spotButton(() => (typed() || !lastLogged ? { call: typed(), khz: Number(freq.value.replace(",", ".")), text: mode.value } : lastLogged)), ...turns, note));
+  h("div.row", null, h("button.b.main", { type: "submit" }, testing ? `${t("save")} (Test)` : t("save")), h("button.b", { type: "button", title: "ESC", onclick: () => { note.textContent = ""; clear(); } }, t("clear")), spotButton(() => (typed() || !lastLogged ? { call: typed(), khz: Number(freq.value.replace(",", ".")), text: mode.value } : lastLogged)), ...turns, note));
 
   title.textContent = t("lastQ");
   describe();
@@ -3268,7 +3284,7 @@ function logPage() {
     total = data.total;
     for (const p of pagers) { p.paint(); p.row.hidden = !total; }
     const can = Object.keys(SENDS).filter((key) => (data.services || []).includes(key) && !(me.sim && key !== "wavelog"));
-    shown = data.rows.map((q) => q.id);
+    shown = data.rows.filter((q) => !q.test).map((q) => q.id);
     open = Object.fromEntries(can.filter((key) => !data.stopped[key]).map((key) => [key, data.rows.filter((q) => ["", "rejected"].includes((q.uploads[key] || [""])[0])).length]).filter(([, n]) => n));
     toAll.hidden = !can.length;
     toAll.disabled = !Object.keys(open).length;
@@ -3279,7 +3295,7 @@ function logPage() {
     info.textContent = data.total ? `${data.total.toLocaleString(lang)} ${t("count")}` : t("empty");
     body.replaceChildren(...data.rows.map((q) => h("tr", null, h("td", null, q.time.slice(0, 16)), h("th", { scope: "row" }, q.call), h("td", null, q.name),
       h("td", null, q.freq ? (q.freq / 1000).toFixed(1) : q.band), h("td", null, q.submode || q.mode), h("td", null, q.rst_sent), h("td", null, q.rst_rcvd), h("td", null, q.country), common && h("td", null, q.operator || q.owner), h("td", null, q.locator), h("td", null, REFS.concat("ref").map((k) => q[k]).filter(Boolean).join(", ")),
-      h("td", null, h("div.row.sends", null, uploads(q, data.services, load, (words) => { note.textContent = words; }), tools(q, load))))));
+      h("td", null, q.test ? h("span.tag.boss", null, "TEST") : h("div.row.sends", null, uploads(q, data.services, load, (words) => { note.textContent = words; }), tools(q, load))))));
   };
   let timer = 0;
   const later = (key) => (e) => { filter[key] = e.target.value; logSkip = 0; clearTimeout(timer); timer = setTimeout(load, 250); };

@@ -805,6 +805,19 @@ class Digital:
         self._cut = True
         self._put(enabled=False, robot="off")
 
+    def open_for(self, user):
+        """A QSO of this user is not in the logbook yet."""
+        return bool(self.state["ask"] and self.state["user"] == user or any(who == user for who, _, _ in self._unkept))
+
+    async def silence(self, forget=False):
+        """The one this belongs to begins or ends the test mode. forget: what was invented must not end in the real logbook."""
+        await self._halt()
+        if forget:
+            self._unkept[:] = [entry for entry in self._unkept if entry[0] != self.state["user"]]
+            self._asked = False
+            self._put(ask=None)
+            self._keep(None)
+
     async def _halt(self):
         self._put(enabled=False, robot="off")
         self._cut = True

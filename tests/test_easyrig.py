@@ -3905,6 +3905,28 @@ class CwTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(self.tx.state["stop"])
         self.assertEqual([line["text"] for line in self.cw.state["lines"]], ["E B <KN>"])
 
+    async def test_mode_for_trying(self):
+        """Test mode: everything goes on as usual, but neither the key nor the button of the radio ever moves."""
+        await self.ready()
+        before = len(self.key()[0])
+        self.tx.testing.add("x")
+        with mock.patch.object(self.rig, "key", mock.AsyncMock(side_effect=AssertionError)):
+            self.assertEqual(await self.cw.send(self.me, "x", {"text": "test", "speed": 40, "hang": 150}), "")
+            self.assertTrue(self.tx.state["on"] and self.tx.state["test"])
+            await self.until(lambda: self.cw.state["sent"] == 4)
+            await self.until(lambda: not self.cw.state["on"])
+            clock = time.monotonic()
+            await self.cw.key(self.me, "x", {"marks": [[clock, 1], [clock + 0.1, 0]], "now": clock + 0.1})
+            await self.until(lambda: not self.cw.state["on"])
+        self.assertEqual(self.cw.state["lines"][-1]["text"] or self.cw.state["lines"][-2]["text"], "TEST")
+        self.assertFalse(any(down for _, down in self.key()[0][before:]))
+        self.assertIsNone(self.tx.state["stop"])
+        self.tx.testing.clear()  # and afterwards it is real again
+        self.assertEqual(await self.cw.send(self.me, "x", {"text": "e", "speed": 40, "hang": 150}), "")
+        self.assertEqual((self.rig.keyed, self.tx.state["on"], self.tx.state["test"], self.cw.state["on"]), (True, True, False, True))
+        await self.until(lambda: not self.cw.state["on"])
+        self.assertTrue(any(down for _, down in self.key()[0][before:]))
+
     async def test_more_while_sending(self):
         await self.ready()
         await self.cw.send(self.me, "x", {"text": "ee", "speed": 40, "hang": 150})
@@ -7056,6 +7078,93 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(admin.close)
         self.assertEqual((await self.call(admin, "PUT", "/api/club", {"on": True, "minutes": 0, "pause": 0, "call": call}))[0], 200)
         return admin
+
+    async def test_mode_for_trying(self):
+        """The test mode of one user: nothing is transmitted, logged or announced. For the others all stays real."""
+        admin = await self.club_station()
+        await self.call(admin, "PUT", "/api/station", {"call": "OE4JHW", "locator": "JN87", "iaru": 1})
+        await self.call(admin, "PUT", "/api/tx", {"enabled": True, "swr": 3, "seconds": 60, "power": 50, "bands": ["20 m"], "limits": True})
+        await self.call(admin, "POST", "/api/users", {"name": "OE1ABC", "password": "first password"})
+        user = (await self.person("OE1ABC", "first password"))[0]
+        while self.server.rig.state["status"] != "online":
+            await asyncio.sleep(0.1)
+        await self.server.rig.command({"cmd": "freq", "value": 14_200_000})
+        await self.server.rig.command({"cmd": "mode", "value": "USB"})
+        put = lambda who, call: self.call(who, "POST", "/api/log", {"call": call, "freq": 14_200_000, "mode": "USB"})
+        rows = lambda who: self.call(who, "GET", "/api/log?limit=5")
+        self.assertEqual((await put(user, "DL1QA"))[0], 200)
+        real, book = self.server.rig.key, self.server.members["OE1ABC"].log
+        keyed = []
+
+        async def key(on):
+            keyed.append(on)
+            await real(on)
+
+        async def seen(ws, name, field, value):
+            while (await ws.receive_json(timeout=5)).get(name, {}).get(field) != value:
+                pass
+
+        async def press(who, ws, on, until):
+            await ws.send_json({"ptt": on})
+            end = time.monotonic() + 5
+            while not until():
+                self.assertLess(time.monotonic(), end, self.server.tx.state)
+                if on:
+                    await ws.send_bytes(struct.pack("<h", 20000) * 640)
+                await asyncio.sleep(0.04)
+        tx = self.server.tx
+        with mock.patch.object(self.server.rig, "key", key):
+            async with user.ws_connect(self.base + "/ws") as mine, admin.ws_connect(self.base + "/ws") as other, user.ws_connect(self.base + "/ws/mic") as mic, admin.ws_connect(self.base + "/ws/mic") as boss:
+                async def answer(ws):
+                    async for _ in ws:
+                        pass
+                for ws in (mic, boss):
+                    asyncio.ensure_future(answer(ws))
+                self.assertEqual((await self.call(user, "POST", "/api/test", {"on": True}))[1], {"on": True})
+                await seen(mine, "test", "on", True)
+                await press(user, mic, True, lambda: tx.state["on"] and tx.meters.get("RFPOWER_METER_WATTS"))
+                self.assertTrue(tx.state["test"])
+                await seen(mine, "rig", "ptt", True)
+                self.assertFalse(self.server.rig.state["ptt"])
+                await press(user, mic, False, lambda: not tx.state["on"])
+                await seen(mine, "rig", "ptt", False)
+                self.assertEqual(keyed, [])
+                # Somebody who really transmits goes first.
+                await press(user, mic, True, lambda: tx.state["on"])
+                await press(admin, boss, True, lambda: tx.state["on"] and not tx.state["test"])
+                self.assertEqual((keyed, tx.state["user"]), ([True], "admin"))
+                await press(admin, boss, False, lambda: not tx.state["on"])
+                while not other.closed:  # he never saw the other one transmit
+                    try:
+                        news = await other.receive_json(timeout=0.5)
+                    except asyncio.TimeoutError:
+                        break
+                    self.assertNotEqual((news.get("tx") or {}).get("user"), "OE1ABC")
+                keyed.clear()
+
+                self.assertEqual((await put(user, "DL1QB"))[0], 200)
+                self.assertEqual([(r["call"], r.get("test")) for r in (await rows(user))[1]["rows"]], [("DL1QB", True), ("DL1QA", None)])
+                self.assertEqual([r["call"] for r in book.find(limit=9)[1]], ["DL1QA"])
+                self.assertEqual((await put(admin, "DL1QC"))[0], 200)
+                self.assertEqual([(r["call"], r.get("test")) for r in (await rows(admin))[1]["rows"]], [("DL1QC", None)])
+                for method, path in (("POST", "/api/spot"), ("POST", "/api/log/import"), ("DELETE", "/api/log/1"), ("PUT", "/api/log/1"), ("POST", "/api/log/send"), ("POST", "/api/winlink/connect")):
+                    self.assertEqual(await self.call(user, method, path, {}), (409, {"error": "test_no"}), path)
+
+                # A restart does not end it, because then he would suddenly transmit.
+                await self.server._end_test("nobody")
+                self.assertEqual(json.loads((Path(self.server.config.dir) / "testing").read_text()), ["OE1ABC"])
+                folder = self.server.tests["OE1ABC"].path.parent
+                await press(user, mic, True, lambda: tx.state["on"])
+                self.assertEqual((await self.call(user, "POST", "/api/test", {"on": False}))[1], {"on": False})
+                self.assertFalse(tx.state["on"] or folder.exists() or (Path(self.server.config.dir) / "testing").exists())
+                self.assertEqual(keyed, [])
+                self.assertEqual([r["call"] for r in (await rows(user))[1]["rows"]], ["DL1QA"])
+                await press(user, mic, True, lambda: tx.state["on"])
+                self.assertEqual((keyed, tx.state["test"]), ([True], False))
+                await press(user, mic, False, lambda: not tx.state["on"])
+                await self.call(user, "POST", "/api/test", {"on": True})
+        await self.call(user, "POST", "/api/logout", {})
+        self.assertEqual((self.server.tests, tx.testing), ({}, set()))
 
     async def test_common_logbook(self):
         admin = await self.club_station("")

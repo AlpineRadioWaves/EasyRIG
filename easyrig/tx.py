@@ -52,6 +52,9 @@ FRESH = 0.4  # seconds that what was read for the button is good for
 class Transmitter:
     def __init__(self, config, sim, rig, antenna, sound, changed):
         self.config, self.sim, self.rig, self.antenna, self.sound, self.changed = config, sim, rig, antenna, sound, changed
+        self.testing = set()  # users in the test mode: for them everything looks as usual, but the radio is never keyed
+        self._count = 0  # of the transmissions; whoever watches one must not go on with the next
+        self.meters = {}  # what the page shows them meanwhile
         self._who = self._task = self._output = self._cw = None
         self._heard = self._until = 0
         self._looked = -math.inf  # when it was last read where the radio transmits
@@ -67,7 +70,7 @@ class Transmitter:
         """After a change of the settings."""
         c = self.config["tx"]
         self.state.update({"enabled": c["enabled"], "swr": c["swr"], "seconds": c["seconds"], "power": c["power"], "rtty": c.get("rtty", 50), "psk": c.get("psk", 50), "sstv": c.get("sstv", 50), "freedv": c.get("freedv", 50), "js8": c.get("js8", 50)})
-        for key, value in (("on", False), ("user", ""), ("left", 0), ("stop", None), ("lent", False)):
+        for key, value in (("on", False), ("test", False), ("user", ""), ("left", 0), ("stop", None), ("lent", False)):
             self.state.setdefault(key, value)
         self.changed.set()
 
@@ -136,6 +139,9 @@ class Transmitter:
 
     async def press(self, who, user, data=False, cw=None, power=100, least=15):
         """Returns an error word or ''. data: tones from this computer instead of a microphone (or the modes that suit them), cw: what keys (see cw.py), power: not more than this, least: seconds one piece of data takes."""
+        test = user in self.testing
+        if self.state["on"] and self.state["test"] and not test:
+            await self.release()  # somebody who only tries something out does not keep others from transmitting
         async with self._lock:
             word = self.refusal(data, cw)
             if word in ("", "tx_mode", "ft_mode", "cw_mode", "tx_band", "tx_split", "tx_ant", "tx_antenna"):  # all that depends on what may have changed a moment ago
@@ -148,11 +154,14 @@ class Transmitter:
                 word = self.refusal(data, cw)
             if word:
                 return word
-            output = cw or Output(self.sim, self.sound.device, data)
+            test = user in self.testing  # he may have ended it meanwhile
+            output = cw or Output(self.sim or test, self.sound.device, data)
             try:
-                await output.start()
+                await (cw.start(test) if cw else output.start())
             except OSError:
                 return "cw_port" if cw else "tx_sound"
+            if test:
+                return self._pretend(who, user, output, cw, max(self.config["tx"]["seconds"], least if data else 0) if self.config["tx"]["seconds"] else math.inf)
             try:
                 limit = min(self.config["tx"]["power"], power) / 100
                 levels = self.rig.caps["levels"].get("RFPOWER")
@@ -170,7 +179,7 @@ class Transmitter:
                 if not await self._receive():
                     self._put(stop={"why": "stuck", "swr": None})
                 return "refused"
-            self._who, self._output, self._cw, self._heard = who, output, cw, time.monotonic()
+            self._who, self._output, self._cw, self._heard, self._count = who, output, cw, time.monotonic(), self._count + 1
             # One message of FT8 takes 12.6 seconds and must fit in, and one frame of JS8, too.
             limit = self.config["tx"]["seconds"]
             self._until = time.monotonic() + max(limit, least if data else 0) if limit else math.inf
@@ -178,6 +187,30 @@ class Transmitter:
             log.info("transmitting: %s, %s Hz", user, self.rig.state["freq"])
             self._task = asyncio.ensure_future(self._watch())
             return ""
+
+    def _pretend(self, who, user, output, cw, longest):
+        """The test mode: from here on nothing reaches the radio, neither the button nor the sound nor the key."""
+        self._who, self._output, self._cw, self._heard = who, output, cw, time.monotonic()
+        self._until, self.meters, self._count = self._heard + longest, {}, self._count + 1
+        self._put(on=True, test=True, user=user, left=None if longest == math.inf else int(longest), stop=None)
+        log.info("test mode, nothing is transmitted: %s", user)
+        self._task = asyncio.ensure_future(self._watch_test(user))
+        return ""
+
+    async def _watch_test(self, user):
+        mine = self._count
+        while self.state["on"] and self._count == mine:
+            now, s, cw = time.monotonic(), self.rig.state, self._cw
+            if now - self._heard > (PATIENCE if cw else SILENCE) or now >= self._until or s["status"] != "online" or user not in self.testing or cw and not cw.alive():
+                await self.release()
+                return
+            loud = self._output.level
+            power = (s["levels"].get("RFPOWER") or 1) * min(1, loud * (1 if cw else 1.6))
+            shown = {"RFPOWER_METER": round(power, 2), "RFPOWER_METER_WATTS": round(power * (s.get("watts") or 100)), "SWR": 1.2 if loud > 0.02 else 1.0, "ALC": 0.0 if cw else round(max(0, loud - 0.6) / 2, 2), "COMP_METER": 0}
+            self.meters = {k: v for k, v in shown.items() if k in self.rig.caps["meters"]}
+            left = None if self._until == math.inf else int(self._until - now + 0.999)
+            self._put(left=left)
+            await asyncio.sleep(0.1)
 
     async def prepare(self):
         """Somebody is about to press the button: look at the radio meanwhile, that saves the time later. Transmits nothing."""
@@ -207,14 +240,14 @@ class Transmitter:
         async with self._lock:
             if not self.state["on"]:
                 return
-            talker, output = self._who, self._output
+            talker, output, test = self._who, self._output, self.state["test"]
             self._who = self._output = self._cw = None
             if self_keys(output):
                 await output.stop()  # the key comes up first, that alone ends the signal
             stuck = not await self._receive()
             await output.stop()
-            why = "stuck" if stuck else why
-            self._put(on=False, user="", left=0, stop={"why": why, "swr": swr} if why else None)
+            why = "stuck" if stuck else "" if test else why
+            self._put(on=False, test=False, user="", left=0, stop={"why": why, "swr": swr} if why else None)
             log.info("receiving%s", " (%s)" % why if why else "")
         if who is None and self.ended:
             await self.ended(talker)
@@ -367,8 +400,8 @@ class Transmitter:
     async def _watch(self):
         high, seen, fresh = 0, self.rig.readings, time.monotonic()
         measures = "SWR" in self.rig.caps["meters"]
-        sent = None  # when the radio last said that it transmits
-        while self.state["on"]:
+        sent, mine = None, self._count  # sent: when the radio last said that it transmits
+        while self.state["on"] and self._count == mine:
             now, rig = time.monotonic(), self.rig
             why, swr = "", None
             reading = rig.readings

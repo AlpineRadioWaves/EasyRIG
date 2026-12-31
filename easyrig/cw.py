@@ -258,9 +258,11 @@ class Cw:
 
     # -- for tx.py ----------------------------------------------------------
 
-    async def start(self):
+    async def start(self, dry=False):
+        """dry: test mode, the line must not move."""
         if not self.alive():
             raise OSError("no keyer")
+        self._order(dry=dry)
 
     async def stop(self):
         """Key up at once, whatever the reason."""

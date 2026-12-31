@@ -38,13 +38,14 @@ class AutoLevel:
         self._good, self._bad = {}, {}  # for each key: the loudest level without too much ALC, the quietest one with it
         self._rest, self._low = {}, None  # what the ALC meter shows without any reason; where getting quieter began
         self._steady, self._share, self._known, self._start = True, 1.0, {}, FIRST
+        self.testing = lambda: False  # nothing is really sent: nothing can be learned from the radio, and what was found stays
         self.output, self._moved = None, 0  # output(1 or -1) makes the sound card louder or quieter
 
     def possible(self):
         return "ALC" in (self.rig.caps or {}).get("meters", [])
 
     def active(self):
-        return bool(self.config["ft"].get("level_auto", True)) and self.possible()
+        return not self.testing() and bool(self.config["ft"].get("level_auto", True)) and self.possible()
 
     def levels(self):
         return self.config["ft"].get("found") or {}

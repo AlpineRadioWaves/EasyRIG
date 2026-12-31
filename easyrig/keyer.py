@@ -7,6 +7,7 @@ come up whatever happens. It comes up when a character is over, when EasyRIG is 
 when EasyRIG is gone, and when this program ends, because then the system closes the port.
 
 It reads lines from the standard input: {"speed": 22}, {"add": "CQ"}, {"halt": 7} and {} as a sign of life.
+{"dry": true}, for the test mode: from now on the key stays up whatever is sent.
 {"marks": [[12.31, 1], [12.37, 0]], "now": 12.4} is keyed by hand somewhere else: down and up in seconds of a clock there, and
 how late it is there. It is played with the same distances, but later, so that changing delays of the network do not matter.
 It answers "ready", "error WORD", "at N 7" when character N begins, "idle N 7" when all N are over, "lost 0 7" when it gave
@@ -49,7 +50,7 @@ class Gone(Exception):
 
 class Keyer:
     def __init__(self, fd, bit):
-        self.fd, self.bit, self.down = fd, bit, False
+        self.fd, self.bit, self.down, self.dry = fd, bit, False, False  # dry: keep the time, but key nothing
         self.queue, self.begun, self.dit, self.turn = [], 0, 1.2 / 20, 0
         self.heard, self.rest = time.monotonic(), b""
         self.marks, self.offset, self.later, self.least, self.seen, self.since = [], None, 0, LATER, 0, 0
@@ -62,7 +63,7 @@ class Keyer:
             self.since = time.monotonic()
         self.down = down
         if self.fd is not None:
-            fcntl.ioctl(self.fd, termios.TIOCMBIS if down else termios.TIOCMBIC, struct.pack("i", self.bit))
+            fcntl.ioctl(self.fd, termios.TIOCMBIS if down and not self.dry else termios.TIOCMBIC, struct.pack("i", self.bit))
 
     def halt(self):
         if self.down:
@@ -133,6 +134,9 @@ class Keyer:
             *lines, self.rest = (self.rest + data).split(b"\n")
             for line in lines:
                 order = json.loads(line)
+                if "dry" in order:
+                    self.halt()
+                    self.dry = bool(order["dry"])
                 if "speed" in order:
                     self.dit = 1.2 / max(5, min(60, order["speed"]))
                 if "halt" in order:

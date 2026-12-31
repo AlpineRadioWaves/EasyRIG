@@ -21,8 +21,8 @@ KEEP = 7
 DAY = re.compile(r"\d{4}-\d\d-\d\d")
 FOLDER = "backup"
 OUT = "stick"  # what goes to the stick
-# Certificates and what can be downloaded again are not copied; the last three belong to a running connection.
-SKIP = {FOLDER, "tls", "forms", "pat", "direwolf", "transmitting"}
+# Certificates and what can be downloaded again are not copied; the last ones belong to what is just going on.
+SKIP = {FOLDER, "tls", "forms", "pat", "direwolf", "transmitting", "testing"}
 ROOM = 100_000_000  # bytes that have to stay free
 STATE = Path("/run/easyrig-update/stick")  # written by stick.py
 

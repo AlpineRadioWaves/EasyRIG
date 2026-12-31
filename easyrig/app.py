@@ -10,8 +10,10 @@ import json
 import logging
 import os
 import re
+import shutil
 import socket
 import ssl
+import tempfile
 import time
 import types
 import zipfile
@@ -46,7 +48,9 @@ STATIC = Path(__file__).parent / "static"
 OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset", "/api/busy"}
 # All that the users of a club station may do, everything else is for the administrator.
 FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/camera|/ws/mic|/api/(spots|lines|worked(/grids)?|weather|local(/rain(/\d)?)?|sun/\w+(/film)?|xota|settings|js8(/box)?|rtty|psk|sstv|sstv/picture/\d+|album(/\d+)?|lotw|awards(/\w+(/qsos)?)?|log|log/mail|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|draft|net|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
-                       r"|POST /api/(guided|album|lotw/\w+|spot|js8/length|psk/sound|sstv/picture|log|log/import|log/mail|log/send|log/\d+/send|net/\w+|password|winlink/\w+)|PUT /api/(operator|services|lotw|cw|eq|filters/(dx|ota)|draft/(qso|mail)|rtty|psk|sstv/picture/\d+|log/\d+)|DELETE /api/(log|album)/\d+")
+                       r"|POST /api/(guided|album|lotw/\w+|spot|test|js8/length|psk/sound|sstv/picture|log|log/import|log/mail|log/send|log/\d+/send|net/\w+|password|winlink/\w+)|PUT /api/(operator|services|lotw|cw|eq|filters/(dx|ota)|draft/(qso|mail)|rtty|psk|sstv/picture/\d+|log/\d+)|DELETE /api/(log|album)/\d+")
+# The test mode: what would go out to others or change the real logbook. The radio itself is guarded in tx.py.
+NOT_IN_TEST = re.compile(r"POST /api/(spot|log/(import|send|\d+/send)|lotw/(sync|all|send)|winlink/connect)|(PUT|DELETE) /api/log/\d+|GET /ws/modem(/level)?")
 PATIENCE = 10  # seconds for one message to one page
 LOG_MAILS, LOG_BYTES = 10, 15_000_000  # logbooks by mail: so many for each user in an hour, and the largest
 OWN_PICTURES = 200  # so many a user can keep for sending
@@ -250,6 +254,7 @@ class Server:
         r.add_get("/api/models/{id:\\d+}", self.get_model)
         r.add_get("/api/log", self.get_log)
         r.add_post("/api/log", self.add_log)
+        r.add_post("/api/test", self.post_test)
         r.add_put(r"/api/log/{id:\d+}", self.edit_log)
         r.add_delete(r"/api/log/{id:\d+}", self.del_log)
         r.add_get("/api/log/export.{kind:adi|csv|cbr}", self.export_log)
@@ -323,6 +328,7 @@ class Server:
         self.sdr = sdr.Sdr(self.config, self.sim, self.rig, self.rig.changed)
         self.cameras = camera.Cameras(self.config, self.sim, self.rig.changed)
         self.tx = tx.Transmitter(self.config, self.sim, self.rig, self.antenna, self.audio, self.rig.changed)
+        self._resume_tests()
         self.tx.ended = self._let_go
         self.cw = cw.Cw(self.config, self.sim, self.rig, self.tx, self.rig.changed)
         self.cw.start_task()
@@ -332,6 +338,7 @@ class Server:
         shared = (self.config, self.sim, self.rig, self.audio, self.tx, self.rig.changed, lambda: bool(self.people), lambda: self.ft.state["gain"], self.ft.measure)
         self.rtty, self.psk, self.sstv = rtty.Rtty(*shared), psk.Psk(*shared), sstv.Sstv(*shared)
         self.psk.level = self.sstv.level = self.ft.level
+        self.ft.level.testing = lambda: self.tx.state["test"]
         self.js8 = js8.Js8(*shared[:6], lambda user: any(who == user for _, who in self.people.values()), *shared[7:])
         self.js8.level = self.ft.level
         self.cwread = cwread.CwReader(self.config, self.sim, self.rig, self.audio, self.tx, self.rig.changed)
@@ -552,8 +559,13 @@ class Server:
         if self._busy(ws):
             return
         diff, user = {}, self.people.get(ws, ("", ""))[1]
+        radio, sender = self.rig, self.tx
+        if self.tx.state["test"]:  # who tries something out sees his radio transmit, all others see it as it really is
+            mine = self.tx.state["user"] == user
+            radio = types.SimpleNamespace(state={**self.rig.state, "ptt": True, "meters": self.tx.meters}) if mine else self.rig
+            sender = self.tx if mine else types.SimpleNamespace(state={**self.tx.state, "on": False, "user": ""})
         mine = self.winlink if user == auth.ADMIN else getattr(self.members.get(user), "winlink", None)
-        for name, device in (("book", types.SimpleNamespace(state=self.books.get(user, {}))), *([("winlink", mine)] if mine else []), *([("webcam", self.cameras)] if self._may_look(user) else []), ("rig", self.rig), ("rotor", self.rotor), ("antenna", self.antenna), ("sdr", self.sdr), ("tx", self.tx), ("cluster", self.cluster), ("ft", self.ft), ("rtty", self.rtty), ("psk", self.psk), ("js8", self.js8), ("sstv", self.sstv), ("freedv", self.freedv), ("cwread", self.cwread), ("cw", self.cw)):
+        for name, device in (("book", types.SimpleNamespace(state=self.books.get(user, {}))), *([("winlink", mine)] if mine else []), *([("webcam", self.cameras)] if self._may_look(user) else []), ("rig", radio), ("test", types.SimpleNamespace(state={"on": user in self.tests})), ("rotor", self.rotor), ("antenna", self.antenna), ("sdr", self.sdr), ("tx", sender), ("cluster", self.cluster), ("ft", self.ft), ("rtty", self.rtty), ("psk", self.psk), ("js8", self.js8), ("sstv", self.sstv), ("freedv", self.freedv), ("cwread", self.cwread), ("cw", self.cw)):
             seen = last.setdefault(name, {})
             changed = {k: v for k, v in device.state.items() if k not in seen or seen[k] != v}
             if changed:
@@ -609,6 +621,7 @@ class Server:
         self.sessions.drop_user(user)
         self.logins.left(user=called(self.config, user))
         await self._hang_up(lambda token, who: who == user, over)
+        await self._end_test(user)
 
     async def _hang_up(self, which, over=False):
         gone = [ws for ws, person in self.people.items() if which(*person)]
@@ -887,6 +900,8 @@ class Server:
                 refused = self.turns.take(user)
                 if refused:
                     return web.json_response(refused, status=401)
+            if user in self.tests and NOT_IN_TEST.fullmatch("%s %s" % (request.method, path)):
+                return problem("test_no", 409)
             request["token"], request["user"] = token, user
             self.logins.seen(token, called(self.config, user), self._where(request), request.remote)
         try:
@@ -1048,6 +1063,8 @@ class Server:
         if token:
             self.logins.left(token)
             await self._hang_up(lambda other, who: other == token)
+        if user not in {who for _, who in self.people.values()}:
+            await self._end_test(user)
         if user and user == self.turns.holder and user not in {who for _, who in self.people.values()}:
             self.turns.leave()
             await self._tell()
@@ -2377,6 +2394,8 @@ class Server:
         limit = min(500, int(limit)) if re.fullmatch(r"[1-9]\d{0,3}", limit) else 500
         skip = request.query.get("skip", "")
         total, rows = mine.log.find(limit=limit, skip=int(skip) if re.fullmatch(r"\d{1,8}", skip) else 0, **self._filters(request))
+        if request["user"] in self.tests and not (skip.isdigit() and int(skip)):
+            rows = [{**row, "id": -row["id"], "test": True} for row in self.tests[request["user"]].find(limit=limit, **self._filters(request))[1]] + rows
         return web.json_response({"total": total, "rows": rows, "stopped": mine.uploader.stopped(),
                                   "services": mine.uploader.usable()})
 
@@ -2489,7 +2508,7 @@ class Server:
         return found
 
     def _ft_done(self, user, book, call, band, mode):
-        return self._book_of({"user": user}, book).log.has(call, band, mode)
+        return self._book_of({"user": user}, book).log.has(call, band, mode) or user in self.tests and self.tests[user].has(call, band, mode)
 
     async def _keep_fox(self, user, book, qso):
         """A QSO of the Fox: he does not ask."""
@@ -2506,6 +2525,8 @@ class Server:
             data["time"] = when
         data["operator"] = data["owner"] = ""
         data["mygrid"] = self.config["station"]["locator"]  # the station may move later
+        if request["user"] in self.tests:
+            return self.tests[request["user"]].add(data)  # nowhere else, and it is gone when the test mode ends
         if mine is self.club_book:
             data["operator"] = self._mine(request).config["station"]["call"]
             data["owner"] = "" if request["user"] == auth.ADMIN else request["user"]
@@ -2513,6 +2534,66 @@ class Server:
         if new:
             mine.uploader.logged(new)
         return new
+
+    # -- the test mode of a user: nothing is transmitted, nothing gets into the logbook, nothing is announced ----
+
+    def _resume_tests(self):
+        """After a restart whoever was only trying something out must not transmit suddenly."""
+        self.tests, path = {}, Path(self.config.dir) / "testing"
+        with contextlib.suppress(OSError, ValueError, TypeError):
+            for user in json.loads(path.read_text()):
+                self._begin_test(str(user))
+
+    def _begin_test(self, user):
+        self.tests[user] = Logbook(tempfile.mkdtemp(prefix="easyrig-test-"))
+        self.tx.testing.add(user)
+
+    def _mark_tests(self):
+        path = Path(self.config.dir) / "testing"
+        if self.tests:
+            path.write_text(json.dumps(sorted(self.tests)))
+        else:
+            path.unlink(missing_ok=True)
+
+    async def _silence(self, user, forget=False):
+        """Everything that this user has on the air or that would send by itself for him."""
+        if self.ft.state["user"] == user:
+            await self.ft.silence(forget)
+        if self.js8.state["user"] == user:
+            self.js8.cut()
+        if self.tx.state["on"] and self.tx.state["user"] == user:
+            await self.tx.release()
+
+    async def _end_test(self, user):
+        if user not in self.tests:
+            return
+        await self._silence(user, True)
+        self.tx.testing.discard(user)
+        book = self.tests.pop(user)
+        self._mark_tests()
+        book.close()
+        shutil.rmtree(book.path.parent, True)
+        log.info("test mode of %s is over", called(self.config, user))
+        self.rig.changed.set()
+
+    async def post_test(self, request):
+        user, on = request["user"], (await request.json()).get("on") is True
+        if on and user not in self.tests:
+            mine = self.winlink if user == auth.ADMIN else self.members[user].winlink
+            if self.tx.lent() and mine and mine.busy():
+                return problem("tx_lent")
+            if self.ft.open_for(user):
+                return problem("test_ask", 409)
+            await self._silence(user)
+            self._begin_test(user)
+            if self.tx.state["on"] and self.tx.state["user"] == user and not self.tx.state["test"]:
+                await self.tx.release()  # pressed in this very moment
+            self._mark_tests()
+            log.info("test mode of %s begins", called(self.config, user))
+            self.rig.changed.set()
+        elif not on:
+            await self._end_test(user)
+        return web.json_response({"on": user in self.tests})
 
     async def send_logs(self, request):
         """Several QSOs, those of a page of the logbook, to all services."""
