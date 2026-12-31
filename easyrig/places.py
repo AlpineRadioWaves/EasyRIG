@@ -3,7 +3,7 @@
 After the band plans of IARU. They are recommendations, national rules can be narrower. FT8, FT4 and FT2 are in ftx.py.
 """
 
-from . import ftx
+from . import ftx, js8
 from .bands import BY_NAME
 
 # band: (from, to, middle) in kHz, for region 1; what is different elsewhere follows. The middle keeps clear of known
@@ -45,6 +45,8 @@ def place(page, band, region=1, mode=""):
         khz = SSTV_IN.get(region, {}).get(band) or SSTV.get(band)
     elif page == "freedv":
         khz = FREEDV.get(band)
+    elif page == "js8":
+        khz = js8.DIAL.get(band)
     else:
         khz = RTTY_IN.get(region, {}).get(band) or RTTY.get(band)
     return khz and (round(khz * 1000),) * 3
@@ -58,7 +60,7 @@ async def suit(rig, page, region=1, mode="", band="", stay=False):
     """
     now, modes = rig.state, rig.caps["modes"] if rig.caps else []
     there = place(page, band or now["band"], region, mode)
-    if stay and there and page in ("ft", "psk") and 0 <= now["freq"] - there[0] < 3500:
+    if stay and there and page in ("ft", "psk", "js8") and 0 <= now["freq"] - there[0] < 3500:
         stay = False  # the spot tells the frequency of the signal, not that of the radio
     if page == "sstv" and not band and now["mode"] in ("FM", "FMN", "PKTFM"):
         return ""  # pictures from the space station or a repeater: everything is right as it is

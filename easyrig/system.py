@@ -11,6 +11,7 @@ import struct
 import time
 from pathlib import Path
 
+from .certs import local_addresses
 from .update import percent
 
 ACTIONS = ("reboot", "poweroff", "refresh", "upgrade")  # the last two: packages of the system
@@ -25,6 +26,7 @@ class System:
         self.requests = Path(os.environ["EASYRIG_SYSTEM"]) if os.environ.get("EASYRIG_SYSTEM") else None
         self.socket = Path("/run/easyrig-terminal.sock")
         self.state_dir, self._before, self._load = STATE, None, {}
+        self.network_dir = os.environ.get("EASYRIG_NETWORK", "/var/lib/easyrig-network")
 
     def info(self):
         """What this computer offers. On a Mac and in the simulation that is little more than the updates of EasyRIG."""
@@ -33,7 +35,7 @@ class System:
             parts.insert(0, MODEL.read_text().strip("\0 \n"))  # Raspberry Pi 4 Model B Rev 1.4
         except OSError:
             pass
-        return {"name": ", ".join(parts), "installed": self.requests is not None, "terminal": self.socket.exists()}
+        return {"name": ", ".join(parts), "address": next((a for a in local_addresses() if ":" not in a), ""), "installed": self.requests is not None, "terminal": self.socket.exists()}
 
     def ask(self, action):
         if action not in ACTIONS or not self.requests:

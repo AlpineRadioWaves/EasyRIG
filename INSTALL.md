@@ -92,7 +92,7 @@ Transmitting is locked at first. The very first time, connect a **dummy load** a
 
 **Spectrum:** Under SETTINGS, **Audio and spectrum** you choose where it comes from. Icom radios with a spectrum of their own (for example IC-7300, IC-7610, IC-705, IC-9700) send it over the USB cable: choose 115200 baud, and in the menu of the radio set *CI-V USB Port* to *Unlink from [REMOTE]* and *CI-V USB Baud Rate* to 115200 or Auto.
 
-**Backup:** Once a day EasyRIG makes a copy on the computer itself and keeps the last 7 days. If a USB stick is plugged in, an additional copy goes into the folder *EasyRIG-Backup*. With it you can set up everything again after the memory card has failed: install EasyRIG, import the file *easyrig-settings.json* under SETTINGS, SYSTEM, import the *.adi* file in the LOGBOOK and enter the passwords of the services again, because they are not on the stick.
+**Backup:** Once a day EasyRIG makes a copy on the computer itself and keeps the last 7 days. If a USB stick is plugged in, an additional copy goes into the folder *EasyRIG-Backup*. With it you can set up everything again after the memory card has failed: install EasyRIG, import the file *easyrig-settings.json* under SETTINGS, SYSTEM, Backup, import the *.adi* file in the LOGBOOK and enter the passwords of the services again, because they are not on the stick.
 
 **Equalizer:** The symbol **EQ** at **Computer audio** opens it. Best record a sample first and adjust while listening, nothing is transmitted. Then check the ALC again while transmitting into the dummy load, raised bands make the signal louder.
 
@@ -174,6 +174,19 @@ The **DX-Cluster** page shows the spots as a list or on a map. On the map countr
 The **xOTA** page fetches BOTA, POTA, TOTA and WWFF from the internet by itself. SOTA spots come from the DX cluster, so it has to be switched on for them.
 
 **FreeDV:** the page **FREEDV** receives digital voice (RADE V2). It sets the usual frequency and DATA; the sound has to come from the same source as for FT8. If the page says how to tune, turn slowly until the field gets green; the signal has to be right to within 30 Hz. The callsign appears after some seconds. **SSB** lets you hear the signal itself. The first installation builds the decoder, which takes some minutes. To transmit, switch **Mic** on and hold **PTT** or the up arrow key, as in SSB. At first into the dummy load: **Auto-Level** finds the level by the ALC, that takes a few transmissions. When you let go, the end with your callsign still goes out for a moment. The highest power for FreeDV is set under **Transmit and safety**.
+
+**JS8:** the page **JS8** exchanges typed messages with weak signals, compatible with JS8Call. All five speeds (Slow, Normal, Fast, Turbo, Ultra) are read at the same time; the buttons at the top left choose the one for sending. The clock has to be right, as for FT8.
+
+1. In the settings under **Transmit and safety** set the *Highest transmit power for JS8*. A long message is full power nearly without a pause, so 50 % or less.
+2. Click on a station, write, press ENTER. Beside the field you see how long it will take. ESC stops at once. Umlauts and accents are written out (Ü becomes UE).
+3. **Call CQ** calls everybody, **Who hears me?** sends one beacon. The buttons below ask the station for your report, its locator and so on.
+4. **Answer automatically** and **Beacon** are off at first. They only work while you are logged in and have the page open, and switch off after an hour without input, when the band changes and with STOP. Mind the rules of your country for transmissions without an operator.
+
+5. **Way:** if you hear a station badly, choose another one that passes your message on. *arrived* means that the station has confirmed it.
+6. **Relay** (off at first) passes on messages of others and keeps what they leave here for somebody. They are handed out when **Answer automatically** is on, too. The same protections as in point 4 apply.
+7. **Mailbox** shows what has been left for you with MSG and what is kept here for others. Below you leave a message with another station, or ask it whether it has something for you. Messages are only received while somebody has the page JS8 open.
+
+Ultra is called *JS8 60* in JS8Call and is not known to older versions. The first installation builds the modem, which takes some minutes.
 
 ### 8. FT8, FT4, FT2
 
@@ -286,9 +299,13 @@ The terminal asks for the user name and password of the Linux system, not for th
 | Messages if something goes wrong | `journalctl -u easyrig` |
 | Ports | `/etc/easyrig.conf`; if 443 is taken, EasyRIG uses 8443 |
 
+### Address and name in the network
+
+Under **SETTINGS > SYSTEM > Network and remote operation** you see the current IP address and choose between DHCP and a fixed address. So that nobody locks himself out, a new address is first tried for five minutes: log in at the new address as administrator and it stays. Otherwise the old setting returns by itself, also after a power failure. A fixed address should lie outside the range the router hands out by DHCP. This works where NetworkManager looks after the network, as on Raspberry Pi OS since 2023 (Bookworm). The name (hostname) can be changed there, too; afterwards the certificate has to be installed on your devices again.
+
 ### Remote operation
 
-Access from outside the local network is switched off at first. An administrator switches it on in the settings under **Remote operation**, and under **Users** chooses for everybody *local*, *remote* or *both*. There you can also enter the **address from outside**, for example from DynDNS or the VPN. **ABOUT** shows whether remote operation is on and under which addresses EasyRIG can be reached.
+Access from outside the local network is switched off at first. An administrator switches it on in the settings under **SYSTEM > Network and remote operation**, and under **Users** chooses for everybody *local*, *remote* or *both*. There you can also enter the **address from outside**, for example from DynDNS or the VPN. **ABOUT** shows whether remote operation is on and under which addresses EasyRIG can be reached.
 
 **Use a VPN** such as WireGuard or Tailscale. **Port forwarding is potentially unsafe:** it puts the station openly on the internet.
 
@@ -400,7 +417,7 @@ Senden ist zunächst gesperrt. Beim allerersten Mal eine **Dummyload** anschlie�
 
 **Spektrum:** Unter EINSTELLUNGEN, **Audio und Spektrum** wählst du, woher es kommt. Icom-Geräte mit eigenem Spektrum (zum Beispiel IC-7300, IC-7610, IC-705, IC-9700) schicken es über das USB-Kabel: 115200 Baud wählen und im Menü des Geräts *CI-V USB Port* auf *Unlink from [REMOTE]* und *CI-V USB Baud Rate* auf 115200 oder Auto stellen.
 
-**Sicherung:** EasyRIG sichert einmal am Tag am Computer selbst, die letzten 7 Tage bleiben. Steckt ein USB-Stick, kommt eine zusätzliche Kopie in den Ordner *EasyRIG-Backup*. Damit richtest du nach einem Defekt der Speicherkarte alles neu ein: EasyRIG installieren, unter EINSTELLUNGEN, SYSTEM die Datei *easyrig-settings.json* importieren, im LOGBUCH die *.adi*-Datei importieren und die Passwörter der Dienste neu eintragen, denn die stehen nicht auf dem Stick.
+**Sicherung:** EasyRIG sichert einmal am Tag am Computer selbst, die letzten 7 Tage bleiben. Steckt ein USB-Stick, kommt eine zusätzliche Kopie in den Ordner *EasyRIG-Backup*. Damit richtest du nach einem Defekt der Speicherkarte alles neu ein: EasyRIG installieren, unter EINSTELLUNGEN, SYSTEM, Backup die Datei *easyrig-settings.json* importieren, im LOGBUCH die *.adi*-Datei importieren und die Passwörter der Dienste neu eintragen, denn die stehen nicht auf dem Stick.
 
 **Equalizer:** Das Symbol **EQ** bei **Computer Audio** öffnet ihn. Am besten zuerst eine Probe aufnehmen und beim Anhören einstellen, dabei wird nichts gesendet. Danach beim Senden auf die Dummyload die ALC noch einmal prüfen, angehobene Bänder machen das Signal lauter.
 
@@ -482,6 +499,19 @@ Mit **Spotten** auf dieser Seite und neben **Speichern** beim Log meldest du sel
 Die Seite **xOTA** holt BOTA, POTA, TOTA und WWFF selbst aus dem Internet. SOTA-Spots kommen aus dem DX-Cluster, dafür muss er eingeschaltet sein.
 
 **FreeDV:** Die Seite **FREEDV** empfängt digitale Sprache (RADE V2). Sie stellt die übliche Frequenz und DATA ein; der Ton kommt von derselben Quelle wie bei FT8. Steht dort „höher“ oder „tiefer drehen“, langsam nachstimmen, bis das Feld grün wird; das Signal muss auf 30 Hz genau stimmen. Das Rufzeichen erscheint nach einigen Sekunden. Mit **SSB** hörst du das Signal selbst. Bei der ersten Installation wird der Decoder gebaut, das dauert ein paar Minuten. Zum Senden **Mic** einschalten und wie in SSB **PTT** oder die Pfeiltaste nach oben halten. Zuerst an der Dummyload: **Auto-Level** findet den Pegel anhand der ALC, das braucht ein paar Aussendungen. Nach dem Loslassen geht noch kurz der Schluss mit deinem Rufzeichen hinaus. Die höchste Leistung für FreeDV steht unter **Senden und Schutz**.
+
+**JS8:** Auf der Seite **JS8** tauschst du getippte Nachrichten mit schwachen Signalen aus, passend zu JS8Call. Gelesen werden alle fünf Geschwindigkeiten (Slow, Normal, Fast, Turbo, Ultra) gleichzeitig; die Knöpfe links oben bestimmen, womit du sendest. Die Uhr muss stimmen wie bei FT8.
+
+1. In den Einstellungen unter **Senden und Schutz** die *Höchste Sendeleistung bei JS8* festlegen. Eine lange Nachricht ist fast ohne Pause volle Leistung, also 50 % oder weniger.
+2. Station anklicken, schreiben, ENTER. Neben dem Feld steht, wie lange es dauert. ESC stoppt sofort. Umlaute werden ausgeschrieben (Ü wird UE).
+3. **CQ rufen** ruft alle, **Wer hört mich?** sendet eine Bake. Die Knöpfe darunter fragen die Station nach deinem Rapport, ihrem Locator und so weiter.
+4. **Automatisch antworten** und **Bake** sind anfangs aus. Sie arbeiten nur, solange du angemeldet bist und die Seite offen hast, und schalten sich nach einer Stunde ohne Eingabe, beim Bandwechsel und mit STOP ab. Beachte die Vorschriften deines Landes für Aussendungen ohne Funker am Gerät.
+
+5. **Weg:** Hörst du eine Station schlecht, wählst du eine andere, die deine Nachricht weitergibt. *angekommen* heißt, dass die Station sie bestätigt hat.
+6. **Weiterleiten** (anfangs aus) gibt Nachrichten anderer weiter und hebt auf, was sie hier für jemanden hinterlegen. Herausgegeben wird es, wenn auch **Automatisch antworten** ein ist. Es gelten dieselben Schutzfunktionen wie bei Punkt 4.
+7. **Briefkasten** zeigt, was dir jemand mit MSG geschickt hat und was hier für andere liegt. Darunter hinterlegst du eine Nachricht bei einer anderen Station oder fragst sie, ob sie etwas für dich hat. Empfangen wird nur, solange jemand die Seite JS8 offen hat.
+
+Ultra heißt in JS8Call *JS8 60* und ist älteren Versionen nicht bekannt. Bei der ersten Installation wird das Modem gebaut, das dauert ein paar Minuten.
 
 ### 8. FT8, FT4, FT2
 
@@ -594,9 +624,13 @@ Das Terminal fragt nach Benutzername und Passwort des Linux-Systems, nicht nach 
 | Meldungen, wenn etwas nicht klappt | `journalctl -u easyrig` |
 | Ports | `/etc/easyrig.conf`; ist 443 belegt, nimmt EasyRIG 8443 |
 
+### Adresse und Name im Netzwerk
+
+Unter **EINSTELLUNGEN > SYSTEM > Netzwerk und Remotebetrieb** siehst du die aktuelle IP-Adresse und wählst zwischen DHCP und einer festen Adresse. Damit sich niemand aussperrt, wird eine neue Adresse erst fünf Minuten lang erprobt: Melde dich unter der neuen Adresse als Administrator an, dann bleibt sie. Sonst gilt von selbst wieder die alte Einstellung, auch nach einem Stromausfall. Eine feste Adresse sollte außerhalb des Bereichs liegen, den der Router per DHCP vergibt. Das geht, wo NetworkManager das Netzwerk verwaltet, wie bei Raspberry Pi OS seit 2023 (Bookworm). Auch der Name (Hostname) lässt sich dort ändern; danach muss das Zertifikat auf deinen Geräten neu installiert werden.
+
 ### Remotebetrieb
 
-Der Zugriff von außerhalb des lokalen Netzwerks ist zunächst ausgeschaltet. Ein Admin schaltet ihn in den Einstellungen unter **Remotebetrieb** ein und wählt unter **Benutzer** für jeden *lokal*, *remote* oder *beides*. Dort lässt sich auch die **Adresse von außen** eintragen, etwa von DynDNS oder aus dem VPN. **ABOUT** zeigt, ob der Remotebetrieb eingeschaltet ist und unter welchen Adressen EasyRIG erreichbar ist.
+Der Zugriff von außerhalb des lokalen Netzwerks ist zunächst ausgeschaltet. Ein Admin schaltet ihn in den Einstellungen unter **SYSTEM > Netzwerk und Remotebetrieb** ein und wählt unter **Benutzer** für jeden *lokal*, *remote* oder *beides*. Dort lässt sich auch die **Adresse von außen** eintragen, etwa von DynDNS oder aus dem VPN. **ABOUT** zeigt, ob der Remotebetrieb eingeschaltet ist und unter welchen Adressen EasyRIG erreichbar ist.
 
 **Verwende ein VPN** wie WireGuard oder Tailscale. **Port-Forwarding ist potentiell unsicher:** Damit steht die Station offen im Internet.
 

@@ -30,7 +30,7 @@ TEXT = list(FIELDS) + ["bota", "tota", "ref", "owner"] + list(MORE) + ["sig", "c
 # What an import adds to a QSO that is there already, but only where nothing stands yet.
 FILL = ["name", "qth", "locator", *REFS, *MORE, "sig"]
 ADIF_MODE = {"LSB": ("SSB", "LSB"), "USB": ("SSB", "USB"), "CWR": ("CW", ""), "RTTYR": ("RTTY", ""),
-             "AMN": ("AM", ""), "FMN": ("FM", ""), "FT4": ("MFSK", "FT4"), "FT2": ("MFSK", "FT2"), "FREEDV": ("DIGITALVOICE", "FREEDV"),
+             "AMN": ("AM", ""), "FMN": ("FM", ""), "FT4": ("MFSK", "FT4"), "FT2": ("MFSK", "FT2"), "FREEDV": ("DIGITALVOICE", "FREEDV"), "JS8": ("MFSK", "JS8"),
              **{m: ("PSK", m) for m in ("PSK31", "PSK63", "PSK125", "QPSK31", "QPSK63")}}
 
 

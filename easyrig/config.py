@@ -22,7 +22,7 @@ DEFAULTS = {
                  "wavelog": {"url": "", "key": "", "station": "", "stations": [], "auto": True, "stopped": ""},
                  "clublog": {"call": "", "token": "", "email": "", "password": "", "key": "", "auto": True, "stopped": ""},
                  "lotw": {"user": "", "password": "", "auto": False, "state": "", "since": "", "since_call": "", "synced": 0, "stopped": ""}},  # auto: off, Wavelog may do that already
-    "tx": {"enabled": False, "swr": 3.0, "seconds": 180, "power": 100, "rtty": 50, "psk": 50, "sstv": 50, "freedv": 50, "bands": [b[0] for b in BANDS], "limits": True},
+    "tx": {"enabled": False, "swr": 3.0, "seconds": 180, "power": 100, "rtty": 50, "psk": 50, "sstv": 50, "freedv": 50, "js8": 50, "bands": [b[0] for b in BANDS], "limits": True},
     "keyer": {"port": "", "line": "dtr"},  # for telegraphy
     "cwread": {"auto": False, "lower": {}},  # for a model of radio: is a higher tone a lower frequency?
     "cw": {"texts": [], "speed": 20, "hang": 300},  # each user has his own
@@ -37,6 +37,7 @@ DEFAULTS = {
     "rtty_texts": {"texts": []},  # each user has his own
     "psk": {"mode": "BPSK31", "hz": 1000, "afc": True},
     "psk_texts": {"texts": []},
+    "js8": {"speed": 0, "hz": 1500, "info": ""},  # speed: 0 normal, 1 fast, 2 turbo, 4 slow, 8 ultra
     "sstv": {"mode": "Martin M1", "always": False},  # always: receive pictures even if no page is open
     "ft": {"gain": 0.2, "level_auto": True, "found": {}, "hold": False, "auto": True, "first": False},
     "cluster": {"enabled": False, "host": "dxcluster.oevsv.at", "port": 7300, "call": "", "password": "", "age": 15},

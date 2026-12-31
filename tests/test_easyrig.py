@@ -6,6 +6,7 @@ import array
 import asyncio
 import importlib.util
 import base64
+import contextlib
 import copy
 import datetime
 import hashlib
@@ -45,7 +46,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, backup, bands, camera, camera_worker, civ, club, cluster, cw, device, drafts, export, files, filters, finder, cwread, forms, fox, freedv, freedv_worker, ft, ftx, hamlib, keyer, level, localweather, lookup, morse, mail, mailbox, origin, packet, pactor, pat, places, power, ptlevel, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
+from easyrig import audio, auth, backup, bands, camera, camera_worker, civ, club, cluster, cw, device, drafts, export, files, filters, finder, cwread, forms, fox, freedv, freedv_worker, ft, ftx, hamlib, js8, js8_worker, js8box, js8text, network, keyer, level, localweather, lookup, morse, mail, mailbox, origin, packet, pactor, pat, places, power, ptlevel, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import awards, lotw, tqsl_worker
 from easyrig import app as server
 from easyrig.app import Server
@@ -332,7 +333,7 @@ class SmallTest(Folder):
             self.assertEqual((count, list(array.array("h", data))), wanted)
 
     def test_transmit_settings(self):
-        good = {"enabled": True, "swr": "2,5", "seconds": 60, "power": 50, "rtty": 40, "psk": 30, "sstv": 20, "freedv": 60, "bands": ["20 m", "x"], "limits": True}
+        good = {"enabled": True, "swr": "2,5", "seconds": 60, "power": 50, "rtty": 40, "psk": 30, "sstv": 20, "freedv": 60, "js8": 40, "bands": ["20 m", "x"], "limits": True}
         self.assertEqual(tx.check_settings(good), {**good, "swr": 2.5, "bands": ["20 m"]})
         self.assertEqual(tx.check_settings({**good, "seconds": "0"})["seconds"], 0)  # no limit, but only if it is written
         for key, value in (("swr", 1), ("swr", 9), ("seconds", 5), ("seconds", 9999), ("seconds", ""), ("seconds", None), ("seconds", -1), ("power", 0), ("power", 200), ("rtty", 0), ("rtty", 101), ("psk", 0)):
@@ -2217,6 +2218,434 @@ class NoFreeDVTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((radio.state["freq"], radio.state["mode"]), (7177000, "PKTLSB"))
 
 
+class NetworkTest(unittest.TestCase):
+    """A new address for the computer. What NetworkManager would do is played here."""
+    ID = "93e72d69-5d34-488f-80af-2004e577bf03"
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.requests, self.folder = Path(temp.name) / "ask", Path(temp.name) / "state"
+        self.requests.mkdir()
+        self.folder.mkdir()
+        self.now = {"ipv4.method": "auto", "ipv4.addresses": "", "ipv4.gateway": "", "ipv4.dns": "", "ipv4.ignore-auto-dns": "no"}
+        self.start, self.refuses, self.taken, self.calls = dict(self.now), False, "192.168.1.1", []
+        for patch in (mock.patch.object(network, "run", self.run_), mock.patch.object(network.shutil, "which", lambda name: name), mock.patch.object(network.time, "sleep", self.sleep)):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.changer, self.meanwhile = network.Changer(str(self.requests), str(self.folder), 1), lambda: None
+
+    def sleep(self, seconds, real=time.sleep):
+        self.meanwhile()
+        real(0.01)
+
+    def run_(self, *args, wait=60):
+        self.calls.append(args)
+        if args[0] == "ping":
+            return args[-1] == self.taken, ""
+        if "device" in args and "show" not in args:
+            return True, "eth0:ethernet:connected:%s:Wired\\: 1\nlo:loopback:connected (externally):8abc789a-bb96-46fe-87fe-a016c39adbd3:lo\nwlan0:wifi:disconnected::" % self.ID
+        if "device" in args:
+            address = self.now["ipv4.addresses"] or "192.168.1.50/24"
+            return True, "GENERAL.HWADDR:AA\\:BB\\:CC\\:DD\\:EE\\:FF\nIP4.ADDRESS[1]:%s\nIP4.GATEWAY:192.168.1.1\nIP4.DNS[1]:192.168.1.1" % address
+        if "show" in args:
+            return True, "\n".join("%s:%s" % kv for kv in self.now.items())
+        if "modify" in args:
+            self.now.update(zip(args[5::2], args[6::2]))
+            return True, ""
+        return not (self.refuses and self.now["ipv4.method"] == "manual"), "no carrier"
+
+    def ask(self, **more):
+        (self.requests / "network").write_text(json.dumps({"id": self.ID, "auto": False, "address": "192.168.1.77", "prefix": 24, "gateway": "192.168.1.1", "dns": [], **more}))
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.changer.go()
+        return network.state(str(self.folder)).get("word")
+
+    def test_reading(self):
+        row, = network.connections()
+        self.assertEqual({k: row[k] for k in ("id", "device", "kind", "name", "mac", "now", "prefix", "gateway", "servers", "auto", "address")},
+                         {"id": self.ID, "device": "eth0", "kind": "lan", "name": "Wired: 1", "mac": "AA:BB:CC:DD:EE:FF", "now": "192.168.1.50", "prefix": 24, "gateway": "192.168.1.1", "servers": ["192.168.1.1"], "auto": True, "address": ""})
+
+    def test_check(self):
+        good = {"id": self.ID, "auto": False, "address": " 192.168.1.77", "prefix": "24", "gateway": "192.168.1.1", "dns": ["9.9.9.9", ""]}
+        self.assertEqual(network.check(good), {"id": self.ID, "auto": False, "address": "192.168.1.77", "prefix": 24, "gateway": "192.168.1.1", "dns": ["9.9.9.9"]})
+        self.assertEqual(network.check({**good, "dns": []})["dns"], ["192.168.1.1"])
+        self.assertEqual(network.check({"name": "Shack-Pi"}), {"name": "shack-pi"})
+        for word, bad in (("nw_address", {"address": "192.168.1.300"}), ("nw_address", {"address": "192.168.1.255"}), ("nw_address", {"address": "127.0.0.1"}), ("nw_address", {"prefix": 32}), ("nw_address", {"prefix": None}),
+                          ("nw_gateway", {"gateway": "192.168.2.1"}), ("nw_gateway", {"gateway": "192.168.1.77"}), ("nw_gateway", {"gateway": "x; reboot"}), ("nw_dns", {"dns": ["a b"]}), ("nw_dns", {"dns": "9.9.9.9"}),
+                          ("invalid", {"id": "--help"}), ("nw_name", {"name": "a b"}), ("nw_name", {"name": "-x"}), ("nw_name", {"name": "localhost"})):
+            with self.assertRaisesRegex(ValueError, word):
+                network.check({**good, **bad})
+
+    def test_kept(self):
+        self.meanwhile = lambda: self.now["ipv4.method"] == "manual" and (self.requests / "network-keep").touch()
+        self.assertEqual(self.ask(), "kept")
+        self.assertEqual((self.now["ipv4.method"], self.now["ipv4.addresses"], self.now["ipv4.gateway"], self.now["ipv4.dns"]), ("manual", "192.168.1.77/24", "192.168.1.1", "192.168.1.1"))
+        self.assertEqual((sorted(p.name for p in self.folder.iterdir()), list(self.requests.iterdir())), (["state.json"], []))
+
+    def test_nobody_comes(self):
+        seen = []
+        self.meanwhile = lambda: seen.append(network.state(str(self.folder)).get("word"))
+        self.assertEqual(self.ask(), "back")
+        self.assertIn("trying", seen)
+        self.assertEqual(self.now, self.start)
+
+    def test_does_not_work(self):
+        self.refuses = True
+        self.assertEqual(self.ask(), "failed")
+        self.assertEqual(self.now, self.start)
+        self.assertEqual(self.ask(address="192.168.1.1", gateway=""), "used")
+        self.assertEqual(self.ask(id="00000000-0000-4000-8000-000000000001"), "failed")
+        self.assertEqual(self.now, self.start)
+
+    def test_power_failure(self):
+        """The change was not confirmed when the computer went off."""
+        def off():
+            if self.now["ipv4.method"] == "manual":
+                raise KeyboardInterrupt
+        self.meanwhile = off
+        with self.assertRaises(KeyboardInterrupt):
+            self.ask()
+        self.assertEqual(self.now["ipv4.method"], "manual")
+        self.meanwhile = lambda: None
+        network.main(["--boot", str(self.folder)])
+        self.assertEqual((self.now, network.state(str(self.folder))["word"]), (self.start, "back"))
+
+    def test_nothing_is_trusted(self):
+        """The request comes from a program without rights: no links, no other files, no nonsense."""
+        secret = self.folder / "secret"
+        secret.write_text(json.dumps({"name": "evil"}))
+        (self.requests / "network").symlink_to(secret)
+        self.assertIsNone(self.changer.take())
+        for text in ("", "[]", "{", '{"name": "a; reboot"}', "x" * 9000):
+            (self.requests / "network").write_text(text)
+            self.assertIsNone(self.changer.take())
+        self.assertEqual((list(self.requests.iterdir()), secret.exists()), ([], True))
+
+    def test_hosts(self):
+        path = self.folder / "hosts"
+        path.write_text("127.0.0.1\tlocalhost\n127.0.1.1 raspberrypi other # x\n::1 ip6-localhost\n")
+        network.hosts("raspberrypi", "shack-pi", str(path))
+        self.assertEqual(path.read_text(), "127.0.0.1\tlocalhost\n127.0.1.1\tshack-pi other\n::1 ip6-localhost\n")
+        path.write_text("127.0.0.1 localhost\n")
+        network.hosts("a", "b", str(path))
+        self.assertEqual(path.read_text(), "127.0.0.1 localhost\n127.0.1.1\tb\n")
+
+
+class LanguageKeysTest(unittest.TestCase):
+    def test_every_name_once(self):
+        """Of two texts with the same name the second one would silently win."""
+        for path in (Path(js8.__file__).parent / "static" / "lang").glob("*.js"):
+            names = re.findall(r"^  (\w+):", path.read_text("utf-8"), re.M)
+            self.assertEqual({n for n in names if names.count(n) > 1} if len(set(names)) != len(names) else set(), set(), path.name)
+
+
+class Js8TextTest(unittest.TestCase):
+    # What the original JS8Call makes of these texts: from, locator, to, speed, text, frames
+    KNOWN = [
+        ("OE4JHW", "JN87", "", 0, "CQ CQ CQ JN87", [("30lZnUa7PSle", 3)]),
+        ("OE4JHW", "JN87", "", 0, "HB JN87", [("30lZnUa7OSle", 3)]),
+        ("OE4JHW", "JN87", "DL1QUV", 0, "SNR?", [("T9oEoBUaba00", 3)]),
+        ("OE4JHW", "JN87", "DL1QUV", 1, "GRUESSE AUS DEM BURGENLAND", [("T9oEoBUabby0", 1), ("dh+1CO4ZgQ++", 4), ("odaCx6yH++++", 6)]),
+        ("OE4JHW/P", "JN87", "W1AW", 0, "HOW IS THE WEATHER? 73", [("T9oEoVAPtV-0", 1), ("tdGeQ9m1+4Ir", 0), ("xiJ+++++++++", 2)]),
+        ("OE4JHW", "JN87", "G4XYZ/P", 2, "MSG BRING THE CABLE", [("T9oEoUozBOb0", 1), ("Vh29m1TxuCeV", 4), ("SK8V++++++++", 6)]),
+        ("OE4JHW", "JN87", "DL1QUV", 0, "SNR -08", [("T9oEoBUabbaN", 3)]),
+        ("AH6UN", "BL11", "@ALLCALL", 0, "HELLO EVERYBODY, 20 W HERE", [("QDoTM+GGOry0", 1), ("tYuNJyo6t1O2", 0), ("zuZ+++++++++", 2)]),
+        ("OE4JHW", "JN87", "DL1QUV", 0, "GRID JN87", [("T9oEoBUabay0", 1), ("vhj4++++++++", 2)]),
+    ]
+
+    def test_as_the_original(self):
+        for me, grid, to, speed, text, wanted in self.KNOWN:
+            self.assertEqual(js8text.frames(text, me, grid, to, speed), wanted, text)
+
+    def test_texts(self):
+        self.assertEqual(js8text.clean("Grüße, é"), "GRUESSE, E")
+        self.assertIsNone(js8text.clean("Привет"))
+        self.assertTrue(js8text.is_call("OE4JHW/P"))
+        self.assertFalse(js8text.is_call("HELLO"))
+
+    def test_reader(self):
+        """Two stations at the same time, one of them with a period missing."""
+        reader = js8.Reader()
+        row = lambda f, hz: {"frame": f[0], "bits": f[1], "hz": hz, "db": -5, "dt": 0, "sure": 0.9}
+        a = js8text.frames("MSG BRING THE CABLE", "DL1QUV", "JO31", "OE4JHW", 1)
+        b = js8text.frames("THE WEATHER IS VERY SUNNY AND WARM HERE IN PARIS TODAY", "F5QXA", "JN18", "OE4JHW", 1)
+        self.assertGreater(len(b), 3)
+        for i in range(len(b)):
+            if i < len(a):
+                reader.frame(i, i * 10, 1, row(a[i], 1000 + i))
+            if i != 2:
+                reader.frame(i, i * 10, 1, row(b[i], 1500))
+        one, two = reader.messages
+        self.assertEqual((one["de"], one["to"], one["cmd"], one["text"], one["ok"], one["done"], one["lost"]), ("DL1QUV", "OE4JHW", "MSG", "BRING THE CABLE", True, True, False))
+        self.assertEqual((two["de"], two["done"], two["lost"]), ("F5QXA", True, True))
+        self.assertIn("…", two["text"])
+        wrong = js8.Reader()
+        for i, (f, bits) in enumerate([a[0], js8text.frames("MSG BRING THE TABLE", "DL1QUV", "JO31", "OE4JHW", 1)[1], *a[2:]]):
+            m = wrong.frame(i, 0, 1, row((f, bits), 1000))
+        self.assertFalse(m["ok"])
+        self.assertIsNone(wrong.frame(9, 0, 1, {**row(a[1], 2000), "sure": 0.05}))  # nothing speaks for it
+
+    @unittest.skipUnless(js8_worker.available(), "needs the modem of JS8Call, see js8/build.sh")
+    def test_modem(self):
+        """There and back through the real modem, in noise."""
+        rnd = random.Random(4)
+        with subprocess.Popen([sys.executable, "-m", "easyrig.js8_worker"], cwd=str(Path(js8.__file__).parent.parent), stdin=subprocess.PIPE, stdout=subprocess.PIPE) as process:
+            def ask(request):
+                process.stdin.write(request)
+                process.stdin.flush()
+                return json.loads(process.stdout.readline())
+            for speed, s in js8.SPEEDS.items():
+                frame, bits = js8text.frames("SNR?", "OE4JHW", "JN87", "DL1QUV", speed)[0]
+                tones = ask(b"E" + js8_worker.TONES.pack(speed, bits, frame.encode()))
+                self.assertEqual(len(tones), 79)
+                wave = js8.Resampler(3, 4).feed(js8.sound(tones, speed, 1234))
+                noise, start = [rnd.gauss(0, 1500) for _ in range(s.period * js8.WORK)], round((s.early + s.delay) * js8.WORK)
+                for i, v in enumerate(wave[:len(noise) - start]):
+                    noise[start + i] += v * 0.03
+                piece = array.array("h", [int(max(-32000, min(32000, v))) for v in noise]).tobytes()
+                found = ask(b"D" + js8_worker.ORDER.pack(speed, 200, 3000, 1500, len(piece)) + piece)
+                self.assertEqual([(g["frame"], g["bits"]) for g in found], [(frame, bits)], speed)
+                self.assertAlmostEqual(found[0]["hz"], 1234, delta=8)
+            process.stdin.close()
+
+
+class Js8Test(unittest.IsolatedAsyncioTestCase):
+    """Sending and answering, with periods of one second."""
+
+    async def asyncSetUp(self):
+        fast = {k: js8.Speed(1, 120, 0.1, 0.0, 0.95) for k in js8.SPEEDS}
+        self.enterContext(mock.patch.object(js8, "SPEEDS", fast)) if hasattr(self, "enterContext") else self._patch(fast)
+        self.rig, sound, self.here = FakeRig(), mock.Mock(), True
+        self.rig.state.update(mode="PKTUSB", band="20 m", freq=14078000)
+        self.rig.tx_freq = lambda: self.rig.state["freq"]
+        sound.listen, sound.leave, sound.scene = lambda: asyncio.Queue(), mock.AsyncMock(), None
+        self.asked, self.air, self.word, self.on, test = [], [], "", {"on": False}, self
+
+        class Sender:
+            state = test.on
+
+            def refusal(self, data=False):
+                return test.word
+
+            async def press(self, who, user, data=False, power=100, least=15):
+                test.asked.append((user, data, power, least))
+                test.on["on"] = not test.word
+                return test.word
+
+            def audio(self, who, data):
+                test.air.append(data)
+
+            async def release(self, who=None):
+                test.on["on"] = False
+
+        class Config(dict):
+            def save(self):
+                pass
+        self.config = Config(js8={"speed": 0, "hz": 1500, "info": "FTDX10, 20 W"}, tx={"js8": 40})
+        self.js8 = js8.Js8(self.config, True, self.rig, sound, Sender(), asyncio.Event(), lambda user: self.here, lambda: 0.5, mock.AsyncMock())
+        self.js8.world.heard = lambda speed, number: []
+        await self.js8.receive(True)
+
+    def _patch(self, fast):
+        patch = mock.patch.object(js8, "SPEEDS", fast)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    async def asyncTearDown(self):
+        await self.js8.stop()
+
+    async def do(self, cmd, value=None, **more):
+        return await self.js8.command("page", "me", {"cmd": cmd, "value": value, **more}, "OE4JHW", "JN87dq")
+
+    async def until(self, what, seconds=8):
+        end = time.monotonic() + seconds
+        while not what():
+            self.assertLess(time.monotonic(), end)
+            await self.js8.command("page", "me", {"cmd": "beat"}, "", "")
+            await asyncio.sleep(0.02)
+
+    def comes(self, text, de="DL1QUV", to="OE4JHW"):
+        for i, (frame, bits) in enumerate(js8text.frames(text, de, "JO31", to, 0)):
+            self.js8._take(0, i, time.time(), [{"frame": frame, "bits": bits, "hz": 1000, "db": -7, "dt": 0.1, "sure": 0.9}])
+
+    async def test_send(self):
+        self.assertEqual(await self.do("send", "Привет"), "js8_char")
+        self.assertEqual(await self.do("send", "HELLO", to="X"), "call")
+        self.assertEqual(await self.do("send", "QZXWJ " * 100), "js8_long")
+        self.assertEqual(await self.do("send", "Grüße aus dem Burgenland", to="dl1quv"), "")
+        self.assertEqual(await self.do("send", "MORE"), "transmitting")
+        self.assertEqual(await self.do("set", {"speed": 1}), "transmitting")
+        await self.until(lambda: not self.js8.state["sending"])
+        m = self.js8.reader.messages[-1]
+        self.assertEqual((m["de"], m["to"], m["text"], m["sent"], m["done"], m["lost"]), ("OE4JHW", "DL1QUV", "GRUESSE AUS DEM BURGENLAND", True, True, False))
+        self.assertEqual(self.asked, [("me", True, 40, 3)] * 3)  # one press for each period, with the power for JS8
+        self.assertFalse(self.on["on"])
+        loud = max(abs(v) for d in self.air for v in array.array("h", d))
+        self.assertTrue(15000 < loud < 16500)
+
+    async def test_ends(self):
+        for how in ("halt", "page", "gone", "word"):
+            self.assertEqual(await self.do("send", "A LONG STORY WITH MANY WORDS THAT TAKES A WHILE", to="DL1QUV"), "")
+            await self.until(lambda: self.on["on"])
+            if how == "halt":
+                await self.js8.command("other", "you", {"cmd": "halt"}, "", "")  # everybody may
+            elif how == "page":
+                self.js8._beat -= 10
+            elif how == "gone":
+                self.js8.gone("page")
+            else:
+                self.word = "tx_locked"
+            for _ in range(200):
+                if not self.js8.state["sending"]:
+                    break
+                await asyncio.sleep(0.02)
+            self.assertEqual((self.js8.state["sending"], self.on["on"]), ("", False), how)
+            self.assertTrue(self.js8.reader.messages[-1]["lost"], how)
+            self.assertEqual(self.js8.state["note"], "tx_locked" if how == "word" else "")
+        self.assertEqual(await self.do("send", "HELLO"), "tx_locked")
+
+    async def test_answers(self):
+        self.comes("SNR?")
+        await asyncio.sleep(0.5)
+        self.assertEqual(self.js8.state["sending"], "")  # off at first
+        self.assertEqual(await self.do("auto", True), "")
+        said = lambda: [m["text"] for m in self.js8.reader.messages if m["sent"]]
+        for question, answer in (("SNR?", "SNR -07"), ("GRID?", "GRID JN87"), ("INFO?", "INFO FTDX10, 20 W"), ("MSG BRING THE CABLE", "ACK")):
+            self.comes(question)
+            await self.until(lambda: said()[-1:] == [answer] and not self.js8.state["sending"])
+        count = len(said())
+        self.comes("SNR?")  # the same again
+        self.comes("SNR?", "F5QXA", "SM0QQT")  # for somebody else
+        self.comes("SNR?", "F5QXA", "@ALLCALL")
+        self.comes("HOW ARE YOU", "F5QXA")
+        await asyncio.sleep(1.5)
+        self.assertEqual((len(said()), self.js8.state["sending"]), (count, ""))
+
+    async def test_relay(self):
+        """What others ask us to pass on, and what comes back along the same way."""
+        said = lambda: [(m["to"], m["text"]) for m in self.js8.reader.messages if m["sent"]]
+        self.comes("OE4JHW>EA3QLL HOLA JORDI")
+        await asyncio.sleep(0.5)
+        self.assertEqual(said(), [])  # off at first
+        self.assertEqual(await self.do("relay", True), "")
+        self.comes("OE4JHW>EA3QLL HOLA JORDI", "F5QXA")
+        await self.until(lambda: said() == [("EA3QLL", "HOLA JORDI *DE* F5QXA")] and not self.js8.state["sending"])
+        for text in ("OE4JHW>20M IS OPEN", "OE4JHW>OE4JHW LOOP", "OE4JHW>HELLO *DE* EA3QLL", "OE4JHW>SNR? *DE* EA3QLL"):
+            self.comes(text)  # none of these is for somebody else, and answering is off
+        await asyncio.sleep(0.8)
+        self.assertEqual(len(said()), 1)
+        m = self.js8.reader.messages[-2]
+        self.assertEqual((m["de"], m["via"], m["text"]), ("EA3QLL", "DL1QUV", "HELLO"))
+        self.assertEqual(await self.do("relay", False), "")
+        self.assertEqual(await self.do("auto", True), "")
+        self.comes("OE4JHW>GRID? *DE* EA3QLL", "SM0QQT")
+        await self.until(lambda: said()[-1:] == [("EA3QLL", "GRID JN87")] and not self.js8.state["sending"])
+        self.comes("OE4JHW>NICE DAY *DE* EA3QLL", "SM0QQT")
+        await self.until(lambda: said()[-1:] == [("EA3QLL", "ACK")] and not self.js8.state["sending"])
+        self.assertEqual(self.js8.reader.messages[-1]["via"], "SM0QQT")
+
+    async def test_via(self):
+        self.assertEqual(await self.do("send", "HOLA", to="EA3QLL", via="EA3QLL"), "call")
+        self.assertEqual(await self.do("send", "HOLA", to="EA3QLL", via="DL1QUV"), "")
+        await self.until(lambda: not self.js8.state["sending"])
+        m = self.js8.reader.messages[-1]
+        self.assertEqual((m["to"], m["via"], m["text"], m["came"]), ("EA3QLL", "DL1QUV", "HOLA", ""))
+        self.comes("EA3QLL>HOLA *DE* OE4JHW", "DL1QUV", "EA3QLL")
+        self.assertEqual(m["came"], "passed")
+        self.comes("OE4JHW>ACK *DE* EA3QLL", "DL1QUV")
+        self.assertEqual(m["came"], "there")
+
+    async def test_mailbox(self):
+        said = lambda: [(m["to"], m["text"]) for m in self.js8.reader.messages if m["sent"]]
+        rows = lambda: [(r["kind"], r["de"], r["to"], r["text"], r["via"], r["new"]) for r in self.js8.box.rows]
+        idle = lambda *last: said()[-1:] == [last] and not self.js8.state["sending"]
+        await self.do("awake")  # the page is open: now it is known who we are
+        self.comes("MSG BRING THE CABLE")
+        self.comes("MSG BRING THE CABLE")
+        self.comes("MSG MEET ON 40M FROM EA3QLL NEXT MSG ID 8")
+        self.comes("MSG TO:SM0QQT NOT NOW")  # passing on is off
+        self.assertEqual(rows(), [("in", "DL1QUV", "OE4JHW", "BRING THE CABLE", "", True), ("in", "EA3QLL", "OE4JHW", "MEET ON 40M", "DL1QUV", True)])
+        self.assertEqual(await self.do("relay", True), "")
+        self.comes("MSG TO:SM0QQT CALL ME")
+        await self.until(lambda: idle("DL1QUV", "ACK"))
+        self.assertEqual(rows()[-1], ("held", "DL1QUV", "SM0QQT", "CALL ME", "", True))
+        self.assertEqual(await self.do("store", {"at": "OE4JHW", "to": "SM0QQT", "text": "Grüße"}), "")
+        self.assertEqual(await self.do("auto", True), "")
+        self.comes("QUERY MSGS", "F5QXA")
+        await self.until(lambda: idle("F5QXA", "NO"))
+        self.comes("QUERY MSGS", "SM0QQT/P")
+        await self.until(lambda: idle("SM0QQT/P", "YES MSG ID 3 +1"))
+        self.comes("QUERY MSG 3", "F5QXA")  # not for this one
+        self.comes("QUERY MSG 3", "SM0QQT")
+        await self.until(lambda: idle("SM0QQT", "MSG CALL ME FROM DL1QUV NEXT MSG ID 4"))
+        self.assertEqual([r["new"] for r in self.js8.box.rows], [True, True, False, True])
+        self.assertEqual(await self.do("box", {"do": "read", "id": 1}, call="F5QXA", admin=False), "admin")
+        self.assertEqual(await self.do("box", {"do": "read", "id": 1}, call="OE4JHW", admin=False), "")
+        self.assertEqual(await self.do("box", {"do": "remove", "id": 3}, call="F5QXA", admin=False), "")
+        self.assertEqual([(r["id"], r["new"]) for r in self.js8.box.rows], [(1, False), (2, True), (4, True)])
+        self.assertEqual(await self.do("store", {"at": "DL1QUV", "to": "DL1QUV", "text": "X"}), "call")
+        self.assertEqual(await self.do("store", {"at": "DL1QUV", "to": "EA3QLL", "text": "SEE YOU"}), "")
+        await self.until(lambda: idle("DL1QUV", "MSG TO:EA3QLL SEE YOU"))
+        self.comes("ACK")
+        self.assertEqual([m["came"] for m in self.js8.reader.messages if m["sent"]][-1], "there")
+
+    async def test_cut_off_letter_stays(self):
+        self.js8.box.put("held", "DL1QUV", "SM0QQT", "A LONG STORY WITH MANY WORDS THAT TAKES A WHILE")
+        self.assertEqual(await self.do("auto", True), "")
+        self.comes("QUERY MSG 1", "SM0QQT")
+        await self.until(lambda: self.js8.state["part"] == 2)
+        await self.do("halt")
+        await self.until(lambda: not self.js8.state["sending"])
+        self.assertTrue(self.js8.box.rows[0]["new"])
+
+    def test_box_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "js8box.json"
+            box = js8box.Box(path)
+            for i in range(js8box.MOST_OF_ONE):
+                self.assertTrue(box.put("held", "DL1QUV", "SM0QQT", "TEXT %d" % i))
+            self.assertFalse(box.put("held", "DL1QUV", "SM0QQT", "ONE MORE"))
+            self.assertTrue(box.put("held", "F5QXA", "SM0QQT", "ONE MORE"))
+            self.assertEqual(js8box.Box(path).rows, box.rows)
+            path.write_text("{broken")
+            with self.assertLogs("easyrig.js8", "WARNING"):
+                self.assertEqual(js8box.Box(path).rows, [])
+
+    async def test_nobody_there(self):
+        """What goes by itself ends when nobody looks after it."""
+        for why, note in (("alone", "ft_alone"), ("hour", "js8_watch"), ("band", "ft_moved"), ("locked", "tx_locked"), ("cut", ""), ("tab", "")):
+            self.here, self.word = True, ""
+            self.assertEqual(await self.do("auto", True), "")
+            self.assertEqual(await self.do("relay", True), "")
+            self.js8._next = time.time() + 900
+            if why == "alone":
+                self.here = False
+            elif why == "hour":
+                self.js8._touched -= 3700
+            elif why == "band":
+                self.rig.state["band"] = "40 m"
+            elif why == "locked":
+                self.word = "tx_locked"
+            elif why == "cut":
+                self.js8.cut()
+            else:
+                await self.js8.receive(False)
+            await asyncio.sleep(0.5)
+            self.assertEqual((self.js8.state["auto"], self.js8.state["beacon"], self.js8.state["relay"], self.js8.state["note"]), (False, False, False, note), why)
+        self.assertEqual(self.asked, [])
+
+    async def test_beacon(self):
+        self.assertEqual(await self.do("beacon", True), "")
+        await self.until(lambda: self.js8.reader.messages and self.js8.reader.messages[-1]["done"])
+        m = self.js8.reader.messages[-1]
+        self.assertEqual(m["text"], "HB JN87")
+        self.assertTrue(500 <= m["hz"] < 1000)
+        self.assertAlmostEqual(self.js8.state["next"], time.time() + 900, delta=5)
+        self.assertEqual(await self.do("beacon", False), "")
+        self.assertEqual(self.js8.state["next"], 0)
+
+
 class FakeRig:
     """As much of a transceiver as a modem needs."""
 
@@ -3234,7 +3663,10 @@ class RttyTest(unittest.IsolatedAsyncioTestCase):
 
     def test_beside(self):
         """How far a station is off is only shown while it sends."""
-        world, machine, offs, seen = rtty.World(lambda: (900, 1070)), baudot.Demodulator(885, 1055, 45.45), [], []
+        same = random.Random(3)  # the same noise every time
+        with mock.patch.object(random, "Random", lambda *_: same):
+            world = rtty.World(lambda: (900, 1070))
+        machine, offs, seen = baudot.Demodulator(885, 1055, 45.45), [], []
         for i in range(600):
             machine.feed(world.scene(0, 640))
             offs.append(machine.offset())
@@ -5883,11 +6315,17 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.call(one, "GET", "/api/me"))[1]["station"]["units"], "mi")
 
         # Nothing of the station's settings, not even to read.
-        for method, path in (("PUT", "/api/rig"), ("PUT", "/api/rotor"), ("PUT", "/api/antenna"), ("PUT", "/api/audio"), ("GET", "/api/sdr"), ("PUT", "/api/sdr"), ("PUT", "/api/tx"), ("PUT", "/api/cluster"), ("PUT", "/api/modems"), ("POST", "/api/modems/probe"), ("POST", "/api/system/reboot"), ("POST", "/api/system/upgrade"), ("POST", "/api/export"), ("POST", "/api/import"), ("GET", "/api/sets"), ("POST", "/api/sets"), ("POST", "/api/sets/s00000000/load"), ("DELETE", "/api/sets/s00000000"), ("PUT", "/api/remote"), ("GET", "/api/system"), ("GET", "/ws/terminal"), ("GET", "/ws/modem"), ("PUT", "/api/station"), ("PUT", "/api/club"), ("POST", "/api/users"),
+        for method, path in (("PUT", "/api/rig"), ("PUT", "/api/rotor"), ("PUT", "/api/antenna"), ("PUT", "/api/audio"), ("GET", "/api/sdr"), ("PUT", "/api/sdr"), ("PUT", "/api/tx"), ("PUT", "/api/cluster"), ("PUT", "/api/modems"), ("POST", "/api/modems/probe"), ("POST", "/api/system/reboot"), ("POST", "/api/system/upgrade"), ("POST", "/api/export"), ("POST", "/api/import"), ("GET", "/api/sets"), ("POST", "/api/sets"), ("POST", "/api/sets/s00000000/load"), ("DELETE", "/api/sets/s00000000"), ("PUT", "/api/remote"), ("GET", "/api/network"), ("PUT", "/api/network"), ("POST", "/api/network/keep"), ("GET", "/api/system"), ("GET", "/ws/terminal"), ("GET", "/ws/modem"), ("PUT", "/api/station"), ("PUT", "/api/club"), ("POST", "/api/users"),
                              ("DELETE", "/api/users?name=Eva"), ("POST", "/api/club/end"), ("PUT", "/api/mail"), ("GET", "/api/models"), ("POST", "/api/update/install"), ("POST", "/api/update/check")):
             self.assertEqual(await self.call(one, method, path, {}), (403, {"error": "admin"}), path)
         for which in ("rig", "rotor", "antenna"):
             self.assertEqual((await self.call(one, "POST", "/api/%s/find" % which, {}))[0], 403)
+        # The administrator changes the address; in the simulation it is an invented one. The page has all it needs.
+        row = (await self.call(admin, "GET", "/api/network"))[1]["rows"][0]
+        self.assertEqual(await self.call(admin, "PUT", "/api/network", {"id": row["id"], "address": "10.0.0.5", "prefix": 24, "gateway": "10.0.1.1"}), (400, {"error": "nw_gateway"}))
+        answer = (await self.call(admin, "PUT", "/api/network", {"id": row["id"], "address": "10.0.0.5", "prefix": 24, "gateway": "10.0.0.1"}))[1]
+        self.assertEqual((answer["rows"][0]["now"], answer["rows"][0]["auto"], answer["state"]["word"]), ("10.0.0.5", False, "kept"))
+        self.assertEqual((await self.call(one, "GET", "/api/js8/box"))[0], 200)
         # He may spot, always with the callsign of the club; the simulation sends nothing.
         self.assertEqual(await self.call(one, "POST", "/api/spot", {"khz": "14250,5", "call": "dl1abc", "text": "loud\r\nDX 1 X"}), (200, {"result": "sim", "as": "OE4XYZ"}))
         self.assertEqual([(s["de"], s["call"], s["khz"], s["text"]) for s in self.server.cluster.spots if s["call"] == "DL1ABC"], [("OE4XYZ", "DL1ABC", 14250.5, "loud DX 1 X")])

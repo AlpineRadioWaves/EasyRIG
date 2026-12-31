@@ -26,6 +26,8 @@ POWER=/etc/systemd/system/easyrig-power@
 TASK=/etc/systemd/system/easyrig-system@
 TERMINAL=/etc/systemd/system/easyrig-terminal
 STICK=/etc/systemd/system/easyrig-stick
+NETWORK=/etc/systemd/system/easyrig-network
+NETSTATE=/var/lib/easyrig-network
 TOKEN=/etc/easyrig.token
 STATE=/run/easyrig-update
 RULES=/etc/udev/rules.d/60-easyrig.rules
@@ -297,6 +299,29 @@ install_freedv() {
   mv $BASE/freedv.new $BASE/freedv
 }
 
+# The modem for JS8, see js8/README.md.
+install_js8() {
+  local source=$HERE/js8 mark
+  [ -f "$source/build.sh" ] || return 0
+  mark=$(find "$source" -type f | LC_ALL=C sort | xargs -d '\n' cat | sha256sum | cut -d' ' -f1)
+  [ "$(cat $BASE/js8/.version 2>/dev/null || true)" = "$mark" ] && return
+  step packages "Modem für JS8 bauen, das dauert ein paar Minuten" "Building the modem for JS8, this takes some minutes"
+  rm -rf $BASE/js8.new
+  if ! { apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends g++ libc6-dev curl libfftw3-dev libboost-dev </dev/null &&
+    bash "$source/build.sh" $BASE/js8.new; } >"$TMP/output" 2>&1; then
+    tail -n 3 "$TMP/output"
+    rm -rf $BASE/js8.new
+    say "Das Modem für JS8 ließ sich nicht bauen, der Tab JS8 funktioniert daher nicht. Alles andere funktioniert trotzdem." \
+      "The modem for JS8 could not be built, so the page JS8 does not work. Everything else works anyway."
+    return 0
+  fi
+  chown -R root:root $BASE/js8.new
+  chmod -R u=rwX,go=rX $BASE/js8.new
+  echo "$mark" >$BASE/js8.new/.version
+  rm -rf $BASE/js8
+  mv $BASE/js8.new $BASE/js8
+}
+
 install_app() {
   step install "EasyRIG installieren" "Installing EasyRIG"
   local here=$HERE
@@ -347,6 +372,7 @@ EnvironmentFile=$CONF
 Environment=EASYRIG_UPDATE=/run/easyrig/update
 # The same way for restart and power off, see easyrig-power@.path.
 Environment=EASYRIG_SYSTEM=/run/easyrig
+Environment=EASYRIG_NETWORK=$NETSTATE
 Environment=EASYRIG_PAT=$BASE/pat
 Environment=EASYRIG_XARA=$BASE/xara
 Environment=EASYRIG_VOACAP=$BASE/voacap
@@ -469,6 +495,44 @@ PrivateNetwork=yes
 NoNewPrivileges=yes
 EOF
 
+  # Another address or name for this computer. What the web page wants is checked again by network.py,
+  # and after a restart without confirmation the old address comes back.
+  cat >$NETWORK.path <<EOF
+[Unit]
+Description=Waits for a change of the network from the EasyRIG web page
+
+[Path]
+PathExists=/run/easyrig/network
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  cat >$NETWORK.service <<EOF
+[Unit]
+Description=EasyRIG: change address or name of this computer
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I $BASE/app/easyrig/network.py /run/easyrig $NETSTATE
+TimeoutStartSec=15min
+ProtectHome=yes
+PrivateTmp=yes
+EOF
+  cat >$NETWORK-boot.service <<EOF
+[Unit]
+Description=EasyRIG: undo a change of the network that nobody has confirmed
+After=NetworkManager.service
+Before=network-online.target
+ConditionPathExists=$NETSTATE/undo.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I $BASE/app/easyrig/network.py --boot $NETSTATE
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
   # The terminal: only EasyRIG may connect, and then the login of this system asks for name and password.
   cat >$TERMINAL.socket <<EOF
 [Unit]
@@ -535,7 +599,8 @@ start_app() {
   mv $BASE/app.new $BASE/app
   systemctl daemon-reload
   systemctl enable -q easyrig
-  systemctl enable -q --now easyrig-update.path easyrig-power@reboot.path easyrig-power@poweroff.path easyrig-system@refresh.path easyrig-system@upgrade.path easyrig-stick.path easyrig-terminal.socket
+  systemctl enable -q --now easyrig-update.path easyrig-power@reboot.path easyrig-power@poweroff.path easyrig-system@refresh.path easyrig-system@upgrade.path easyrig-stick.path easyrig-network.path easyrig-terminal.socket
+  systemctl enable -q easyrig-network-boot.service
   systemctl restart easyrig
   if ! wait_ready; then
     journalctl -u easyrig -n 20 --no-pager || true
@@ -637,8 +702,8 @@ reset_password() {
 }
 
 uninstall() {
-  systemctl disable --now easyrig-update.path easyrig-power@reboot.path easyrig-power@poweroff.path easyrig-system@refresh.path easyrig-system@upgrade.path easyrig-stick.path easyrig-terminal.socket easyrig 2>/dev/null || true
-  rm -rf $BASE $UNIT $UPDATER.path $UPDATER.service "${POWER}.path" "${POWER}.service" "${TASK}.path" "${TASK}.service" $STICK.path $STICK.service $TERMINAL.socket "$TERMINAL@.service" $RULES $STATE /etc/modprobe.d/easyrig-sdrplay.conf
+  systemctl disable --now easyrig-update.path easyrig-power@reboot.path easyrig-power@poweroff.path easyrig-system@refresh.path easyrig-system@upgrade.path easyrig-stick.path easyrig-network.path easyrig-network-boot.service easyrig-terminal.socket easyrig 2>/dev/null || true
+  rm -rf $BASE $UNIT $UPDATER.path $UPDATER.service "${POWER}.path" "${POWER}.service" "${TASK}.path" "${TASK}.service" $STICK.path $STICK.service $NETWORK.path $NETWORK.service $NETWORK-boot.service $NETSTATE $TERMINAL.socket "$TERMINAL@.service" $RULES $STATE /etc/modprobe.d/easyrig-sdrplay.conf
   systemctl daemon-reload
   if [ "$1" = yes ]; then
     rm -rf $DATA $CONF $TOKEN
@@ -725,6 +790,7 @@ main() {
   install_voacap
   install_superfox
   install_freedv
+  install_js8
   at 64 88
   install_hamlib
   at 88 92

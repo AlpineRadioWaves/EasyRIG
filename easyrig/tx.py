@@ -38,7 +38,7 @@ def check_settings(raw):
     if raw.get("seconds") in (None, "") or number("seconds", 0, 3600) and number("seconds", 0, 3600) < 10:
         raise ValueError("tx_seconds")
     return {"enabled": bool(raw.get("enabled")), "swr": round(number("swr", 1.5, 5), 1), "seconds": int(number("seconds", 0, 3600)),
-            "power": int(number("power", 1, 100)), **{k: int(number(k, 1, 100)) if raw.get(k) not in (None, "") else 50 for k in ("rtty", "psk", "sstv", "freedv")}, "bands": bands, "limits": bool(raw.get("limits"))}
+            "power": int(number("power", 1, 100)), **{k: int(number(k, 1, 100)) if raw.get(k) not in (None, "") else 50 for k in ("rtty", "psk", "sstv", "freedv", "js8")}, "bands": bands, "limits": bool(raw.get("limits"))}
 
 
 def self_keys(output):
@@ -65,7 +65,7 @@ class Transmitter:
     def reset(self):
         """After a change of the settings."""
         c = self.config["tx"]
-        self.state.update({"enabled": c["enabled"], "swr": c["swr"], "seconds": c["seconds"], "power": c["power"], "rtty": c.get("rtty", 50), "psk": c.get("psk", 50), "sstv": c.get("sstv", 50), "freedv": c.get("freedv", 50)})
+        self.state.update({"enabled": c["enabled"], "swr": c["swr"], "seconds": c["seconds"], "power": c["power"], "rtty": c.get("rtty", 50), "psk": c.get("psk", 50), "sstv": c.get("sstv", 50), "freedv": c.get("freedv", 50), "js8": c.get("js8", 50)})
         for key, value in (("on", False), ("user", ""), ("left", 0), ("stop", None)):
             self.state.setdefault(key, value)
         self.changed.set()
@@ -129,8 +129,8 @@ class Transmitter:
 
     # -- on and off -------------------------------------------------------
 
-    async def press(self, who, user, data=False, cw=None, power=100):
-        """Returns an error word or ''. data: tones from this computer instead of a microphone (or the modes that suit them), cw: what keys (see cw.py), power: not more than this."""
+    async def press(self, who, user, data=False, cw=None, power=100, least=15):
+        """Returns an error word or ''. data: tones from this computer instead of a microphone (or the modes that suit them), cw: what keys (see cw.py), power: not more than this, least: seconds one piece of data takes."""
         async with self._lock:
             word = self.refusal(data, cw)
             if word in ("", "tx_mode", "ft_mode", "cw_mode", "tx_band", "tx_split", "tx_antenna"):  # all that depends on what may have changed a moment ago
@@ -166,9 +166,9 @@ class Transmitter:
                     self._put(stop={"why": "stuck", "swr": None})
                 return "refused"
             self._who, self._output, self._cw, self._heard = who, output, cw, time.monotonic()
-            # One message of FT8 takes 12.6 seconds and must fit in.
+            # One message of FT8 takes 12.6 seconds and must fit in, and one frame of JS8, too.
             limit = self.config["tx"]["seconds"]
-            self._until = time.monotonic() + max(limit, 15 if data else 0) if limit else math.inf
+            self._until = time.monotonic() + max(limit, least if data else 0) if limit else math.inf
             self._put(on=True, user=user, left=limit or None, stop=None)
             log.info("transmitting: %s, %s Hz", user, self.rig.state["freq"])
             self._task = asyncio.ensure_future(self._watch())

@@ -41,7 +41,7 @@ TEXTS = {
     "hr": ["Demo: uređaj, rotor, signali i pozivne oznake su izmišljeni, ništa se ne odašilje.", "EasyRIG na GitHubu", "To nije moguće u demu. Potreban je pravi EasyRIG."],
     "hu": ["Demó: a rádió, a forgató, a jelek és a hívójelek kitaláltak, semmi sem kerül adásba.", "EasyRIG a GitHubon", "A demóban ez nem lehetséges. Ehhez valódi EasyRIG kell."],
 }
-PAGES = ("phone", "cw", "ft", "psk", "rtty", "sstv", "freedv")
+PAGES = ("phone", "cw", "ft", "psk", "rtty", "sstv", "freedv", "js8")
 
 
 def paths(text):

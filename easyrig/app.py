@@ -28,7 +28,7 @@ from .origin import Origins
 from .localweather import LocalWeather
 from .logbook import Logbook, LogError
 from .mailbox import MailError
-from . import awards, backup, camera, club, cluster, cw, cwread, drafts, eq, export, filters, finder, forms, freedv, net, places, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, ptlevel, rotor, sculan, sdr, sets, tx, ultrabeam, vara, winlink
+from . import awards, backup, camera, club, cluster, cw, cwread, drafts, eq, export, files, filters, finder, forms, freedv, js8, js8text, net, network, places, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, ptlevel, rotor, sculan, sdr, sets, tx, ultrabeam, vara, winlink
 from .rig import Rig, check_settings
 from .tasks import end
 from .system import System, characters, size
@@ -42,8 +42,8 @@ log = logging.getLogger("easyrig")
 STATIC = Path(__file__).parent / "static"
 OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset", "/api/busy"}
 # All that the users of a club station may do, everything else is for the administrator.
-FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/camera|/ws/mic|/api/(spots|lines|worked(/grids)?|weather|local(/rain(/\d)?)?|sun/\w+(/film)?|xota|settings|rtty|psk|sstv|sstv/picture/\d+|album(/\d+)?|lotw|awards(/\w+(/qsos)?)?|log|log/mail|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|draft|net|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
-                       r"|POST /api/(guided|album|lotw/\w+|spot|psk/sound|sstv/picture|log|log/import|log/mail|log/send|log/\d+/send|net/\w+|password|winlink/\w+)|PUT /api/(operator|targets|services|lotw|cw|eq|filters/(dx|ota)|draft/(qso|mail)|rtty|psk|sstv/picture/\d+|log/\d+)|DELETE /api/(log|album)/\d+")
+FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/camera|/ws/mic|/api/(spots|lines|worked(/grids)?|weather|local(/rain(/\d)?)?|sun/\w+(/film)?|xota|settings|js8(/box)?|rtty|psk|sstv|sstv/picture/\d+|album(/\d+)?|lotw|awards(/\w+(/qsos)?)?|log|log/mail|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|draft|net|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
+                       r"|POST /api/(guided|album|lotw/\w+|spot|js8/length|psk/sound|sstv/picture|log|log/import|log/mail|log/send|log/\d+/send|net/\w+|password|winlink/\w+)|PUT /api/(operator|targets|services|lotw|cw|eq|filters/(dx|ota)|draft/(qso|mail)|rtty|psk|sstv/picture/\d+|log/\d+)|DELETE /api/(log|album)/\d+")
 LOG_MAILS, LOG_BYTES = 10, 15_000_000  # logbooks by mail: so many for each user in an hour, and the largest
 OWN_PICTURES = 200  # so many a user can keep for sending
 HEADERS = {
@@ -126,6 +126,8 @@ class Server:
         self.reach = reach.Reach()
         self._gateways = {}  # modem -> (when, stations, for which locator)
         self.updater, self.system, self.origins = Updater(self._restart), System(), Origins()
+        self.pretend = {"rows": [{"id": "00000000-0000-4000-8000-000000000001", "device": "eth0", "kind": "lan", "name": "LAN", "mac": "02:00:00:00:00:01", "auto": True, "now": "192.168.1.50", "prefix": 24,
+                                  "gateway": "192.168.1.1", "servers": ["192.168.1.1"], "dns": [], "address": "", "fixed": 24}], "state": {}, "addresses": ["192.168.1.50"]}
         self.done, self.restart = asyncio.Event(), False
         self.lookup, self.weather, self.sun = Lookup(self.config), Weather(self.config), Sun()
         self.local = LocalWeather(self.config)
@@ -158,6 +160,9 @@ class Server:
         r.add_post("/api/import", self.import_settings)
         r.add_get("/api/system", self.get_system)
         r.add_put("/api/remote", self.put_remote)
+        r.add_get("/api/network", self.get_network)
+        r.add_put("/api/network", self.put_network)
+        r.add_post(r"/api/network/{action:keep|back}", self.settle_network)
         r.add_post("/api/system/{action}", self.power)
         r.add_get("/ws/terminal", self.ws_terminal)
         r.add_get("/ws/modem", self.ws_modem)
@@ -196,6 +201,9 @@ class Server:
         r.add_get(r"/api/album/{id:\d+}", self.get_own_picture)
         r.add_delete(r"/api/album/{id:\d+}", self.delete_own_picture)
         r.add_put("/api/rtty", self.put_rtty)
+        r.add_get("/api/js8", self.get_js8)
+        r.add_get("/api/js8/box", self.get_js8_box)
+        r.add_post("/api/js8/length", self.js8_length)
         r.add_get("/api/psk", self.get_psk)
         r.add_put("/api/psk", self.put_psk)
         r.add_post("/api/psk/sound", self.psk_sound)
@@ -307,6 +315,8 @@ class Server:
         shared = (self.config, self.sim, self.rig, self.audio, self.tx, self.rig.changed, lambda: bool(self.people), lambda: self.ft.state["gain"], self.ft.measure)
         self.rtty, self.psk, self.sstv = rtty.Rtty(*shared), psk.Psk(*shared), sstv.Sstv(*shared)
         self.psk.level = self.sstv.level = self.ft.level
+        self.js8 = js8.Js8(*shared[:6], lambda user: any(who == user for _, who in self.people.values()), *shared[7:])
+        self.js8.level = self.ft.level
         self.cwread = cwread.CwReader(self.config, self.sim, self.rig, self.audio, self.tx, self.rig.changed)
         self.freedv = freedv.FreeDV(self.sim, self.rig, self.audio, self.tx, self.rig.changed, self.ft.level, lambda: self.ft.state["gain"], lambda: self.config["tx"].get("freedv", 50))
         self._receiving = asyncio.Lock()
@@ -328,6 +338,7 @@ class Server:
         finally:
             await self.rtty.stop()
             await self.psk.stop()
+            await self.js8.stop()
             await self.sstv.stop()
             await self.freedv.stop()
             await self.cwread.stop()
@@ -377,6 +388,14 @@ class Server:
     def _arrive(self, ws, request):
         ws["where"], ws["address"] = self._where(request), request.remote
         self.people[ws] = (request["token"], request["user"])
+        if club.is_admin(self.config, request["user"]) and network.state(self.system.network_dir).get("word") == "trying":
+            self._keeping = asyncio.ensure_future(self._came_back(ws, request))
+
+    async def _came_back(self, ws, request):
+        """Whoever logs in over the changed connection confirms it, whatever page he looks at."""
+        await asyncio.sleep(7)
+        if ws in self.people:
+            await self._network(request)
 
     def _remote(self, request):
         people = {(user, ws["where"], ws["address"]) for ws, (_, user) in self.people.items()}
@@ -417,6 +436,9 @@ class Server:
             lines, self.ft.fresh = self.ft.fresh, []
             if lines:
                 await self._tell({"lines": lines})
+            told, self.js8.fresh = self.js8.fresh, {}
+            if told:
+                await self._tell({"js8_news": list(told.values())}, "js8")
             text, self.rtty.fresh = self.rtty.fresh, []
             if text:
                 await self._tell({"rtty_text": text})
@@ -430,7 +452,7 @@ class Server:
             if rows:  # only where they are looked at, they need some bandwidth
                 await self._tell({"sstv_rows": rows, "sstv": {"rx": self.sstv.state["rx"]}}, "sstv")
             r, p = self.rtty.state, self.psk.state
-            self.tx.look(self.ft.span() if self.ft.state.get("on") else (r["low"] - 50, r["shift"] + 100) if r["on"] else (p["hz"] - 100, 200) if p["on"] else (1100, 1300) if self.sstv.state["on"] else (1050, 900) if self.freedv.state["on"] else None)
+            self.tx.look(self.ft.span() if self.ft.state.get("on") else self.js8.span() if self.js8.state["on"] else (r["low"] - 50, r["shift"] + 100) if r["on"] else (p["hz"] - 100, 200) if p["on"] else (1100, 1300) if self.sstv.state["on"] else (1050, 900) if self.freedv.state["on"] else None)
             for ws, last in list(self.sockets.items()):
                 await self._push(ws, last)
             await asyncio.sleep(0.1)
@@ -438,7 +460,7 @@ class Server:
     async def _push(self, ws, last):
         diff, user = {}, self.people.get(ws, ("", ""))[1]
         mine = self.winlink if user == auth.ADMIN else getattr(self.members.get(user), "winlink", None)
-        for name, device in (*([("winlink", mine)] if mine else []), *([("webcam", self.cameras)] if self._may_look(user) else []), ("rig", self.rig), ("rotor", self.rotor), ("antenna", self.antenna), ("sdr", self.sdr), ("tx", self.tx), ("cluster", self.cluster), ("ft", self.ft), ("rtty", self.rtty), ("psk", self.psk), ("sstv", self.sstv), ("freedv", self.freedv), ("cwread", self.cwread), ("cw", self.cw)):
+        for name, device in (*([("winlink", mine)] if mine else []), *([("webcam", self.cameras)] if self._may_look(user) else []), ("rig", self.rig), ("rotor", self.rotor), ("antenna", self.antenna), ("sdr", self.sdr), ("tx", self.tx), ("cluster", self.cluster), ("ft", self.ft), ("rtty", self.rtty), ("psk", self.psk), ("js8", self.js8), ("sstv", self.sstv), ("freedv", self.freedv), ("cwread", self.cwread), ("cw", self.cw)):
             seen = last.setdefault(name, {})
             changed = {k: v for k, v in device.state.items() if k not in seen or seen[k] != v}
             if changed:
@@ -451,12 +473,15 @@ class Server:
                 self.sockets.pop(ws, None)
 
     async def _housekeeping(self):
-        loop = asyncio.get_running_loop()
         while True:
-            await asyncio.sleep(60)
-            self.rig.save_memory()
+            for _ in range(20):
+                await asyncio.sleep(3)
+                if network.state(self.system.network_dir).get("word") == "trying":
+                    break  # there may be a new address, and the certificate has to contain it
+            else:
+                self.rig.save_memory()
             try:
-                if await loop.run_in_executor(None, self.certs.ensure):
+                if await asyncio.get_running_loop().run_in_executor(None, self.certs.ensure):
                     self.ssl.load_cert_chain(self.certs.cert, self.certs.key)
                     log.info("certificate renewed")
             except (RuntimeError, OSError, ssl.SSLError) as err:
@@ -989,11 +1014,11 @@ class Server:
     async def _receive(self, page):
         """The pages for FT8, PSK and RTTY always receive. What belongs to no open page ends when the radio goes to another one."""
         async with self._receiving:
-            decoders = {"ft": self.ft, "psk": self.psk, "rtty": self.rtty, "sstv": self.sstv, "freedv": self.freedv, "cw": self.cwread}
+            decoders = {"ft": self.ft, "js8": self.js8, "psk": self.psk, "rtty": self.rtty, "sstv": self.sstv, "freedv": self.freedv, "cw": self.cwread}
             shown = {ws.get("page") for ws in self.sockets}
             for name, decoder in decoders.items():
                 on = decoder.state["on"]
-                if on and name not in shown and decoder is self.sstv and self.sstv.waiting() and not shown & {"ft", "psk", "rtty", "freedv"}:
+                if on and name not in shown and decoder is self.sstv and self.sstv.waiting() and not shown & {"ft", "js8", "psk", "rtty", "freedv"}:
                     continue
                 if name == page and not on and decoder.state.get("possible", True):
                     await decoder.receive(True)
@@ -1008,7 +1033,7 @@ class Server:
             s, shown = self.sstv, {ws.get("page") for ws in self.sockets}
             if "sstv" in shown or self.tx.state["on"]:
                 continue
-            wanted = s.waiting() and not shown & {"ft", "psk", "rtty", "freedv"}
+            wanted = s.waiting() and not shown & {"ft", "js8", "psk", "rtty", "freedv"}
             if wanted != s.state["on"] and (wanted or not self.sockets):
                 async with self._receiving:
                     await s.receive(wanted)
@@ -1016,7 +1041,7 @@ class Server:
     async def _place(self, data):
         """Somebody opened a page or chose a band there: to the frequency and the mode that belong to it."""
         page, band = str(data.get("cmd")), str(data.get("band") or "")
-        if page not in ("phone", "cw", "ft", "psk", "rtty", "sstv", "freedv") or band and band not in (self.rig.caps or {}).get("bands", []):
+        if page not in ("phone", "cw", "ft", "js8", "psk", "rtty", "sstv", "freedv") or band and band not in (self.rig.caps or {}).get("bands", []):
             return "invalid"
         if self.rig.state["status"] != "online":
             return ""
@@ -1038,9 +1063,9 @@ class Server:
             return await self.rtty.command(None, "", {"cmd": "mode"})  # keeps the signal at its place
         mode = self.ft.state["mode"] if page == "ft" else self.psk.state["mode"]
         word = await places.suit(self.rig, page, self.config["station"].get("iaru") or 1, mode, band, stay)
-        if page in ("ft", "psk", "rtty", "sstv", "freedv"):
+        if page in ("ft", "js8", "psk", "rtty", "sstv", "freedv"):
             await self.rig.usb_sound()
-        if not word and page in ("ft", "psk", "sstv", "freedv") and self.rig.state["mode"] not in sstv.FM:
+        if not word and page in ("ft", "js8", "psk", "sstv", "freedv") and self.rig.state["mode"] not in sstv.FM:
             await self.rig.wide()
         return word
 
@@ -1454,6 +1479,28 @@ class Server:
             return problem("gone", 404)
         return web.json_response({})
 
+    async def get_js8(self, request):
+        """The messages of the last while."""
+        return web.json_response(self.js8.reader.messages)
+
+    async def get_js8_box(self, request):
+        """The mailbox: what is for this user, and what is kept for others."""
+        call, admin = self._on_air(request["user"], request.query.get("log"))[0], club.is_admin(self.config, request["user"])
+        return web.json_response([{**r, "own": self.js8.owns(r, call, False)} for r in reversed(self.js8.box.rows) if self.js8.owns(r, call, admin)])
+
+    async def js8_length(self, request):
+        """How long it takes to send this text, before anybody sends it."""
+        data, s = await request.json(), self.js8.state
+        text, to = js8text.clean(str(data.get("text") or "")[:1000]), str(data.get("to") or "").upper()
+        if text is None:
+            return problem("js8_char")
+        via = str(data.get("via") or "").upper()
+        if via and js8.is_station(via) and js8.is_station(to):
+            text, to = "%s>%s %s" % (via, to, text), via
+        call, grid = self._on_air(request["user"], data.get("log"))
+        parts = len(await self._hash(js8text.frames, text, call or "OE1AAA", grid, to if js8text.is_call(to) else "", s["speed"])) if text else 0
+        return web.json_response({"parts": parts, "seconds": parts * js8.SPEEDS[s["speed"]].period, "text": text, "long": parts > js8.LONGEST})
+
     async def get_psk(self, request):
         return web.json_response({**self._mine(request).config["psk_texts"], "text": list(self.psk.text), "signals": self.psk.signals})
 
@@ -1648,6 +1695,62 @@ class Server:
             return problem("sys_no")
         load = await asyncio.get_running_loop().run_in_executor(None, self.system.load)
         return web.json_response({"load": load, "packages": self.system.packages()})
+
+    # -- address and name of this computer ------------------------------------
+
+    async def _network(self, request):
+        """For the page. An administrator who comes back over the changed connection thereby confirms it."""
+        found = {"can": self.sim or self.system.requests is not None, "host": host_label(), "port": self.https_port}
+        if self.sim:
+            return {**found, **self.pretend}
+        run = asyncio.get_running_loop().run_in_executor
+        rows, state = await run(None, network.connections), network.state(self.system.network_dir)
+        if state.get("word") == "trying" and time.time() - state["time"] > 6 and self.system.requests:
+            here = (request.transport and request.transport.get_extra_info("sockname") or [""])[0].replace("::ffff:", "")
+            row = next((c for c in rows or [] if c["device"] == state.get("device")), None)
+            if row and here and row["now"] == here and row["address"] == state.get("address"):
+                (self.system.requests / "network-keep").touch()
+        return {**found, "rows": rows, "state": state, "addresses": await run(None, local_addresses)}
+
+    async def get_network(self, request):
+        return web.json_response(await self._network(request))
+
+    async def put_network(self, request):
+        """Asks for another address or name. The rest is done by network.py as root, this program could not."""
+        try:
+            want = network.check(await request.json())
+        except (ValueError, TypeError, AttributeError) as err:
+            word = str(err)
+            return problem(word if word.startswith("nw_") else "invalid")
+        if self.tx.state["on"] or self.rig.state["ptt"]:
+            return problem("transmitting")
+        if self.sim:
+            self._pretend(want)
+            return web.json_response(await self._network(request))
+        if not self.system.requests:
+            return problem("sys_no")
+        if self.updater.state() in RUNNING or self.system.busy():
+            return problem("sys_update")
+        if network.state(self.system.network_dir).get("word") == "trying":
+            return problem("wait")
+        log.warning("network: %s, asked for by %s from %s", want, request["user"], request.remote)
+        files.write(self.system.requests / "network", json.dumps(want))
+        return web.json_response(await self._network(request))
+
+    async def settle_network(self, request):
+        if not self.system.requests:
+            return problem("sys_no")
+        (self.system.requests / ("network-" + request.match_info["action"])).touch()
+        return web.json_response({"ok": True})
+
+    def _pretend(self, want):
+        """The simulation has a connection that does not exist."""
+        row = self.pretend["rows"][0]
+        if "name" in want:
+            self.pretend["state"] = {"word": "named", "name": want["name"]}
+            return
+        row.update(auto=want["auto"], address=want["address"], fixed=want["prefix"], dns=want["dns"], now=want["address"] or "192.168.1.50", gateway=want["gateway"] or "192.168.1.1", servers=want["dns"] or ["192.168.1.1"])
+        self.pretend["state"] = {"word": "kept", "address": want["address"], "device": row["device"]}
 
     async def power(self, request):
         action = request.match_info["action"]
@@ -2430,6 +2533,10 @@ class Server:
         call = self.config["club"]["call"] if (book if book in logs else logs[0]) == "club" else mine["call"]
         return call, station["locator"][:4].upper()
 
+    async def _js8(self, ws, user, data):
+        call, grid = self._on_air(user, data.get("log"))
+        return await self.js8.command(ws, user, {**data, "call": call, "admin": club.is_admin(self.config, user)}, call, grid)
+
     async def get_lines(self, request):
         return web.json_response(self.ft.lines)
 
@@ -2459,6 +2566,8 @@ class Server:
                 error = await self.cwread.command(data)
             elif data.get("dev") == "rtty":
                 error = await self.rtty.command(ws, request["user"], data)
+            elif data.get("dev") == "js8":
+                error = await self._js8(ws, request["user"], data)
             elif data.get("dev") == "psk":
                 before = self.psk.state["mode"]
                 error = await self.psk.command(ws, request["user"], data)
@@ -2493,7 +2602,7 @@ class Server:
                 except ValueError:
                     continue
                 if isinstance(data, dict) and isinstance(data.get("cmd"), str):
-                    if data.get("dev") == "antenna" or data.get("dev") in ("cw", "cwread", "rtty", "psk", "sstv") and data["cmd"] != "beat":  # its controller may take seconds, and STOP must not wait for that
+                    if data.get("dev") == "antenna" or data.get("dev") in ("cw", "cwread", "rtty", "psk", "js8", "sstv") and data["cmd"] != "beat":  # its controller may take seconds, and STOP must not wait for that
                         slow.add(asyncio.ensure_future(run(data)))
                         slow = {task for task in slow if not task.done()}
                     else:
@@ -2503,6 +2612,7 @@ class Server:
             asyncio.get_running_loop().call_later(ALONE, lambda: asyncio.ensure_future(self._receive("")))
             self.rtty.gone(ws)
             self.psk.gone(ws)
+            self.js8.gone(ws)
             self.sstv.gone(ws)
             self.sockets.pop(ws, None)
             self.people.pop(ws, None)
@@ -2627,7 +2737,7 @@ class Server:
 
     async def _let_go(self, ws):
         """The button on that page is not pressed any more, whatever the page thinks."""
-        if ws in (self.ft, self.rtty, self.psk, self.sstv):
+        if ws in (self.ft, self.rtty, self.psk, self.js8, self.sstv):
             ws.cut()
             return
         await self.freedv.cut(ws)

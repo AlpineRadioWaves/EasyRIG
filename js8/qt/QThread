@@ -1,0 +1,2 @@
+#pragma once
+struct QThread { enum Priority { Normal }; };

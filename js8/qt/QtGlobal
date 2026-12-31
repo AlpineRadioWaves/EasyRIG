@@ -1,0 +1,20 @@
+// Small stand-in: the decoder of JS8Call uses Qt only for its log and to announce what it has found.
+#pragma once
+#include <iostream>
+#define Q_NAMESPACE
+#define Q_OBJECT
+#define signals public
+#define slots
+#define emit
+struct EasyRigQuiet { EasyRigQuiet &noquote() { return *this; } template <class T> EasyRigQuiet &operator<<(T const &) { return *this; } bool isDebugEnabled() const { return false; } bool isInfoEnabled() const { return false; } };
+struct EasyRigCategory { bool isDebugEnabled() const { return false; } bool isInfoEnabled() const { return false; } };
+#define Q_DECLARE_LOGGING_CATEGORY(name) EasyRigCategory const &name();
+#define Q_LOGGING_CATEGORY(name, ...)
+#define qCDebug(...) if (true) {} else EasyRigQuiet()
+#define qCInfo(...) if (true) {} else EasyRigQuiet()
+#define qCWarning(...) if (true) {} else EasyRigQuiet()
+#define qDebug(...) if (true) {} else EasyRigQuiet()
+#define qWarning(...) if (true) {} else EasyRigQuiet()
+constexpr int QtWarningMsg = 1, QtInfoMsg = 4;
+inline int qEnvironmentVariableIntValue(char const *, bool *ok = nullptr) { if (ok) *ok = false; return 0; }
+inline bool qEnvironmentVariableIsSet(char const *) { return false; }
