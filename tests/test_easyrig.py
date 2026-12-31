@@ -864,6 +864,108 @@ Simple mixer control 'Mic',0
         finally:
             await one.stop()
 
+    async def test_robot(self):
+        """Fully automatic: whom it answers, when it gives up, what it logs, and that it ends when nobody is there."""
+        if (time.time() + 4) % 15 < 6:
+            await asyncio.sleep(6)
+        one = await self.station(Air(), "OE4JHW", "JN87", True)
+        s, had, kept, asked = one.state, set(), [], []
+        one.done = lambda user, book, call, band, mode: call in had
+
+        async def keep(user, book, qso):
+            kept.append(qso)
+
+        async def who_is(user, book, call):
+            asked.append(call)
+            return {"name": "Eva", "locator": "JO31ab" if call == "DL1QAB" else "FN42xy"}
+        one.keep, one.who_is = keep, who_is
+
+        def hear(*texts, db=-11):
+            lines = [one._line(1500, text, "20 m", db=db - i, dt=0.1, hz=700 + 100 * i) for i, text in enumerate(texts)]
+            one._show(lines)
+            one._follow(lines)
+
+        async def transmit(times=1):
+            for _ in range(times):
+                with mock.patch.object(ftx, "sound", return_value=array.array("h", bytes(2))), mock.patch.object(one, "_play", mock.AsyncMock(return_value=True)):
+                    await one._transmit(time.time())
+        try:
+            await one.do("role", "hound")
+            self.assertEqual(await one.do("robot", "cq"), "invalid")
+            await one.do("role", "normal")
+            await one.do("auto", False)  # it does not need that
+            self.assertEqual(await one.do("robot", "answer"), "")
+            self.assertEqual((s["robot"], s["enabled"], s["on"]), ("answer", False, True))
+            had.add("F5QAA")
+            hear("CQ F5QAA JN18", "CQ NA G4QBB IO91", "CQ DX SP9QCC KO00", "CQ 3 LA3QDD", "DL9QEE K1ABC FN42")
+            self.assertEqual(s["enabled"], False)  # worked before, or not meant for us
+            hear("CQ DX JA5QWW PM74", "CQ DL1QAB JO31")  # the stronger one
+            self.assertEqual((s["his"], s["next"], s["enabled"]), ("JA5QWW", 1, True))
+            await transmit(ft.CALLS)
+            self.assertEqual((s["his"], s["enabled"], s["robot"]), ("", False, "answer"))  # no answer, given up
+            hear("CQ DX JA5QWW PM74", "CQ DL1QAB JO31")
+            self.assertEqual((s["his"], s["enabled"]), ("DL1QAB", True))
+            await asyncio.sleep(0.05)
+            self.assertEqual((s["his_name"], s["his_grid"]), ("Eva", "JO31ab"))
+            await transmit()
+            hear("K9QPP DL1QAB -07")  # works somebody else
+            self.assertEqual((s["enabled"], s["note"], s["robot"]), (False, "", "answer"))
+            hear("OE4JHW DL1QAB -09")  # calls us all the same
+            self.assertEqual((s["next"], s["enabled"], s["got"]), (3, True, "-09"))
+            await transmit()
+            hear("OE4JHW DL1QAB RR73")
+            self.assertEqual((s["ask"]["call"], s["ask"]["name"], s["ask"]["locator"], s["next"]), ("DL1QAB", "Eva", "JO31ab", 5))
+            await transmit()
+            self.assertEqual((s["enabled"], s["robot"]), (False, "answer"))
+            hear("CQ DL1QAB JO31")
+            self.assertFalse(s["enabled"])  # has just been worked, the page may not have stored it yet
+
+            # Calling CQ. The caller answers with a report at once, his locator is known from before.
+            self.assertEqual(await one.do("robot", "cq"), "")
+            self.assertEqual((s["next"], s["enabled"], s["his"]), (6, True, ""))
+            hear("CQ K1ABC FN42")
+            self.assertEqual((s["next"], s["his"]), (6, ""))
+            hear("OE4JHW K9QPP 73")  # a late one is no call
+            self.assertEqual(s["his"], "")
+            hear("OE4JHW K1ABC -15")
+            self.assertEqual((s["his"], s["his_grid"], s["next"]), ("K1ABC", "FN42", 3))
+            await transmit()
+            hear("OE4JHW K1ABC RR73")
+            await asyncio.sleep(0.05)
+            self.assertEqual([(q["call"], q["name"]) for q in kept], [("DL1QAB", "Eva")])  # the page was too slow with the first one
+            number = s["ask"]["id"]
+            await one.do("asked", number - 1)
+            self.assertEqual(s["ask"]["call"], "K1ABC")
+            await transmit()
+            self.assertEqual((s["next"], s["enabled"], s["his"], s["robot"]), (6, True, "", "cq"))  # and on it goes
+
+            # What the page does by itself is no sign that somebody is there.
+            one._touched = 5.0
+            await one.command({"cmd": "asked", "value": number, "by": "clock"}, "OE4JHW", "OE4JHW", "JN87")
+            self.assertEqual((s["ask"], one._touched), (None, 5.0))
+            await transmit()
+            self.assertEqual((s["robot"], s["enabled"], s["note"]), ("off", False, "ft_watch"))
+            await one.do("robot", "answer")
+            one._touched = 5.0
+            hear("CQ G4QBB IO91")
+            self.assertEqual((s["robot"], s["enabled"], s["note"]), ("off", False, "ft_watch"))
+            for stop in (("halt", None), ("enable", False), ("mode", "FT4"), ("band", "40 m")):
+                await one.do("robot", "cq")
+                self.assertTrue(s["enabled"])
+                await one.do(*stop)
+                self.assertEqual((s["robot"], s["enabled"]), ("off", False), stop)
+            await one.do("robot", "cq")
+            one.cut()  # SWR and all the other protections
+            self.assertEqual((s["robot"], s["enabled"]), ("off", False))
+            await one.do("robot", "cq")
+            await one.do("robot", "off")
+            self.assertFalse(s["enabled"])
+            await one.do("autolog", True)
+            self.assertNotIn("robot", one.config["ft"])
+            self.assertTrue(one.config["ft"]["autolog"])
+        finally:
+            await one.stop()
+
     def test_fox_queue(self):
         """What the Fox sends to whom."""
         one, now = fox.Fox("OE4JHW", "JN87", lambda grid: {"JO31": 800, "PM74": 9000, "EN52": 7600}.get(grid)), [1000.0]
@@ -952,6 +1054,8 @@ Simple mixer control 'Mic',0
 
     async def test_fox(self):
         """The whole way: role, place, sending, answer, log."""
+        if time.time() % 15 > 8:
+            await asyncio.sleep(15 - time.time() % 15)  # at the end of a period the invented callers would be heard as well
         one = await self.station(Air(), "OE4JHW", "JN87", True)
         s, kept, broken = one.state, [], [True]
 
@@ -6146,8 +6250,8 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         await self.login()
         async def stations():
             async with self.http.get(self.base + "/api/worked") as r:
-                return (await r.json())["stations"]
-        self.assertEqual(await stations(), [])
+                return (await r.json())["days"]
+        self.assertEqual(await stations(), {})
         async with self.http.ws_connect(self.base + "/ws", headers=self.own) as ws:
             async def told():
                 while True:
@@ -6163,7 +6267,23 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
                 other.execute("UPDATE qso SET name = 'Eva'")
             other.close()
             self.assertNotEqual(await told(), second)
-        self.assertEqual(await stations(), ["DL1ABC"])
+        today = time.strftime("%Y-%m-%d", time.gmtime())
+        self.assertEqual(await stations(), {"OE/DL1ABC/P %s 20 m" % today: []})
+        # Two parks in one QSO, another one later, another band, and long ago.
+        for more in ({"pota": "CA-0001,ca-0002"}, {"sota": "VE1/NS-001", "mode": "SSB"}, {"freq": 7030000}):
+            await self.post("/api/log", {"call": "VE1SK", "mode": "CW", "freq": 14310000, **more})
+        found = await stations()
+        self.assertEqual(found["VE1SK %s 20 m" % today], ["pota CA-0001", "pota CA-0002", "sota VE1/NS-001"])
+        self.assertEqual(found["VE1SK %s 40 m" % today], [])
+        # The day before is a day of its own, and what is older is of no use for spots.
+        for days in (1, 3):
+            when = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(time.time() - days * 86400))
+            other = sqlite3.connect(self.dir / "logbook.sqlite3")
+            with other:
+                other.execute("UPDATE qso SET time = ? WHERE call = 'VE1SK'", (when,))
+            other.close()
+            found = await stations()
+            self.assertEqual(sorted(k for k in found if k.startswith("VE1SK")), ["VE1SK %s 20 m" % when[:10], "VE1SK %s 40 m" % when[:10]] if days == 1 else [])
 
     async def test_connectors(self):
         await self.login()
@@ -6659,12 +6779,13 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         one = (await self.person("OE1ABC", "first password"))[0]
         empty = {"name": "", "to": ""}
         for bad in ([{"name": "Joe", "to": ""}], [{"name": "", "to": "90"}], [{"name": "Joe", "to": "361"}], [{"name": "Joe", "to": "ZZ99"}], ["x"], None):
-            self.assertEqual((await self.call(one, "PUT", "/api/targets", {"targets": bad}))[1], {"error": "target"}, bad)
-        answer = await self.call(one, "PUT", "/api/targets", {"targets": [{"name": "Joe", "to": "fn42AB"}, empty, {"name": "Nord", "to": "360°"}]})
+            self.assertEqual((await self.call(admin, "PUT", "/api/targets", {"targets": bad}))[1], {"error": "target"}, bad)
+        self.assertEqual(await self.call(one, "PUT", "/api/targets", {"targets": []}), (403, {"error": "admin"}))
+        answer = await self.call(admin, "PUT", "/api/targets", {"targets": [{"name": "Joe", "to": "fn42AB"}, empty, {"name": "Nord", "to": "360°"}]})
         self.assertEqual(answer, (200, [{"name": "Joe", "to": "FN42ab"}, empty, {"name": "Nord", "to": "0"}]))
         self.assertEqual((await self.call(one, "GET", "/api/me"))[1]["targets"], answer[1])
-        self.assertEqual((await self.call(admin, "GET", "/api/me"))[1]["targets"], [])
-        self.assertEqual((await self.call(one, "PUT", "/api/targets", {"targets": [empty] * 6}))[1], [])
+        self.assertEqual((await self.call(admin, "GET", "/api/me"))[1]["targets"], answer[1])
+        self.assertEqual((await self.call(admin, "PUT", "/api/targets", {"targets": [empty] * 6}))[1], [])
 
     async def test_telegraphy(self):
         await self.login()
@@ -6987,7 +7108,9 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("<MODE:4>MFSK<SUBMODE:3>FT2", text)
         self.assertIn("<TIME_ON:6>" + time.strftime("%H%M%S", time.gmtime(began)), text)
         async with self.http.get(self.base + "/api/worked") as r:
-            self.assertEqual(await r.json(), {"stations": ["EA4QZT"], "countries": ["Spain"], "calls": ["EA4QZT 20 m FT2"], "places": {"Spain": ["20 m", "DIGI"]}})
+            got = await r.json()
+            self.assertEqual([key.split()[0] for key in got.pop("days")], ["EA4QZT"])
+            self.assertEqual(got, {"countries": ["Spain"], "calls": ["EA4QZT 20 m FT2"], "places": {"Spain": ["20 m", "DIGI"]}})
 
     async def test_terminal_to_the_modem(self):
         await self.login()

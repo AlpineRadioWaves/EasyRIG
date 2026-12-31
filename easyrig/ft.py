@@ -31,6 +31,9 @@ REPORT = re.compile(r"(R?)([+-]\d\d)")
 WATCH = 360  # seconds after which somebody has to touch something again
 CHUNK = 640
 KEEP = 400  # lines
+CALLS = 4  # so often the automatic operation sends the same to somebody who does not answer
+AVOID = 600  # seconds until it tries him again
+CONTINENTS = ("EU", "NA", "SA", "AF", "AS", "OC", "AN")
 
 
 def base(call):
@@ -73,10 +76,12 @@ WIDTH = {"FT8": 50, "FT4": 83, "FT2": 167}  # Hz on the air
 
 
 class Digital:
-    def __init__(self, config, sim, rig, sound, sender, changed, present, keep=None, distance=None):
+    def __init__(self, config, sim, rig, sound, sender, changed, present, keep=None, distance=None, who_is=None, done=None):
         self.config, self.sim, self.rig, self.sound, self.sender, self.changed = config, sim, rig, sound, sender, changed
         self.present = present  # is a page of this user open?
         self.keep, self.distance = keep, distance or (lambda grid: None)  # keep(user, book, qso) puts a QSO of the Fox into the log
+        self.who_is, self.done = who_is, done  # who_is(user, book, call) finds name and locator; done(user, book, call, band, mode): worked before?
+        self._asking, self._same, self._avoid = None, ("", 0, 0), {}
         self.fox, self._book, self._unkept = fox.Fox(), None, []
         self.lines, self.fresh, self._number = [], [], 0
         self._tasks, self._decoding, self._sending = [], None, None
@@ -85,7 +90,7 @@ class Digital:
         self._band, self._asked, self._began, self._texts, self._folder = "", False, 0.0, {}, None
         self.world = World() if sim else None
         self.state = {"possible": sim or ftx.available(), "on": False, "mode": "FT8", "call": "", "grid": "", "enabled": False, "sending": "", "tune": False,
-                      "next": 6, "texts": [""] * 6, "his": "", "his_grid": "", "report": "", "got": "", "tx_hz": 1500, "rx_hz": 1500, "even": True,
+                      "next": 6, "texts": [""] * 6, "his": "", "his_grid": "", "his_name": "", "robot": "off", "autolog": False, "report": "", "got": "", "tx_hz": 1500, "rx_hz": 1500, "even": True,
                       "hold": False, "auto": True, "first": False, "gain": 0.2, "capture": None, "ask": None, "note": "", "user": "", "late": None,
                       "role": "normal", "super": sim or bool(ftx.fox_decoder()), "sign": None, "fox": None,
                       "fox_set": {"slots": 2, "order": "random", "max_db": 30, "auto": True, **(config["ft"].get("fox") or {})}}
@@ -95,7 +100,7 @@ class Digital:
         if not sim:
             self.level.output = self._louder
         self.state.update(level_auto=bool(saved.get("level_auto", True)), levels=self.level.levels())
-        self.state.update({k: saved[k] for k in ("gain", "hold", "auto", "first") if k in saved})
+        self.state.update({k: saved[k] for k in ("gain", "hold", "auto", "first", "autolog") if k in saved})
 
     def hunting(self):
         """Working somebody else's DXpedition as a Hound."""
@@ -153,7 +158,9 @@ class Digital:
             return "ft_none"
         if kind == "present":  # the page is open, nobody has touched anything
             return ""
-        self._touched, self._book = time.time(), msg.get("log")
+        self._book = msg.get("log")
+        if msg.get("by") != "clock":  # the page itself has stored a QSO: that is nobody who watches
+            self._touched = time.time()
         if kind == "awake":  # somebody moves the mouse there
             return ""
         if (call, grid[:4]) != (s["call"], s["grid"]) and not s["enabled"]:
@@ -262,9 +269,83 @@ class Digital:
 
     async def _do_enable(self, value, user):
         if not value:
-            self._put(enabled=False)
+            self._put(enabled=False, robot="off")
             return ""
         return await self._go_on_air(user)
+
+    async def _do_robot(self, value, user):
+        """Fully automatic: answer those who call CQ, or call CQ. Never remembered, and it ends like everything else when nobody is there any more."""
+        s = self.state
+        if value not in ("off", "answer", "cq") or value != "off" and s["role"] != "normal":
+            return "invalid"
+        if value == "off":
+            self._put(robot="off", enabled=s["enabled"] and s["next"] != 6)  # a QSO that is going on is still finished
+            return ""
+        if not s["call"]:
+            return "ft_call"
+        word = self.sender.refusal(data=True)
+        if word and word != "transmitting":
+            return word
+        self._same, self._avoid = ("", 0, 0), {}
+        self._put(robot=value, user=user, note="")
+        await self.receive(True)
+        if value == "cq" and not s["enabled"]:
+            return self._call_cq()
+        if value == "answer" and s["enabled"] and s["next"] == 6:
+            self._put(enabled=False)
+        self._band = self.rig.state["band"]
+
+    def _call_cq(self):
+        self._forget()
+        self._put(next=6)
+        word = self._enable(self.state["user"])
+        if word:
+            self._put(robot="off", note=word)
+        return word
+
+    def _meant(self, line):
+        """A CQ for everybody or for us. "CQ DX", "CQ NA" or "CQ JA" may be meant for others."""
+        words = line["text"].upper().split()
+        if len(words) < 3 or CALL.fullmatch(words[1].strip("<>")):
+            return True
+        word, ours, theirs = words[1], (country(self.state["call"]) or {}).get("cont"), (country(line["de"]) or {}).get("cont")
+        if word == "DX":
+            return bool(ours and theirs) and ours != theirs
+        return word == ours if word in CONTINENTS else word in ("POTA", "SOTA", "WWFF", "BOTA", "IOTA", "QRP")
+
+    def _robot(self, new):
+        """After each period: is there something to do?"""
+        s, now = self.state, time.time()
+        if s["robot"] == "off" or s["enabled"] or self._closing:
+            return
+        word = self._allowed()
+        if word:
+            self._put(robot="off", note=word)
+            return
+        busy = lambda call: self._avoid.get(base(call), 0) > now
+        to_us = [line for line in new if line["me"] and line["de"] and line["kind"] in ("grid", "report") and not busy(line["de"])]
+        if s["robot"] == "cq" and not to_us:
+            self._call_cq()
+            return
+        others = [line for line in new if line["kind"] == "cq" and base(line["de"]) != base(s["call"]) and not busy(line["de"]) and self._meant(line)
+                  and not (self.done and self.done(s["user"], self._book, line["de"], line["band"], line["mode"]))]
+        chosen = to_us[0] if to_us else max(others, key=lambda line: line["db"] or -30, default=None)
+        if chosen:
+            self._take(chosen)
+            word = self._enable(s["user"]) if s["next"] != 6 else ""
+            if word:
+                self._put(robot="off", note=word)
+
+    def _give_up(self, which):
+        """The automatic operation has said this often enough."""
+        s = self.state
+        before, at, count = self._same
+        self._same = (s["his"], which, count + 1 if (before, at) == (s["his"], which) else 1)
+        if s["robot"] == "off" or which > 3 or self._same[2] < CALLS:
+            return
+        self._avoid[base(s["his"])] = time.time() + AVOID
+        self._forget()
+        self._finish()
 
     def _enable(self, user):
         s = self.state
@@ -326,12 +407,45 @@ class Digital:
             return "call"
         if call != self.state["his"]:
             self._forget()
-            self._put(his=call, enabled=False, next=1 if call else 6)
+            self._put(his=call, enabled=False, robot="off", next=1 if call else 6, his_grid=self._heard_grid(call))
             self._write()
+            self._look_up(user)
 
     async def _do_his_grid(self, value, user):
         grid = str(value).strip().upper()[:6]
         self._put(his_grid=grid if GRID.match(grid) else "")
+
+    async def _do_his_name(self, value, user):
+        self._put(his_name=" ".join(str(value).split())[:60])
+
+    def _heard_grid(self, call):
+        """Whoever answers with a report does not tell his locator, but perhaps he has done so before."""
+        return next((line["grid"] for line in reversed(self.lines) if call and line["de"] == call and line["grid"]), "")
+
+    def _look_up(self, user):
+        call = self.state["his"]
+        if self._asking and not self._asking.done():
+            self._asking.cancel()
+        if self.who_is and call and user:
+            self._asking = asyncio.ensure_future(self._ask_who(user, call))
+
+    async def _ask_who(self, user, call):
+        try:
+            found = await self.who_is(user, self._book, call)
+        except Exception as err:  # it is only a help
+            log.info("name of the station: %s", err)
+            return
+        s, ask = self.state, self.state["ask"]
+        if s["his"] == call:
+            self._put(his_name=s["his_name"] or found.get("name", ""), his_grid=self._better(s["his_grid"], found.get("locator", "")))
+        if ask and ask["call"] == call:  # that took longer than the QSO
+            self._put(ask={**ask, "name": ask.get("name") or found.get("name", ""), "locator": self._better(ask["locator"], found.get("locator", ""))})
+            self._keep(self.state["ask"])
+
+    @staticmethod
+    def _better(heard, known):
+        """What was heard counts; the other one is taken if nothing was heard, or if it only tells the same place more exactly."""
+        return known if not heard or known[:4].upper() == heard[:4].upper() and len(known) > len(heard) else heard
 
     async def _do_report(self, value, user):
         self._put(report="%+03d" % max(-30, min(30, int(value))))
@@ -370,6 +484,9 @@ class Digital:
     async def _do_first(self, value, user):
         await self._flag("first", bool(value))
 
+    async def _do_autolog(self, value, user):
+        await self._flag("autolog", bool(value))
+
     async def _do_level_auto(self, value, user):
         if value and not self.state["level_auto"]:
             self.level.adopt(self.state["gain"])
@@ -406,6 +523,12 @@ class Digital:
             self._put(ask=None)
             self._keep(None)
 
+    async def _do_asked(self, value, user):
+        """This question has been answered. There may be another one already."""
+        if self.state["ask"] and self.state["ask"]["id"] == value:
+            self._put(ask=None)
+            self._keep(None)
+
     async def _do_tune(self, value, user):
         if not value or self.state["tune"]:
             await self._halt()
@@ -435,7 +558,7 @@ class Digital:
             self._put(on=True, note="")
             self._tasks.append(asyncio.ensure_future(self._listen()))
         else:
-            self._put(on=False, enabled=False)
+            self._put(on=False, enabled=False, robot="off")
             task = self._tasks.pop() if len(self._tasks) > 1 else None
             await end(*filter(None, [task, self._decoding]))
             self._decoding = None
@@ -550,7 +673,7 @@ class Digital:
     def _forget(self):
         self._closing = self._asked = False
         self._began = 0.0
-        self._put(his="", his_grid="", report="", got="", note="")
+        self._put(his="", his_grid="", his_name="", report="", got="", note="")
         self._write()
 
     def _write(self):
@@ -580,7 +703,7 @@ class Digital:
         if base(line["de"]) != base(s["his"]):
             self._forget()
         number = int(line["time"] / 1000 / self.mode.slot + 0.01)
-        self._put(his=line["de"], his_grid=line["grid"] or s["his_grid"], report="%+03d" % max(-30, min(30, line["db"] or 0)), rx_hz=line["hz"], even=number % 2 == 1,
+        self._put(his=line["de"], his_grid=line["grid"] or s["his_grid"] or self._heard_grid(line["de"]), report="%+03d" % max(-30, min(30, line["db"] or 0)), rx_hz=line["hz"], even=number % 2 == 1,
                   tx_hz=s["tx_hz"] if s["hold"] or self.hunting() else line["hz"], note="")
         if self.hunting() and not (s["hold"] and s["tx_hz"] >= 1000):
             self._put(tx_hz=self._free())
@@ -590,6 +713,8 @@ class Digital:
         else:
             self._put(next=1)
         self._write()
+        if not s["his_name"]:
+            self._look_up(s["user"])
 
     def _answer(self, line):
         """What comes next after a message to us."""
@@ -626,7 +751,7 @@ class Digital:
                     self.fox.hear(line)
             self._show_fox()
             return
-        if not s["auto"] and s["role"] == "normal":
+        if not s["auto"] and s["role"] == "normal" and s["robot"] == "off":
             return
         his = base(s["his"])
         ours = [line for line in new if line["me"]]
@@ -638,14 +763,17 @@ class Digital:
                 self._write()
         elif self.hunting():
             return  # the Fox works others all the time
-        elif s["enabled"] and s["next"] == 6 and s["first"] and ours:
-            self._take(ours[0])
+        elif s["enabled"] and s["next"] == 6 and (s["first"] or s["robot"] != "off") and any(line["kind"] in ("grid", "report", "roger") for line in ours):  # a late 73 is no call
+            self._take(next(line for line in ours if line["kind"] in ("grid", "report", "roger")))
         elif s["enabled"] and s["next"] in (1, 2) and any(base(line["de"]) == his and line["to"] and not line["me"] for line in new):
-            self._put(enabled=False, note="ft_busy")  # works somebody else, do not get in the way
+            self._put(enabled=False, note="ft_busy" if s["robot"] == "off" else "")  # works somebody else, do not get in the way
+        self._robot(new)
 
     def _finish(self):
         self._closing = False
         self._put(enabled=False, next=6)
+        if self.state["robot"] == "cq":
+            self._call_cq()
 
     def _ask(self, user):
         """The QSO is complete: the page asks whether it shall be logged."""
@@ -653,8 +781,13 @@ class Digital:
         if self._asked:
             return
         self._asked = True
+        self._avoid[base(s["his"])] = time.time() + 3600
+        if s["ask"] and (s["robot"] != "off" or s["autolog"]) and self.keep:  # the page has not stored the last one: it must not get lost
+            old = s["ask"]
+            self._unkept.append((old["user"], self._book, {k: old.get(k, "") for k in ("call", "locator", "name", "mode", "freq", "rst_sent", "rst_rcvd", "began")}))
+            self._storing = asyncio.ensure_future(self._store())
         self._number += 1
-        self._put(ask={"id": self._number, "call": s["his"], "locator": s["his_grid"], "mode": s["mode"], "freq": self.rig.tx_freq() + s["tx_hz"], "band": band_of(self.rig.tx_freq()),
+        self._put(ask={"id": self._number, "call": s["his"], "locator": s["his_grid"], "name": s["his_name"], "mode": s["mode"], "freq": self.rig.tx_freq() + s["tx_hz"], "band": band_of(self.rig.tx_freq()),
                        "rst_sent": s["report"], "rst_rcvd": s["got"], "began": int(self._began or time.time()), "user": user})
         self._keep(self.state["ask"])
 
@@ -663,10 +796,10 @@ class Digital:
     def cut(self):
         """tx.py has ended the transmission."""
         self._cut = True
-        self._put(enabled=False)
+        self._put(enabled=False, robot="off")
 
     async def _halt(self):
-        self._put(enabled=False)
+        self._put(enabled=False, robot="off")
         self._cut = True
         if self._sending and not self._sending.done():
             await self.sender.release(self)
@@ -746,7 +879,7 @@ class Digital:
         word = self._allowed()
         tones = await self._tones_for(text) if text and not word else None
         if not tones:
-            self._put(enabled=False, note=word or "ft_text")
+            self._put(enabled=False, robot="off", note=word or "ft_text")
             return
         which, hertz = s["next"], s["tx_hz"]
         if s["role"] == "hound" and which == 3:  # on the frequency of the Fox; from the third time on beside it, others may be there, too
@@ -755,7 +888,7 @@ class Digital:
         samples = ftx.sound(tones, mode, hertz)
         word = await self.sender.press(self, s["user"], data=True)
         if word:
-            self._put(enabled=False, note=word)
+            self._put(enabled=False, robot="off", note=word)
             return
         if not self._began and which < 6:
             self._began = start
@@ -839,6 +972,8 @@ class Digital:
             self._closing = True  # one more period: they may not have read it
         elif which == 5:
             self._finish()
+        elif which < 4:
+            self._give_up(which)
 
     async def _play(self, samples, steady=True):
         """Pass the sound on in time. False if it has been cut off."""

@@ -109,7 +109,7 @@ def _sdr(raw, old):
 
 
 def _ft(raw):
-    return {"gain": max(0.0, min(1.0, float(raw.get("gain", 0.2)))), **{k: bool(raw.get(k)) for k in ("hold", "auto", "first")},
+    return {"gain": max(0.0, min(1.0, float(raw.get("gain", 0.2)))), **{k: bool(raw.get(k)) for k in ("hold", "auto", "first", "autolog")},
             "level_auto": bool(raw.get("level_auto", True)),
             "found": {k: max(0.0, min(1.0, float(v))) for k, v in (raw.get("found") or {}).items() if re.fullmatch(r"[0-9.]+ c?m (ft|psk)", str(k))},
             **({"fox": {"slots": max(1, min(5, int(raw["fox"].get("slots", 2)))), "order": raw["fox"].get("order") if raw["fox"].get("order") in fox.ORDERS else "random",

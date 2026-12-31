@@ -39,7 +39,7 @@ DEFAULTS = {
     "psk_texts": {"texts": []},
     "js8": {"speed": 0, "hz": 1500, "info": ""},  # speed: 0 normal, 1 fast, 2 turbo, 4 slow, 8 ultra
     "sstv": {"mode": "Martin M1", "always": False},  # always: receive pictures even if no page is open
-    "ft": {"gain": 0.2, "level_auto": True, "found": {}, "hold": False, "auto": True, "first": False},
+    "ft": {"gain": 0.2, "level_auto": True, "found": {}, "hold": False, "auto": True, "first": False, "autolog": False},
     "cluster": {"enabled": False, "host": "dxcluster.oevsv.at", "port": 7300, "call": "", "password": "", "age": 15},
     "winlink": {"id": "p0", "name": "", "call": "", "password": "", "folders": [], "contacts": [], "stations": {}, "number": 1, "saved": [], "others": []},  # the profile in use, and the others
     "modems": {"telnet": {"enabled": True}, "pactor": {"enabled": False, "model": "", "port": "", "baud": 57600, "level": 3, "psk": 140, "fsk": 60, "jack": True}, "packet": {"enabled": False, "speed": 1200, "level": 25, "delay": 300}, "varahf": {"enabled": False, "drive": -10, "licence": False}, "varafm": {"enabled": False, "drive": -10, "licence": False}},

@@ -39,7 +39,7 @@ The first installation takes several minutes, because Hamlib is built. At the en
 
 Plug everything in by USB and switch it on **before** the first login. An assistant then guides you through these steps. You can skip each of them, and start the assistant again in the settings under **My account**. Everything is also found in the settings:
 
-1. **My account:** callsign, locator and IARU region. The rating of the bands under Propagation needs the locator, the warning at the band limits the region.
+1. **Station:** callsign, locator and IARU region. The rating of the bands under Propagation needs the locator, the warning at the band limits the region.
 2. **Transceiver:** choose manufacturer and model and press **Find port**. EasyRIG asks the free USB ports one after the other, which can take up to two minutes. Unplug any interface that keys the PTT through a serial port first. If nothing is found, choose port and baud rate yourself and press **Save and connect**.
 3. **Rotor** and **Antenna:** only if you have them. **Find port** works here, too, after the transceiver has been set up: EasyRIG only asks for direction or status, nothing moves. Boxes that never answer have to be chosen by hand. With a parking position the rotator panel shows a sign P that turns there. **End stop** is 0° for most rotators. Enter the **Overlap** (often 45°) only if your rotator has one and the control box is set to 450°: EasyRIG then turns on beyond north if that is the shorter way. For the cable of the antenna see [Ultrabeam and SteppIR](#ultrabeam-and-steppir).
 4. **Audio and spectrum:** choose the sound card, and an external SDR if you have one.
@@ -68,7 +68,7 @@ RCU-06 and SteppIR were built from the published descriptions and only tested wi
 
 ### 5. Optional
 
-- **Remove the browser warning:** under **Access, HTTPS** choose **Download certificate** and import the file on your PC or phone as a trusted certificate authority.
+- **Remove the browser warning:** in SYSTEM under **Access, HTTPS** (without administrator rights: **Password**) choose **Download certificate** and import the file on your PC or phone as a trusted certificate authority.
 - **Yaesu SCU-LAN10** (FTDX10, FTDX101, FT-710) for the spectrum: ACC socket of the transceiver to the SCU-LAN10, the SCU-LAN10 to the network, the USB cable of the transceiver stays at the computer of EasyRIG. Then choose it under **Audio and spectrum** and enter address and login.
 - **SDRplay receiver:** its maker wants you to accept a licence, so this needs one extra step: `sudo bash /opt/easyrig/install.sh --sdrplay`
 - **Club station:** switch on several users under **Users**.
@@ -84,9 +84,9 @@ SETTINGS > SYSTEM > sending email. EasyRIG finds port and encryption by itself. 
 
 Transmitting is locked at first. The very first time, connect a **dummy load** and stay within reach of the radio:
 
-1. Under **My account** choose your IARU region.
+1. Under **Station** choose your IARU region.
 2. Set the time-out timer (TOT) at the radio itself. It still works if the computer fails, and it is a must if you switch off the time limit of EasyRIG (*Maximum time* 0).
-3. Under **Transceiver > Transmit and safety** allow transmitting, set *Maximum power* to 10 % and switch on only the bands you have an antenna for.
+3. Under **Station > Transmit and safety** allow transmitting, set *Maximum power* to 10 % and switch on only the bands you have an antenna for.
 4. On the page **PHONE** switch **Mic** on at **Computer audio**, talk and set **Mic gain** so that the level meter beside it stays green, hold **PTT** or the up arrow key and watch power, ALC and SWR.
 5. Pull the network cable of your PC while transmitting: the radio has to switch to receive after about one second.
 
@@ -135,7 +135,7 @@ PSK31 and its relatives also go through the sound card, no other cable is needed
 #### LoTW
 
 1. In TQSL on your computer open the tab **Callsign Certificates**, select your callsign and save the certificate as a `.p12` file. A password for it is optional.
-2. In EasyRIG open **SETTINGS > Third Party Integration > LoTW** and choose this file. It stays on the device and is not part of the backup, so keep the original.
+2. In EasyRIG open **SETTINGS > My account > Third Party Integration > LoTW** and choose this file. It stays on the device and is not part of the backup, so keep the original.
 3. Switch on sending only if Wavelog or another program does not send to LoTW already.
 4. For the confirmations enter user name and password of your LoTW account, save, and press **Fetch confirmations now**. Later this happens once a day by itself.
 
@@ -364,7 +364,7 @@ Die erste Installation dauert einige Minuten, weil Hamlib gebaut wird. Am Ende z
 
 Alles **vor** der ersten Anmeldung per USB anstecken und einschalten. Ein Assistent führt dann durch die folgenden Schritte. Jeder lässt sich überspringen, und in den Einstellungen unter **Mein Account** kannst du den Assistenten neu starten. Alles steht auch in den Einstellungen:
 
-1. **Mein Account:** Rufzeichen, Locator und IARU-Region. Die Bewertung der Bänder unter Funkwetter braucht den Locator, die Warnung an den Bandgrenzen die Region.
+1. **Station:** Rufzeichen, Locator und IARU-Region. Die Bewertung der Bänder unter Funkwetter braucht den Locator, die Warnung an den Bandgrenzen die Region.
 2. **Transceiver:** Hersteller und Modell wählen und auf **Anschluss suchen** klicken. EasyRIG fragt nacheinander die freien USB-Anschlüsse ab, das kann bis zu zwei Minuten dauern. Ein Interface, das die PTT über einen seriellen Anschluss tastet, vorher abstecken. Wird nichts gefunden, Anschluss und Baudrate selbst wählen und auf **Speichern und verbinden** klicken.
 3. **Rotor** und **Antenne:** nur, wenn vorhanden. **Anschluss suchen** geht auch hier, sobald der Transceiver eingerichtet ist: EasyRIG fragt nur nach Richtung oder Status, dabei bewegt sich nichts. Steuergeräte, die nie antworten, bitte von Hand wählen. Mit einer Parkposition zeigt das Rotor-Panel ein Schild P, das dorthin dreht. Der **Anschlag** ist bei den meisten Rotoren 0°. Die **Überlappung** (oft 45°) nur eintragen, wenn der Rotor eine hat und das Steuergerät auf 450° eingestellt ist: EasyRIG dreht dann über Norden weiter, wenn das der kürzere Weg ist. Zum Kabel der Antenne siehe [Ultrabeam und SteppIR](#ultrabeam-und-steppir).
 4. **Audio und Spektrum:** die Soundkarte wählen, und ein externes SDR, falls du eines hast.
@@ -393,7 +393,7 @@ RCU-06 und SteppIR sind nach den veröffentlichten Beschreibungen gebaut und bis
 
 ### 5. Nach Bedarf
 
-- **Browserwarnung loswerden:** unter **Zugriff, HTTPS** auf **Zertifikat herunterladen** klicken und die Datei auf PC oder Handy als vertrauenswürdige Zertifizierungsstelle importieren.
+- **Browserwarnung loswerden:** in SYSTEM unter **Zugriff, HTTPS** (ohne Administratorrechte: **Passwort**) auf **Zertifikat herunterladen** klicken und die Datei auf PC oder Handy als vertrauenswürdige Zertifizierungsstelle importieren.
 - **Yaesu SCU-LAN10** (FTDX10, FTDX101, FT-710) für das Spektrum: ACC-Buchse des Transceivers zum SCU-LAN10, das SCU-LAN10 ins Netzwerk, das USB-Kabel des Transceivers bleibt am Computer von EasyRIG. Dann unter **Audio und Spektrum** auswählen und Adresse und Zugangsdaten eintragen.
 - **SDRplay-Empfänger:** Der Hersteller will eine Lizenz bestätigt haben, deshalb ein eigener Schritt: `sudo bash /opt/easyrig/install.sh --sdrplay`
 - **Klubstation:** mehrere Benutzer unter **Benutzer** einschalten.
@@ -409,9 +409,9 @@ EINSTELLUNGEN > SYSTEM > E-Mail-Versand. Port und Verschlüsselung findet EasyRI
 
 Senden ist zunächst gesperrt. Beim allerersten Mal eine **Dummyload** anschließen und beim Gerät bleiben:
 
-1. Unter **Mein Account** die IARU-Region wählen.
+1. Unter **Station** die IARU-Region wählen.
 2. Am Funkgerät selbst die Sendezeitbegrenzung (TOT) einstellen. Sie wirkt auch, wenn der Computer ausfällt, und ist Pflicht, wenn du die Begrenzung in EasyRIG abschaltest (*Längste Sendezeit* 0).
-3. Unter **Transceiver > Senden und Schutz** das Senden erlauben, *Höchste Sendeleistung* auf 10 % stellen und nur Bänder einschalten, für die eine Antenne da ist.
+3. Unter **Station > Senden und Schutz** das Senden erlauben, *Höchste Sendeleistung* auf 10 % stellen und nur Bänder einschalten, für die eine Antenne da ist.
 4. Auf der Seite **PHONIE** bei **Computer Audio** den Schalter **Mic** einschalten, sprechen und **Mic-Gain** so einstellen, dass die Aussteuerungsanzeige daneben grün bleibt, dann **PTT** oder die Pfeiltaste nach oben gedrückt halten und Leistung, ALC und SWR beobachten.
 5. Während des Sendens das Netzwerkkabel am PC ziehen: Das Gerät muss nach etwa einer Sekunde auf Empfang gehen.
 
@@ -460,7 +460,7 @@ PSK31 und seine Verwandten gehen ebenfalls über die Soundkarte, ein weiteres Ka
 #### LoTW
 
 1. In TQSL am Computer den Tab **Callsign Certificates** (Rufzeichen-Zertifikate) öffnen, das eigene Rufzeichen markieren und das Zertifikat als `.p12`-Datei speichern. Ein Passwort dafür ist freiwillig.
-2. In EasyRIG unter **EINSTELLUNGEN > Third Party Integration > LoTW** diese Datei wählen. Sie bleibt auf dem Gerät und ist nicht in der Sicherung enthalten, das Original also aufheben.
+2. In EasyRIG unter **EINSTELLUNGEN > Mein Account > Third Party Integration > LoTW** diese Datei wählen. Sie bleibt auf dem Gerät und ist nicht in der Sicherung enthalten, das Original also aufheben.
 3. Das Senden nur einschalten, wenn nicht schon Wavelog oder ein anderes Programm an LoTW sendet.
 4. Für die Bestätigungen Benutzername und Passwort des LoTW-Zugangs eintragen, speichern und **Bestätigungen jetzt holen** drücken. Danach geschieht das einmal am Tag von selbst.
 

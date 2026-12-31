@@ -773,7 +773,7 @@ function trendPanel(w) {
 
 function mailPage() {
   return winlinkPage({ pageId, unfinished: () => { const found = mailDraft; mailDraft = null; return found; }, rig, rotor, tx, command, km: (n) => `${Math.round(me.station.units === "mi" ? n / 1.609344 : n).toLocaleString(lang)} ${me.station.units === "mi" ? "mi" : "km"}`, h, g, t, api, fail, field, options, press, store, winlink, coordinates, admin: me.admin, update, side, lang: () => lang, live: (f) => live.push(f), slim: rigPanel(null, "wlfold"),
-    openSettings: () => { tab = "settings"; setting = ["wl_loc"].includes(winlink.error) ? "me" : "wl"; draw(); } });
+    openSettings: () => { tab = "settings"; setting = ["wl_loc"].includes(winlink.error) && me.admin ? "stn" : ["wl_loc"].includes(winlink.error) ? "me" : "wl"; draw(); } });
 }
 
 /** The forms before the login: Enter sends them wherever the cursor is, and the cursor stands where something is still missing. */
@@ -904,18 +904,23 @@ function slimRig(onBand, open) {
     note.hidden = !note.textContent;
   });
   const voice = talks() && tx.enabled && h("div.row.slimmic", null, micSwitch(), vuMeter(true));
-  return h("section.panel.tight", { "aria-label": "Transceiver" }, h("div.row.apart.slimline", null, h("div.row.slimrow", null, at, what, pick), meter, h("div.row.slimrow", null, level, !only && volumeKnob("mini"), powerKnob("mini"), voice, open)), edgeNote(), note);
+  return h("section.panel.tight", { "aria-label": "Transceiver" }, h("div.row.apart.slimline", null, h("div.row.slimrow", null, at, what, pick), meter, h("div.row.slimrow", null, level, volumeKnob("mini"), powerKnob("mini"), voice, open)), edgeNote(), note);
 }
 
 function rigPanel(onBand, fold, own) {
+  if (only) { // the radio is in the main window, here only what went wrong
+    const word = h("p.error.note", { role: "status" });
+    live.push(() => { word.textContent = message; word.hidden = !message; });
+    return word;
+  }
   if (rig.status !== "online") {
     const reason = h("p");
     live.push(() => { reason.textContent = rig.status === "unset" ? t("noRigN") : t(rig.error ? "r_" + rig.error : "st_" + (rig.status || "connecting")); });
     return h("section.panel", null, h("h1", null, t("noRig")), reason,
       me.admin && h("div", null, h("button.b.main", { type: "button", onclick: () => { tab = "settings"; setting = "rig"; draw(); } }, t("goSet"))));
   }
-  fold ||= (only ? "fold.window." : "fold.") + tab; // each page remembers it for itself
-  const folded = store.get(fold, only || ["wlfold", "fold.webcam", "fold.awards"].includes(fold) ? "1" : "") === "1"; // these pages need the height
+  fold ||= "fold." + tab; // each page remembers it for itself
+  const folded = store.get(fold, ["wlfold", "fold.webcam", "fold.awards"].includes(fold) ? "1" : "") === "1"; // these pages need the height
   const flip = h("button.b.small.flip", { type: "button", "aria-expanded": String(!folded), onclick: () => { store.set(fold, folded ? "" : "1"); draw(); app.querySelector(".flip")?.focus(); } }, `${t(folded ? "unfold" : "fold")} ${folded ? "▾" : "▴"}`);
   if (folded) return slimRig(onBand, flip);
   const caps = rig.caps, note = h("p.error.note", { role: "status" });
@@ -2001,7 +2006,7 @@ function antennaPanel() {
   const at = h("span.big.antfreq", { role: "status", "aria-label": t("antFreq"), title: t("antFreq") }), info = h("p"), off = h("p"), bar = h("div"), track = h("div.track", null, bar);
   bar.className = "fill";
   const send = (cmd, value) => command({ dev: "antenna", cmd, value });
-  const sides = [["Normal", 0], ["180°", 1], ["Bi", 2], ["3/4 \u03bb", 3]].map(([name, value]) => {
+  const sides = [["Normal", 0], ["180°", 1], ["Bi-Dir", 2], ["3/4 \u03bb", 3]].map(([name, value]) => {
     const b = h("button.b", { type: "button", onclick: () => send("dir", value) }, name);
     live.push(() => { press(b, antenna.khz > 0 && antenna.dir === value); b.disabled = !antenna.khz || rig.ptt; b.hidden = !antenna.dirs.includes(value); });
     return b;
@@ -2016,7 +2021,7 @@ function antennaPanel() {
   });
   const fixed = h("input", { type: "checkbox", onchange: (e) => send("offset", e.target.checked) }), much = h("strong");
   const retract = h("button.b", { type: "button", onclick: () => confirm(t("antAsk")) && send("retract") }, t("retract"));
-  const body = h("div.stack.close", null, h("div.equal", { role: "group", "aria-label": antenna.name }, sides), h("div.equal.nudges", { role: "group", "aria-label": "kHz" }, nudges), h("div.row.apart", { title: t("antOffN") }, h("label.row", null, fixed, "Offset"), much), track, info, h("div.row.apart", null, h("label.row", null, follow, t("follow")), h("div.row", null, tune, retract)));
+  const body = h("div.stack.close", null, h("div.equal.sides", { role: "group", "aria-label": antenna.name }, sides), h("div.equal.nudges", { role: "group", "aria-label": "kHz" }, nudges), h("div.row.apart", { title: t("antOffN") }, h("label.row", null, fixed, "Offset"), much), track, info, h("div.row.apart", null, h("label.row", null, follow, t("follow")), h("div.row", null, tune, retract)));
   live.push(() => {
     const online = antenna.status === "online", khz = Math.round((sending().freq || 0) / 1000);
     body.hidden = !online;
@@ -2453,7 +2458,7 @@ function xotaPage() {
     takeSpot(s, otaRefs(s, list), note);
     goSpot(s);
   };
-  const row = (s) => h("tr.pick" + (fresh.has(id(s)) ? ".fresh" : "") + (inBook(s.call) ? ".logged" : ""), { title: (inBook(s.call) ? t("dxLog") + ". " : "") + t("oTake"), onclick: () => take(s) },
+  const row = (s) => h("tr.pick" + (fresh.has(id(s)) ? ".fresh" : "") + (inBook(s) ? ".logged" : ""), { title: (inBook(s) ? t("dxLog") + ". " : "") + t("oTake"), onclick: () => take(s) },
     h("td", null, new Date(s.time * 1000).toISOString().slice(11, 16)), h("td", null, h("span.badge.prog." + s.program, null, s.program.toUpperCase())),
     h("td.place", null, h("strong", null, s.refs.flatMap((ref, i) => [i && ", ", h("a.reflink", { href: REF_PAGE[s.program](ref), target: "_blank", rel: "noopener noreferrer", title: t("oInfo"), onclick: (e) => e.stopPropagation() }, ref)]).filter(Boolean)), s.name && h("div.quiet", null, s.name)),
     h("td", null, h("button.freqtag", { type: "button", onclick: (e) => { e.stopPropagation(); take(s); } }, spotKhz(s))), h("td", null, s.mode),
@@ -2501,7 +2506,7 @@ function xotaPage() {
 function spotValue(s) {
   const have = worked.places[s.country];
   const missing = have ? [s.band, dxKind(s)].filter((x) => x && !have.includes(x)) : [];
-  return { rank: !have ? "new" : missing.length ? "part" : "have", missing, logged: inBook(s.call) };
+  return { rank: !have ? "new" : missing.length ? "part" : "have", missing, logged: inBook(s) };
 }
 const RANKS = ["have", "part", "new"], MAP_AGE = 3600;
 
@@ -2594,7 +2599,7 @@ function spotMap(take) {
     points = group();
     const focus = document.activeElement?.closest?.(".dot")?.dataset.key, now = opened();
     dots.replaceChildren(...points.map((point) => {
-      const { key, ids, list, x, y, call, sure } = point, s = list[0], done = list.every((x) => inBook(x.call)), rank = done ? "logged" : spotValue(s).rank, single = view.w > 999 ? list.length === 1 : ids.length === 1;
+      const { key, ids, list, x, y, call, sure } = point, s = list[0], done = list.every(inBook), rank = done ? "logged" : spotValue(s).rank, single = view.w > 999 ? list.length === 1 : ids.length === 1;
       const name = `${s.code ? countryName(s) : s.country}: ${s.call}, ${spotKhz(s)} kHz, ${s.mode}${list.length > 1 ? ` (+${list.length - 1})` : ""}${done ? `\n${t("dxLog")}` : ""}${call && !sure ? `\n${t("mAbout")}` : ""}`;
       const dot = g("g", { class: `dot ${rank}${point === now ? " open" : ""}${call && !sure ? " about" : ""}`, "data-key": key, tabindex: 0, role: "button", "aria-label": name }, g("title", {}, name),
         g("circle", { r: single && !done ? 5.5 : 7.5, class: "spot" }));
@@ -2627,7 +2632,7 @@ function clusterPage() {
   let map = null;
   const rows = h("tbody"), info = h("p"), note = h("p.note.good", { role: "status" }), status = h("span.quiet"), count = h("span.badge");
   const take = (s) => takeSpot(s, {}, note);
-  const row = (s, fresh) => h("tr" + (fresh ? ".fresh" : "") + (inBook(s.call) ? ".logged" : ""), { title: inBook(s.call) ? t("dxLog") : null },
+  const row = (s, fresh) => h("tr" + (fresh ? ".fresh" : "") + (inBook(s) ? ".logged" : ""), { title: inBook(s) ? t("dxLog") : null },
     h("td", null, h("span.call", null, lens(s.de), s.de)),
     h("td", null, h("button.freqtag", { type: "button", title: t("dxTake"), onclick: () => take(s) }, spotKhz(s))),
     h("td", null, h("span.call", null, lens(s.call), h("strong", null, s.call))),
@@ -2686,13 +2691,13 @@ function clusterPage() {
 
 const SLOT = { FT8: 15, FT4: 7.5, FT2: 3.75 }, WIDE = { FT8: 50, FT4: 83, FT2: 167 };
 let sstvRows = null, rttyText = null, pskText = null, pskNews = null, js8News = null;
-let ftLines = [], ftNew = null, ftFrom = 0, worked = { countries: new Set(), calls: new Set(), places: null, stations: new Set() };
-/** Is this station in the log, on whatever band? Also as /P or from another country. */
-const inBook = (call) => worked.stations.has(call.split("/").reduce((a, b) => (b.length > a.length ? b : a)));
+let ftLines = [], ftNew = null, ftFrom = 0, worked = { countries: new Set(), calls: new Set(), places: null, days: {} };
+/** Has exactly this been worked: the same callsign on the same day (UTC) and band, for a portable station also at the same reference? */
+const inBook = (s) => { const refs = worked.days[`${s.call} ${new Date(s.time * 1000).toISOString().slice(0, 10)} ${s.band}`]; return !!refs && (!s.program || s.refs.every((ref) => refs.includes(`${s.program} ${ref.toUpperCase()}`))); };
 const ftDo = (cmd, value) => command({ dev: "ft", cmd, value, log: logNow().id });
 const digits = (ms) => new Date(ms).toISOString().slice(11, 19).replaceAll(":", "");
 const loadWorked = async () => {
-  try { const got = await api("GET", inLog("worked")); worked = { countries: new Set(got.countries), calls: new Set(got.calls), places: got.places, stations: new Set(got.stations) }; } catch { /* only the marks are missing */ }
+  try { const got = await api("GET", inLog("worked")); worked = { countries: new Set(got.countries), calls: new Set(got.calls), places: got.places, days: got.days || {} }; } catch { /* only the marks are missing */ }
 };
 
 /** Auto-Level finds the level for sending for FT8 and PSK, not for RTTY. */
@@ -2862,7 +2867,8 @@ function digitalPage() {
   const button = (label, act, look = "") => h("button.b" + look, { type: "button", onclick: act }, label);
   const go = button(t("ftTx"), () => ftDo("enable", !ft.enabled)), halt = button(t("txHalt"), () => ftDo("halt"), ".halt"), tune = button(t("ftTune"), () => ftDo("tune", !ft.tune));
   const clear = button(t("ftClear"), () => { ftFrom = ftLines.at(-1)?.id || 0; fill(); }), logIt = button(t("log"), () => ftDo("log", true)), cqKey = button(t("ftCall"), () => ftDo("cq"));
-  live.push(() => { press(go, !!ft.enabled); press(tune, !!ft.tune); });
+  cqKey.classList.add("cqkey");
+  live.push(() => { press(go, !!ft.enabled); press(tune, !!ft.tune); press(cqKey, !!ft.enabled && ft.next === 6); });
   const alarm = h("div.alarm", { role: "alert" }), reason = h("p");
   alarm.append(reason, button(t("txAck"), () => command({ dev: "tx", cmd: "ack" }), ".main"));
   live.push(() => { alarm.hidden = !tx.stop; if (tx.stop) reason.textContent = t("stop_" + tx.stop.why) + (tx.stop.swr ? ` SWR ${tx.stop.swr.toLocaleString(lang, { maximumFractionDigits: 1 })}` : ""); });
@@ -2925,6 +2931,20 @@ function digitalPage() {
     if (document.activeElement !== slotPick) slotPick.value = ft.even ? "1" : "2";
   });
   const tick = (key) => { const c = h("input", { type: "checkbox", onchange: () => ftDo(key, c.checked) }); live.push(() => { c.checked = !!ft[key]; }); return h("label.row", null, c, t("ft_" + key)); };
+  // Fully automatic: to the left it answers those who call CQ, to the right it calls CQ.
+  const robotAt = [["answer", t("ftRobA")], ["off", t("ntOff")], ["cq", t("ftCall")]];
+  const robotKeys = robotAt.map(([value, name]) => h("button", { type: "button", onclick: () => { robotSeen = Date.now(); if (ft.robot !== value) ftDo("robot", value); } }, name));
+  const robotTrack = h("div.three", { role: "group", "aria-label": t("ftRob") }, h("i"), robotKeys), robotNote = h("span.warn", { role: "status" }), robot = h("div.knob.robot", { title: t("ftRobN") }, h("span", null, t("ftRob")), robotTrack, robotNote);
+  live.push(() => {
+    robot.hidden = ft.role !== "normal";
+    const at = Math.max(0, robotAt.findIndex(([value]) => value === (ft.robot || "off"))), on = robotAt[at][0] !== "off";
+    robotTrack.style.setProperty("--at", at);
+    robotTrack.classList.toggle("on", on);
+    robotKeys.forEach((b, i) => press(b, i === at));
+    const left = Math.max(0, Math.ceil(360 - (Date.now() - robotSeen) / 1000)), soon = on && left <= 60;
+    robotNote.textContent = soon ? t("ftRobLeft").replace("{s}", left) : "";
+    robotNote.hidden = !soon;
+  });
   const about = h("span.quiet");
   live.push(() => {
     const line = ft.his && ftLines.findLast((l) => l.de === ft.his && l.country), home = coordinates(me.station.locator || ""), there = coordinates(ft.his_grid || "");
@@ -2947,8 +2967,8 @@ function digitalPage() {
     h("section.panel.tight", null, h("div.keys", null, go, halt, cqKey, tune, clear, logIt),
       h("div.legend.notfox", null, legend, h("span", null, t("ftDbl"))), hound, note, alarm),
     h("div.pair.notfox", null, h("section.panel.tight", null, h("div.row.apart", null, h("h2", null, t("ftWith")), about),
-      h("div.two", null, field(t("callsign"), input("his", { maxlength: 12, class: "i strong", autocapitalize: "characters" })), field("Locator", input("his_grid", { maxlength: 6 })), field(t("ftReport"), input("report", { maxlength: 3 })), field(t("ftSlot"), slotPick),
-        field("Tx Hz", number("tx_hz", 200, 2900)), field("Rx Hz", number("rx_hz", 200, 2900))), h("div.row", null, tick("auto"), tick("hold"), tick("first"))),
+      h("div.two.ftwith", null, field(t("callsign"), input("his", { maxlength: 12, class: "i strong", autocapitalize: "characters" })), field(t("name"), input("his_name", { maxlength: 60 })), field("Locator", input("his_grid", { maxlength: 6 })), field(t("ftReport"), input("report", { maxlength: 3 })), field(t("ftSlot"), slotPick),
+        field("Tx Hz", number("tx_hz", 200, 2900)), field("Rx Hz", number("rx_hz", 200, 2900))), h("div.row", null, tick("auto"), tick("hold"), tick("first"), tick("autolog")), robot),
     h("section.panel.tight", null, h("div.std", null, h("h2", null, t("ftStd")), h("span.quiet", null, t("ftNext")), h("span.quiet", null, t("ftNow")), std))));
   page.addEventListener("pointermove", awake);
   page.addEventListener("keydown", awake);
@@ -2972,27 +2992,56 @@ function digitalPage() {
   return [page, aside];
 }
 
-/** After a complete QSO, as in WSJT-X: log it? */
-let asked = 0;
+// The automatic operation ends when nobody is there any more. Any window counts, but only a real person moves the mouse.
+let robotSeen = Date.now(), robotTold = 0;
+for (const kind of ["pointermove", "pointerdown", "keydown", "wheel"]) {
+  document.addEventListener(kind, (e) => {
+    if (!e.isTrusted || !me.login || !ft.robot || ft.robot === "off" || ft.user !== me.user) return;
+    robotSeen = Date.now();
+    if (robotSeen - robotTold > 15000) { robotTold = robotSeen; ftDo("awake"); }
+  }, { passive: true, capture: true });
+}
+const SAVES = 5; // seconds until a QSO is stored by itself
+/** After a complete QSO, as in WSJT-X: log it? With the switch for it, it is stored by itself after a moment. */
+let asked = 0, asking = null;
 function askLog() {
   const q = ft.ask;
+  if (only) return; // the main window asks
+  if (asking && (!q || asking.id !== q.id && asking.alone())) asking.shut(); // answered in another window, or the server has stored it because the next QSO is complete already
+  if (asking && asking.id === q?.id) asking.fill(q);
   if (!q || q.user !== me.user || q.id === asked) return;
   asked = q.id;
   const input = (value, attrs) => h("input.i", { value: value ?? "", autocomplete: "off", ...attrs });
-  const call = input(q.call, { required: true, maxlength: 20 }), grid = input(q.locator, { maxlength: 8 }), sent = input(q.rst_sent, { maxlength: 6 }), rcvd = input(q.rst_rcvd, { maxlength: 6 }), name = input("", { maxlength: 60 }), comment = input("", { maxlength: 200 });
-  const error = h("p.error.note", { role: "alert" }), done = () => { box.close(); box.remove(); ftDo("log", false); };
-  const box = h("dialog.panel", { "aria-label": t("ftAsk"), oncancel: (e) => { e.preventDefault(); done(); } }, h("form.stack.close.log", { onsubmit: async (e) => {
+  const call = input(q.call, { required: true, maxlength: 20 }), grid = input(q.locator, { maxlength: 8 }), sent = input(q.rst_sent, { maxlength: 6 }), rcvd = input(q.rst_rcvd, { maxlength: 6 }), name = input(q.name, { maxlength: 60 }), comment = input("", { maxlength: 200 });
+  const error = h("p.error.note", { role: "alert" }), shut = () => { clearTimeout(timer); box.close(); box.remove(); if (asking?.id === q.id) asking = null; };
+  const done = (alone) => { shut(); command({ dev: "ft", cmd: "asked", value: q.id, log: logNow().id, ...(alone === true && { by: "clock" }) }); };
+  let timer = 0, alone = false;
+  const bar = h("i"), clock = h("div.saving", { hidden: true }, h("p", null, t("ftSaveIn").replace("{s}", SAVES)), h("div.track", null, bar)), hold = () => { clearTimeout(timer); timer = 0; clock.hidden = true; };
+  const form = h("form.stack.close.log", { oninput: hold, onpointerdown: (e) => { if (e.target.closest("input, select")) hold(); }, onsubmit: async (e) => {
     e.preventDefault();
+    clearTimeout(timer);
     try {
       await api("POST", inLog("log"), { call: call.value, mode: q.mode, freq: q.freq, locator: grid.value, rst_sent: sent.value, rst_rcvd: rcvd.value, name: name.value, comment: comment.value, began: q.began });
-      done();
+      done(alone);
       loadWorked();
-    } catch (err) { error.textContent = fail(err.message); }
+    } catch (err) {
+      if (alone && err.message === "known") { done(true); return; } // another window was faster
+      hold();
+      alone = false;
+      error.textContent = fail(err.message);
+    }
   } }, h("div.row.apart", null, h("h2", null, t("ftAsk")), logPicker()), h("p", null, `${new Date(q.began * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC, ${q.mode}, ${q.band}, ${(q.freq / 1000).toFixed(2)} kHz`),
-  h("div.two", null, field(t("callsign"), call), field("Locator", grid), field("RST " + t("sentL"), sent), field("RST " + t("rcvdL"), rcvd), field(t("name"), name), field(t("comment"), comment)), error,
-  h("div.row", null, h("button.b.main", { type: "submit" }, t("save")), h("button.b", { type: "button", onclick: done }, t("ftNoLog")))));
+  h("div.two", null, field(t("callsign"), call), field("Locator", grid), field("RST " + t("sentL"), sent), field("RST " + t("rcvdL"), rcvd), field(t("name"), name), field(t("comment"), comment)), error, clock,
+  h("div.row", null, h("button.b.main", { type: "submit" }, t("save")), h("button.b", { type: "button", onclick: () => done() }, t("ftNoLog"))));
+  const box = h("dialog.panel", { "aria-label": t("ftAsk"), oncancel: (e) => { e.preventDefault(); done(); } }, form);
+  asking = { id: q.id, shut, alone: () => !!timer, fill: (now) => { for (const [i, value] of [[name, now.name], [grid, now.locator]]) if (value && !i.value) i.value = value; } }; // QRZ.com may answer a little later
   document.body.append(box);
   box.showModal();
+  if (ft.autolog || ft.robot && ft.robot !== "off") {
+    clock.hidden = false;
+    bar.style.animationDuration = SAVES + "s";
+    timer = setTimeout(() => { alone = true; form.requestSubmit(); }, SAVES * 1000);
+  }
 }
 
 // -- RTTY --------------------------------------------------------------------
@@ -3221,33 +3270,38 @@ function settingsPage() {
   Promise.all([api("GET", "settings"), me.admin ? api("GET", "models") : null]).then(([s, models]) => {
     const kit = { lang: () => lang, h, t, api, card, field, visible, live, me, options, fail, portPicker };
     const accounts = () => Object.keys(SERVICES).filter((k) => (k in { qrz: 1, hamqth: 1 } ? s.services[k].stored : s.services[k].ready)).map((k) => SERVICES[k]).join(", ") || t("st_unset");
-    // A user of a club station only has what is his own.
-    const pages = !me.admin ? [
-      ["me", t("sMe"), () => s.operator.call, h("div.stack", null, operatorCard(s), wheelCard(), againCard())],
-      ...(rotor.enabled ? [["rotor", "Rotor", () => t("tgT"), targetsCard()]] : []),
-      ["third", "Third Party Integration", accounts, h("div.stack", null, thirdPartyCard(s, me.logs.some((l) => l.id === "own") ? "own" : "ask"), me.logs.some((l) => l.id === "own") && lotwCard(kit, s, "own"))],
-      ["wl", "Winlink", () => s.winlink.call || t("st_unset"), winlinkCard(kit, s)],
-      ["acc", t("pw"), () => called(me, me.user), passwordCard()],
+    // Three groups for an administrator: himself, the station and the computer. Everybody else only has what is his own.
+    const secret = (...more) => ["pw", t("pw"), () => called(me, me.user), h("div.stack", null, passwordCard(), ...more)];
+    const groups = !me.admin ? [
+      [["me", t("sMe"), () => s.operator.call, h("div.stack", null, operatorCard(s), wheelCard(), againCard())], [
+        ["third", "Third Party Integration", accounts, h("div.stack", null, thirdPartyCard(s, me.logs.some((l) => l.id === "own") ? "own" : "ask"), me.logs.some((l) => l.id === "own") && lotwCard(kit, s, "own"))],
+        ["wl", "Winlink", () => s.winlink.call || t("st_unset"), winlinkCard(kit, s)],
+        secret(certificateCard())]],
     ] : [
-      ["me", t("myAccount"), () => s.station.call, h("div.stack", null, s.operator && operatorCard(s), stationCard(s), wheelCard(), againCard())],
-      ["rig", "Transceiver", () => rig.name || t("st_unset"), h("div.stack", null, rigCard(s, models), connectorCard())],
-      ["tx", t("tTx"), () => (tx.enabled ? `SWR ${tx.swr.toLocaleString(lang, { minimumFractionDigits: 1 })}, ${tx.seconds ? (tx.seconds / 60).toLocaleString(lang, { maximumFractionDigits: 1 }) : "∞"} min` : t("txIsOff")), h("div.stack", null, txCard(s), keyerCard(s))],
-      ["rotor", "Rotor", () => (rotor.enabled ? rotor.name || t("st_unset") : t("none")), h("div.stack", null, rotorCard(s), targetsCard())],
-      ["ant", t("antenna"), () => (antenna.enabled ? antenna.name : t("none")), antennaCard(s)],
-      ["snd", t("tSnd"), () => [me.sim ? t("sim") : (s.sounds.find((d) => d.id === s.audio.device) || {}).name || t("st_unset"), sdr.enabled && (sdr.source === "dx" ? "DX-Cluster" : sdr.name)].filter(Boolean).join(", "), h("div.stack", null, soundCard(s), sdrCard(s))],
-      ["third", "Third Party Integration", accounts, thirdPages(kit, s)],
-      ["wl", "Winlink", () => s.winlink.call || t("st_unset"), winlinkCard(kit, s)],
-      ["modems", "Modems", () => [s.modems.telnet.enabled && "Telnet", s.modems.pactor.enabled && "PACTOR", s.modems.varahf.enabled && "VARA HF", s.modems.varafm.enabled && "VARA FM", s.modems.packet.enabled && "Packet"].filter(Boolean).join(", ") || t("none"), h("div.stack", null, modemCards(kit, s), formsCard(kit))],
-      ["dx", "DX-Cluster", () => (s.cluster.enabled ? s.cluster.host : cluster.enabled ? t("sim") : t("none")), clusterCard(s)],
-      ["club", t("users"), () => (s.club.on ? String(s.club.users.length) : t("none")), clubCards(s)],
-      ["acc", t("access"), () => location.hostname, h("div.stack", null, accessCard(s), passwordCard())],
-      ["sys", "SYSTEM", () => s.system.name, systemCards(s)],
-      ["sys_mail", t("mailT"), () => s.mail.host || t("st_unset"), mailCard(s)],
-      ["sys_backup", "Backup", () => t("bkT"), h("div.stack", null, backupCard(), setsCard(), h("div.cols", null, exportCard(), importCard()))],
-      ["sys_net", t("nwRem"), () => [s.system.address, t(s.remote.enabled ? "remYes" : "remNo")].filter(Boolean).join(", "), h("div.stack", null, networkCard(s), remoteCard(s))],
-      ["cam", "Webcam", () => webcam.cams.map((c) => c.name).join(", ") || t("none"), webcamCard({ h, t, api, fail, options, field, card, club: me.club })],
-      ["sys_log", t("vsT"), () => "", loginsCard()],
+      [["me", t("myAccount"), () => called(me, me.user), h("div.stack", null, s.operator && operatorCard(s), wheelCard(), againCard())], [
+        ["third", "Third Party Integration", accounts, thirdPages(kit, s)],
+        ["wl", "Winlink", () => s.winlink.call || t("st_unset"), winlinkCard(kit, s)],
+        secret()]],
+      [["stn", t("station"), () => [s.station.call, s.station.locator].filter(Boolean).join(", "), stationCard(s)], [
+        ["rig", "Transceiver", () => rig.name || t("st_unset"), h("div.stack", null, rigCard(s, models), connectorCard())],
+        ["tx", t("tTx"), () => (tx.enabled ? `SWR ${tx.swr.toLocaleString(lang, { minimumFractionDigits: 1 })}, ${tx.seconds ? (tx.seconds / 60).toLocaleString(lang, { maximumFractionDigits: 1 }) : "∞"} min` : t("txIsOff")), h("div.stack", null, txCard(s), keyerCard(s))],
+        ["rotor", "Rotor", () => (rotor.enabled ? rotor.name || t("st_unset") : t("none")), h("div.stack", null, rotorCard(s), targetsCard())],
+        ["ant", t("antenna"), () => (antenna.enabled ? antenna.name : t("none")), antennaCard(s)],
+        ["snd", t("tSnd"), () => [me.sim ? t("sim") : (s.sounds.find((d) => d.id === s.audio.device) || {}).name || t("st_unset"), sdr.enabled && (sdr.source === "dx" ? "DX-Cluster" : sdr.name)].filter(Boolean).join(", "), h("div.stack", null, soundCard(s), sdrCard(s))],
+        ["modems", "Modems", () => [s.modems.telnet.enabled && "Telnet", s.modems.pactor.enabled && "PACTOR", s.modems.varahf.enabled && "VARA HF", s.modems.varafm.enabled && "VARA FM", s.modems.packet.enabled && "Packet"].filter(Boolean).join(", ") || t("none"), h("div.stack", null, modemCards(kit, s), formsCard(kit))],
+        ["dx", "DX-Cluster", () => (s.cluster.enabled ? s.cluster.host : cluster.enabled ? t("sim") : t("none")), clusterCard(s)],
+        ["club", t("users"), () => (s.club.on ? String(s.club.users.length) : t("none")), clubCards(s)]]],
+      [["sys", "SYSTEM", () => s.system.name, systemCards(s)], [
+        ["sys_mail", t("mailT"), () => s.mail.host || t("st_unset"), mailCard(s)],
+        ["sys_backup", "Backup", () => t("bkT"), h("div.stack", null, backupCard(), setsCard(), h("div.cols", null, exportCard(), importCard()))],
+        ["sys_net", t("nwRem"), () => [s.system.address, t(s.remote.enabled ? "remYes" : "remNo")].filter(Boolean).join(", "), h("div.stack", null, networkCard(s), remoteCard(s))],
+        ["cam", "Webcam", () => webcam.cams.map((c) => c.name).join(", ") || t("none"), webcamCard({ h, t, api, fail, options, field, card, club: me.club })],
+        ["sys_log", t("vsT"), () => "", loginsCard()],
+        ["acc", t("access"), () => location.hostname, accessCard(s)]]],
     ];
+    // Below its heading everything goes by the alphabet of the language in use.
+    const below = new Set(groups.flatMap(([, more]) => more.map(([id]) => id)));
+    const pages = groups.flatMap(([head, more]) => [head, ...more.sort((a, b) => a[1].localeCompare(b[1], lang, { sensitivity: "base" }))]);
     // All pages stay in place and only one is visible, so nothing typed is lost when changing tabs.
     const show = (id) => {
       setting = id;
@@ -3261,7 +3315,7 @@ function settingsPage() {
     side.replaceChildren(...pages.map(([id, name, value]) => {
       const now = h("span.quiet");
       live.push(() => { now.textContent = value(); });
-      return h("button" + (/^(sys_|tx$|cam$)/.test(id) ? ".under" : ""), { type: "button", onclick: () => { show(id); if (scrollY > 0) scrollTo(0, 0); } }, h("span", null, name), now);
+      return h("button" + (below.has(id) ? ".under" : ""), { type: "button", onclick: () => { show(id); if (scrollY > 0) scrollTo(0, 0); } }, h("span", null, name), now);
     }));
     body.replaceChildren(...pages.map(([, , , page]) => page));
     show(pages.some(([id]) => id === setting) ? setting : "me");
@@ -3301,7 +3355,7 @@ function assistant() {
       { name: "Winlink", text: t("gThird"), cards: [winlinkCard(kit, s)] },
       { name: t("rtDone"), text: t("gDoneN"), cards: [h("div.stack.close", null, line(t("callsign"), () => me.station.call), line("Third Party Integration", () => Object.keys(SERVICES).filter((k) => (k in { qrz: 1, hamqth: 1 } ? s.services[k].stored : s.services[k].ready)).map((k) => SERVICES[k]).join(", ")), line("Winlink", () => s.winlink.password && s.winlink.call))] },
     ] : [
-      { name: t("myAccount"), title: t("gHiE"), text: t("gHiN"), cards: [stationCard(s)] },
+      { name: t("station"), title: t("gHiE"), text: t("gHiN"), cards: [stationCard(s)] },
       { name: "Transceiver", text: t("gRig"), cards: [rigCard(s, models)], keep: true },
       { name: "Rotor", text: t("gOnly"), cards: [rotorCard(s)], keep: true },
       { name: t("antenna"), text: t("gOnly"), cards: [antennaCard(s)], keep: true },
@@ -3375,7 +3429,7 @@ function stationCard(s) {
   };
   f.locator.addEventListener("input", place);
   place();
-  return card(t("myAccount"), t("save"), async () => {
+  return card(t("station"), t("save"), async () => {
     s.station = await api("PUT", "station", Object.fromEntries(Object.entries(f).map(([key, input]) => [key, input.value])));
     for (const key of Object.keys(f)) f[key].value = s.station[key];
     me.station = s.operator ? { ...s.station, call: me.station.call, name: me.station.name } : s.station;
@@ -4010,6 +4064,9 @@ function remoteCard(s) {
   h("div.advice", null, h("h2", null, t("remVpnT")), h("p", null, t("remVpn")), h("p.error", null, h("strong", null, t("remPort")))),
   h("p", null, t("remUsr")), h("h2", null, t("remNow")), you, people, h("p", null, t("remHow")));
 }
+
+/** For a user: only what he needs so that his browser trusts EasyRIG. */
+const certificateCard = () => h("section.panel", null, h("h2", null, t("access")), h("p", null, t("tlsNote")), h("div", null, h("a.b", { href: "/api/easyrig-ca.crt", download: "easyrig-ca.crt" }, t("tlsGet"))));
 
 function accessCard(s) {
   const until = new Date(s.tls.until + "T12:00:00Z").toLocaleDateString(lang, { day: "2-digit", month: "2-digit", year: "numeric" });

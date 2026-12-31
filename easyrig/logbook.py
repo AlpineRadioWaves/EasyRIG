@@ -7,6 +7,7 @@ import itertools
 import json
 import re
 import sqlite3
+import time
 from pathlib import Path
 
 from . import __version__, backup, cabrillo
@@ -21,6 +22,7 @@ FIELDS = {"call": "CALL", "name": "NAME", "band": "BAND", "mode": "MODE", "submo
           "iota": "IOTA", "sota": "SOTA_REF", "wwff": "WWFF_REF", "pota": "POTA_REF", "freq_rx": "FREQ_RX"}  # freq_rx in MHz, only in split
 # ADIF has no fields of their own for these; they share SIG and SIG_INFO.
 SIGS = {"bota": "WWBOTA", "tota": "TOTA"}
+PROGRAMS = ("sota", "wwff", "pota", "bota", "tota")
 REFS = ("iota", "sota", "wwff", "pota", "bota", "tota", "ref")
 # For the awards. confirmed: L (LoTW), C (card), E (eQSL), Q (QRZ.com)
 MORE = {"dxcc": "DXCC", "state": "STATE", "cnty": "CNTY", "cqz": "CQZ", "ituz": "ITUZ", "dok": "DARC_DOK", "sat": "SAT_NAME", "prop": "PROP_MODE", "region": "REGION",
@@ -268,8 +270,18 @@ class Logbook:
         for land, band, kind in self.db.execute("""SELECT DISTINCT country, band, CASE WHEN mode = 'CW' THEN 'CW' WHEN mode IN ('SSB', 'FM', 'AM', 'DIGITALVOICE') THEN 'PHONE' ELSE 'DIGI' END
                                                    FROM qso WHERE country != ''"""):
             places.setdefault(land, set()).update((band, kind))
-        stations = {max(r[0].split("/"), key=len) for r in self.db.execute("SELECT DISTINCT call FROM qso")}  # with /P or in another country it is the same one
-        return {"stations": sorted(stations), "countries": lands, "calls": calls, "places": {land: sorted(p) for land, p in places.items()}}
+        # Who was worked on which day (UTC) and band, and at which references. Spots are never older than a day.
+        days = {}
+        since = time.strftime("%Y-%m-%d", time.gmtime(time.time() - 86400))
+        for row in self.db.execute("SELECT call, substr(time, 1, 10) AS day, band, %s FROM qso WHERE time >= ?" % ", ".join(PROGRAMS), (since,)):
+            refs = days.setdefault("%s %s %s" % (row["call"], row["day"], row["band"]), set())
+            for program in PROGRAMS:
+                refs.update("%s %s" % (program, ref) for ref in re.split(r"[\s,;]+", row[program].upper()) if ref)
+        return {"days": {key: sorted(refs) for key, refs in days.items()}, "countries": lands, "calls": calls, "places": {land: sorted(p) for land, p in places.items()}}
+
+    def has(self, call, band, mode):
+        """Worked before on this band and in this mode?"""
+        return bool(self.db.execute("SELECT 1 FROM qso WHERE call = ? AND band = ? AND (mode = ? OR submode = ?) LIMIT 1", (call, band, mode, mode)).fetchone())
 
     def known(self, call):
         """Name, location and locator from the latest QSO with this station that has them."""

@@ -44,7 +44,7 @@ STATIC = Path(__file__).parent / "static"
 OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset", "/api/busy"}
 # All that the users of a club station may do, everything else is for the administrator.
 FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/camera|/ws/mic|/api/(spots|lines|worked(/grids)?|weather|local(/rain(/\d)?)?|sun/\w+(/film)?|xota|settings|js8(/box)?|rtty|psk|sstv|sstv/picture/\d+|album(/\d+)?|lotw|awards(/\w+(/qsos)?)?|log|log/mail|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|draft|net|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
-                       r"|POST /api/(guided|album|lotw/\w+|spot|js8/length|psk/sound|sstv/picture|log|log/import|log/mail|log/send|log/\d+/send|net/\w+|password|winlink/\w+)|PUT /api/(operator|targets|services|lotw|cw|eq|filters/(dx|ota)|draft/(qso|mail)|rtty|psk|sstv/picture/\d+|log/\d+)|DELETE /api/(log|album)/\d+")
+                       r"|POST /api/(guided|album|lotw/\w+|spot|js8/length|psk/sound|sstv/picture|log|log/import|log/mail|log/send|log/\d+/send|net/\w+|password|winlink/\w+)|PUT /api/(operator|services|lotw|cw|eq|filters/(dx|ota)|draft/(qso|mail)|rtty|psk|sstv/picture/\d+|log/\d+)|DELETE /api/(log|album)/\d+")
 LOG_MAILS, LOG_BYTES = 10, 15_000_000  # logbooks by mail: so many for each user in an hour, and the largest
 OWN_PICTURES = 200  # so many a user can keep for sending
 HEADERS = {
@@ -319,7 +319,7 @@ class Server:
         self.cw = cw.Cw(self.config, self.sim, self.rig, self.tx, self.rig.changed)
         self.cw.start_task()
         self.ft = ft.Digital(self.config, self.sim, self.rig, self.audio, self.tx, self.rig.changed, lambda user: any(who == user for _, who in self.people.values()), self._keep_fox,
-                             lambda grid: reach.way(place(self.config["station"]["locator"]), place(grid))[0] if place(self.config["station"]["locator"] or "") and place(grid) else None)
+                             lambda grid: reach.way(place(self.config["station"]["locator"]), place(grid))[0] if place(self.config["station"]["locator"] or "") and place(grid) else None, self._who_is, self._ft_done)
         self.ft.start()
         shared = (self.config, self.sim, self.rig, self.audio, self.tx, self.rig.changed, lambda: bool(self.people), lambda: self.ft.state["gain"], self.ft.measure)
         self.rtty, self.psk, self.sstv = rtty.Rtty(*shared), psk.Psk(*shared), sstv.Sstv(*shared)
@@ -849,7 +849,7 @@ class Server:
         elif user:
             answer.update(station=(self if user == auth.ADMIN else self.members[user]).config["station"], user=user, admin=admin, owner=self.config["owner"] or "",
                           guide=not (self if user == auth.ADMIN else self.members[user]).config["guided"],
-                          targets=(self if user == auth.ADMIN else self.members[user]).config["targets"])
+                          targets=self.config["targets"])
             if admin and self.config["rescued"]:
                 answer["rescued"] = self.config["rescued"]
             if admin and self.system.requests:  # can be switched off from here
@@ -1160,14 +1160,13 @@ class Server:
         return web.json_response(found) if found else problem("find_none", 404)
 
     async def put_targets(self, request):
-        """The buttons in the rotator panel, everybody has his own."""
-        mine = self._mine(request)
+        """The buttons in the rotator panel. They belong to the station and are the same for everybody."""
         try:
-            mine.config["targets"] = rotor.check_targets((await request.json())["targets"])
+            self.config["targets"] = rotor.check_targets((await request.json())["targets"])
         except (ValueError, TypeError, KeyError, AttributeError):
             return problem("target")
-        mine.config.save()
-        return web.json_response(mine.config["targets"])
+        self.config.save()
+        return web.json_response(self.config["targets"])
 
     async def put_station(self, request):
         data = await request.json()
@@ -2346,6 +2345,22 @@ class Server:
                 logged += bool(self._keep(request, book, qso, qso["time"]))
         mine.finish()
         return {**mine.show(), "logged": logged}
+
+    async def _who_is(self, user, book, call):
+        """Name and locator for FT8: first what stands in the log, then QRZ.com or HamQTH, if somebody has an account there."""
+        request = {"user": user}
+        mine, found = self._mine(request), self._book_of(request, book).log.known(call)
+        if not (found["name"] and found["locator"]) or "/" in call:
+            if mine is not self and self.club_book and not mine.lookup.configured():
+                mine = self.club_book
+            more = (await mine.lookup.find(call))["found"]
+            found = {k: found.get(k) or more.get(k, "") for k in ("name", "locator")}
+        if "/" in call:
+            found["locator"] = ""  # portable: not at the home location
+        return found
+
+    def _ft_done(self, user, book, call, band, mode):
+        return self._book_of({"user": user}, book).log.has(call, band, mode)
 
     async def _keep_fox(self, user, book, qso):
         """A QSO of the Fox: he does not ask."""
