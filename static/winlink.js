@@ -707,7 +707,7 @@ function airLink({ h, t, api, fail, field }, now, chosen) {
     seek.disabled = s.seeking || !!s.busy || !!s.problem;
     const wrong = s.problem || s.error;
     note.className = wrong ? "error" : "";
-    note.textContent = wrong ? fail("md_" + wrong) : s.busy ? t("btPairing") : s.seeking ? t("btSeeking") : "";
+    note.textContent = wrong ? [fail("md_" + wrong), s.detail && `(${s.detail})`].filter(Boolean).join(" ") : s.busy ? t("btPairing") : s.seeking ? t("btSeeking") : "";
     const key = JSON.stringify([s.devices.map((d) => [d.id, d.name, d.paired, Math.round((d.rssi ?? 0) / 5)]), taken, !!s.busy]);
     if (key !== drawn) {
       drawn = key;
@@ -718,11 +718,11 @@ function airLink({ h, t, api, fail, field }, now, chosen) {
     const question = JSON.stringify(s.ask);
     if (question !== asked) {
       asked = question;
-      const code = h("input.i", { maxlength: 16, autocomplete: "off" }), answer = (value) => say("answer", { value }), button = (label, act, main) => h("button.b" + (main ? ".main" : ""), { type: "button", onclick: act }, label);
+      const code = h("input.i", { maxlength: 16, autocomplete: "off", value: s.ask?.kind === "pin" ? s.ask.code : "" }), answer = (value) => say("answer", { value }), button = (label, act, main) => h("button.b" + (main ? ".main" : ""), { type: "button", onclick: act }, label);
       ask.replaceChildren(...(!s.ask ? [] : s.ask.kind === "pin" ? [h("div.row.low", null, field(t("btPin"), code), button("OK", () => answer(code.value), true), button(t("cancel"), () => answer("")))]
         : s.ask.kind === "same" ? [h("p", null, t("btSame"), " ", h("strong", null, s.ask.code)), h("div.row", null, button(t("yes"), () => answer(true), true), button(t("no"), () => answer(false)))]
         : [h("p", null, t("btShow"), " ", h("strong", null, s.ask.code))]));
-      if (s.ask?.kind === "pin") code.focus();
+      if (s.ask?.kind === "pin") { code.focus(); code.select(); }
     }
   };
   const poll = async () => {
