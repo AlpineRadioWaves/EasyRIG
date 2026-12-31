@@ -897,9 +897,10 @@ function slimRig(onBand, open) {
     at.textContent = showFreq(sending().freq || rig.freq);
     what.textContent = [rig.caps.vfos && vfoName(rig.split ? rig.tx : rig.vfo), modeName(rig.mode), rig.split && "SPLIT"].filter(Boolean).join(", ");
     if (document.activeElement !== pick) pick.value = rig.band;
-    level.textContent = !rig.ptt ? (rig.caps.smeter && rig.s !== null && rig.s !== undefined ? smeterText(rig.s) : "")
+    if (tx.lent) calmMeters();
+    level.textContent = tx.lent ? (calm.s === null ? "" : smeterText(Math.round(calm.s))) : !rig.ptt ? (rig.caps.smeter && rig.s !== null && rig.s !== undefined ? smeterText(rig.s) : "")
       : m.SWR !== undefined ? "SWR " + m.SWR.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : "TX";
-    level.classList.toggle("error", !!rig.ptt);
+    level.classList.toggle("error", keyed());
     note.textContent = messageOf === "rig" ? message : "";
     note.hidden = !note.textContent;
   });
@@ -1021,7 +1022,7 @@ function slimMeter(powers) {
   const box = h("div.slimmeter", { "aria-hidden": true }, h("div.strack", null, h("div.track", null, bar), peak, said), scales);
   let top = null, since = 0, full = 0;
   live.push(() => {
-    const m = rig.meters || {}, watts = m.RFPOWER_METER_WATTS, on = !!rig.ptt && powers, none = !on && (rig.ptt || rig.s === null || rig.s === undefined);
+    const m = rig.meters || {}, watts = m.RFPOWER_METER_WATTS, on = keyed() && powers, power = tx.lent ? calm.s : rig.s, none = !on && (keyed() || power === null || power === undefined); // a modem that sends and listens in turn: only the signal, calmly
     box.classList.toggle("away", none);
     box.classList.toggle("sends", on);
     scales[0].hidden = on;
@@ -1037,10 +1038,10 @@ function slimMeter(powers) {
       return;
     }
     const now = performance.now();
-    if (top === null || rig.s >= top || now - since > 3000) { top = rig.s; since = now; }
-    bar.style.width = smeterWidth(rig.s) + "%";
+    if (top === null || power >= top || now - since > 3000) { top = power; since = now; }
+    bar.style.width = smeterWidth(power) + "%";
     peak.style.left = smeterWidth(top) + "%";
-    peak.hidden = smeterWidth(top) <= 0;
+    peak.hidden = !!tx.lent || smeterWidth(top) <= 0;
   });
   return box;
 }
@@ -1049,6 +1050,17 @@ function slimMeter(powers) {
 const STEPS = [...Array.from({ length: 10 }, (_, i) => (i - 9) * 6), 10, 20, 30, 40, 50, 60], S_MARKS = STEPS.slice(1).map((db) => (db > 0 ? "+" + db : "S" + (9 + db / 6)));
 const smeterWidth = (db) => Math.max(0, Math.min(100, (db <= 0 ? 9 + db / 6 : 9 + db / 10) / 15.6 * 100));
 const smeterText = (db) => (db > 0 ? "S9+" + db : "S" + Math.max(0, Math.round(9 + db / 6)));
+
+/** For a modem that sends and listens in turn: every meter keeps its place and its last value while the other half is going on. */
+const calm = { s: null, at: 0, was: false, tx: {}, now: {} };
+function calmMeters() {
+  const now = performance.now(), on = !!rig.ptt;
+  if (on !== calm.was) { calm.was = on; calm.at = now; if (on) calm.now = {}; }
+  if (on) {
+    for (const [key, value] of Object.entries(rig.meters || {})) calm.now[key] = Math.max(calm.now[key] ?? -Infinity, value); // the highest of this transmission
+    if (now - calm.at > 400) calm.tx = { ...calm.now };
+  } else if (now - calm.at > 400 && typeof rig.s === "number") calm.s = calm.s === null ? rig.s : calm.s + (rig.s - calm.s) * 0.35; // right after sending it still reads nothing
+}
 
 function meters() {
   const has = (name) => rig.caps.meters.includes(name);
@@ -1080,7 +1092,25 @@ function meters() {
     });
     return h("div.tx", null, h("span", null, name), h("div.track", null, b), v);
   }));
+  const watts = has("RFPOWER_METER_WATTS") ? "RFPOWER_METER_WATTS" : "RFPOWER_METER", half = h("span.rxtx");
+  const line = (name, color, read) => { const b = h("div"), v = h("strong"); b.style.background = `var(${color})`; return { el: h("div.tx", null, h("span", null, name), h("div.track", null, b), v), show: () => { const [wide, text] = read(); b.style.width = Math.max(0, Math.min(100, wide)) + "%"; v.textContent = text; return b; } }; };
+  const of = (key) => { const found = list.find(([k]) => k === key), x = calm.tx[key]; return x === undefined ? [0, "–"] : [found[3](x), found[4](x)]; };
+  const both = [rig.caps.smeter && line("S-Meter", "--good", () => (calm.s === null ? [0, "–"] : [smeterWidth(calm.s), smeterText(Math.round(calm.s))])), has(watts) && line(t("power"), "--bad", () => of(watts)), has("ALC") && line("ALC", "--accent", () => of("ALC")), has("SWR") && line("SWR", "--good", () => of("SWR"))].filter(Boolean);
+  const steady = h("div.steady", null, h("div.keyed", null, half), both.map((x) => x.el));
   live.push(() => {
+    steady.classList.toggle("away", !tx.lent);
+    if (!tx.lent) return;
+    receive.classList.add("away");
+    send.classList.add("away");
+    calmMeters();
+    half.textContent = rig.ptt ? "TX" : "RX";
+    half.classList.toggle("on", !!rig.ptt);
+    for (const x of both) x.show();
+  });
+  live.push(() => {
+    if (tx.lent) return;
+    calm.s = null;
+    calm.tx = {};
     receive.classList.toggle("away", !!rig.ptt);
     send.firstChild.textContent = tx.on ? `${t("txOn")}: ${called(me, tx.user)}` : t("localTx");
     send.classList.toggle("away", !rig.ptt);
@@ -1095,7 +1125,7 @@ function meters() {
     value.textContent = smeterText(rig.s);
     keep.textContent = "PEAK " + (latched ? "HOLD " : "") + smeterText(top);
   });
-  return h("div.meter", null, receive, send);
+  return h("div.meter", null, receive, send, steady);
 }
 
 /** The small menu of a button: right click, long press or the menu key of the keyboard. */
@@ -1163,7 +1193,7 @@ function antennas() {
       if (typeof rig.ant_rx === "boolean") list.push([null, h("button.b", { type: "button", title: t("anRx"), onclick: () => command({ cmd: "antrx", value: !rig.ant_rx }) }, "ANT RX")]);
       box.replaceChildren(...list.map(([, b]) => b));
     }
-    list.forEach(([a, b]) => { press(b, a ? rig.ant === a.n : rig.ant_rx); b.disabled = !!rig.ptt; });
+    list.forEach(([a, b]) => { press(b, a ? rig.ant === a.n : rig.ant_rx); b.disabled = !!rig.ptt || !!tx.lent; });
   });
   return box;
 }
@@ -1380,6 +1410,8 @@ function powerKnob(look) {
     text: (v) => powerText(v), read: () => rig.levels.RFPOWER, write: (value) => ({ cmd: "level", name: "RFPOWER", value }) }) : null;
 }
 
+/** While a modem uses the radio it changes between sending and listening every few seconds; the controls must not flicker with it. */
+const keyed = () => !!rig.ptt && !tx.lent;
 /** Loudness in this browser, not at the radio. */
 const volumeKnob = (look) => knob({ name: "volume", look, label: t("vol"), min: 0, max: 1, step: 0.01, usable: () => true, text: (v) => Math.round(v * 100) + " %",
   read: () => receiver.volume, local: (v) => { receiver.setVolume(v); store.set("volume", String(v)); } });
@@ -1387,7 +1419,7 @@ const volumeKnob = (look) => knob({ name: "volume", look, label: t("vol"), min: 
 /** For what the radio can only switch on and off. */
 function soloSwitch(func, label) {
   const check = h("input", { type: "checkbox", onchange: () => command({ cmd: "func", name: func, value: check.checked }) }), box = h("div.knob.ringed", null, h("div", null, h("label", null, check, label)));
-  live.push(() => { check.checked = !!rig.funcs[func]; check.disabled = !!rig.ptt; box.classList.toggle("off", !!rig.ptt); });
+  live.push(() => { check.checked = !!rig.funcs[func]; check.disabled = keyed(); box.classList.toggle("off", keyed()); });
   return box;
 }
 
@@ -1405,7 +1437,7 @@ function frontField(name, label, hint) {
       track.replaceChildren(...some.map(([value, word]) => { const b = h("button", { type: "button", onclick: () => command({ cmd: "front", name, value }) }, word === "ON" ? t("frOn") : word || t("ntOff")); b.value = value; b.classList.toggle("none", !word); return b; }));
     }
     box.hidden = now === undefined || now === null;
-    for (const b of track.children) { press(b, Number(b.value) === now); b.disabled = !!rig.ptt; }
+    for (const b of track.children) { press(b, Number(b.value) === now); b.disabled = keyed(); }
   });
   return box;
 }
@@ -1420,7 +1452,7 @@ function notchField(auto, manual, by) {
   box.slider = by?.slider;
   box.auto = () => now() === "auto";
   live.push(() => {
-    const at = now(), ok = !rig.ptt && !!rig.caps.widths[rig.mode];
+    const at = now(), ok = !keyed() && !!rig.caps.widths[rig.mode];
     track.style.setProperty("--at", places.findIndex(([v]) => v === at));
     track.classList.toggle("on", at !== "off");
     buttons.forEach((b, i) => { press(b, places[i][0] === at); b.disabled = !ok; });
@@ -1455,7 +1487,7 @@ function knob({ name, label, min, max, step, func, flip, usable, text, read, wri
   const box = look === "field" ? h("div.knob.field", null, slider, title, value, reset) : h("div.knob.ringed" + (look === "mini" ? ".mini" : ""), null, h("div", null, title), h("div.ringbox", null, slider, value));
   box.slider = slider;
   live.push(() => {
-    const ok = usable() && (!rig.ptt || local || (tx.on && ["RFPOWER", "cwspeed"].includes(name)));
+    const ok = usable() && (!keyed() || local || (tx.on && ["RFPOWER", "cwspeed"].includes(name)));
     box.classList.toggle("off", !ok);
     if (check) { check.checked = flip ? flip.read() : !!rig.funcs[func]; check.disabled = !ok; }
     slider.disabled = !ok || (check && !check.checked);
@@ -1999,7 +2031,7 @@ function rotorPanel() {
     aim.replaceChildren(...(rotor.target === null ? [] : [line(rotor.target, 0, 98, { class: "aim" })]));
     stop.replaceChildren(...(rotor.overlap ? [g("path", { d: arc(rotor.stop, rotor.stop + rotor.overlap, 96.5), class: rotor.over ? "over now" : "over" })] : []), line(rotor.stop, 89, 100, { class: "end" }));
   });
-  return h("section.panel.tight", { "aria-label": "Rotor" }, h("div.row.apart.rothead", null, h("h2", null, "Rotor"), h("div.rotat", null, at, info)), off, body, panelNote("rotor"));
+  return h("section.panel.tight.rotorbox", { "aria-label": "Rotor" }, h("div.row.apart.rothead", null, h("h2", null, "Rotor"), h("div.rotat", null, at, info)), off, body, panelNote("rotor"));
 }
 
 function antennaPanel() {
@@ -2008,7 +2040,7 @@ function antennaPanel() {
   const send = (cmd, value) => command({ dev: "antenna", cmd, value });
   const sides = [["Normal", 0], ["180°", 1], ["Bi-Dir", 2], ["3/4 \u03bb", 3]].map(([name, value]) => {
     const b = h("button.b", { type: "button", onclick: () => send("dir", value) }, name);
-    live.push(() => { press(b, antenna.khz > 0 && antenna.dir === value); b.disabled = !antenna.khz || rig.ptt; b.hidden = !antenna.dirs.includes(value); });
+    live.push(() => { press(b, antenna.khz > 0 && antenna.dir === value); b.disabled = !antenna.khz || !!rig.ptt || !!tx.lent; b.hidden = !antenna.dirs.includes(value); });
     return b;
   });
   const follow = h("input", { type: "checkbox", onchange: (e) => send("follow", e.target.checked) });
@@ -2016,7 +2048,7 @@ function antennaPanel() {
   // By hand, for example with ice on the elements; with "Offset" it stays for every frequency.
   const nudges = [-100, -50, -25, 25, 50, 100].map((by) => {
     const b = h("button.b.small", { type: "button", "aria-label": `${by} kHz`, onclick: () => send("nudge", by) }, (by > 0 ? "+" : "\u2212") + Math.abs(by));
-    live.push(() => { b.disabled = !antenna.khz || !!rig.ptt; });
+    live.push(() => { b.disabled = !antenna.khz || !!rig.ptt || !!tx.lent; });
     return b;
   });
   const fixed = h("input", { type: "checkbox", onchange: (e) => send("offset", e.target.checked) }), much = h("strong");
@@ -2040,9 +2072,9 @@ function antennaPanel() {
     const goal = Math.max(antenna.range[0], Math.min(antenna.range[1], khz + (antenna.offset_on ? antenna.offset : 0)));
     const fits = rig.status === "online" && khz >= antenna.range[0] && khz <= antenna.range[1];
     tune.hidden = !fits || antenna.moving || goal === antenna.khz;
-    tune.disabled = !!rig.ptt;
+    tune.disabled = !!rig.ptt || !!tx.lent;
     tune.textContent = `${t("antTune")} ${(goal / 1000).toFixed(3)}`;
-    retract.disabled = !antenna.khz || !!rig.ptt;
+    retract.disabled = !antenna.khz || !!rig.ptt || !!tx.lent;
   });
   return h("section.panel.tight", { "aria-label": antenna.name }, h("div.row.apart", null, h("h2", null, antenna.name), at), off, body, panelNote("antenna"));
 }
@@ -2860,15 +2892,16 @@ function digitalPage() {
   const title = h("h2"), wait = h("p.waiting", { role: "status" });
   live.push(() => {
     title.textContent = hunting() && ft.his ? `Fox: ${ft.his}, ${ft.rx_hz} Hz` : `${t("ftRx")} ${ft.rx_hz} Hz`;
-    wait.textContent = ft.enabled && ft.his && !ft.sending && ft.next < 6 ? `${t("ftWait")} ${ft.his} …` : "";
+    wait.textContent = ft.enabled && ft.his && !ft.sending && ft.next < 6 ? `${t("ftWait")} ${ft.his} …` : ft.robot === "answer" && !ft.enabled ? t("ftRobWait") : "";
   });
 
   // The buttons in between.
   const button = (label, act, look = "") => h("button.b" + look, { type: "button", onclick: act }, label);
-  const go = button(t("ftTx"), () => ftDo("enable", !ft.enabled)), halt = button(t("txHalt"), () => ftDo("halt"), ".halt"), tune = button(t("ftTune"), () => ftDo("tune", !ft.tune));
+  const armed = () => !!ft.enabled || !!ft.robot && ft.robot !== "off"; // the automatic operation may be waiting for somebody
+  const go = button(t("ftTx"), () => ftDo("enable", !armed())), halt = button(t("txHalt"), () => ftDo("halt"), ".halt"), tune = button(t("ftTune"), () => ftDo("tune", !ft.tune));
   const clear = button(t("ftClear"), () => { ftFrom = ftLines.at(-1)?.id || 0; fill(); }), logIt = button(t("log"), () => ftDo("log", true)), cqKey = button(t("ftCall"), () => ftDo("cq"));
   cqKey.classList.add("cqkey");
-  live.push(() => { press(go, !!ft.enabled); press(tune, !!ft.tune); press(cqKey, !!ft.enabled && ft.next === 6); });
+  live.push(() => { press(go, armed()); press(tune, !!ft.tune); press(cqKey, !!ft.enabled && ft.next === 6 && ft.robot !== "answer"); });
   const alarm = h("div.alarm", { role: "alert" }), reason = h("p");
   alarm.append(reason, button(t("txAck"), () => command({ dev: "tx", cmd: "ack" }), ".main"));
   live.push(() => { alarm.hidden = !tx.stop; if (tx.stop) reason.textContent = t("stop_" + tx.stop.why) + (tx.stop.swr ? ` SWR ${tx.stop.swr.toLocaleString(lang, { maximumFractionDigits: 1 })}` : ""); });

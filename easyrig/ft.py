@@ -271,6 +271,8 @@ class Digital:
         if not value:
             self._put(enabled=False, robot="off")
             return ""
+        if self.state["robot"] == "answer" and self.state["next"] == 6:
+            return ""  # it is waiting for somebody who calls CQ; sending now would be a CQ of our own
         return await self._go_on_air(user)
 
     async def _do_robot(self, value, user):
@@ -291,9 +293,12 @@ class Digital:
         await self.receive(True)
         if value == "cq" and not s["enabled"]:
             return self._call_cq()
-        if value == "answer" and s["enabled"] and s["next"] == 6:
-            self._put(enabled=False)
         self._band = self.rig.state["band"]
+        if value == "answer":
+            if s["next"] == 6:
+                self._cut = True  # a CQ that is just being sent ends now
+                self._put(enabled=False)
+            self._robot([line for line in self.lines if not line["tx"] and line["mode"] == s["mode"] and time.time() - line["time"] / 1000 < 2 * self.mode.slot])  # who called a moment ago
 
     def _call_cq(self):
         self._forget()
@@ -378,7 +383,7 @@ class Digital:
         if self.is_fox():
             return await self._go_on_air(user)  # he does so by himself whenever a signal is free
         self._forget()
-        self._put(next=6)
+        self._put(next=6, robot="off" if self.state["robot"] == "answer" else self.state["robot"])  # whoever presses this wants to call himself
         return await self._go_on_air(user)
 
     async def _do_pick(self, value, user):
@@ -399,6 +404,8 @@ class Digital:
 
     async def _do_now(self, value, user):
         await self._do_next(value, user)
+        if self.state["next"] == 6 and self.state["robot"] == "answer":
+            self._put(robot="off")
         return await self._go_on_air(user)
 
     async def _do_his(self, value, user):
@@ -855,6 +862,8 @@ class Digital:
                 await asyncio.wait({self._decoding}, timeout=max(0.01, start + self._latest() - time.time()))
             if self._closing:
                 self._finish()  # they have not asked again
+            if s["robot"] == "answer" and s["next"] == 6:
+                self._put(enabled=False)  # never a CQ of our own
             if s["enabled"] and time.time() < start + self._latest() + 0.3 and not (self._sending and not self._sending.done()):
                 self._cut = False
                 self._sending = asyncio.ensure_future(self._transmit(start))

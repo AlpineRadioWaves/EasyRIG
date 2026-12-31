@@ -67,7 +67,7 @@ class Transmitter:
         """After a change of the settings."""
         c = self.config["tx"]
         self.state.update({"enabled": c["enabled"], "swr": c["swr"], "seconds": c["seconds"], "power": c["power"], "rtty": c.get("rtty", 50), "psk": c.get("psk", 50), "sstv": c.get("sstv", 50), "freedv": c.get("freedv", 50), "js8": c.get("js8", 50)})
-        for key, value in (("on", False), ("user", ""), ("left", 0), ("stop", None)):
+        for key, value in (("on", False), ("user", ""), ("left", 0), ("stop", None), ("lent", False)):
             self.state.setdefault(key, value)
         self.changed.set()
 
@@ -287,6 +287,7 @@ class Transmitter:
             if not word:
                 self._lent = {"sent": sent, "modes": modes, "low": low, "high": high, "cut": cut}
                 self._guard = asyncio.ensure_future(self._watch_modem())
+                self._put(lent=True)
             return word
 
     def lent(self):
@@ -316,6 +317,7 @@ class Transmitter:
 
     async def take_back(self):
         self._lent = None
+        self._put(lent=False)
         guard, self._guard = self._guard, None
         if guard is not asyncio.current_task():
             await end(guard)

@@ -920,6 +920,23 @@ Simple mixer control 'Mic',0
             hear("CQ DL1QAB JO31")
             self.assertFalse(s["enabled"])  # has just been worked, the page may not have stored it yet
 
+            # Waiting for a CQ it never calls CQ itself, whatever is pressed or was going on before.
+            self.assertEqual(await one.do("enable", True), "")
+            self.assertEqual((s["enabled"], s["robot"]), (False, "answer"))
+            s.update(enabled=True, next=6, even=int(time.time() // 15) % 2 == 0)
+            with mock.patch.object(one, "_transmit", mock.AsyncMock()) as sent:
+                await one._period(int(time.time() // 15), time.time() // 15 * 15 - 14)
+                sent.assert_not_called()
+            self.assertEqual((s["enabled"], s["robot"]), (False, "answer"))
+            await one.do("cq")  # by hand: then the operator is calling
+            self.assertEqual((s["enabled"], s["next"], s["robot"]), (True, 6, "off"))
+            one.lines = [one._line(time.time() - 14, "CQ G4QBB IO91", "20 m", db=-3, dt=0.1, hz=900), one._line(time.time() - 300, "CQ SP9QCC KO00", "20 m", db=9, dt=0.1, hz=900)]
+            self.assertEqual(await one.do("robot", "answer"), "")
+            self.assertEqual((s["his"], s["next"], s["enabled"], one._cut), ("G4QBB", 1, True, True))  # who has called a moment ago
+            await one.do("enable", False)
+            self.assertEqual((s["robot"], s["enabled"]), ("off", False))
+            one.lines = []
+
             # Calling CQ. The caller answers with a report at once, his locator is known from before.
             self.assertEqual(await one.do("robot", "cq"), "")
             self.assertEqual((s["next"], s["enabled"], s["his"]), (6, True, ""))
@@ -945,6 +962,7 @@ Simple mixer control 'Mic',0
             self.assertEqual((s["ask"], one._touched), (None, 5.0))
             await transmit()
             self.assertEqual((s["robot"], s["enabled"], s["note"]), ("off", False, "ft_watch"))
+            one.lines = []  # the invented band goes on meanwhile
             await one.do("robot", "answer")
             one._touched = 5.0
             hear("CQ G4QBB IO91")
@@ -3203,6 +3221,24 @@ class WinlinkTest(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(mailbox.MailError) as caught:
                 self.wl.connect("pactor", "de", bad)
             self.assertEqual(str(caught.exception), word)
+
+    async def test_connected_only_with_an_answer(self):
+        """A modem that says "connected" while it is still calling is not believed."""
+        self.config["tx"].update(enabled=True, power=50)
+        seen, lent = [], []
+        real, put = self.wl.touch, self.tx._put
+        self.wl.touch = lambda **new: (seen.append(new.get("phase")), real(**new))[1]
+        self.tx._put = lambda **new: (lent.append(new["lent"]) if "lent" in new else None, put(**new))[1]
+        self.assertEqual(await self.by_radio("early"), ("failed", "wl_noanswer"))
+        self.assertNotIn("online", seen)
+        self.assertNotIn("l_online", [line["key"] for line in self.wl.state["log"]])
+        self.assertEqual((lent[0], lent[-1]), (True, False))
+        seen.clear()
+        self.assertEqual(await self.by_radio("good"), ("done", ""))
+        self.assertEqual(seen.count("online"), 1)
+        self.assertEqual([line["key"] for line in self.wl.state["log"]].count("l_online"), 1)
+        with mock.patch.object(winlink, "CALLING", 1), mock.patch.dict("os.environ", {"FAKE_SLOW": "20"}):
+            self.assertEqual(await self.by_radio("early"), ("failed", "wl_noanswer"))
 
     async def test_pactor_protections(self):
         self.config["tx"].update(enabled=True)

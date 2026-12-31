@@ -63,6 +63,13 @@ async def connect(request):
         if (await answers.get())["value"] != "continue":
             return web.Response(status=500)
     await tell(Status={"dialing": False, "connected": True})
+    print("2026/12/27 10:00:00 Connected to OE3XEC (pactor)", flush=True)
+    if KIND == "early":  # some PACTOR modems say so while they are still calling, and nobody answers
+        await asyncio.sleep(float(os.environ.get("FAKE_SLOW", 0)))
+        print(">FF", flush=True)
+        print("2026/12/27 10:00:00 Exchange failed: connection lost", flush=True)
+        return web.Response(status=500)
+    print("[WL2K-5.0-B2FWIHJM$]", flush=True)
     await asyncio.sleep(float(os.environ.get("FAKE_SLOW", 0)))
     if KIND == "login":
         print("2026/12/27 10:00:00 Exchange failed: [1] Secure login failed - account password does not match.", flush=True)

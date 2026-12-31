@@ -30,6 +30,7 @@ from .weather import place
 log = logging.getLogger("easyrig.winlink")
 CMS = "cms.winlink.org:8772"
 SLOW = 600  # the same by radio, where a large message at the lowest speed takes its time
+CALLING = 240  # by radio: seconds of calling until the other side must have said something
 SILENCE = 180  # seconds without a sign of life, then the connection is ended
 MOST_FILES = 5_000_000  # bytes, far more than Winlink takes
 IDLE = {"phase": "idle", "link": {}, "modem": "", "since": 0, "now": None, "sent": 0, "received": 0, "ask": None, "log": [], "error": "", "detail": "", "station": "", "seq": 0}
@@ -369,7 +370,7 @@ class Winlink:
             if len(self.main["station"]["locator"]) < 6:
                 raise MailError("wl_loc")
         self.state.update({**IDLE, "seq": self.state["seq"], "phase": "start", "modem": modem, "since": int(time.time()), "station": station["call"] if modem in RADIO else ""})
-        self._answers, self._cut = {}, ""
+        self._answers, self._cut, self._link = {}, "", ""
         self._task = asyncio.ensure_future(self._run(self._pretend(lang, modem, station) if modem == "sim" or self.sim and modem in RADIO else self._by_radio(modem, station) if modem in RADIO else self._session(modem)))
         self.touch()
 
@@ -627,6 +628,7 @@ class Winlink:
                 *whole, pending = re.split(rb"[\r\n]+", pending + data)
                 for line in whole:
                     lines.append(line.decode("utf-8", "replace").strip())
+                    self._heard(lines[-1])
                     del lines[:-300]
                 pending = pending[-4096:]
 
@@ -647,6 +649,24 @@ class Winlink:
                 raise pat.PatError("wl_start")
             finally:
                 await end(listener)
+
+    def _heard(self, line):
+        """Connected by radio only counts once the other side has said something.
+
+        Pat believes some PACTOR modems, which tell so while they are still calling. What comes from the other
+        side stands in its output without the time in front, our own answers begin with ">".
+        """
+        if re.match(r"\d{4}/\d\d/\d\d \d\d:\d\d:\d\d ", line):
+            if " Connected to " in line:
+                self._link = "open"
+        elif self._link == "open" and line and not line.startswith((">", "NOTE:")):
+            self._online()
+
+    def _online(self):
+        self._link = "real"
+        if self.state["phase"] == "dial":
+            self._note("l_online")
+            self.touch(phase="online")
 
     def _target(self, modem, station):
         if modem == "telnet":
@@ -674,11 +694,13 @@ class Winlink:
                     async with http.post(self._base + "connect", data={"url": target}) as answer:
                         return answer.status == 200
 
-                call = asyncio.ensure_future(ring())
+                call, begun = asyncio.ensure_future(ring()), time.monotonic()
                 while not call.done():
                     await asyncio.wait({call}, timeout=1)
                     if self.state["ask"]:
-                        alive[0] = time.monotonic()
+                        alive[0] = begun = time.monotonic()
+                    if modem in RADIO and self._link != "real" and time.monotonic() - begun > CALLING:
+                        return "wl_noanswer", ""
                     if time.monotonic() - alive[0] > (SLOW if modem in RADIO else SILENCE):
                         return "wl_silent", ""
                 try:
@@ -702,7 +724,7 @@ class Winlink:
             failed = re.match(r"(?:pactor|AGWPE TNC|vara) initialization failed: (.*)", line)
             if failed:
                 return "md_silent" if self.state["modem"] == "pactor" else "wl_lost", failed.group(1)
-            for start, error in (("Unable to establish connection to remote: ", "wl_noanswer" if self.state["modem"] in RADIO else "wl_net"), ("Exchange failed: ", "wl_lost")):
+            for start, error in (("Unable to establish connection to remote: ", "wl_noanswer" if self.state["modem"] in RADIO else "wl_net"), ("Exchange failed: ", "wl_lost" if self.state["modem"] not in RADIO or self._link == "real" else "wl_noanswer")):
                 if line.startswith(start):
                     return error, line[len(start):]
         return "wl_lost", ""
@@ -718,11 +740,11 @@ class Winlink:
             if news.get("Ping"):
                 alive[0] -= 1  # no sign of the other side
                 await ws.send_json({"Pong": True})
-            if (news.get("Status") or {}).get("connected") and self.state["phase"] == "dial":
-                self._note("l_online")
-                self.touch(phase="online")
+            if (news.get("Status") or {}).get("connected") and self.state["modem"] not in RADIO:
+                self._online()
             step = news.get("Progress")
             if step and step.get("mid"):
+                self._online()  # nothing moves without the other side
                 kind = "received" if step["receiving"] else "sent"
                 if step["done"]:  # Pat has written it, but it may not be on the disk yet
                     asyncio.get_running_loop().run_in_executor(None, os.sync)
