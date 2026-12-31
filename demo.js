@@ -512,6 +512,12 @@
       if (path === "log") return { ...log(query), services: SERVICES };
       if (path === "local") return localWeather();
       if (path === "local/rain") return { time: Math.floor(now() / 600) * 600 - 600, zoom: 5, x: 16, y: 10 };
+      if (path === "worked") return { ...A.answers.worked, stations: [...new Set([...rows.map((q) => q.call.split("/").reduce((a, b) => (b.length > a.length ? b : a))), ...A.answers.spots.filter((_, i) => i % 6 === 2).map((s) => s.call)])] };
+      if (path === "logins") {
+        const at = Math.floor(Date.now() / 1000), me = { user: "OE4JHW", place: "local", address: "192.168.1.23", failed: "", now: false };
+        const all = [{ ...me, begun: at - 720, last: at, now: true }, { ...me, user: "", place: "net", address: "203.0.113.7", failed: "password", begun: at - 9000, last: at - 9000 }, { ...me, place: "net", address: "198.51.100.42", begun: at - 97000, last: at - 91300 }];
+        return { rows: all.filter((r) => (!query.get("user") || r.user === query.get("user")) && (query.get("failed") !== "1" || r.failed)), users: ["OE4JHW"], days: 90 };
+      }
       if (path === "worked/grids") { const calls = new Set(query.get("calls").split(",")); return Object.fromEntries(rows.filter((q) => calls.has(q.call) && q.locator && middle(q.locator)).map((q) => [q.call, middle(q.locator)])); }
       if (path === "awards") return { ...A.overview, awards: A.sums.map((a) => { const { rows: _, bands: __, ...sum } = award(a.id, query); return sum; }) };
       const m = path.match(/^awards\/([^/]+)(\/qsos)?$/);

@@ -294,6 +294,12 @@ header nav button { text-transform: uppercase; }
 .panel.tight { padding: 14px 20px; gap: 10px; }
 .bandrow { gap: 8px 24px; }
 .bandrow > .equal { margin-left: auto; }
+.sidemenu { position: fixed; z-index: 60; display: flex; flex-direction: column; gap: 4px; padding: 6px; min-width: 120px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgb(0 0 0 / .45); }
+.sidemenu .b { justify-content: flex-start; text-align: left; white-space: nowrap; }
+.bandrow .b { -webkit-touch-callout: none; user-select: none; }
+.i.narrow { width: auto; }
+.anports { display: grid; grid-template-columns: auto minmax(110px, 200px) 1fr; gap: 10px 16px; align-items: center; }
+@media (max-width: 620px) { .anports { grid-template-columns: auto 1fr; } .anports > :nth-child(3) { display: none; } .anports > :nth-child(3n) { grid-column: 1 / -1; } }
 /* Transceiver: bands and modes share a line; with enough room the VFO buttons move up between VFO B and the S meter. */
 .head { container-type: inline-size; }
 .headin { display: flex; flex-direction: column; gap: 10px; }
@@ -312,6 +318,10 @@ header nav button { text-transform: uppercase; }
   .bandrow > .flip { order: 5; }
   .bandrow > .row .b { padding: 0 10px; }
 }
+/* With the antennas in the same line everything moves together a little. */
+.bandrow:has(> .ants:not([hidden])) > .row .b, .bandrow:has(> .ants:not([hidden])) > .equal .b { padding: 0 10px; }
+@container (max-width: 1209px) { .bandrow:has(> .ants:not([hidden])) > .equal { margin-left: 0; } .bandrow:has(> .ants:not([hidden])) > .row:first-child { order: -2; } .bandrow:has(> .ants:not([hidden])) > .flip { order: -1; } }
+@container (min-width: 1210px) { .bandrow:has(> .ants:not([hidden])) > .row .b { padding: 0 7px; } }
 .equal { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
 .equal .b { white-space: nowrap; }
 .entry { display: grid; gap: 8px 12px; }
@@ -609,7 +619,9 @@ html { scroll-padding-bottom: calc(var(--send, 0px) + 12px); }
 .dx td, .dx th { padding: 5px 8px; white-space: nowrap; }
 .dx td.remark { white-space: normal; width: 45%; }
 .dx tbody tr:nth-child(odd) { background: var(--raised); }
+.dx tbody tr.logged, tr.pick.logged:hover td { background: #1d4a30; }
 .dx tbody tr.fresh { animation: fresh 4s ease-out; }
+.alone { padding: 0 8px; font-size: 17px; text-transform: uppercase; }
 @keyframes fresh { from { background: #5b4722; } }
 .dx .flag { display: block; border-radius: 2px; box-shadow: 0 1px 3px rgba(0, 0, 0, .6); }
 .call { display: inline-flex; align-items: center; gap: 6px; }
@@ -862,14 +874,18 @@ tr.pick:hover td { background: var(--raised); }
 .dot:hover .spot, .dot:focus-visible .spot, .dot.open .spot { stroke: #fff; stroke-width: 2.5; }
 .dot.new .spot { fill: #ff5a4d; }
 .dot.part .spot { fill: #4da3ff; }
-.dot.have .spot { fill: #4fd07c; }
+.dot.have .spot { fill: #a9b4bd; }
+.dot.logged .spot { fill: #4fd07c; }
+.dot .check { fill: none; stroke: #0b1015; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .dot .many { font-size: 9px; font-weight: 700; text-anchor: middle; fill: #0b1015; pointer-events: none; }
 .dot .who { font-size: 11px; font-weight: 700; fill: #fff; stroke: #0b1015; stroke-width: 2.5; paint-order: stroke; }
 .maplegend { gap: 6px 18px; margin-top: 10px; font-size: 14px; }
 .maplegend i { display: inline-block; width: 11px; height: 11px; margin-right: 7px; border-radius: 50%; }
 .maplegend .new { background: #ff5a4d; }
 .maplegend .part { background: #4da3ff; }
-.maplegend .have { background: #4fd07c; }
+.maplegend .have { background: #a9b4bd; }
+.maplegend i.logged { width: 14px; height: 14px; background: #4fd07c; color: #0b1015; font: 700 11px/14px sans-serif; text-align: center; vertical-align: -2px; }
+.tick { color: var(--good); font-weight: 700; }
 .spotlines { display: grid; grid-template-columns: repeat(var(--columns, 1), minmax(0, 1fr)); gap: 0 16px; }
 .compact .spotline { gap: 2px; margin-top: 7px; padding-top: 7px; font-size: 13px; }
 .compact .said { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -884,7 +900,7 @@ tr.pick:hover td { background: var(--raised); }
 .rank { font-weight: 700; }
 .rank.new { color: #ff8075; }
 .rank.part { color: #7cbcff; }
-.rank.have { color: #6fdc95; }
+.rank.have { color: #c3c9ce; }
 @media (max-width: 760px) {
   .world { min-width: 680px; }
   .zoom { position: static; margin-top: 6px; }
@@ -1029,6 +1045,7 @@ html.light {
 .light .rate.fair { background: #ffe7bd; color: #5c3500; }
 .light .rate.poor { background: #ffd6cf; color: #7a1c10; }
 @keyframes fresh-light { from { background: #ffe0a8; } }
+.light .dx tbody tr.logged, .light tr.pick.logged:hover td { background: #bfe8cc; }
 .light .dx tbody tr.fresh { animation-name: fresh-light; }
 .light .sea { fill: #cfe2ef; }
 .light .land-area { fill: #f3f1e6; }
@@ -1042,13 +1059,16 @@ html.light {
 .light .dot .many { fill: #fff; }
 .light .dot.new .spot { fill: #d92c1e; }
 .light .dot.part .spot { fill: #1668d0; }
-.light .dot.have .spot { fill: #1b9148; }
+.light .dot.have .spot { fill: #7d8992; }
+.light .dot.logged .spot { fill: #1b9148; }
+.light .dot .check { stroke: #fff; }
 .light .maplegend .new { background: #d92c1e; }
 .light .maplegend .part { background: #1668d0; }
-.light .maplegend .have { background: #1b9148; }
+.light .maplegend .have { background: #7d8992; }
+.light .maplegend i.logged { background: #1b9148; color: #fff; }
 .light .rank.new { color: #c02518; }
 .light .rank.part { color: #1259b3; }
-.light .rank.have { color: #177a3c; }
+.light .rank.have { color: #4d565e; }
 .light .spotline { border-color: #d3d9de; }
 .light .wlrow:hover { background: #eef1f3; }
 .light .langs ul, .light .spotcard { box-shadow: 0 8px 24px rgba(20, 30, 40, .25); }
