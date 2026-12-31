@@ -164,12 +164,12 @@
 
   // -- what was recorded: text, pictures and sound of each page -------------------
   const NO_FOX = { calling: 0, count: 0, rate: 0, callers: [], queue: [], work: [], done: [], texts: [] };
-  const KEYS = { ft: "ft", psk: "psk", rtty: "rtty", sstv: "sstv", cw: "cw", freedv: "freedv" };
+  const KEYS = { ft: "ft", psk: "psk", rtty: "rtty", sstv: "sstv", cw: "cw", freedv: "freedv", js8: "js8" };
   const reader = (change) => { if (page === "cw" && S.cwread) put("cwread", change); }; // the decoder on the page for telegraphy
-  const position = (seconds) => (page === "ft" ? Date.now() / 1000 : (performance.now() - opened) / 1000) % seconds;
+  const position = (seconds) => (["ft", "js8"].includes(page) ? Date.now() / 1000 : (performance.now() - opened) / 1000) % seconds;
   async function openPage(name) {
     if (name === page) return;
-    if (KEYS[page]) put(KEYS[page], { on: false, sending: page === "ft" ? "" : false });
+    if (KEYS[page]) put(KEYS[page], { on: false, sending: ["ft", "js8"].includes(page) ? "" : false });
     reader({ on: false });
     page = name;
     opened = performance.now();
@@ -190,7 +190,7 @@
       if (at >= 0) for (const [t, m] of film.said) if (t > at) show(m);
       if (at >= 0 && heard[page]) show({ [page + "_text"]: [[0, false, "\n"]] });
       pictureRows = [];
-      put(key, { ...film.state[key], ...(extra[key] || {}) });
+      put(key, { ...(page === "js8" ? talk({ js8: film.state.js8 }).js8 : film.state[key]), ...(extra[key] || {}) });
       reader(film.state.cwread);
       if (at < 0 && page !== "sstv") { at = pos; return; }
       at = 0;
@@ -198,7 +198,19 @@
     for (const [t, m] of film.said) if (t > at && t <= pos) show(m);
     at = pos;
   }
+  /** Messages in JS8 are told again each time the recording begins anew, as new ones of the present. */
+  const talks = [];
+  function talk(m) {
+    const round = Math.floor((Date.now() / 1000 + 1) / film.seconds), moved = round * film.seconds - film.begin;
+    if (m.js8?.stations) m = { ...m, js8: { ...m.js8, stations: m.js8.stations.map((s) => ({ ...s, time: s.time + moved, band: S.rig.band })) } };
+    if (!m.js8_news) return m;
+    const news = m.js8_news.map((x) => ({ ...x, id: round % 1e6 * 1000 + x.id, time: x.time + moved, band: S.rig.band }));
+    for (const x of news) { const old = talks.findIndex((y) => y.id === x.id); if (old < 0) talks.push(x); else talks[old] = x; }
+    talks.splice(0, talks.length - 100);
+    return { ...m, js8_news: news };
+  }
   function show(m) {
+    if (page === "js8" && film) m = talk(m);
     if (m.lines) {
       const minute = Math.floor((Date.now() - 1000) / 60000) * 60000;
       m = { ...m, lines: m.lines.map((l) => ({ ...l, id: ++number, band: S.rig.band, time: l.time - film.begin * 1000 + minute - (l.time - film.begin * 1000 > Date.now() - minute ? 60000 : 0) })) };
@@ -243,14 +255,14 @@
     if (m.dev === "tx") return ["stop", "ack"].includes(m.cmd) ? "" : "demo";
     if (m.dev === "cwread" && m.cmd === "clear") { reader({ text: "", tail: "" }); return ""; }
     if (KEYS[m.dev]) {
-      if (["beat", "over", "stop"].includes(m.cmd)) return "";
+      if (["beat", "over", "stop", "awake", "halt"].includes(m.cmd)) return "";
       if (m.cmd === "tune" && m.dev === "sstv") return "";
       if (m.cmd === "role" && m.dev === "ft") { // to look at; nobody calls
         extra.ft = { role: m.value, fox: m.value === "fox" ? { ...NO_FOX } : null };
         put("ft", extra.ft);
         return "";
       }
-      const allowed = { psk: ["hz", "afc"], rtty: ["low", "afc", "reverse"], sstv: ["mode"] }[m.dev] || [];
+      const allowed = { psk: ["hz", "afc"], rtty: ["low", "afc", "reverse"], sstv: ["mode"], js8: ["speed", "hz", "info"] }[m.dev] || [];
       if (m.cmd === "set" && Object.keys(m.value).every((k) => allowed.includes(k))) {
         const v = { ...m.value };
         if (m.dev === "rtty" && v.low) Object.assign(v, { space: v.low, mark: v.low + S.rtty.shift });
@@ -511,6 +523,13 @@
       if (path === "lookup") return { found: {}, sources: [], errors: {} };
       if (path === "weather") return weather();
       if (path === "sstv") return { ...A.answers.sstv, rows: pictureRows };
+      if (path === "js8") return talks;
+      if (path === "network") return { can: true, host: "easyrig", port: 443, state: {}, addresses: ["192.168.1.50"], rows: [{ id: "1", device: "eth0", kind: "lan", name: "LAN", mac: "02:00:00:00:00:01", auto: true, now: "192.168.1.50", prefix: 24, gateway: "192.168.1.1", servers: ["192.168.1.1"], dns: [], address: "", fixed: 24 }] };
+      if (path.startsWith("js8/box")) {
+        const now = Math.floor(Date.now() / 1000);
+        return [{ id: 1, kind: "in", de: "DL1QUV", to: S.js8.call || "OE4JHW", text: "PSE CALL ME TOMORROW 0900Z ON 40M", via: "", time: now - 5400, new: true, own: true },
+          { id: 2, kind: "held", de: "F5QXA", to: "SM0QQT", text: "MEET ON 20M AT 1800Z", via: "", time: now - 9000, new: true, own: true }];
+      }
       if (path === "spots") return A.answers.spots;
       if (path === "leave") return { others: [], local: true };
       if (path === "busy") return { busy: null };
@@ -522,6 +541,7 @@
       if (heard[path]) return { ...got, ...kept[path], text: heard[path] };
       return kept[path] && !Array.isArray(got) ? { ...got, ...kept[path] } : got;
     }
+    if (path === "js8/length") { const text = String(body.text || "").toUpperCase(), parts = Math.ceil(text.length / 12) + (body.to ? 1 : 0), seconds = { 0: 15, 1: 10, 2: 6, 4: 30, 8: 4 }[S.js8.speed]; return { parts, seconds: parts * seconds, text, long: false }; }
     if (path === "log/send") return pretend(rows.filter((q) => body.ids.includes(q.id)));
     const one = path.match(/^log\/(\d+)\/send$/);
     if (one) return body.service === "wavelog" ? pretend(rows.filter((q) => q.id === Number(one[1]))) : { error: "demo" };
