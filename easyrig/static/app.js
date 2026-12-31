@@ -396,7 +396,7 @@ function bookChanged(all) {
 
 /** One of the pages in a window of its own, for example for a second screen. A second click brings it to the front. */
 function popOut(id) {
-  const win = window.open("/#window=" + id, "easyrig-" + id, `popup,width=${Math.min(1250, screen.availWidth - 80)},height=${Math.min(900, screen.availHeight - 80)}`);
+  const win = window.open(location.pathname + "#window=" + id, "easyrig-" + id, `popup,width=${Math.min(1250, screen.availWidth - 80)},height=${Math.min(900, screen.availHeight - 80)}`);
   if (win) win.focus(); else say(t("popNo"));
 }
 // Between the windows of this browser. A spot taken in a window of its own is meant for the main one, where the QSO is logged.
