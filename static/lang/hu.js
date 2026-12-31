@@ -1611,4 +1611,9 @@ export default {
   lg_low: "Az adóteljesítmény a minimumon marad, amíg fel nem emeli, vagy a modem nem válaszol.",
   r_btpin: "A kódot nem fogadta el, vagy az eszköz elutasította a párosítást.",
   r_btaway: "Az eszköz nem válaszol. Be van kapcsolva, a közelben van, és nem csatlakozik már másik számítógéphez?",
+  diary: "Naplófájl",
+  diaryN: "Amit az EasyRIG az utóbbi időben jelzett, hibakereséshez. Hívójelek és hálózati címek vannak benne, jelszavak nem.",
+  diaryGet: "Naplófájl letöltése",
+  diaryMail: "Napló küldése e-mailben",
+  m_diaryT: "Mellékelve az EasyRIG naplója a hibakereséshez.",
 };

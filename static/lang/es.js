@@ -1611,4 +1611,9 @@ export default {
   lg_low: "La potencia sigue al mínimo hasta que la suba o el módem responda.",
   r_btpin: "No se aceptó el código, o el dispositivo rechazó el emparejamiento.",
   r_btaway: "El dispositivo no responde. ¿Está encendido, cerca y sin estar ya conectado a otro ordenador?",
+  diary: "Archivo de registro",
+  diaryN: "Lo que EasyRIG ha comunicado últimamente, para buscar fallos. Contiene indicativos y direcciones de red, pero ninguna contraseña.",
+  diaryGet: "Descargar el registro",
+  diaryMail: "Enviar el registro por correo",
+  m_diaryT: "Adjunto está el registro de EasyRIG para buscar el fallo.",
 };

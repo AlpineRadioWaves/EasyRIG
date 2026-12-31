@@ -1611,4 +1611,9 @@ export default {
   lg_low: "A potência fica no mínimo até a aumentar ou o modem responder.",
   r_btpin: "O código não foi aceite, ou o dispositivo recusou o emparelhamento.",
   r_btaway: "O dispositivo não responde. Está ligado, próximo e não já ligado a outro computador?",
+  diary: "Ficheiro de registo",
+  diaryN: "O que o EasyRIG comunicou ultimamente, para procurar avarias. Contém indicativos e endereços de rede, mas nenhuma palavra-passe.",
+  diaryGet: "Transferir o registo",
+  diaryMail: "Enviar o registo por e-mail",
+  m_diaryT: "Em anexo está o registo do EasyRIG para procurar a falha.",
 };

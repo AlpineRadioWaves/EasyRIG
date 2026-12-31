@@ -1611,4 +1611,9 @@ export default {
   lg_low: "Sendeeffekten blir på minimum til du øker den eller modemet svarer.",
   r_btpin: "Koden ble ikke godtatt, eller enheten avviste paringen.",
   r_btaway: "Enheten svarer ikke. Er den slått på, i nærheten og ikke allerede koblet til en annen datamaskin?",
+  diary: "Loggfil",
+  diaryN: "Hva EasyRIG har meldt i det siste, for feilsøking. Den inneholder kallesignaler og nettverksadresser, men ingen passord.",
+  diaryGet: "Last ned loggfil",
+  diaryMail: "Send loggen på e-post",
+  m_diaryT: "Vedlagt er loggen fra EasyRIG for feilsøking.",
 };

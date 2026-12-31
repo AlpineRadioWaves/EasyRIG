@@ -1611,4 +1611,9 @@ export default {
   lg_low: "La puissance d’émission reste au minimum jusqu’à ce que vous l’augmentiez ou que le modem réponde.",
   r_btpin: "Le code n’a pas été accepté, ou l’appareil a refusé l’appairage.",
   r_btaway: "L’appareil ne répond pas. Est-il allumé, à proximité et pas déjà connecté à un autre ordinateur ?",
+  diary: "Fichier journal",
+  diaryN: "Ce qu’EasyRIG a signalé récemment, pour chercher une panne. Il contient des indicatifs et des adresses réseau, mais aucun mot de passe.",
+  diaryGet: "Télécharger le fichier journal",
+  diaryMail: "Envoyer le journal par e-mail",
+  m_diaryT: "Ci-joint le journal d’EasyRIG pour la recherche de panne.",
 };

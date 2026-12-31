@@ -1611,4 +1611,9 @@ export default {
   lg_low: "Het zendvermogen blijft op minimum tot je het verhoogt of het modem antwoordt.",
   r_btpin: "De code is niet geaccepteerd, of het apparaat heeft het koppelen geweigerd.",
   r_btaway: "Het apparaat antwoordt niet. Staat het aan, is het dichtbij en niet al met een andere computer verbonden?",
+  diary: "Logbestand",
+  diaryN: "Wat EasyRIG de laatste tijd heeft gemeld, om fouten te zoeken. Er staan roepletters en netwerkadressen in, maar geen wachtwoorden.",
+  diaryGet: "Logbestand downloaden",
+  diaryMail: "Logboek per e-mail versturen",
+  m_diaryT: "In de bijlage zit het logboek van EasyRIG voor het zoeken naar de fout.",
 };

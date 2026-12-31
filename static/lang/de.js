@@ -1611,4 +1611,9 @@ export default {
   lg_low: "Die Sendeleistung bleibt auf Minimum, bis du sie wieder erhöhst oder das Modem antwortet.",
   r_btpin: "Der Code wurde nicht angenommen, oder das Gerät hat das Koppeln abgelehnt.",
   r_btaway: "Das Gerät antwortet nicht. Ist es eingeschaltet, in der Nähe und nicht schon mit einem anderen Rechner verbunden?",
+  diary: "Protokoll",
+  diaryN: "Was EasyRIG in letzter Zeit gemeldet hat, für die Fehlersuche. Es stehen Rufzeichen und Netzwerkadressen darin, aber keine Passwörter.",
+  diaryGet: "Protokoll herunterladen",
+  diaryMail: "Protokoll per E-Mail senden",
+  m_diaryT: "Im Anhang ist das Protokoll von EasyRIG für die Fehlersuche.",
 };
