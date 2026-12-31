@@ -514,6 +514,7 @@ Description=EasyRIG: change address or name of this computer
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/python3 -I $BASE/app/easyrig/network.py /run/easyrig $NETSTATE
+KillMode=process
 TimeoutStartSec=15min
 ProtectHome=yes
 PrivateTmp=yes
@@ -528,6 +529,7 @@ ConditionPathExists=$NETSTATE/undo.json
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/python3 -I $BASE/app/easyrig/network.py --boot $NETSTATE
+KillMode=process
 
 [Install]
 WantedBy=multi-user.target

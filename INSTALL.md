@@ -301,7 +301,7 @@ The terminal asks for the user name and password of the Linux system, not for th
 
 ### Address and name in the network
 
-Under **SETTINGS > SYSTEM > Network and remote operation** you see the current IP address and choose between DHCP and a fixed address. So that nobody locks himself out, a new address is first tried for five minutes: log in at the new address as administrator and it stays. Otherwise the old setting returns by itself, also after a power failure. A fixed address should lie outside the range the router hands out by DHCP. This works where NetworkManager looks after the network, as on Raspberry Pi OS since 2023 (Bookworm). The name (hostname) can be changed there, too; afterwards the certificate has to be installed on your devices again.
+Under **SETTINGS > SYSTEM > Network and remote operation** you see the current IP address and choose between DHCP and a fixed address. So that nobody locks himself out, a new address is first tried for five minutes: log in at the new address as administrator and it stays. Otherwise the old setting returns by itself, also after a power failure. A fixed address should lie outside the range the router hands out by DHCP. This works with NetworkManager (Raspberry Pi OS since 2023, most desktops), systemd-networkd and netplan (Ubuntu Server), */etc/network/interfaces* (Debian) and dhcpcd (older Raspberry Pi OS), but not inside a container, which gets its address from outside. The name (hostname) can be changed there, too; afterwards the certificate has to be installed on your devices again.
 
 ### Remote operation
 
@@ -626,7 +626,7 @@ Das Terminal fragt nach Benutzername und Passwort des Linux-Systems, nicht nach 
 
 ### Adresse und Name im Netzwerk
 
-Unter **EINSTELLUNGEN > SYSTEM > Netzwerk und Remotebetrieb** siehst du die aktuelle IP-Adresse und wählst zwischen DHCP und einer festen Adresse. Damit sich niemand aussperrt, wird eine neue Adresse erst fünf Minuten lang erprobt: Melde dich unter der neuen Adresse als Administrator an, dann bleibt sie. Sonst gilt von selbst wieder die alte Einstellung, auch nach einem Stromausfall. Eine feste Adresse sollte außerhalb des Bereichs liegen, den der Router per DHCP vergibt. Das geht, wo NetworkManager das Netzwerk verwaltet, wie bei Raspberry Pi OS seit 2023 (Bookworm). Auch der Name (Hostname) lässt sich dort ändern; danach muss das Zertifikat auf deinen Geräten neu installiert werden.
+Unter **EINSTELLUNGEN > SYSTEM > Netzwerk und Remotebetrieb** siehst du die aktuelle IP-Adresse und wählst zwischen DHCP und einer festen Adresse. Damit sich niemand aussperrt, wird eine neue Adresse erst fünf Minuten lang erprobt: Melde dich unter der neuen Adresse als Administrator an, dann bleibt sie. Sonst gilt von selbst wieder die alte Einstellung, auch nach einem Stromausfall. Eine feste Adresse sollte außerhalb des Bereichs liegen, den der Router per DHCP vergibt. Das geht mit NetworkManager (Raspberry Pi OS seit 2023, die meisten Desktops), systemd-networkd und netplan (Ubuntu Server), */etc/network/interfaces* (Debian) und dhcpcd (älteres Raspberry Pi OS), aber nicht in einem Container, denn der bekommt seine Adresse von außen. Auch der Name (Hostname) lässt sich dort ändern; danach muss das Zertifikat auf deinen Geräten neu installiert werden.
 
 ### Remotebetrieb
 

@@ -2322,6 +2322,45 @@ class NetworkTest(unittest.TestCase):
             self.assertIsNone(self.changer.take())
         self.assertEqual((list(self.requests.iterdir()), secret.exists()), ([], True))
 
+    def test_other_programs(self):
+        """Without NetworkManager: who looks after the network, and what is written for him."""
+        faces = [{"ifname": "eth0", "link_type": "ether", "address": "aa:bb:cc:dd:ee:ff", "addr_info": [{"family": "inet", "local": "10.0.0.9", "prefixlen": 24, "scope": "global", "dynamic": True}]},
+                 {"ifname": "docker0", "link_type": "ether", "address": "", "addr_info": [{"family": "inet", "local": "172.17.0.1", "prefixlen": 16, "scope": "global"}]},
+                 {"ifname": "eth1", "link_type": "ether", "address": "", "addr_info": [{"family": "inet", "local": "169.254.3.4", "prefixlen": 16, "scope": "global"}]}]
+        setup, more = self.folder / "interfaces", "allow-hotplug eth0\niface eth0 inet dhcp\n    wpa-ssid x\niface eth0 inet6 auto\n"
+        (self.folder / "d").mkdir()
+        (self.folder / "d" / "eth").write_text(more)
+        setup.write_text("source d/*\nauto lo\niface lo inet loopback\n")
+        said = {"list": "  1 lo loopback carrier unmanaged\n  2 eth0 ether routable configured", "active": True}
+
+        def run(*args, wait=60):
+            if args[0] == "ip":
+                return True, json.dumps([{"dst": "default", "gateway": "10.0.0.1", "dev": "eth0"}] if "route" in args else faces)
+            return {"networkctl": (True, said["list"]), "systemctl": (said["active"], ""), "resolvectl": (True, "Link 2 (eth0): 10.0.0.1 9.9.9.9")}.get(args[0], (False, ""))
+        with mock.patch.multiple(network, run=run, INTERFACES=str(setup), DHCPCD=str(setup), container=lambda: False):
+            row, = network.connections()
+            self.assertEqual({k: row[k] for k in ("id", "now", "prefix", "gateway", "servers", "auto", "address", "mac")},
+                             {"id": "networkd:eth0", "now": "10.0.0.9", "prefix": 24, "gateway": "10.0.0.1", "servers": ["10.0.0.1", "9.9.9.9"], "auto": True, "address": "", "mac": "AA:BB:CC:DD:EE:FF"})
+            said["list"] = "  2 eth0 ether routable unmanaged"
+            self.assertEqual([c["id"] for c in network.connections()], ["ifupdown:eth0"])
+            (self.folder / "d" / "eth").write_text(more * 2)  # not clear: then nothing is touched there
+            self.assertEqual([c["id"] for c in network.connections()], ["dhcpcd:eth0"])
+            said["active"] = False
+            self.assertEqual(network.connections(), [])
+        with mock.patch.multiple(network, run=run, container=lambda: True):
+            self.assertEqual(network.connections(), [])
+        want, back = {"auto": False, "address": "10.0.0.5", "prefix": 24, "gateway": "10.0.0.1", "dns": ["9.9.9.9"]}, {"auto": True, "dns": []}
+        fixed = network.interfaces(more, "eth0", want)
+        self.assertEqual(fixed, "allow-hotplug eth0\niface eth0 inet static\n    address 10.0.0.5/24\n    gateway 10.0.0.1\n    dns-nameservers 9.9.9.9\n    wpa-ssid x\niface eth0 inet6 auto\n")
+        self.assertEqual(network.interfaces(fixed, "eth0", back), more)
+        conf = "hostname\n#interface eth0\ninterface wlan0\nstatic ip_address=1.2.3.4/24\n"
+        fixed = network.dhcpcd(conf, "eth0", want)
+        self.assertEqual(fixed, conf + "\ninterface eth0\n# EasyRIG, see SYSTEM in its settings\nstatic ip_address=10.0.0.5/24\nstatic routers=10.0.0.1\nstatic domain_name_servers=9.9.9.9\n")
+        self.assertEqual((network.dhcpcd(fixed, "eth0", want), network.dhcpcd(fixed, "eth0", back)), (fixed, conf))
+        for bad in ("networkd:../../x", "networkd:a b", "other:eth0", "networkd:" + "x" * 16):
+            with self.assertRaises(ValueError):
+                network.check({"id": bad, "auto": True})
+
     def test_hosts(self):
         path = self.folder / "hosts"
         path.write_text("127.0.0.1\tlocalhost\n127.0.1.1 raspberrypi other # x\n::1 ip6-localhost\n")

@@ -1710,7 +1710,7 @@ class Server:
             row = next((c for c in rows or [] if c["device"] == state.get("device")), None)
             if row and here and row["now"] == here and row["address"] == state.get("address"):
                 (self.system.requests / "network-keep").touch()
-        return {**found, "rows": rows, "state": state, "addresses": await run(None, local_addresses)}
+        return {**found, "rows": rows, "state": state, "outside": network.container(), "addresses": await run(None, local_addresses)}
 
     async def get_network(self, request):
         return web.json_response(await self._network(request))
