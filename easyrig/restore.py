@@ -6,13 +6,13 @@ settings page. What does not pass, or does not fit to this computer, stays as it
 
 import re
 
-from . import __version__, auth, camera, club, cluster, cw, eq, filters, fox, mail, psk, rig, rotor, rtty, sculan, sdr, sstv, tx, ultrabeam, winlink
+from . import __version__, auth, camera, club, cluster, cw, eq, filters, fox, mail, prefs, psk, rig, rotor, rtty, sculan, sdr, sstv, tx, ultrabeam, winlink
 from .bands import BY_NAME
 from .mailbox import CALL, MailError
 from .steppir import BAUDS
 from .upload import UploadError, base_url
 
-NAMES = {"rig": "rig", "rotor": "rotor", "targets": "rotor", "antenna": "ant", "audio": "snd", "sdr": "snd", "sculan": "snd", "tx": "tx", "keyer": "tx", "cw": "cw", "eq": "eq", "filters": "dx", "ft": "ft", "rtty": "rtty", "rtty_texts": "rtty", "psk": "psk", "psk_texts": "psk", "sstv": "sstv", "station": "me",
+NAMES = {"rig": "rig", "rotor": "rotor", "targets": "rotor", "antenna": "ant", "audio": "snd", "sdr": "snd", "sculan": "snd", "tx": "tx", "keyer": "tx", "cw": "cw", "eq": "eq", "filters": "dx", "page": "me", "ft": "ft", "rtty": "rtty", "rtty_texts": "rtty", "psk": "psk", "psk_texts": "psk", "sstv": "sstv", "station": "me",
          "services": "third", "winlink": "wl", "modems": "modems", "cluster": "dx", "club": "club", "mail": "mail", "leave": "me", "backup": "me", "webcam": "cam", "band_memory": "rig", "connectors": "rig"}
 
 
@@ -174,7 +174,7 @@ def plan(raw, main, me, *, sim, models, rotors, sounds, details, stored):
         """What everybody has for himself."""
         found = {}
         for key, check in (("station", lambda v: {**old["station"], **_station(v, details)}), ("services", lambda v: _services(v, old["services"])), ("winlink", lambda v: _winlink(v, old["winlink"])),
-                           ("targets", rotor.check_targets), ("cw", cw.check_texts), ("eq", eq.check), ("filters", filters.check_all), ("rtty_texts", rtty.check_texts), ("psk_texts", psk.check_texts)):
+                           ("targets", rotor.check_targets), ("cw", cw.check_texts), ("eq", eq.check), ("filters", filters.check_all), ("page", lambda v: prefs.check(v) if v else old["page"]), ("rtty_texts", rtty.check_texts), ("psk_texts", psk.check_texts)):
             found.update(part(whose, source, key, check))
         return found
 

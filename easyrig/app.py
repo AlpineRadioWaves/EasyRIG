@@ -33,7 +33,7 @@ from .origin import Origins
 from .localweather import LocalWeather
 from .logbook import Logbook, LogError
 from .mailbox import MailError
-from . import awards, backup, bluetooth, camera, diary, club, cluster, cw, cwread, drafts, eq, export, files, filters, finder, forms, freedv, js8, js8text, logins, net, network, places, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, ptlevel, rotor, sculan, sdr, sets, tx, ultrabeam, vara, winlink
+from . import awards, backup, bluetooth, camera, diary, club, cluster, cw, cwread, drafts, eq, export, files, filters, finder, forms, freedv, js8, js8text, logins, net, network, places, prefs, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, ptlevel, rotor, sculan, sdr, sets, tx, ultrabeam, vara, winlink
 from .rig import FTDX10, Rig, check_connectors, check_settings
 from .tasks import end, gone, within
 from .system import System, characters, memory, size
@@ -47,8 +47,8 @@ log = logging.getLogger("easyrig")
 STATIC = Path(__file__).parent / "static"
 OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset", "/api/busy"}
 # All that the users of a club station may do, everything else is for the administrator.
-FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/camera|/ws/mic|/api/(spots|lines|worked(/grids)?|weather|local(/rain(/\d)?)?|sun/\w+(/film)?|xota|settings|js8(/box)?|rtty|psk|sstv|sstv/picture/\d+|album(/\d+)?|lotw|awards(/\w+(/qsos)?)?|log|log/mail|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|draft|net|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
-                       r"|POST /api/(guided|album|lotw/\w+|spot|test|js8/length|psk/sound|sstv/picture|log|log/import|log/mail|log/send|log/\d+/send|net/\w+|password|winlink/\w+)|PUT /api/(operator|services|lotw|cw|eq|filters/(dx|ota)|draft/(qso|mail)|rtty|psk|sstv/picture/\d+|log/\d+)|DELETE /api/(log|album)/\d+")
+FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/camera|/ws/mic|/api/(spots|lines|worked(/grids)?|weather|local(/rain(/\d)?)?|sun/\w+(/film)?|xota|settings|js8(/box)?|rtty|psk|sstv|sstv/picture/\d+|album(/\d+)?|lotw|awards(/\w+(/qsos)?)?|log|log/mail|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|prefs|draft|net|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
+                       r"|POST /api/(guided|album|lotw/\w+|spot|test|js8/length|psk/sound|sstv/picture|log|log/import|log/mail|log/send|log/\d+/send|net/\w+|password|winlink/\w+)|PUT /api/(operator|services|lotw|cw|eq|prefs|filters/(dx|ota)|draft/(qso|mail)|rtty|psk|sstv/picture/\d+|log/\d+)|DELETE /api/(log|album)/\d+")
 # The test mode: what would go out to others or change the real logbook. The radio itself is guarded in tx.py.
 NOT_IN_TEST = re.compile(r"POST /api/(spot|log/(import|send|\d+/send)|lotw/(sync|all|send)|winlink/connect)|(PUT|DELETE) /api/log/\d+|GET /ws/modem(/level)?")
 PATIENCE = 10  # seconds for one message to one page
@@ -229,6 +229,8 @@ class Server:
         r.add_get("/api/eq", self.get_eq)
         r.add_put("/api/eq", self.put_eq)
         r.add_get("/api/filters", self.get_filters)
+        r.add_get("/api/prefs", self.get_prefs)
+        r.add_put("/api/prefs", self.put_prefs)
         r.add_put("/api/filters/{kind}", self.put_filters)
         r.add_get("/api/draft", self.get_draft)
         r.add_put("/api/draft/{kind}", self.put_draft)
@@ -1430,6 +1432,21 @@ class Server:
             return problem("invalid")
         mine.config.save()
         return web.json_response(mine.config["eq"])
+
+    async def get_prefs(self, request):
+        return web.json_response(prefs.show(self._mine(request).config["page"], request.query.get("device", "")))
+
+    async def put_prefs(self, request):
+        """Volume, microphone, colours, language and how the pages are arranged."""
+        mine = self._mine(request)
+        try:
+            new = prefs.change(mine.config["page"], await request.json())
+        except (ValueError, TypeError, AttributeError, KeyError):
+            return problem("invalid")
+        if new != mine.config["page"]:
+            mine.config["page"] = new
+            mine.config.save()
+        return web.json_response({"ok": True})
 
     async def get_filters(self, request):
         return web.json_response(self._mine(request).config["filters"])

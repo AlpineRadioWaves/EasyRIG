@@ -46,7 +46,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, backup, bands, bluetooth, camera, camera_worker, diary, civ, club, cluster, cw, device, drafts, export, files, filters, finder, cwread, forms, fox, freedv, freedv_worker, ft, ftx, hamlib, js8, js8_worker, js8box, js8text, network, keyer, level, localweather, logins, lookup, morse, mail, mailbox, origin, packet, pactor, pat, places, power, ptlevel, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
+from easyrig import audio, auth, backup, bands, bluetooth, camera, camera_worker, diary, civ, club, cluster, cw, device, drafts, export, files, filters, finder, cwread, forms, fox, freedv, freedv_worker, ft, ftx, hamlib, js8, js8_worker, js8box, js8text, network, keyer, level, localweather, logins, lookup, morse, mail, mailbox, origin, packet, pactor, pat, places, power, prefs, ptlevel, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import awards, lotw, tqsl_worker
 from easyrig import app as server
 from easyrig.app import Server
@@ -2970,6 +2970,26 @@ class PactorTest(unittest.IsolatedAsyncioTestCase):
         pactor.remember(folder, {"port": modem.port, "baud": 57600})
         await pactor.recover(folder)
         self.assertEqual((modem.host, modem.linked, list(folder.iterdir())), (False, False, []))
+
+
+class PrefsTest(unittest.TestCase):
+    def test_devices(self):
+        pc, phone = "aaaaaaaa1", "bbbbbbbb2"
+        kept = prefs.change(prefs.EMPTY, {"device": pc, "common": {"theme": "light"}, "own": {"mic": "0.3", "comp": "1"}}, 100)
+        self.assertEqual(prefs.show(kept, pc), {"common": {"theme": "light"}, "own": {"mic": "0.3", "comp": "1"}, "known": True, "any": True})
+        self.assertEqual((prefs.show(kept, phone)["own"], prefs.show(kept, phone)["known"]), ({"mic": "0.3", "comp": "1"}, False))  # begins like the last one
+        kept = prefs.change(kept, {"device": phone, "own": {"mic": "0.8"}}, 200)
+        self.assertEqual([prefs.show(kept, d)["own"] for d in (pc, phone)], [{"mic": "0.3", "comp": "1"}, {"mic": "0.8", "comp": "1"}])
+        self.assertEqual(prefs.show(kept, "cccccccc3")["own"]["mic"], "0.8")
+        self.assertEqual(prefs.change(kept, {"device": pc, "common": {"theme": None}})["common"], {})
+        self.assertEqual(prefs.check(json.loads(json.dumps(kept))), kept)
+        for n in range(30):
+            kept = prefs.change(kept, {"device": "dddddddd%d" % n, "own": {"mic": "1"}}, 300 + n)
+        self.assertEqual(len(kept["devices"]), prefs.DEVICES)
+        for bad in ({}, {"device": "x"}, {"device": pc, "own": {"mic": 1}}, {"device": pc, "own": {"a b": "1"}}, {"device": pc, "common": {"x": "y" * 3000}}, {"device": pc, "common": {"k%d" % i: "" for i in range(200)}}):
+            with self.assertRaises(ValueError):
+                prefs.change(kept, bad)
+        self.assertEqual(prefs.EMPTY, {"common": {}, "devices": {}})
 
 
 class TasksTest(unittest.IsolatedAsyncioTestCase):
@@ -7165,6 +7185,18 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
                 await self.call(user, "POST", "/api/test", {"on": True})
         await self.call(user, "POST", "/api/logout", {})
         self.assertEqual((self.server.tests, tx.testing), ({}, set()))
+
+    async def test_own_pages(self):
+        """Volume, microphone, colours: each user has his own."""
+        admin = await self.club_station()
+        await self.call(admin, "POST", "/api/users", {"name": "OE1ABC", "password": "first password"})
+        user = (await self.person("OE1ABC", "first password"))[0]
+        for who, mic in ((admin, "0.2"), (user, "0.9")):
+            self.assertEqual((await self.call(who, "GET", "/api/prefs?device=aaaaaaaa1"))[1], {"common": {}, "own": {}, "known": False, "any": False})
+            self.assertEqual((await self.call(who, "PUT", "/api/prefs", {"device": "aaaaaaaa1", "common": {"lang": "de"}, "own": {"mic": mic}}))[0], 200)
+        self.assertEqual([(await self.call(who, "GET", "/api/prefs?device=aaaaaaaa1"))[1]["own"] for who in (admin, user)], [{"mic": "0.2"}, {"mic": "0.9"}])
+        self.assertEqual((await self.call(user, "PUT", "/api/prefs", {"device": "?", "own": {}}))[1]["error"], "invalid")
+        self.assertEqual(Config(self.server.members["OE1ABC"].config.dir, setup=False)["page"]["common"], {"lang": "de"})  # on the disk
 
     async def test_common_logbook(self):
         admin = await self.club_station("")

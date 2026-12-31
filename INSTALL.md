@@ -314,6 +314,8 @@ Access from outside the local network is switched off at first. An administrator
 
 A VPN counts as remote, too. If the router gives VPN devices addresses of the home network, they look local to EasyRIG.
 
+EasyRIG keeps colours, language, views, filters and equalizer for each user, so they are the same on every computer. Mic gain, compressor and volume are kept for each device as well, because they depend on microphone and loudspeaker; a new device begins with the values used last.
+
 ### Test mode
 
 Type **easyrig** into the callsign field on the page **PHONE**. From then on you can try out or show everything with your real radio: nothing is transmitted, logged, uploaded or spotted, transmitting is only simulated. Reception, tuning, rotor and antenna are real. A striped bar shows this on all pages; **End test mode** there ends it, and the test QSOs disappear. The test mode is only for the user who switched it on. Going on the air with Winlink is not possible meanwhile.
@@ -645,6 +647,8 @@ Der Zugriff von außerhalb des lokalen Netzwerks ist zunächst ausgeschaltet. Ei
 **Verwende ein VPN** wie WireGuard oder Tailscale. **Port-Forwarding ist potentiell unsicher:** Damit steht die Station offen im Internet.
 
 Auch ein VPN gilt als remote. Gibt der Router VPN-Geräten Adressen aus dem Heimnetz, sehen sie für EasyRIG lokal aus.
+
+Farbschema, Sprache, Ansichten, Filter und Equalizer speichert EasyRIG für jeden Benutzer, sie sind daher an jedem Computer gleich. Mic-Gain, Kompressor und Lautstärke gelten zusätzlich je Gerät, weil sie von Mikrofon und Lautsprecher abhängen; ein neues Gerät beginnt mit den zuletzt verwendeten Werten.
 
 ### Testmodus
 
