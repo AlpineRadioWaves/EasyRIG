@@ -11,7 +11,7 @@ import logging
 import math
 import time
 
-from .audio import Output, Voice
+from .audio import Echo, Output, Voice
 from .bands import BY_NAME, band_of, edge, tx_band, tx_width
 from .hamlib import RigError
 from .tasks import end
@@ -61,6 +61,7 @@ class Transmitter:
         self._heard = self._until = 0
         self._looked = -math.inf  # when it was last read where the radio transmits
         self.ended = None  # called with the one who transmitted when somebody or something else ended it
+        self.echo, self._echo = None, None  # gets the sidetone for the one who sends, see audio.Echo
         self._lock = asyncio.Lock()
         self.state = {}
         rig.max_power = lambda: self.config["tx"]["power"] / 100
@@ -139,8 +140,8 @@ class Transmitter:
 
     # -- on and off -------------------------------------------------------
 
-    async def press(self, who, user, data=False, cw=None, power=100, least=15):
-        """Returns an error word or ''. data: tones from this computer instead of a microphone (or the modes that suit them), cw: what keys (see cw.py), power: not more than this, least: seconds one piece of data takes."""
+    async def press(self, who, user, data=False, cw=None, power=100, least=15, heard=True):
+        """Returns an error word or ''. data: tones from this computer instead of a microphone (or the modes that suit them), cw: what keys (see cw.py), power: not more than this, least: seconds one piece of data takes, heard: with a sidetone for the one who sends."""
         test = user in self.testing
         if self.state["on"] and self.state["test"] and not test:
             await self.release()  # somebody who only tries something out does not keep others from transmitting
@@ -157,6 +158,7 @@ class Transmitter:
             if word:
                 return word
             test = user in self.testing  # he may have ended it meanwhile
+            self._echo = Echo() if data and heard else None
             output = cw or (Output(self.sim or test, self.sound.device, True) if data else Voice(self.sim or test, self.sound.device))
             try:
                 await (cw.start(test) if cw else output.start())
@@ -232,6 +234,8 @@ class Transmitter:
         if who is self._who and self._output:
             self._heard = time.monotonic()
             self._output.put(data)
+            if self._echo and self.echo and data:
+                self.echo(self.state["user"], self._echo.pack(data))
 
     async def release(self, who=None, why="", swr=None):
         """End transmitting. Without who, whoever it is. why: tell the page and lock where that matters."""
@@ -255,6 +259,9 @@ class Transmitter:
             if not self.state["on"]:
                 return
             talker, output, test = self._who, self._output, self.state["test"]
+            if self._echo and self.echo:
+                self.echo(self.state["user"], None)
+            self._echo = None
             self._who = self._output = self._cw = None
             if self_keys(output):
                 await output.stop()  # the key comes up first, that alone ends the signal

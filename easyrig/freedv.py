@@ -85,7 +85,7 @@ class FreeDV:
         if self._who:
             return "transmitting"
         self._before = self.rig.state["levels"].get("RFPOWER")
-        word = await self.sender.press(who, user, data=MODES, power=self.power())
+        word = await self.sender.press(who, user, data=MODES, power=self.power(), heard=False)  # he would hear himself
         if word:
             return "fdv_mode" if word == "ft_mode" else word
         self._who, self._over, self._begun, self._sent, self._last = who, asyncio.Event(), time.monotonic(), 0, None

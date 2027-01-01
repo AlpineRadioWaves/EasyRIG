@@ -374,6 +374,15 @@
     const skip = Number(q.skip) || 0;
     return { total: wanted.length, rows: wanted.slice(skip, skip + (Number(q.limit) || 500)), stopped: {} };
   }
+  /** The log as a map, like atlas.py. */
+  function atlasOf(query) {
+    const list = log(new URLSearchParams([...query].filter(([k]) => k !== "limit" && k !== "skip").concat([["limit", "99999"]]))), points = {}, at = query.get("at");
+    const where = (q) => { const square = q.locator.slice(0, 4).toUpperCase(), sure = square.length === 4 && middle(square); if (sure) return [square, ...sure, true]; const land = country(q.call); return land && typeof land.lat === "number" ? [`${land.lat.toFixed(1)},${land.lon.toFixed(1)}`, land.lat, land.lon, false] : null; };
+    const all = list.rows.map((q) => { const w = where(q); if (w) { const p = points[w[0]] ||= { key: w[0], lat: w[1], lon: w[2], known: w[3], n: 0, last: q.time, call: q.call }; p.n++; } return { ...q, at: w ? w[0] : "", code: country(q.call)?.code || "" }; });
+    if (at) return { rows: all.filter((q) => q.at === at).slice(0, 200) };
+    const found = Object.values(points), sum = (l) => l.reduce((n, p) => n + p.n, 0), kinds = (k) => new Set(all.map((q) => q[k]).filter(Boolean)).size;
+    return { total: list.total, mapped: sum(found), lands: kinds("country"), bands: kinds("band"), about: sum(found.filter((p) => !p.known)), points: found };
+  }
   /** The tables of the awards, counted like in awards.py. */
   function award(id, query, qsos) {
     const about = A.awards[id], sum = A.sums.find((a) => a.id === id), proof = A.proof[query.get("by") || "both"], cells = {}, found = [], key = query.get("key");
@@ -522,6 +531,8 @@
         const all = [{ ...me, begun: at - 720, last: at, now: true }, { ...me, user: "", place: "net", address: "203.0.113.7", failed: "password", begun: at - 9000, last: at - 9000 }, { ...me, place: "net", address: "198.51.100.42", begun: at - 97000, last: at - 91300 }];
         return { rows: all.filter((r) => (!query.get("user") || r.user === query.get("user")) && (query.get("failed") !== "1" || r.failed)), users: ["OE4JHW"], days: 90 };
       }
+      if (path === "log/atlas") return atlasOf(query);
+      if (path === "worked/calls") { const found = {}; for (const c of query.get("calls").split(",")) for (const q of rows) if (q.call === c) (found[c] ||= []).push([q.band, q.submode || q.mode]); return found; }
       if (path === "worked/grids") { const calls = new Set(query.get("calls").split(",")); return Object.fromEntries(rows.filter((q) => calls.has(q.call) && q.locator && middle(q.locator)).map((q) => [q.call, middle(q.locator)])); }
       if (path === "awards") return { ...A.overview, awards: A.sums.map((a) => { const { rows: _, bands: __, ...sum } = award(a.id, query); return sum; }) };
       const m = path.match(/^awards\/([^/]+)(\/qsos)?$/);

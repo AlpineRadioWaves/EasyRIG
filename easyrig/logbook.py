@@ -231,7 +231,21 @@ class Logbook:
             self.db.execute("DELETE FROM upload WHERE qso = ?", (qso_id,))
             return self.db.execute("DELETE FROM qso WHERE id = ?", (qso_id,)).rowcount > 0
 
-    def find(self, call="", band="", mode="", start="", end="", limit=None, skip=0):
+    def slots(self, calls):
+        """On which bands and in which modes these stations are in the log."""
+        found = {}
+        for row in self.db.execute("SELECT DISTINCT call, band, CASE submode WHEN '' THEN mode ELSE submode END AS kind FROM qso WHERE call IN (%s) ORDER BY time" % ",".join("?" * len(calls)), calls):
+            found.setdefault(row["call"], []).append([row["band"], row["kind"]])
+        return found
+
+    def spread(self, **wanted):
+        """What the map of the log is made of, see atlas.py."""
+        where, args = self._where(**wanted)
+        return [dict(r) for r in self.db.execute("SELECT call, locator, country, band, count(*) AS n, max(time) AS last, group_concat(id) AS ids FROM qso WHERE "
+                                                 + where + " GROUP BY call, locator, country, band", args)]
+
+    @staticmethod
+    def _where(call="", band="", mode="", start="", end=""):
         where, args = ["1"], []
         if call:
             where.append("instr(call, ?) > 0")
@@ -248,7 +262,11 @@ class Logbook:
         if end:
             where.append("time <= ?")
             args.append(end + " 23:59:59")
-        sql = " FROM qso WHERE " + " AND ".join(where)
+        return " AND ".join(where), args
+
+    def find(self, limit=None, skip=0, **wanted):
+        where, args = self._where(**wanted)
+        sql = " FROM qso WHERE " + where
         total = self.db.execute("SELECT count(*)" + sql, args).fetchone()[0]
         rows = self.db.execute("SELECT *" + sql + " ORDER BY time DESC, id DESC" + (" LIMIT %d OFFSET %d" % (limit, skip) if limit else ""), args)
         rows = [dict(r, uploads={}) for r in rows]

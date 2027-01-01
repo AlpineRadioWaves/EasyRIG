@@ -141,6 +141,23 @@ class Output:
             await gone(proc)
 
 
+class Echo:
+    """The sidetone of the digital modes: what EasyRIG itself has worked out to send, not what the radio makes of it.
+
+    Always equally loud, however small the level for the radio is. 8 bits are enough for tones; an odd length tells
+    the page that it is not the sound of the radio.
+    """
+
+    def __init__(self):
+        self.top = 0.0
+
+    def pack(self, data):
+        samples = array.array("h", data[:len(data) // 4 * 4])
+        now = max((abs(v) for v in samples), default=0)
+        self.top = max(now, self.top * 0.97)
+        return b"\1" + array.array("b", [round(v * 120 / self.top) for v in samples] if self.top >= 1 else [0] * len(samples)).tobytes()
+
+
 class Voice(Output):
     """The same for somebody speaking: no syllable may be lost when the transmitter is switched on and off.
 

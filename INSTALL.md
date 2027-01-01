@@ -196,6 +196,10 @@ Ultra is called *JS8 60* in JS8Call and is not known to older versions. The firs
 4. Into a dummy load press **Tune** two or three times: **Auto-Level** finds the level at which the ALC stays below 5 % and keeps it for each band. If the radio does not tell its ALC, set the level by hand so that the ALC just begins to move.
 5. A double click on a station starts the QSO. When it is complete, EasyRIG asks whether to log it.
 
+A green tick beside a callsign (FT8/4/2, JS8, DX cluster, xOTA) means that the station is in the log already: bright on this band and in this mode, pale only one of them. On the page **Logbook**, **Map** shows the QSO atlas.
+
+To hear what you send, switch on **Sidetone** in Computer Audio on the pages FT8/4/2, JS8, PSK, RTTY and SSTV. EasyRIG works these tones out itself, they do not come from the radio.
+
 Transmitting ends by itself when nobody has the page open and after six minutes without any input. If the other station answers somebody else first, EasyRIG keeps calling it on a free spot nearby.
 
 **DXpeditions:** with **Hound** you call a Fox, with **SuperHound** a SuperFox. First set the frequency the DXpedition has announced, then double-click the Fox in the window with the decoded messages. EasyRIG calls above 1000 Hz, sends the report on the frequency of the Fox (with a SuperFox it stays where it is), stops after his RR73 and asks whether the QSO shall go into the log. With a SuperFox EasyRIG shows whether his signature is genuine. This needs the internet.
@@ -546,6 +550,10 @@ Ultra heißt in JS8Call *JS8 60* und ist älteren Versionen nicht bekannt. Bei d
 3. Am Funkgerät muss der Ton für DATA von USB kommen, wie bei WSJT-X. **Yaesu FTDX10, FTDX101:** RADIO SETTING, MODE PSK/DATA, DATA MOD SOURCE: REAR, REAR SELECT: USB.
 4. An der Dummyload zwei- oder dreimal auf **Abstimmen** drücken: **Auto-Level** findet den Pegel, bei dem die ALC unter 5 % bleibt, und merkt ihn sich für jedes Band. Meldet das Gerät seine ALC nicht, den Pegel von Hand so einstellen, dass die ALC gerade erst ausschlägt.
 5. Ein Doppelklick auf eine Station startet das QSO. Ist es fertig, fragt EasyRIG, ob es ins Log soll.
+
+Ein grüner Haken neben dem Rufzeichen (FT8/4/2, JS8, DX-Cluster, xOTA) heißt: schon im Log. Kräftig gilt für dieses Band und diese Betriebsart, blass nur für eines von beiden. Im **Logbuch** zeigt **Karte** den QSO-Atlas.
+
+Wer hören will, was er sendet, schaltet auf den Seiten FT8/4/2, JS8, PSK, RTTY und SSTV bei Computer Audio den **Mithörton** ein. Die Töne errechnet EasyRIG selbst, sie kommen nicht vom Funkgerät.
 
 Das Senden endet von selbst, wenn niemand mehr die Seite offen hat und nach sechs Minuten ohne Eingabe. Nimmt die Gegenstation zuerst jemand anderen dran, ruft EasyRIG sie auf einer freien Stelle daneben weiter.
 

@@ -2190,7 +2190,7 @@ class FreeDVSendTest(unittest.IsolatedAsyncioTestCase):
         class Sender:
             state, asked, word = self.on, [], ""
 
-            async def press(self, who, user, data=False, power=100):
+            async def press(self, who, user, data=False, power=100, heard=True):
                 self.asked.append((who, user, data, power))
                 self.state["on"] = not self.word
                 return self.word
@@ -2693,7 +2693,7 @@ class Js8Test(unittest.IsolatedAsyncioTestCase):
             def refusal(self, data=False):
                 return test.word
 
-            async def press(self, who, user, data=False, power=100, least=15):
+            async def press(self, who, user, data=False, power=100, least=15, heard=True):
                 test.asked.append((user, data, power, least))
                 test.on["on"] = not test.word
                 return test.word
@@ -4438,7 +4438,7 @@ class RttyTest(unittest.IsolatedAsyncioTestCase):
         sound.leave = mock.AsyncMock()
         sender = mock.Mock(state={"on": False}, sound=[], power=None)
 
-        async def press(who, user, data=False, cw=None, power=100):
+        async def press(who, user, data=False, cw=None, power=100, heard=True):
             if radio.state["mode"] not in data:
                 return "ft_mode"
             sender.power, sender.state["on"] = power, True
@@ -7485,6 +7485,66 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.call(admin, "POST", "/api/login", {"user": "OE4JHW", "password": PASSWORD, "take": True}))[0], 200)
         await self.call(admin, "POST", "/api/users", {"name": "OE2BOS", "log": "both"})
         self.assertEqual((await self.person("OE2BOS", "first password"))[1], 409)  # an ordinary user again, so he has to wait
+
+    async def test_atlas_and_ticks(self):
+        """The log as a map, and where a station is in the log already."""
+        admin = await self.club_station()
+        for call, mode, khz, grid in (("JA1ABC", "FT8", 14074, "PM95"), ("JA1ABC", "CW", 14020, "PM95ab"), ("JA2XYZ", "CW", 7010, "PM95"), ("K1ABC", "SSB", 14250, ""), ("OE4JHW/MM", "SSB", 14250, "")):
+            await self.call(admin, "POST", "/api/log", {"call": call, "mode": mode, "freq": khz * 1000, "locator": grid})
+        got = (await self.call(admin, "GET", "/api/log/atlas"))[1]
+        self.assertEqual((got["total"], got["mapped"], got["bands"], got["about"]), (5, 4, 2, 1))  # nobody knows where the ship was
+        places = {p["key"]: p for p in got["points"]}
+        self.assertEqual((places["PM95"]["n"], places["PM95"]["known"]), (3, True))
+        self.assertTrue(-90 < next(p for k, p in places.items() if k != "PM95")["lon"] < -60)
+        self.assertEqual({q["call"] for q in (await self.call(admin, "GET", "/api/log/atlas?at=PM95"))[1]["rows"]}, {"JA1ABC", "JA2XYZ"})
+        self.assertEqual((await self.call(admin, "GET", "/api/log/atlas?band=40%20m"))[1]["total"], 1)
+        self.assertEqual((await self.call(admin, "GET", "/api/log/atlas?call=NOBODY"))[1]["points"], [])
+        found = (await self.call(admin, "GET", "/api/worked/calls?calls=JA1ABC,K1ABC,DL1ABC,%3Cx"))[1]
+        self.assertEqual({c: sorted(v) for c, v in found.items()}, {"JA1ABC": [["20 m", "CW"], ["20 m", "FT8"]], "K1ABC": [["20 m", "SSB"]]})
+
+    async def test_sidetone_of_the_digital_modes(self):
+        """Worked out here, only for the one who sends, and only if he wants it."""
+        admin = await self.club_station()
+        await self.call(admin, "POST", "/api/users", {"name": "OE1ABC", "password": "first password"})
+        user = (await self.person("OE1ABC", "first password"))[0]
+        mine, other = [await http.ws_connect(self.base + "/ws/audio") for http in (admin, user)]
+        for ws in (mine, other):
+            await ws.send_str("echo")
+        await asyncio.sleep(0.2)
+        sender = self.server.tx
+        tone = array.array("h", [int(400 * math.sin(i / 3)) for i in range(640)]).tobytes()  # weak, as the radio needs it
+
+        async def heard(ws, seconds=0.6):
+            found, until = [], time.monotonic() + seconds
+            while (left := until - time.monotonic()) > 0:
+                try:
+                    msg = await asyncio.wait_for(ws.receive(), left)
+                except asyncio.TimeoutError:
+                    break
+                if msg.type == aiohttp.WSMsgType.BINARY and len(msg.data) % 2:
+                    found.append(max(array.array("b", msg.data[1:])))
+                elif msg.type == aiohttp.WSMsgType.TEXT and "echo" in msg.data:
+                    found.append("end")
+            return found
+
+        async def send(**more):
+            sender.refusal = lambda *_: ""
+            self.assertEqual(await sender.press(self, auth.ADMIN, **more), "")
+            for _ in range(3):
+                sender.audio(self, tone)
+            await sender.release(self)
+            return await asyncio.gather(heard(mine), heard(other))
+
+        with mock.patch.object(self.server.rig, "refresh", mock.AsyncMock()), mock.patch.object(self.server.rig, "key", mock.AsyncMock()), mock.patch.object(self.server.rig, "usb_sound", mock.AsyncMock()):
+            sender.rig.caps.setdefault("levels", {})
+            got, nothing = await send(data=True)
+            self.assertEqual((got[-1], len(got), nothing), ("end", 4, []))
+            self.assertGreater(min(got[:3]), 110)  # always equally loud
+            self.assertEqual(await send(), [[], []])  # the own voice
+            self.assertEqual(await send(data=True, heard=False), [[], []])  # FreeDV, the same
+            await mine.send_str("no echo")
+            await asyncio.sleep(0.2)
+            self.assertEqual(await send(data=True), [[], []])
 
     async def test_never_two_administrators(self):
         """At most one administrator and one user at a time, each in one browser."""

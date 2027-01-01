@@ -34,7 +34,7 @@ from .origin import Origins
 from .localweather import LocalWeather
 from .logbook import Logbook, LogError
 from .mailbox import MailError
-from . import awards, backup, bluetooth, camera, diary, club, cluster, cw, cwread, drafts, eq, export, files, filters, finder, forms, freedv, js8, js8text, logins, net, network, places, prefs, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, ptlevel, rotor, sculan, sdr, sets, tx, ultrabeam, vara, winlink
+from . import atlas, awards, backup, bluetooth, camera, diary, club, cluster, cw, cwread, drafts, eq, export, files, filters, finder, forms, freedv, js8, js8text, logins, net, network, places, prefs, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, ptlevel, rotor, sculan, sdr, sets, tx, ultrabeam, vara, winlink
 from .rig import FTDX10, Rig, check_connectors, check_settings
 from .tasks import end, gone, within
 from .system import System, characters, memory, size
@@ -48,7 +48,7 @@ log = logging.getLogger("easyrig")
 STATIC = Path(__file__).parent / "static"
 OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset", "/api/busy"}
 # All that the users of a club station may do, everything else is for the administrator.
-FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/camera|/ws/mic|/api/(spots|lines|worked(/grids)?|weather|local(/rain(/\d)?)?|sun/\w+(/film)?|xota|settings|js8(/box)?|rtty|psk|sstv|sstv/picture/\d+|album(/\d+)?|lotw|awards(/\w+(/qsos)?)?|log|log/mail|log/sync|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|prefs|draft|net|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
+FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/camera|/ws/mic|/api/(spots|lines|worked(/(grids|calls))?|weather|local(/rain(/\d)?)?|sun/\w+(/film)?|xota|settings|js8(/box)?|rtty|psk|sstv|sstv/picture/\d+|album(/\d+)?|lotw|awards(/\w+(/qsos)?)?|log|log/atlas|log/mail|log/sync|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|prefs|draft|net|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
                        r"|POST /api/(guided|album|lotw/\w+|spot|test|js8/length|psk/sound|sstv/picture|log|log/import|log/mail|log/send|log/sync|log/\d+/send|net/\w+|password|winlink/\w+)|PUT /api/(operator|services|lotw|cw|eq|prefs|filters/(dx|ota)|draft/(qso|mail)|rtty|psk|sstv/picture/\d+|log/\d+)|DELETE /api/(log|album)/\d+")
 # The test mode: what would go out to others or change the real logbook. The radio itself is guarded in tx.py.
 NOT_IN_TEST = re.compile(r"POST /api/(spot|log/(import|send|sync|\d+/send)|lotw/(sync|all|send)|winlink/connect)|(PUT|DELETE) /api/log/\d+|GET /ws/modem(/level)?")
@@ -248,6 +248,8 @@ class Server:
         r.add_get("/api/lines", self.get_lines)
         r.add_get("/api/worked", self.get_worked)
         r.add_get("/api/worked/grids", self.get_grids)
+        r.add_get("/api/worked/calls", self.get_slots)
+        r.add_get("/api/log/atlas", self.get_atlas)
         r.add_get("/api/spots", self.get_spots)
         r.add_get("/api/models", self.get_models)
         r.add_post("/api/rig/find", self.find_rig)
@@ -336,7 +338,7 @@ class Server:
         self.cameras = camera.Cameras(self.config, self.sim, self.rig.changed)
         self.tx = tx.Transmitter(self.config, self.sim, self.rig, self.antenna, self.audio, self.rig.changed)
         self._resume_tests()
-        self.tx.ended = self._let_go
+        self.tx.ended, self.tx.echo = self._let_go, self._echo
         self.cw = cw.Cw(self.config, self.sim, self.rig, self.tx, self.rig.changed)
         self.cw.start_task()
         self.ft = ft.Digital(self.config, self.sim, self.rig, self.audio, self.tx, self.rig.changed, lambda user: any(who == user for _, who in self.people.values()), self._keep_fox,
@@ -2482,6 +2484,20 @@ class Server:
         return web.json_response({"total": total, "rows": rows, "stopped": mine.uploader.stopped(),
                                   "services": mine.uploader.usable()})
 
+    async def get_atlas(self, request):
+        """The log as a map, for the same selection as the list. With "at" the QSOs at one place."""
+        log_, at = self._book(request).log, request.query.get("at", "")[:20]
+        groups = log_.spread(**self._filters(request))
+        answer, ids = await self._hash(atlas.collect, groups, at)
+        if not at:
+            return web.json_response(answer)
+        rows = log_.rows(sorted(ids, reverse=True)[:200])
+        rows.sort(key=lambda q: q["time"], reverse=True)
+        for q in rows:
+            there = country(q["call"]) or {}
+            q.update(at=(atlas.spot(q["call"], q["locator"]) or [""])[0], code=there.get("code", "") if there.get("name") == q["country"] else "")
+        return web.json_response({"rows": rows})
+
     async def get_call(self, request):
         """What is known about a callsign while it is being typed."""
         mine = self._book(request)
@@ -2918,6 +2934,11 @@ class Server:
         grids = self._book(request).log.grids(calls)
         return web.json_response({call: at for call, at in ((c, place(g)) for c, g in grids.items()) if at})
 
+    async def get_slots(self, request):
+        """For the tick beside a callsign: where this station is in the log already."""
+        calls = [c.upper() for c in request.query.get("calls", "").split(",") if re.fullmatch(r"[A-Za-z0-9/]{3,20}", c)][:400]
+        return web.json_response(self._book(request).log.slots(calls))
+
     async def get_worked(self, request):
         return web.json_response(self._book(request).log.worked())
 
@@ -2996,6 +3017,15 @@ class Server:
             self.people.pop(ws, None)
         return ws
 
+    def _echo(self, user, piece):
+        """The sidetone goes only to the one who sends, if he wants it. None: that was all."""
+        for ws, (_, who) in self.people.items():
+            queue = ws.get("echo")
+            if who == user and queue is not None:
+                if queue.full():
+                    queue.get_nowait()
+                queue.put_nowait(piece)
+
     async def ws_audio(self, request):
         """The sound of the radio. After "freedv" from the page: on the left that sound, on the right the speech read from it."""
         ws = web.WebSocketResponse(heartbeat=15, max_msg_size=1024, compress=False)
@@ -3029,10 +3059,23 @@ class Server:
                 else:
                     await source.leave(queue)
 
-        source = self.audio
+        async def echo():
+            queue = ws["echo"]
+            while True:
+                piece = await queue.get()
+                if piece is None:
+                    await ws.send_json({"echo": "end"})
+                elif room():
+                    await ws.send_bytes(piece)
+
+        source, side = self.audio, None
         task = asyncio.ensure_future(pump(source, False))
         try:
             async for msg in ws:
+                if msg.type == WSMsgType.TEXT and msg.data in ("echo", "no echo"):
+                    await end(side)
+                    ws["echo"], side = (asyncio.Queue(50), asyncio.ensure_future(echo())) if msg.data == "echo" else (None, None)
+                    continue
                 wanted = self.freedv if msg.type == WSMsgType.TEXT and msg.data == "freedv" and self.freedv.state["on"] else self.audio
                 if wanted is not source:
                     source = wanted
@@ -3040,6 +3083,7 @@ class Server:
                     task = asyncio.ensure_future(pump(source))
         finally:
             self.people.pop(ws, None)
+            await end(side)
             await end(task)
         return ws
 
