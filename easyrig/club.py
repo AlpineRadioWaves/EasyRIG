@@ -95,10 +95,13 @@ def check_settings(raw):
             raise ValueError("invalid")
         return value
 
+    idle = int(raw.get("idle_minutes") or 30)
+    if not 1 <= idle <= 1440:
+        raise ValueError("invalid")
     call = str(raw.get("call") or "").strip().upper()
     if call and not (re.fullmatch(r"[A-Z0-9/]{3,20}", call) and is_call(call)):
         raise ValueError("call")
-    return {"on": bool(raw.get("on")), "minutes": whole("minutes"), "pause": whole("pause"), "call": call, "two": raw.get("two") is not False}
+    return {"on": bool(raw.get("on")), "minutes": whole("minutes"), "pause": whole("pause"), "call": call, "two": raw.get("two") is not False, "idle": raw.get("idle") is True, "idle_minutes": idle}
 
 
 def is_admin(config, name):

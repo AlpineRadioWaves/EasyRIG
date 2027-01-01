@@ -421,6 +421,23 @@ function logPicker() {
   pick.classList.add("slim");
   return pick;
 }
+/** Whoever clicks, types or turns the wheel is there. The server logs out who does nothing for too long, if that is switched on. */
+let hereSeen = Date.now(), hereTold = 0;
+const tellHere = () => { if (hereSeen > hereTold && socket?.readyState === WebSocket.OPEN) { hereTold = Date.now(); command({ dev: "here", cmd: "touch" }); } };
+for (const kind of ["pointerdown", "keydown", "wheel"]) document.addEventListener(kind, (e) => { if (!e.isTrusted || !me.login) return; hereSeen = Date.now(); if (hereSeen - hereTold > 10000 || document.querySelector(".stillthere")) tellHere(); }, { passive: true, capture: true });
+setInterval(tellHere, 10000);
+/** Shortly before that: is somebody there? null: yes, in this or another window. */
+function stillThere(seconds) {
+  document.querySelector(".stillthere")?.close();
+  if (!seconds) return;
+  const end = performance.now() + seconds * 1000, text = h("p", { role: "timer" });
+  const count = () => { text.textContent = t("idAsk").replace("{n}", Math.max(0, Math.ceil((end - performance.now()) / 1000))); };
+  count();
+  const timer = setInterval(count, 500);
+  const box = h("dialog.panel.newsbox.stillthere", { "aria-label": t("idT"), onclose: () => { clearInterval(timer); box.remove(); } }, h("h2", null, t("idT")), text, h("div", null, h("button.b.main", { type: "button", onclick: () => box.close() }, t("idStay"))));
+  document.body.append(box);
+  box.showModal();
+}
 const secondsLeft = () => (turn && turn.left !== null ? Math.max(0, turn.left - (performance.now() - turnAt) / 1000) : null);
 
 let testing = false; // the test mode of this user, see post_test in app.py
@@ -435,10 +452,11 @@ function connect() {
   if (!me.login) return;
   const ws = socket = new WebSocket(`wss://${location.host}/ws`);
   spotsAsked = false;
-  ws.onopen = () => { connected = true; toldPage = ""; tellPage(); update(); };
+  ws.onopen = () => { connected = true; tellHere(); toldPage = ""; tellPage(); update(); };
   ws.onmessage = (e) => {
     const data = JSON.parse(e.data);
-    if (data.over) { goodbye({ error: "over" }); return; }
+    if (data.over) { stillThere(null); goodbye({ error: data.over === "idle" ? "idle" : "over" }); return; }
+    if ("idle" in data) { stillThere(data.idle); return; }
     if (data.error) { say(fail(data.error), data.dev); return; }
     if (data.samevpn && !only) { sameWaySoon(data.samevpn); return; }
     if ("turn" in data) { turn = data.turn; turnAt = performance.now(); }
@@ -3794,6 +3812,8 @@ function clubCards(s) {
   const c = s.club, on = h("input", { type: "checkbox", checked: c.on, onchange: () => { rest.hidden = !on.checked; } });
   const both = h("input", { type: "checkbox", checked: c.two !== false });
   const number = (value) => h("input.i", { type: "number", value, min: 0, max: 1440, step: 1, required: true }), limit = number(c.minutes), pause = number(c.pause);
+  const idle = h("input", { type: "checkbox", checked: !!c.idle }), after = h("input.i.slim", { type: "number", value: c.idle_minutes || 30, min: 1, max: 1440, step: 1, required: true, "aria-label": t("idOn").replace("{n}", "…") }), around = t("idOn").split("{n}");
+  const quiet = h("div.stack.close", null, h("div.row.idle", null, h("label.row", null, idle, around[0].trim()), after, around[1].trim()), h("p.quiet", null, t("idN")));
   const text = (value, attrs) => h("input.i", { value: value || "", maxlength: 200, autocomplete: "off", autocapitalize: "none", spellcheck: "false", ...attrs });
   const rest = h("div.stack.close", { hidden: !c.on }, h("p", null, t("clubN").replace("admin", c.own?.name || "admin")), h("label.row", null, both, t("clTwo")), h("p.quiet", null, t("clTwoN")), h("div.fields", null, field(t("maxT"), limit), field(t("pause"), pause)),
     h("p", null, t("maxN")));
@@ -3926,8 +3946,8 @@ function clubCards(s) {
   const now = h("section.panel", null, h("h2", null, t("nowOn")), who, h("div", null, stop));
 
   const main = card(t("users"), t("save"), async () => {
-    await again(await api("PUT", "club", { on: on.checked, two: both.checked, minutes: limit.value, pause: pause.value }));
-  }, h("label.row", null, on, t("clubOn")), rest);
+    await again(await api("PUT", "club", { on: on.checked, two: both.checked, minutes: limit.value, pause: pause.value, idle: idle.checked, idle_minutes: after.value }));
+  }, h("label.row", null, on, t("clubOn")), rest, quiet);
   show(c);
   return h("div.stack", null, main, now, known, self, people);
 }

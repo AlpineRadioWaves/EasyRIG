@@ -7716,6 +7716,61 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("one", (await self.call(admin, "GET", "/api/busy"))[1]["busy"])
         await ws.close()
 
+    async def test_logged_out_when_nothing_is_done(self):
+        admin = await self.club_station()
+        token = next(iter(admin.cookie_jar)).value
+        put = lambda **more: self.call(admin, "PUT", "/api/club", {"on": True, "minutes": 0, "pause": 0, **more})
+        stored = (await self.call(admin, "GET", "/api/settings"))[1]["club"]
+        self.assertEqual((stored["idle"], stored["idle_minutes"]), (False, 30))  # as before, until somebody switches it on
+        for bad in (-1, 1441, "x"):
+            self.assertEqual((await put(idle=True, idle_minutes=bad))[0], 400, bad)
+        self.assertEqual((await put(idle=True, idle_minutes=20))[1]["idle_minutes"], 20)
+        self.assertEqual([(await put())[1][key] for key in ("idle", "idle_minutes")], [True, 20])
+        server, heard = self.server, []
+        ws = await admin.ws_connect(self.base + "/ws")
+
+        async def listen():
+            async for msg in ws:
+                data = json.loads(msg.data)
+                if "idle" in data or "over" in data:
+                    heard.append(data)
+        ear = asyncio.ensure_future(listen())
+        await asyncio.sleep(0.2)
+        page = next(w for w, person in server.people.items() if person[0] == token)
+
+        async def after(minutes, came=60):
+            server.touched[token] = time.monotonic() - minutes * 60
+            page["came"] = time.monotonic() - came
+            await server._idle()
+            await asyncio.sleep(0.1)
+            return bool(server.sessions.user(token))
+        self.assertTrue(await after(18))
+        self.assertEqual(heard, [])
+        self.assertTrue(await after(19.5))  # he is asked, once
+        await server._idle()
+        self.assertEqual((len(heard), 25 < heard[0]["idle"] <= 30), (1, True))
+        await ws.send_json({"dev": "here", "cmd": "touch"})
+        await asyncio.sleep(0.2)
+        self.assertEqual(heard[1:], [{"idle": None}])
+        self.assertLess(time.monotonic() - server.touched[token], 2)
+        # A QSO in the log counts, and so does transmitting, but not that of somebody else.
+        server.touched[token] = time.monotonic() - 600
+        self.assertEqual((await self.call(admin, "POST", "/api/log", {"call": "DL1ABC", "mode": "SSB", "freq": 14200000}))[0], 200)
+        self.assertLess(time.monotonic() - server.touched[token], 2)
+        with mock.patch.dict(server.tx.state, {"on": True, "user": auth.ADMIN}):
+            self.assertTrue(await after(25))
+        self.assertTrue(await after(25, came=3))  # the page has just come back
+        await put(idle=False)
+        self.assertTrue(await after(25))
+        await put(idle=True)
+        heard.clear()
+        with mock.patch.dict(server.tx.state, {"on": True, "user": "OE9XYZ"}):
+            self.assertFalse(await after(25))
+        self.assertEqual(heard[-1], {"over": "idle"})
+        self.assertEqual(((await self.call(admin, "GET", "/api/log"))[0], server.seats[True].free(), server.sessions.user(token)), (401, True, None))
+        ear.cancel()
+        await ws.close()
+
     async def test_two_users_at_one_vpn_address(self):
         """Two devices with the same WireGuard access: the administrator is told, and only he."""
         admin = await self.club_station()

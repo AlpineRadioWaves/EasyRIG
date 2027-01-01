@@ -139,6 +139,7 @@ class Server:
         self.audio.device = self.config["audio"]["device"]
         self.audio.ears = self.rig.ears
         self.sessions, self.throttle, self.logins = auth.Sessions(self.config), auth.Throttle(), logins.Logins(self.config.dir)
+        self.touched, self.warned = {}, set()  # when somebody did something the last time, by login; who has been asked whether he is still there
         self.seats, self.put_out = {True: club.Seat(), False: club.Seat()}, {}  # administrators, users; put_out: whose login ended because somebody else took the seat
         self._noted, self._lost = {}, {}  # when it was written down that two have the same address; address -> [(user, time)]: connections that broke off without a word
         self.turns, self.people = club.Turns(self.config), {}  # people: open connection -> (token, user)
@@ -434,7 +435,7 @@ class Server:
         return "loc_user" if access == "remote" and where == "local" else ""
 
     def _arrive(self, ws, request):
-        ws["where"], ws["address"] = self._where(request), request.remote
+        ws["where"], ws["address"], ws["came"] = self._where(request), request.remote, time.monotonic()
         if request["user"] not in {user for _, user in self.people.values()}:
             log.info("%s is here, from %s, %s", called(self.config, request["user"]), request.remote, ws["where"])
         self.people[ws] = (request["token"], request["user"])
@@ -671,6 +672,7 @@ class Server:
                 if user:
                     self.logins.seen(token, called(self.config, user))
             await self._one_each()
+            await self._idle()
             for user in {user for _, user in self.people.values()}:
                 now = {which: self._book_for(user, which).log.turn() for which in self._logs(user) if user == auth.ADMIN or user in self.members}
                 if self.books.get(user) != now:  # the open pages mark who is in the log
@@ -687,6 +689,36 @@ class Server:
             if (self.turns.holder, self._bosses()) != shown or count % 30 == 0:
                 shown = self.turns.holder, self._bosses()
                 await self._tell()
+
+    def _touch(self, token):
+        """Somebody has clicked, typed or logged a QSO: he is still there."""
+        self.touched[token] = time.monotonic()
+        if token in self.warned:
+            self.warned.discard(token)
+            for ws in [ws for ws in self.sockets if self.people.get(ws, ("",))[0] == token]:
+                self._say(ws, {"idle": None})
+
+    async def _idle(self):
+        """Whoever does nothing for a while is logged out, if this is switched on. Transmitting and a running Winlink connection count as well.
+        A minute before that the page asks. A page that has just come back gets the time to tell that somebody is there."""
+        now, limit = time.monotonic(), self.config["club"]["idle_minutes"] * 60
+        self.touched = {token: when for token, when in self.touched.items() if self.sessions.user(token)}
+        self.warned &= set(self.touched)
+        for token, user in set(self.people.values()):
+            pages = [ws for ws, person in self.people.items() if person[0] == token]
+            mine, state = self if user == auth.ADMIN else self.members.get(user), self.tx.state
+            sends = state["user"] == user if state["on"] else self.rig.state["ptt"] and any(ws["where"] == "local" for ws in pages)  # at the radio itself
+            if token not in self.touched or not self.config["club"]["idle"] or sends or mine and mine.winlink and mine.winlink.busy():
+                self._touch(token)
+                continue
+            left = self.touched[token] + limit - now
+            if left <= 0 and min(now - ws.get("came", 0) for ws in pages) > 15:
+                log.info("%s is logged out, nothing done for %d minutes", called(self.config, user), limit // 60)
+                await self._leave(token, user, "idle")
+            elif 0 < left <= min(60, limit / 2) and token not in self.warned:
+                self.warned.add(token)
+                for ws in [ws for ws in pages if ws in self.sockets]:
+                    self._say(ws, {"idle": left})
 
     async def _send_away(self, user, over=False):
         """Log a user out everywhere. over: tell him that his time has run out."""
@@ -764,7 +796,7 @@ class Server:
             state = self.sockets.pop(ws, None) is not None
             try:
                 if over and state:
-                    await asyncio.wait_for(ws.send_json({"over": True}), 3)
+                    await asyncio.wait_for(ws.send_json({"over": over}), 3)
                 await asyncio.wait_for(ws.close(code=4001), 3)
             except (ConnectionError, RuntimeError, asyncio.TimeoutError):
                 pass
@@ -847,7 +879,7 @@ class Server:
 
     async def put_club(self, request):
         try:
-            new = club.check_settings({"call": self.config["club"]["call"], "two": self.config["club"]["two"], **await request.json()})
+            new = club.check_settings({**{key: self.config["club"][key] for key in ("call", "two", "idle", "idle_minutes")}, **await request.json()})
         except (ValueError, TypeError) as err:
             return problem("call" if str(err) == "call" else "invalid")
         old = self.config["club"]
@@ -1348,22 +1380,26 @@ class Server:
     async def logout(self, request):
         token = request.cookies.get(auth.COOKIE)
         user = self.sessions.user(token)
+        if user:
+            log.info("%s logs out", called(self.config, user))
+        await self._leave(token, user)
+        response = web.json_response({"ok": True})
+        response.del_cookie(auth.COOKIE, path="/")
+        return response
+
+    async def _leave(self, token, user, why=False):
+        """One browser is logged out, by himself or because nobody was there any more."""
         self.sessions.drop(token)
         if token:
             for seat in self.seats.values():
                 seat.leave(token)
             self.logins.left(token)
-            if user:
-                log.info("%s logs out", called(self.config, user))
-            await self._hang_up(lambda other, who: other == token)
+            await self._hang_up(lambda other, who: other == token, why)
         if user not in {who for _, who in self.people.values()}:
             await self._end_test(user)
         if user and user == self.turns.holder and user not in {who for _, who in self.people.values()}:
             self.turns.leave()
             await self._tell()
-        response = web.json_response({"ok": True})
-        response.del_cookie(auth.COOKIE, path="/")
-        return response
 
     async def password(self, request):
         data, user = await request.json(), request["user"]
@@ -2295,6 +2331,7 @@ class Server:
         try:
             async for msg in ws:
                 if msg.type == WSMsgType.BINARY:
+                    self._touch(token)
                     await modem.write(msg.data)
         except (ConnectionError, OSError, NoDevice):
             pass
@@ -2400,6 +2437,7 @@ class Server:
         try:
             async for msg in ws:
                 if msg.type == WSMsgType.BINARY:
+                    self._touch(token)
                     writer.write(characters(msg.data))
                 elif msg.type == WSMsgType.TEXT:
                     try:
@@ -2858,6 +2896,7 @@ class Server:
             data["time"] = when
         data["operator"] = data["owner"] = ""
         data["mygrid"] = self.config["station"]["locator"]  # the station may move later
+        self._touch(request["token"])
         if request["user"] in self.tests:
             return self.tests[request["user"]].add(data)  # nowhere else, and it is gone when the test mode ends
         if mine is self.club_book:
@@ -3244,7 +3283,9 @@ class Server:
                 except ValueError:
                     continue
                 if isinstance(data, dict) and isinstance(data.get("cmd"), str):
-                    if data.get("dev") == "antenna" or data.get("dev") in ("cw", "cwread", "rtty", "psk", "js8", "sstv") and data["cmd"] != "beat":  # its controller may take seconds, and STOP must not wait for that
+                    if data.get("dev") == "here":
+                        self._touch(request["token"])
+                    elif data.get("dev") == "antenna" or data.get("dev") in ("cw", "cwread", "rtty", "psk", "js8", "sstv") and data["cmd"] != "beat":  # its controller may take seconds, and STOP must not wait for that
                         slow.add(asyncio.ensure_future(run(data)))
                         slow = {task for task in slow if not task.done()}
                     elif data.get("dev") == "page":  # the receivers are the same for all users: what is done for one of them must not stop the others

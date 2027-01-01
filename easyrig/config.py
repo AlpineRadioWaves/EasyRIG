@@ -51,7 +51,7 @@ DEFAULTS = {
     "guided": False,  # has the assistant been finished or put off?
     "auth": {},
     "remembered": {},
-    "club": {"on": False, "minutes": 60, "pause": 15, "call": "", "owner": False, "two": True, "users": []},  # owner: the built-in account itself is the club station; two: an administrator and a user at the same time
+    "club": {"on": False, "minutes": 60, "pause": 15, "call": "", "owner": False, "two": True, "idle": False, "idle_minutes": 30, "users": []},  # owner: the built-in account itself is the club station; two: an administrator and a user at the same time; idle: whoever does nothing for so many minutes is logged out
     "mail": {"host": "", "port": 465, "security": "tls", "user": "", "password": "", "sender": ""},
     "setup_code": "",
     "owner": None,  # the callsign that the built-in account goes by, "" for "admin" as in older versions, None: to be asked at the first login
