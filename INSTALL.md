@@ -4,6 +4,8 @@
 
 **New to Linux?** Take the illustrated guide for beginners as PDF: **[English](docs/EasyRIG-Installation-EN.pdf)** · **[Deutsch](docs/EasyRIG-Installation-DE.pdf)**
 
+**Installed already?** The user manual explains all pages: **[English](docs/EasyRIG-Manual-EN.pdf)** · **[Deutsch](docs/EasyRIG-Bedienung-DE.pdf)**
+
 **You need:** a Raspberry Pi 4 or 5 (or a PC with Debian 11, Ubuntu 22.04, Linux Mint 21 or newer), a network connection and the USB cables to your devices.
 
 A Mac can only run the [simulation](#try-it-without-a-radio) so far.
@@ -362,6 +364,8 @@ Then open <https://localhost:8443>. The code is shown in the terminal. New versi
 ## Deutsch
 
 **Noch nie mit Linux gearbeitet?** Dann nimm die bebilderte Anleitung für Anfänger als PDF: **[Deutsch](docs/EasyRIG-Installation-DE.pdf)** · **[Englisch](docs/EasyRIG-Installation-EN.pdf)**
+
+**Schon installiert?** Die Bedienungsanleitung erklärt alle Seiten: **[Deutsch](docs/EasyRIG-Bedienung-DE.pdf)** · **[Englisch](docs/EasyRIG-Manual-EN.pdf)**
 
 **Du brauchst:** einen Raspberry Pi 4 oder 5 (oder einen PC mit Debian ab 11, Ubuntu ab 22.04 oder Linux Mint ab 21), eine Netzwerkverbindung und die USB-Kabel zu deinen Geräten.
 

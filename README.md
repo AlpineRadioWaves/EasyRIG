@@ -6,6 +6,8 @@ Remote control of an amateur radio station in the browser: a Raspberry Pi (or an
 
 📄 **Installation guide with pictures (PDF):** [English](docs/EasyRIG-Installation-EN.pdf) · [Deutsch](docs/EasyRIG-Installation-DE.pdf)
 
+📄 **User manual (PDF):** [English](docs/EasyRIG-Manual-EN.pdf) · [Deutsch](docs/EasyRIG-Bedienung-DE.pdf)
+
 **Transmitting is locked until you allow it** in the settings under *Transmit and safety*. It has only been tried with a simulated radio so far, so please start with a dummy load and low power, see the [guide](INSTALL.md#6-transmitting).
 
 | Works now | Planned |
@@ -72,6 +74,8 @@ Needs `aiohttp`, `openssl` and, for the radio tests, Hamlib. `tests/fake_ftdx10.
 ## Deutsch
 
 📄 **Installationsanleitung mit Bildern (PDF):** [Deutsch](docs/EasyRIG-Installation-DE.pdf) · [Englisch](docs/EasyRIG-Installation-EN.pdf)
+
+📄 **Bedienungsanleitung (PDF):** [Deutsch](docs/EasyRIG-Bedienung-DE.pdf) · [Englisch](docs/EasyRIG-Manual-EN.pdf)
 
 Fernsteuerung einer Amateurfunkstation im Browser: Ein Raspberry Pi (oder ein beliebiger Linux-PC) steht beim Funkgerät, bedient wird alles über eine Webseite. Das Gerät bleibt gleichzeitig vor Ort bedienbar.
 
