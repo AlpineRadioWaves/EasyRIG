@@ -2,7 +2,7 @@
 
 const METRES = { 160: "160 m", 80: "80 m", 60: "60 m", 40: "40 m", 30: "30 m", 20: "20 m", 17: "17 m", 15: "15 m", 12: "12 m", 10: "10 m", 6: "6 m", 4: "4 m", 2: "2 m", 70: "70 cm", 23: "23 cm",
   50: "6 m", 144: "2 m", 145: "2 m", 430: "70 cm", 432: "70 cm", 1296: "23 cm" };
-const MODES = ["CW", "SSB", "USB", "LSB", "AM", "FM"], WORDS = ["MIC", "NOMIC", "SYNCALL", "GETCONF", "TEXT", "ABOUT", "SET", "EASYRIG", "KONAMI", "HELLO JOSHUA"];
+const MODES = ["CW", "SSB", "USB", "LSB", "AM", "FM"], WORDS = ["MIC", "NOMIC", "SYNCALL", "GETLOTW", "TEXT", "ABOUT", "SET", "EASYRIG", "KONAMI", "HELLO JOSHUA"];
 
 /** The usual sideband. */
 export const sideband = (hz) => (hz < 10e6 && !(hz >= 5e6 && hz <= 5.5e6) ? "LSB" : "USB");
@@ -22,7 +22,7 @@ export function read(text, bands, bandOf) {
 
 /** For the list of all commands: what to type and what it does. */
 export const LIST = (t) => [["160, 80, 40 … 144, 432", t("cmdBand")], ["14234.4, 1843, 144300", t("cmdFreq")], ["CW, SSB, USB, LSB, AM, FM", t("cmdMode")], ["MIC", t("cmdMic")], ["NOMIC", t("cmdNomic")], ["SYNCALL", t("cmdSync")],
-  ["GETCONF", t("cmdConf")], ["TEXT", t("cmdText")], ["ABOUT", t("cmdAbout")], ["SET", t("settings")], ["EASYRIG", t("cmdTest")]];
+  ["GETLOTW", t("cmdConf")], ["TEXT", t("cmdText")], ["ABOUT", t("cmdAbout")], ["SET", t("settings")], ["EASYRIG", t("cmdTest")]];
 
 const NAMES = { lotw: "LoTW", clublog: "Club Log", wavelog: "Wavelog", qrzlog: "QRZ.com" };
 
@@ -70,19 +70,30 @@ async function confirmations({ h, t, api, fail, inLog, many }, body) {
   } catch (err) { says.className = "error"; says.textContent = `LoTW: ${[fail(err.message), err.detail].filter(Boolean).join(" ")}`; }
 }
 
-export function getConfirmations(kit) {
-  confirmations(kit, windowOf(kit, "GETCONF").body);
+export async function getConfirmations(kit, title = "GETLOTW") {
+  await confirmations(kit, windowOf(kit, title).body);
+  kit.after?.();
 }
 
-/** Everything that has not been sent yet to all services, after a question, and then what has been confirmed. */
+/** Everything that has not been sent yet to all services, after a question, and then what has been confirmed.
+ *  kit.title: from the button in the logbook, which has another one for the confirmations. kit.after: the list may look different now. */
 export async function syncAll(kit) {
-  const { h, t, api, fail, inLog, many } = kit, { body, row, close } = windowOf(kit, "SYNCALL");
+  const { h, t, api, fail, inLog, many } = kit, { body, row, close } = windowOf(kit, kit.title || "SYNCALL"), only = !!kit.title;
   let state;
   try { state = await api("GET", inLog("log/sync")); } catch (err) { body.append(h("p.error", null, fail(err.message))); return; }
   const services = Object.entries(state.services), open = services.filter(([, s]) => s.missing && !s.stopped && !s.many);
-  if (!services.length && !state.confirm) { body.append(h("p", null, t("cmdNone"))); return; }
-  body.append(...services.map(([key, s]) => h("p" + (s.stopped || s.many ? ".error" : ""), null, `${NAMES[key]}: ${s.stopped ? t("upStop") : s.many ? `${many(s.missing)} QSOs. ${t("cmdMany")}` : s.missing ? `${many(s.missing)} QSOs` : t("cmdDone")}`)));
-  const after = () => (state.confirm ? confirmations(kit, body) : undefined);
+  if (!services.length && (only || !state.confirm)) { body.append(h("p", null, t("cmdNone"))); return; }
+  /** What was brought there as a file: nothing is sent, it only counts as done. */
+  const mark = (key, how, name) => h("button.b.small", { type: "button", onclick: async () => {
+    if (how === "mark" && !confirm(t("cmdHaveQ").replace("{n}", many(state.services[key].missing)).replace("{name}", NAMES[key]))) return;
+    try { await api("POST", inLog("log/sync"), { [how]: key }); } catch (err) { body.append(h("p.error", null, fail(err.message))); return; }
+    body.closest("dialog").close();
+    kit.after?.();
+    syncAll(kit);
+  } }, name);
+  const line = (key, s, text) => h("div.syncline", null, text, s.missing > 0 && key !== "lotw" && mark(key, "mark", t("cmdHave")), s.marked > 0 && h("span.quiet", null, `${many(s.marked)} ${t("cmdMarked")}`), s.marked > 0 && mark(key, "unmark", t("cmdUndo")));
+  body.append(...services.map(([key, s]) => line(key, s, h("p" + (s.stopped || s.many ? ".error" : ""), null, `${NAMES[key]}: ${s.stopped ? t("upStop") : s.many ? `${many(s.missing)} QSOs. ${t("cmdMany")}` : s.missing ? `${many(s.missing)} QSOs` : t("cmdDone")}`))));
+  const after = async () => { if (state.confirm && !only) await confirmations(kit, body); kit.after?.(); };
   if (!open.length) { await after(); return; }
   const ask = h("p", null, h("strong", null, t("cmdAsk"))), go = h("button.b.main", { type: "button", onclick: async () => {
     go.remove();

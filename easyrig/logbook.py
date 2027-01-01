@@ -359,6 +359,20 @@ class Logbook:
         with self.db:
             return self.db.execute("INSERT INTO upload (qso, service, state) SELECT id, ?, 'wait'" + self.UNSENT, (service, first or "0", (last or "9") + " 23:59:59", service)).rowcount
 
+    BY_FILE = "ADIF"  # the remark at what has been brought there as a file, past EasyRIG
+
+    def mark_unsent(self, service):
+        """All that this service has not got from here is there already. Nothing is sent."""
+        with self.db:
+            return self.db.execute("INSERT INTO upload (qso, service, state, detail) SELECT id, ?, 'ok', ?" + self.UNSENT, (service, self.BY_FILE, "0", "9", service)).rowcount
+
+    def unmark(self, service):
+        with self.db:
+            return self.db.execute("DELETE FROM upload WHERE service = ? AND state = 'ok' AND detail = ?", (service, self.BY_FILE)).rowcount
+
+    def count_marked(self, service):
+        return self.db.execute("SELECT count(*) FROM upload WHERE service = ? AND state = 'ok' AND detail = ?", (service, self.BY_FILE)).fetchone()[0]
+
     def csv(self, **filters):
         out = io.StringIO()
         writer = csv.writer(out)

@@ -1469,3 +1469,5 @@ dialog.joshua::backdrop { background: rgba(0, 0, 0, .8); }
 .jsfoot i { width: 11px; height: 11px; margin-right: auto; border-radius: 50%; background: #ff5a3c; box-shadow: 0 0 9px #ff5a3c; }
 .jsfoot .b { background: #38342b; color: #f3ecd8; border-color: #1f1c16; }
 @media (prefers-reduced-motion: reduce) { .jsglass .at::after, .jsask input { animation: none; } }
+.syncline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.syncline > p { flex: 1 1 240px; margin: 0; }

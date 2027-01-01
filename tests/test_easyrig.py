@@ -5969,7 +5969,7 @@ class UploadTest(unittest.IsolatedAsyncioTestCase):
         await self.up.save(self.both())
         self.log.set_upload(ids[0], "wavelog", "ok")
         self.log.set_upload(ids[1], "clublog", "rejected", "x")
-        self.assertEqual(self.up.missing(), {"wavelog": {"missing": 3, "stopped": "", "many": False}, "clublog": {"missing": 3, "stopped": "", "many": False}})
+        self.assertEqual(self.up.missing(), {"wavelog": {"missing": 3, "stopped": "", "many": False, "marked": 0}, "clublog": {"missing": 3, "stopped": "", "many": False, "marked": 0}})
         self.assertEqual((self.up.send_missing([]), len(self.fake.sent)), ({}, 0))
         with mock.patch.object(upload, "MASS", 2):  # that belongs to the page of Club Log
             self.assertTrue(self.up.missing()["clublog"]["many"])
@@ -6004,6 +6004,22 @@ class UploadTest(unittest.IsolatedAsyncioTestCase):
         self.qso("OE9DUP")
         self.qso("OE9BAD")
         await self.until(lambda: self.states() == {"OE9DUP": {"clublog": "ok"}, "OE9BAD": {"clublog": "rejected"}})
+
+    async def test_brought_there_as_a_file(self):
+        """What the user has uploaded himself counts as done without being sent, and he can take that back."""
+        ids = [self.log.add({"call": "DL%dABC" % i, "freq": 14205000, "mode": "CW"}) for i in range(3)]
+        await self.up.save({"clublog": self.both()["clublog"]})
+        self.log.set_upload(ids[0], "clublog", "rejected", "x")
+        self.assertEqual(self.up.mark("clublog", True), 2)
+        self.assertEqual((self.up.missing()["clublog"]["missing"], self.up.missing()["clublog"]["marked"]), (0, 2))
+        self.assertEqual((self.states()["DL0ABC"], self.states()["DL1ABC"]), ({"clublog": "rejected"}, {"clublog": "ok"}))
+        self.assertEqual(self.up.send_missing(["clublog"]), {})
+        await asyncio.sleep(0.2)
+        self.assertEqual(self.fake.sent, [])
+        self.assertEqual((self.up.mark("clublog", False), self.up.missing()["clublog"]["missing"]), (2, 2))
+        for service in ("wavelog", "lotw", "other"):
+            with self.assertRaises(upload.UploadError):
+                self.up.mark(service, True)
 
     async def test_logbook_of_qrz(self):
         good = {"call": "oe1abc", "key": "ABCD-0A0B-1111-2222"}

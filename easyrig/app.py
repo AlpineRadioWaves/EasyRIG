@@ -2482,7 +2482,7 @@ class Server:
         if request["user"] in self.tests and not (skip.isdigit() and int(skip)):
             rows = [{**row, "id": -row["id"], "test": True} for row in self.tests[request["user"]].find(limit=limit, **self._filters(request))[1]] + rows
         return web.json_response({"total": total, "rows": rows, "stopped": mine.uploader.stopped(),
-                                  "services": mine.uploader.usable()})
+                                  "services": mine.uploader.usable(), "confirm": mine.uploader.lotw.can_ask()})
 
     async def get_atlas(self, request):
         """The log as a map, for the same selection as the list. With "at" the QSOs at one place."""
@@ -2715,9 +2715,15 @@ class Server:
 
     async def post_log_sync(self, request):
         """All that has never been sent. The page has shown before how many that are."""
-        mine, wanted = self._book(request), (await request.json()).get("services")
+        mine, data = self._book(request), await request.json()
+        wanted = data.get("services")
         if mine is self.club_book and not club.is_admin(self.config, request["user"]):
             return problem("admin", 403)
+        if "mark" in data or "unmark" in data:
+            try:
+                return web.json_response({"marked": mine.uploader.mark(str(data.get("mark") or data.get("unmark")), "mark" in data)})
+            except UploadError as err:
+                return problem("send_" + err.word)
         if not isinstance(wanted, list):
             return problem("invalid")
         try:

@@ -334,7 +334,7 @@ The callsign field also takes commands. They count after **Enter** and are not l
 | CW, SSB, USB, LSB, AM, FM | change the mode; SSB takes the usual sideband |
 | MIC, NOMIC | microphone in Computer audio on or off |
 | SYNCALL | send missing QSOs to all services under Third Party Integration (after a question) and fetch confirmations |
-| GETCONF | fetch new confirmations from LoTW |
+| GETLOTW | fetch new confirmations from LoTW |
 | TEXT | show this list |
 | ABOUT, SET | open ABOUT or the settings |
 | EASYRIG | switch on the test mode |
@@ -691,7 +691,7 @@ Das Feld Rufzeichen nimmt auch Befehle an. Sie zählen nach **Enter** und werden
 | CW, SSB, USB, LSB, AM, FM | Betriebsart wechseln; SSB nimmt das übliche Seitenband |
 | MIC, NOMIC | Mikrofon in Computer Audio ein oder aus |
 | SYNCALL | fehlende QSOs an alle Dienste unter Third Party Integration senden (nach einer Rückfrage) und Bestätigungen holen |
-| GETCONF | neue Bestätigungen von LoTW holen |
+| GETLOTW | neue Bestätigungen von LoTW holen |
 | TEXT | diese Liste zeigen |
 | ABOUT, SET | ABOUT oder die Einstellungen öffnen |
 | EASYRIG | Testmodus einschalten |

@@ -304,8 +304,15 @@ class Uploader:
         for service in self.usable():
             cert = self.lotw.cert() if service == "lotw" else None
             count = self.log.count_unsent(service, *((cert["first"], cert["last"]) if cert else ("", "")))
-            found[service] = {"missing": count, "stopped": self.conf(service)["stopped"] if service in SERVICES else "", "many": service == "clublog" and count > MASS}
+            found[service] = {"missing": count, "stopped": self.conf(service)["stopped"] if service in SERVICES else "", "many": service == "clublog" and count > MASS,
+                              "marked": self.log.count_marked(service) if service in SERVICES else 0}
         return found
+
+    def mark(self, service, there):
+        """The user has brought them there as a file, or takes that back. Returns how many it concerns."""
+        if service not in SERVICES or not self.ready(service):
+            raise UploadError("unset")
+        return self.log.mark_unsent(service) if there else self.log.unmark(service)
 
     def send_missing(self, wanted):
         """All of them, to these services. Returns how many go where."""
