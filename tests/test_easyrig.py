@@ -7292,11 +7292,11 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("Max-Age", cookie)
         me = (await self.call(one, "GET", "/api/me"))[1]
         self.assertEqual((me["user"], me["admin"], me["station"]["call"], me["station"]["locator"]), ("OE1ABC", False, "OE1ABC", "JN87"))
-        # Only one at a time, and the administrator always. The login page tells how long, but not who.
+        # Only one at a time, and the administrator always. The login page tells who and how long.
         stranger = aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=self.tls))
         self.addAsyncCleanup(stranger.close)
         busy = (await self.call(stranger, "GET", "/api/busy"))[1]["busy"]
-        self.assertEqual(list(busy), ["seconds"])
+        self.assertEqual((list(busy), busy["users"]), (["seconds", "users"], ["OE1ABC"]))
         self.assertTrue(1700 < busy["seconds"] <= 1800)
         two, status, answer, _ = await self.person("Eva", "second password")
         self.assertEqual((status, answer["error"], answer["user"]), (409, "occupied", "OE1ABC"))
@@ -7673,7 +7673,103 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await turn(admin))["admins"], [club.owner(self.server.config)])
         user = (await self.person("OE1ABC", "first password"))[0]
         seen = await turn(user)
-        self.assertEqual((seen["user"], "admins" in seen), ("OE1ABC", False))
+        self.assertEqual((seen["user"], seen["sign"], seen["admins"]), ("OE1ABC", "OE1ABC", [club.owner(self.server.config)]))
+
+    async def test_only_one_at_a_time(self):
+        admin = await self.club_station()
+        owner = club.owner(self.server.config)
+        for name, more in (("OE1ABC", {}), ("OE1XYZ", {"admin": True}), ("OE4QSL", {"qsl": True, "bands": []})):
+            await self.call(admin, "POST", "/api/users", {"name": name, "password": "first password", "log": "own", **more})
+        one = lambda on: self.call(admin, "PUT", "/api/club", {"on": True, "minutes": 0, "pause": 0, "two": on})
+        self.assertEqual((await self.call(admin, "GET", "/api/settings"))[1]["club"]["two"], True)  # as before
+        self.assertEqual((await one(False))[1]["two"], False)
+        self.assertEqual((await self.call(admin, "PUT", "/api/club", {"on": True, "minutes": 0, "pause": 0}))[1]["two"], False)
+        # The administrator is there: no user gets in, but somebody who only looks after the logbooks does.
+        user, status, answer, _ = await self.person("OE1ABC", "first password")
+        self.assertEqual((status, answer), (409, {"error": "occupied", "user": owner, "seconds": None}))
+        self.assertIsNone(self.server.turns.holder)
+        self.assertEqual((await self.person("OE4QSL", "first password"))[1], 200)
+        self.assertEqual((await self.call(admin, "GET", "/api/log"))[0], 200)
+        # The user is there: an administrator is asked first, and then the user goes.
+        await self.call(admin, "POST", "/api/logout")
+        user, status, _, _ = await self.person("OE1ABC", "first password")
+        self.assertEqual((status, self.server.turns.holder), (200, "OE1ABC"))
+        ws = await user.ws_connect(self.base + "/ws")
+        await asyncio.sleep(0.2)
+        busy = (await self.call(admin, "GET", "/api/busy"))[1]["busy"]
+        self.assertEqual(busy["users"], ["OE1ABC"])
+        with mock.patch.object(self.server.origins, "where", lambda *_: "net"):
+            self.server.config["remote"]["enabled"] = True
+            self.assertNotIn("users", (await self.call(admin, "GET", "/api/busy"))[1]["busy"])
+        boss, status, answer, _ = await self.person("OE1XYZ", "first password")
+        self.assertEqual((status, answer["error"], answer["user"]), (409, "user_here", "OE1ABC"))
+        self.assertEqual(self.server.turns.holder, "OE1ABC")
+        self.assertEqual((await self.call(boss, "POST", "/api/login", {"user": "OE1XYZ", "password": "first password", "take": True}))[0], 200)
+        self.assertEqual((self.server.turns.holder, (await self.call(user, "GET", "/api/log"))[0], (await self.call(boss, "GET", "/api/log"))[0]), (None, 401, 200))
+        # Switched on again, both are there, and each of them sees the other.
+        self.assertEqual((await self.call(boss, "PUT", "/api/club", {"on": True, "minutes": 0, "pause": 0, "two": True}))[1]["two"], True)
+        self.assertEqual((await self.call(user, "POST", "/api/login", {"user": "OE1ABC", "password": "first password"}))[0], 200)
+        self.assertEqual((await self.call(boss, "GET", "/api/log"))[0], 200)
+        await ws.close()
+
+    async def test_two_users_at_one_vpn_address(self):
+        """Two devices with the same WireGuard access: the administrator is told, and only he."""
+        admin = await self.club_station()
+        self.server.config["remote"]["enabled"] = True
+        for name in ("OE1ABC", "OE1XYZ"):
+            await self.call(admin, "POST", "/api/users", {"name": name, "password": "first password", "log": "own"})
+
+        async def until(ws, key):
+            async def look():
+                while True:
+                    news = (await ws.receive()).json()
+                    if key in news:
+                        return news[key]
+            return await asyncio.wait_for(look(), 8)
+        user = (await self.person("OE1ABC", "first password"))[0]
+        with mock.patch.object(self.server.origins, "where", lambda *_: "local"):  # in the network of the station it means nothing
+            for http in (admin, user):
+                await (await http.ws_connect(self.base + "/ws")).close()
+            await asyncio.sleep(0.3)
+        self.assertIsNone(self.server.config["samevpn"]["found"])
+        with mock.patch.object(self.server.origins, "where", lambda *_: "vpn"):
+            boss = await admin.ws_connect(self.base + "/ws")
+            await until(boss, "turn")
+            self.assertIsNone(self.server.config["samevpn"]["found"])  # alone
+            other = await user.ws_connect(self.base + "/ws")
+            found = await until(boss, "samevpn")
+            self.assertEqual((found["address"], found["users"]), ("127.0.0.1", sorted(["OE1ABC", club.owner(self.server.config)], key=str.casefold)))
+            self.assertEqual((await self.call(admin, "GET", "/api/me"))[1]["samevpn"], found)
+            self.assertNotIn("samevpn", (await self.call(user, "GET", "/api/me"))[1])
+            self.assertEqual((await self.call(user, "POST", "/api/samevpn", {}))[0], 403)
+            # Read once, it rests for half a day; or for ever for this address.
+            await self.call(admin, "POST", "/api/samevpn", {})
+            self.assertNotIn("samevpn", (await self.call(admin, "GET", "/api/me"))[1])
+            await other.close()
+            other = await user.ws_connect(self.base + "/ws")
+            await asyncio.sleep(0.3)
+            self.assertNotIn("samevpn", (await self.call(admin, "GET", "/api/me"))[1])
+            self.server.config["samevpn"]["read"]["127.0.0.1"] -= 13 * 3600
+            await other.close()
+            other = await user.ws_connect(self.base + "/ws")
+            await until(boss, "samevpn")
+            await self.call(admin, "POST", "/api/samevpn", {"quiet": True})
+            self.server.config["samevpn"]["read"] = {}
+            await other.close()
+            other = await user.ws_connect(self.base + "/ws")
+            await asyncio.sleep(0.3)
+            self.assertNotIn("samevpn", (await self.call(admin, "GET", "/api/me"))[1])
+            # Who logs out or closes the page is gone; whose line breaks off may have been pushed aside.
+            self.server.config["samevpn"] = {"found": None, "read": {}, "quiet": []}
+            await boss.close()
+            await asyncio.sleep(0.3)
+            self.assertEqual(self.server._lost.get("127.0.0.1"), [])
+            self.server._lost["127.0.0.1"] = [("OE1XYZ", time.monotonic() - 5), ("gone", time.monotonic() - 500)]
+            await other.close()
+            other = await user.ws_connect(self.base + "/ws")
+            await until(other, "turn")
+            self.assertEqual(self.server.config["samevpn"]["found"]["users"], ["OE1ABC", "OE1XYZ"])
+            await other.close()
 
     async def test_time_limit_only_from_outside(self):
         admin = await self.club_station()
@@ -8156,7 +8252,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         async with self.http.ws_connect(self.base + "/ws", headers=self.own) as page:
             await page.receive(timeout=5)
             async with self.http.get(self.base + "/api/busy") as r:
-                self.assertEqual(await r.json(), {"busy": {"admin": True}})
+                self.assertEqual(await r.json(), {"busy": {"admin": True, "users": ["OE4JHW (Admin)"]}})
 
     async def test_digital(self):
         """In the simulation: a whole transmission of FT2 with all protections, and the entry in the log."""

@@ -98,7 +98,7 @@ def check_settings(raw):
     call = str(raw.get("call") or "").strip().upper()
     if call and not (re.fullmatch(r"[A-Z0-9/]{3,20}", call) and is_call(call)):
         raise ValueError("call")
-    return {"on": bool(raw.get("on")), "minutes": whole("minutes"), "pause": whole("pause"), "call": call}
+    return {"on": bool(raw.get("on")), "minutes": whole("minutes"), "pause": whole("pause"), "call": call, "two": raw.get("two") is not False}
 
 
 def is_admin(config, name):

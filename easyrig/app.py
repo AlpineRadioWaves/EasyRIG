@@ -55,6 +55,7 @@ NOT_AT_DESK = re.compile(r"GET /ws/(mic|audio|spectrum)|POST /api/(js8/length|ps
 # The test mode: what would go out to others or change the real logbook. The radio itself is guarded in tx.py.
 NOT_IN_TEST = re.compile(r"POST /api/(spot|log/(import|send|sync|\d+/send)|lotw/(sync|all|send)|winlink/connect)|(PUT|DELETE) /api/log/\d+|GET /ws/modem(/level)?")
 PATIENCE = 10  # seconds for one message to one page
+SAME_WAY, TOLD = 90, 12 * 3600  # seconds: somebody else with the address of a connection that broke off so shortly before; and until the administrator hears of it again
 LOG_MAILS, LOG_BYTES = 10, 15_000_000  # logbooks by mail: so many for each user in an hour, and the largest
 OWN_PICTURES = 200  # so many a user can keep for sending
 HEADERS = {
@@ -139,6 +140,7 @@ class Server:
         self.audio.ears = self.rig.ears
         self.sessions, self.throttle, self.logins = auth.Sessions(self.config), auth.Throttle(), logins.Logins(self.config.dir)
         self.seats, self.put_out = {True: club.Seat(), False: club.Seat()}, {}  # administrators, users; put_out: whose login ended because somebody else took the seat
+        self._noted, self._lost = {}, {}  # when it was written down that two have the same address; address -> [(user, time)]: connections that broke off without a word
         self.turns, self.people = club.Turns(self.config), {}  # people: open connection -> (token, user)
         self.members, self._members_lock = {}, None  # own logbook and accounts of each user
         self.club_book = None  # the same for the club station as a whole
@@ -250,6 +252,7 @@ class Server:
         r.add_post("/api/backup", self.post_backup)
         r.add_put("/api/backup", self.put_backup)
         r.add_post("/api/rescued", self.read_rescued)
+        r.add_post("/api/samevpn", self.read_same_way)
         r.add_get("/api/leave", self.get_leave)
         r.add_put("/api/leave", self.put_leave)
         r.add_put("/api/cluster", self.put_cluster)
@@ -437,6 +440,56 @@ class Server:
         self.people[ws] = (request["token"], request["user"])
         if club.is_admin(self.config, request["user"]) and network.state(self.system.network_dir).get("word") == "trying":
             self._keeping = asyncio.ensure_future(self._came_back(ws, request))
+
+    def _same_way(self, ws, user):
+        """With WireGuard every device needs a key and an address of its own. Two with the same one take the connection away from
+        each other, and both pages stand still. That cannot be seen for certain: behind a router that makes the connection for a
+        whole network it is normal. So the administrator is only told."""
+        if ws["where"] != "vpn":
+            return
+        now, address = time.monotonic(), ws["address"]
+        lost = self._lost[address] = [(who, at) for who, at in self._lost.get(address, []) if now - at < SAME_WAY]
+        others = {who for other, (_, who) in self.people.items() if other is not ws and other["where"] == "vpn" and other["address"] == address} | {who for who, _ in lost}
+        others.discard(user)
+        if not others:
+            return
+        names = sorted({called(self.config, who) for who in (user, *others)}, key=str.casefold)
+        kept, key = self.config["samevpn"], (address, *names)
+        if now - self._noted.get(key, -TOLD) > 600:
+            self._noted[key] = now
+            log.warning("%s come from the same VPN address %s: do they use the same WireGuard access?", " and ".join(names), address)
+        found = kept["found"]
+        if address not in kept["quiet"] and time.time() - kept["read"].get(address, 0) > TOLD and (not found or found["address"] != address or found["users"] != names):
+            self.config["samevpn"] = {**kept, "found": {"address": address, "users": names, "time": int(time.time())}}
+            self.config.save()
+            self._warn_same_way()
+
+    def _warn_same_way(self):
+        found = self._told_same_way()
+        for ws in list(self.sockets):
+            if found and club.is_admin(self.config, self.people.get(ws, ("", ""))[1]):
+                self._say(ws, {"samevpn": found})
+
+    def _told_same_way(self):
+        kept = self.config["samevpn"]
+        return kept["found"]
+
+    async def read_same_way(self, request):
+        """Read. quiet: never again for this address."""
+        kept, quiet = self.config["samevpn"], (await request.json()).get("quiet") is True
+        at = [kept["found"]["address"]] if kept["found"] else []
+        self.config["samevpn"] = {"found": None, "read": dict([*kept["read"].items(), *((a, int(time.time())) for a in at)][-50:]), "quiet": [*kept["quiet"], *(at if quiet else [])][-50:]}
+        self.config.save()
+        return web.json_response({"ok": True})
+
+    def _parted(self, ws, person):
+        """For the log file: how a page has ended."""
+        if not person:
+            return  # put out, that is there already
+        user, lost = person[1], ws.close_code in (None, 1006)
+        if lost:
+            self._lost.setdefault(ws["address"], []).append((user, time.monotonic()))
+        log.info("page of %s %s, %s", called(self.config, user), "lost the connection" if lost else "closed", ws["address"])
 
     async def _came_back(self, ws, request):
         """Whoever logs in over the changed connection confirms it, whatever page he looks at."""
@@ -652,8 +705,27 @@ class Server:
         admin = club.is_admin(self.config, user)
         return self.seats.setdefault("desk " + user if not admin and club.at_desk(self.config, user) else admin, club.Seat())
 
+    def _sign(self, user):
+        """Somebody's callsign, or his name if he has none."""
+        name = called(self.config, user)
+        config = self.config if user == auth.ADMIN else self.members[user].config if user in self.members else None
+        return name if club.is_call(name) or not config else config["station"]["call"] or name
+
+    def _occupied(self, token, user):
+        """If only one may be there at a time: {} or who is. Whoever is there already stays. An administrator can send a user away."""
+        if not self.config["club"]["on"] or self.config["club"]["two"] or club.at_desk(self.config, user):
+            return {}
+        admin = club.is_admin(self.config, user)
+        mine, other = self.seats.get(admin), self.seats.get(not admin)
+        if mine and mine.token == token and not mine.free() or not other or other.free() or other.token == token or other.user == user:
+            return {}
+        return {"error": "user_here" if admin else "occupied", "user": self._sign(other.user), "seconds": None}
+
     def _seat(self, token, user):
         """Never two administrators at the same time, and never two users: {} or the reason why this browser has to wait."""
+        occupied = self._occupied(token, user)
+        if occupied:
+            return occupied
         admin = club.is_admin(self.config, user)
         seat = self._seat_of(user)
         if not admin and seat.user != user:  # whose turn it is among the users has been decided before
@@ -699,14 +771,13 @@ class Server:
 
     def _bosses(self):
         """The administrators who have a page open. They have no turn of their own."""
-        return sorted({called(self.config, user) for _, user in list(self.people.values()) if club.is_admin(self.config, user)})
+        return sorted({self._sign(user) for _, user in list(self.people.values()) if club.is_admin(self.config, user)})
 
     def _turn(self, ws=None):
-        """Who is at the station. The names of administrators are only for administrators."""
+        """Who is at the station: everybody who is there sees the others."""
         if not self.config["club"]["on"]:
             return {"turn": None}
-        boss = club.is_admin(self.config, self.people.get(ws, ("", ""))[1])
-        return {"turn": {"user": self.turns.holder, "left": self.turns.left(), **({"admins": self._bosses()} if boss else {})}}
+        return {"turn": {"user": self.turns.holder, "left": self.turns.left(), "sign": self._sign(self.turns.holder) if self.turns.holder else "", "admins": self._bosses()}}
 
     async def _tell(self, news=None, page="", spare=False):
         """spare: pictures, which may have a gap where the line is too narrow."""
@@ -776,7 +847,7 @@ class Server:
 
     async def put_club(self, request):
         try:
-            new = club.check_settings({"call": self.config["club"]["call"], **await request.json()})
+            new = club.check_settings({"call": self.config["club"]["call"], "two": self.config["club"]["two"], **await request.json()})
         except (ValueError, TypeError) as err:
             return problem("call" if str(err) == "call" else "invalid")
         old = self.config["club"]
@@ -1075,7 +1146,7 @@ class Server:
                 desk = club.at_desk(self.config, user)
                 if desk and NOT_AT_DESK.fullmatch("%s %s" % (request.method, path)):
                     return problem("desk", 403)
-                refused = {} if desk else self.turns.take(user, self._where(request) == "local")
+                refused = {} if desk else self._occupied(token, user) or self.turns.take(user, self._where(request) == "local")
                 if refused:
                     return web.json_response(refused, status=401)
             refused = self._seat(token, user)
@@ -1115,7 +1186,7 @@ class Server:
         user = None if barred else user
         admin = club.is_admin(self.config, user)
         desk = bool(user) and club.at_desk(self.config, user)
-        refused = self.turns.take(user, self._where(request) == "local") if user and not admin and not desk else {}
+        refused = self._occupied(token, user) or self.turns.take(user, self._where(request) == "local") if user and not admin and not desk else {}
         refused = refused or (self._seat(token, user) if user else {})
         answer = {"version": __version__, "sim": self.sim, "setup": not self.config["auth"], "login": bool(user) and not refused,
                   "club": self.config["club"]["on"], "reset": self._reset_possible()}
@@ -1131,6 +1202,8 @@ class Server:
             answer.update(station=(self if user == auth.ADMIN else self.members[user]).config["station"], user=user, admin=admin, owner=self.config["owner"] or "",
                           guide=not (self if user == auth.ADMIN else self.members[user]).config["guided"],
                           targets=self.config["targets"])
+            if admin and self._told_same_way():
+                answer["samevpn"] = self._told_same_way()
             if admin and self.config["rescued"]:
                 answer["rescued"] = self.config["rescued"]
             if admin and self.system.requests:  # can be switched off from here
@@ -1183,13 +1256,16 @@ class Server:
         return self._let_in(auth.ADMIN, data.get("remember") is True)
 
     async def busy(self, request):
-        """For the login page: is somebody at the station, and how much longer? Never tells who."""
+        """For the login page: who is at the station, and how much longer? Names are not told to the open internet."""
         busy = None
         if self.config["club"]["on"]:
             if self.turns.holder:
                 busy = {"seconds": self.turns.left()}
             elif any(club.is_admin(self.config, user) for _, user in self.people.values()):
-                busy = {"admin": True}  # he has no limit and does not keep others out
+                busy = {"admin": True}  # he has no limit
+            there = sorted({user for _, user in self.people.values() if not club.at_desk(self.config, user)} | ({self.turns.holder} if self.turns.holder else set()), key=str.casefold)
+            if busy and self._where(request) != "net":
+                busy["users"] = [self._sign(user) + (" (Admin)" if club.is_admin(self.config, user) else "") for user in there]
         return web.json_response({"busy": busy})
 
     async def get_xota(self, request):
@@ -1244,6 +1320,13 @@ class Server:
         barred = self._barred(name, self._where(request))
         if barred:
             return problem(barred, 403)
+        occupied = self._occupied(request.cookies.get(auth.COOKIE), name)
+        if occupied:
+            if not club.is_admin(self.config, name) or data.get("take") is not True:
+                return web.json_response(occupied, status=409)
+            await self._put_out(self.seats[False].token)
+            self.turns.leave()
+            await self._tell()
         if not club.is_admin(self.config, name) and not club.at_desk(self.config, name):
             refused = self.turns.take(name, self._where(request) == "local")
             if refused:
@@ -1265,6 +1348,8 @@ class Server:
             for seat in self.seats.values():
                 seat.leave(token)
             self.logins.left(token)
+            if user:
+                log.info("%s logs out", called(self.config, user))
             await self._hang_up(lambda other, who: other == token)
         if user not in {who for _, who in self.people.values()}:
             await self._end_test(user)
@@ -3103,6 +3188,7 @@ class Server:
         self.sockets[ws] = last
         self._arrive(ws, request)
         self._say(ws, self._turn(ws))
+        self._same_way(ws, request["user"])
         self.rig.changed.set()
         slow, page = set(), None
 
@@ -3137,6 +3223,8 @@ class Server:
             elif data.get("dev") == "sdr" and data["cmd"] == "gain" and not club.is_admin(self.config, request["user"]):
                 error = "admin"
             else:
+                if data["cmd"] == "power" and not data.get("dev"):
+                    log.info("%s switches the radio %s", called(self.config, request["user"]), "on" if data.get("value") else "off")
                 error = await {"rotor": self.rotor, "antenna": self.antenna, "sdr": self.sdr, "tx": self.tx}.get(str(data.get("dev")), self.rig).command(data)
             if error and not ws.closed:
                 last.clear()  # show the real state again
@@ -3170,7 +3258,7 @@ class Server:
             self.js8.gone(ws)
             self.sstv.gone(ws)
             self.sockets.pop(ws, None)
-            self.people.pop(ws, None)
+            self._parted(ws, self.people.pop(ws, None))
         return ws
 
     def _echo(self, user, piece):

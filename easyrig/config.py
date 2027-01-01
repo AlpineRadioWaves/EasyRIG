@@ -33,6 +33,7 @@ DEFAULTS = {
     "page": {"common": {}, "devices": {}},  # how each user has arranged the pages, see prefs.py
     "webcam": {"users": False, "cams": {}},  # users: may others than administrators look?  cams: see camera.py
     "backup": {"stick": True},  # put the daily copy on a USB stick too, if there is one
+    "samevpn": {"found": None, "read": {}, "quiet": []},  # two users at one address of the VPN, see App._same_way; read: when he was told; quiet: addresses of which the administrator does not want to hear any more
     "rescued": [],  # files that were damaged and came back from a copy, until an administrator has read it
     "leave": {"ask": False},  # ask an administrator who closes the page whether the computer shall be switched off
     "remote": {"enabled": False, "url": ""},  # access from outside the local network
@@ -50,7 +51,7 @@ DEFAULTS = {
     "guided": False,  # has the assistant been finished or put off?
     "auth": {},
     "remembered": {},
-    "club": {"on": False, "minutes": 60, "pause": 15, "call": "", "owner": False, "users": []},  # owner: the built-in account itself is the club station
+    "club": {"on": False, "minutes": 60, "pause": 15, "call": "", "owner": False, "two": True, "users": []},  # owner: the built-in account itself is the club station; two: an administrator and a user at the same time
     "mail": {"host": "", "port": 465, "security": "tls", "user": "", "password": "", "sender": ""},
     "setup_code": "",
     "owner": None,  # the callsign that the built-in account goes by, "" for "admin" as in older versions, None: to be asked at the first login
