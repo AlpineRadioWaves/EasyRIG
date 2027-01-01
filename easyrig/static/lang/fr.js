@@ -1645,4 +1645,13 @@ export default {
   cmdMany: "C’est trop pour cette voie. Exportez le journal en ADIF et envoyez-le sur la page de Club Log.",
   cmdAsk: "Envoyer ces QSO maintenant ?",
   cmdGo: "Envoyer",
+  cmdKonami: "activer ou désactiver les versions non testées d’EasyRIG",
+  knT: "Versions non testées",
+  knOn: "Les versions non testées sont activées.",
+  knOnN: "Elles peuvent contenir des erreurs, aussi en émission. Ne laissez pas la station sans surveillance la première fois. KONAMI et Entrée permettent de revenir.",
+  knOff: "Les versions non testées sont désactivées.",
+  knOffN: "Seules les versions publiées sont désormais proposées.",
+  knTag: "non testée",
+  knBack: "Une version non testée est installée. La version publiée est",
+  knGo: "Revenir à la version publiée",
 };

@@ -28,6 +28,7 @@ DEFAULTS = {
     "cw": {"texts": [], "speed": 20, "hang": 300},  # each user has his own
     "eq": {"on": False, "name": "", "cut": 0, "bands": [[120, 0], [300, 0], [800, 0], [1800, 0], [2800, 0]], "own": []},  # each user has his own
     "filters": {"dx": {"now": None, "name": "", "own": []}, "ota": {"now": None, "name": "", "own": []}},  # each user has his own
+    "channel": "",  # "testing": untested versions are offered, too, see update.py
     "page": {"common": {}, "devices": {}},  # how each user has arranged the pages, see prefs.py
     "webcam": {"users": False, "cams": {}},  # users: may others than administrators look?  cams: see camera.py
     "backup": {"stick": True},  # put the daily copy on a USB stick too, if there is one

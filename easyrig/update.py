@@ -21,7 +21,8 @@ from . import __version__
 
 log = logging.getLogger("easyrig.update")
 REPO = "AlpineRadioWaves/EasyRIG"
-URL = "https://api.github.com/repos/%s/contents/easyrig/changes.json?ref=main" % REPO
+URL = "https://api.github.com/repos/%s/contents/easyrig/changes.json?ref=%%s" % REPO
+TESTING = "testing"  # the branch with versions that nobody has tried out yet; install.sh knows it by the same name
 CHANGES = Path(__file__).parent / "changes.json"
 TOKEN = Path("/etc/easyrig.token")  # only needed while the repository is private
 STATE = Path("/run/easyrig-update/state")
@@ -60,19 +61,34 @@ def percent(path):
 
 
 class Updater:
-    def __init__(self, restart=None):
+    def __init__(self, restart=None, config=None):
+        self.config = config if config is not None else {"channel": ""}
         self.git = Path(os.environ["EASYRIG_GIT"]) if os.environ.get("EASYRIG_GIT") else None  # set by simulation.sh
         self.restart, self.word, self._task = restart, "", None
         # Set by the systemd unit; without it nobody would react to the request.
         self.request = Path(os.environ["EASYRIG_UPDATE"]) if os.environ.get("EASYRIG_UPDATE") else None
         self.installed = check_changes(json.loads(CHANGES.read_text("utf-8")))
-        self.found, self.checked = None, 0
+        self.found, self.checked, self.untested = None, 0, False  # untested: what was found is from the other branch
+
+    def choose(self, testing):
+        """Whether untested versions are offered, too."""
+        if self.state() in RUNNING:
+            raise UpdateError("sys_update")
+        self.config["channel"] = TESTING if testing else ""
+        self.config.save()
+        self.found, self.checked, self.untested = None, 0, False
+        log.info("untested versions: %s", "on" if testing else "off")
+
+    def back(self):
+        """The released version, while a newer untested one is installed and nobody wants those any more."""
+        older = self.found and not self.config["channel"] and number(self.found[0]["version"]) < number(__version__)
+        return self.found[0]["version"] if older and self.request else ""
 
     def info(self):
         latest = self.found[0]["version"] if self.found else None
         news = [e for e in self.found or [] if number(e["version"]) > number(__version__)]
         return {"version": __version__, "installed": self.installed, "latest": latest, "news": news,
-                "checked": int(self.checked), "possible": self.request is not None or self.git is not None, "git": self.git is not None, "state": self.state(), "progress": self.progress(), "reason": self.reason()}
+                "checked": int(self.checked), "possible": self.request is not None or self.git is not None, "git": self.git is not None, "testing": bool(self.config["channel"]), "untested": self.untested, "back": self.back(), "state": self.state(), "progress": self.progress(), "reason": self.reason()}
 
     def state(self):
         if self.git:
@@ -117,7 +133,7 @@ class Updater:
 
     async def _pull(self):
         try:
-            await self._run("pull", "--ff-only", "-q", "origin", "main")
+            await self._run("pull", "--ff-only", "-q", "origin", TESTING if self.untested else "main")
             self.word = "start"
             await asyncio.sleep(1)
             self.restart()
@@ -125,16 +141,28 @@ class Updater:
             self.word = "failed"
 
     async def check(self):
+        found, untested = await self._look("main"), False
+        if self.config["channel"]:
+            try:
+                other = await self._look(TESTING)
+                if number(other[0]["version"]) > number(found[0]["version"]):  # once released, the branch stays behind
+                    found, untested = other, True
+            except UpdateError as err:
+                if str(err) not in ("private", "git"):  # there is no such branch at the moment
+                    raise
+        self.found, self.untested, self.checked = found, untested, time.time()
+        if self.git:
+            self.word = ""
+
+    async def _look(self, branch):
         if self.git:
             try:
-                await self._run("fetch", "-q", "origin", "main")
-                self.found = check_changes(json.loads(await self._run("show", "FETCH_HEAD:easyrig/changes.json")))
+                await self._run("fetch", "-q", "origin", branch)
+                return check_changes(json.loads(await self._run("show", "FETCH_HEAD:easyrig/changes.json")))
             except (OSError, asyncio.TimeoutError):
                 raise UpdateError("git")
             except (ValueError, KeyError, TypeError, AttributeError):
                 raise UpdateError("github")
-            self.word, self.checked = "", time.time()
-            return
         headers = {"Accept": "application/vnd.github.raw", "User-Agent": "EasyRIG/" + __version__}
         try:
             headers["Authorization"] = "Bearer " + TOKEN.read_text().strip()
@@ -142,7 +170,7 @@ class Updater:
             pass
         try:
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=20), trust_env=True) as http:
-                async with http.get(URL, headers=headers) as answer:
+                async with http.get(URL % branch, headers=headers) as answer:
                     if answer.status in (401, 404):
                         raise UpdateError("private")
                     if answer.status != 200:
@@ -152,12 +180,11 @@ class Updater:
                         raw += part
                         if len(raw) > 2_000_000:  # before 0.66.0 only 500,000
                             raise UpdateError("github")
-            self.found = check_changes(json.loads(raw))
+            return check_changes(json.loads(raw))
         except (aiohttp.ClientError, asyncio.TimeoutError, OSError):
             raise UpdateError("network")
         except (ValueError, KeyError, TypeError, AttributeError):
             raise UpdateError("github")
-        self.checked = time.time()
 
     def install(self):
         if self.git:
@@ -168,4 +195,6 @@ class Updater:
             raise UpdateError("manual")
         if self.state() in RUNNING:
             return
-        self.request.touch()
+        wish = self.request.with_suffix(".new")  # systemd starts the installer as soon as the file is there, so it must be complete
+        wish.write_text(TESTING if self.untested else "")
+        wish.replace(self.request)

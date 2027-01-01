@@ -1375,6 +1375,91 @@ class GitUpdateTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((folder / "b" / "easyrig" / "changes.json").read_text(), "changed by hand")
 
 
+    async def test_untested_versions(self):
+        """KONAMI: another branch counts, too, as long as it is newer than what has been released."""
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        conf, have = Config(folder / "data", setup=False), {"main": "99.0.0"}
+        updater = update.Updater(lambda: None, conf)
+        updater.git, updater.request = None, folder / "update"
+
+        async def look(branch):
+            if branch not in have:
+                raise update.UpdateError("private")
+            return [{"version": have[branch], "date": "2027-01-01", "notes": {"en": ["x"]}}]
+        seen = lambda: [updater.info()[k] for k in ("latest", "testing", "untested", "back")]
+        with mock.patch.object(updater, "_look", look), mock.patch.object(update, "STATE", folder / "state"):
+            have["testing"] = "99.1.0"
+            await updater.check()
+            self.assertEqual(seen(), ["99.0.0", False, False, ""])  # nobody gets them without asking
+            updater.install()
+            self.assertEqual(updater.request.read_text(), "")
+            with self.assertRaises(update.UpdateError):
+                updater.choose(True)  # not in the middle of an update
+            updater.request.unlink()
+            updater.choose(True)
+            self.assertEqual(Config(folder / "data", setup=False)["channel"], "testing")  # also after a restart
+            self.assertEqual(seen(), [None, True, False, ""])
+            await updater.check()
+            self.assertEqual(seen(), ["99.1.0", True, True, ""])
+            updater.install()
+            self.assertEqual(updater.request.read_text(), "testing")
+            updater.request.unlink()
+            have["main"] = "99.2.0"  # released meanwhile, the branch is behind
+            await updater.check()
+            self.assertEqual(seen(), ["99.2.0", True, False, ""])
+            del have["testing"]
+            await updater.check()
+            self.assertEqual(seen()[0], "99.2.0")
+            have["main"] = "0.1.0"  # and back from an untested one
+            updater.choose(False)
+            await updater.check()
+            self.assertEqual(seen(), ["0.1.0", False, False, "0.1.0"])
+            updater.install()
+            self.assertEqual(updater.request.read_text(), "")
+
+    def test_branch_in_the_installer(self):
+        """The web server has no root rights, so only one word of what it writes may count."""
+        script = (Path(easyrig.__file__).parent.parent / "install.sh").read_text("utf-8")
+        line = re.search(r"^  (if \[ -f /run/easyrig/update \] .*; fi)$", script, re.M).group(1)
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        for text, branch in ((None, "main"), ("", "main"), ("testing", "testing"), ("testing; reboot", "main"), ("$(reboot)", "main"), ("main2", "main")):
+            if text is not None:
+                (folder / "update").write_text(text)
+            out = subprocess.run(["bash", "-euc", "BRANCH=main\n%s\necho $BRANCH" % line.replace("/run/easyrig/update", str(folder / "update"))], capture_output=True, text=True)
+            self.assertEqual((out.stdout.strip(), out.returncode), (branch, 0), text)
+        self.assertEqual(script.count("$BRANCH"), 2)  # both ways to fetch it
+
+    async def test_untested_versions_from_git(self):
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+
+        def git(where, *command):
+            subprocess.run(["git", "-C", str(where), "-c", "user.name=x", "-c", "user.email=x@example.org", *command], check=True, capture_output=True)
+
+        def release(version):
+            (folder / "a" / "easyrig" / "changes.json").write_text(json.dumps([{"version": version, "date": "2027-01-01", "notes": {"en": ["x"]}}]))
+            git(folder / "a", "add", "-A")
+            git(folder / "a", "commit", "-qm", version)
+        (folder / "a" / "easyrig").mkdir(parents=True)
+        git(folder / "a", "init", "-q", "-b", "main")
+        release("98.0.0")
+        git(folder, "clone", "-q", str(folder / "a"), str(folder / "b"))
+        with mock.patch.dict(update.os.environ, {"EASYRIG_GIT": str(folder / "b")}):
+            updater = update.Updater(lambda: None, Config(folder / "data", setup=False))
+        updater.choose(True)
+        await updater.check()  # no such branch yet
+        self.assertEqual(updater.info()["latest"], "98.0.0")
+        git(folder / "a", "checkout", "-qb", "testing")
+        release("99.0.0")
+        await updater.check()
+        self.assertEqual((updater.info()["latest"], updater.untested), ("99.0.0", True))
+        updater.install()
+        await updater._task
+        self.assertIn("99.0.0", (folder / "b" / "easyrig" / "changes.json").read_text())
+
+
 class ChoiceTest(unittest.IsolatedAsyncioTestCase):
     def test_sound_cards_of_a_mac(self):
         raw = json.dumps({"SPAudioDataType": [{"_name": "coreaudio_device", "_items": [
@@ -5264,6 +5349,7 @@ class CheckTest(unittest.IsolatedAsyncioTestCase):
         async def reply(request):
             response = web.StreamResponse(status=status)
             await response.prepare(request)
+            self.assertEqual(request.query["ref"], "main")
             for start in range(0, len(body), 700):  # GitHub's answer arrives in pieces
                 await response.write(body[start:start + 700])
                 await asyncio.sleep(0.01)
@@ -5276,7 +5362,7 @@ class CheckTest(unittest.IsolatedAsyncioTestCase):
         await web.TCPSite(runner, "127.0.0.1", port).start()
         updater = update.Updater()
         try:
-            with mock.patch("easyrig.update.URL", "http://127.0.0.1:%d/" % port):
+            with mock.patch("easyrig.update.URL", "http://127.0.0.1:%d/?ref=%%s" % port):
                 await updater.check()
         finally:
             await runner.cleanup()

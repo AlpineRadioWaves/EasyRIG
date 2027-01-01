@@ -293,6 +293,7 @@ The terminal asks for the user name and password of the Linux system, not for th
 | | |
 |---|---|
 | Update | in the browser under SYSTEM (EasyRIG and the operating system), or run `sudo bash /opt/easyrig/install.sh`; settings and logbook stay |
+| Untested versions | `sudo bash /opt/easyrig/install.sh --testing` installs the newest one, and the same without the option goes back to the released version |
 | Update from a private copy on GitHub | not needed for the public repository; for a private one store a GitHub token once that may only read its contents: `sudo bash /opt/easyrig/install.sh --token` |
 | Install the files of a folder as they are | in that folder: `sudo bash install.sh --local` |
 | Forgotten administrator password | `sudo bash /opt/easyrig/install.sh --reset-password` |
@@ -330,10 +331,11 @@ The callsign field also takes commands. They count after **Enter** and are not l
 | GETCONF | fetch new confirmations from LoTW |
 | TEXT | show this list |
 | ABOUT, SET | open ABOUT or the settings |
+| EASYRIG | switch on the test mode |
 
 ### Test mode
 
-Type **easyrig** into the callsign field on the page **PHONE**. From then on you can try out or show everything with your real radio: nothing is transmitted, logged, uploaded or spotted, transmitting is only simulated. Reception, tuning, rotor and antenna are real. A striped bar shows this on all pages; **End test mode** there ends it, and the test QSOs disappear. The test mode is only for the user who switched it on. Going on the air with Winlink is not possible meanwhile.
+Type **easyrig** into the callsign field and press **Enter**. From then on you can try out or show everything with your real radio: nothing is transmitted, logged, uploaded or spotted, transmitting is only simulated. Reception, tuning, rotor and antenna are real. A striped bar shows this on all pages; **End test mode** there ends it, and the test QSOs disappear. The test mode is only for the user who switched it on. Going on the air with Winlink is not possible meanwhile.
 
 ### Try it without a radio
 
@@ -642,6 +644,7 @@ Das Terminal fragt nach Benutzername und Passwort des Linux-Systems, nicht nach 
 | | |
 |---|---|
 | Aktualisieren | im Browser unter SYSTEM (EasyRIG und Betriebssystem) oder mit `sudo bash /opt/easyrig/install.sh`; Einstellungen und Logbuch bleiben |
+| Ungetestete Versionen | `sudo bash /opt/easyrig/install.sh --testing` installiert die neueste, und dasselbe ohne die Option geht zurück zur freigegebenen Version |
 | Aus einer privaten Kopie auf GitHub aktualisieren | beim öffentlichen Repo nicht nötig; für ein privates einmal ein GitHub-Token hinterlegen, das nur dessen Inhalt lesen darf: `sudo bash /opt/easyrig/install.sh --token` |
 | Dateien aus einem Ordner unverändert installieren | in diesem Ordner: `sudo bash install.sh --local` |
 | Administrator-Passwort vergessen | `sudo bash /opt/easyrig/install.sh --reset-password` |
@@ -679,10 +682,11 @@ Das Feld Rufzeichen nimmt auch Befehle an. Sie zählen nach **Enter** und werden
 | GETCONF | neue Bestätigungen von LoTW holen |
 | TEXT | diese Liste zeigen |
 | ABOUT, SET | ABOUT oder die Einstellungen öffnen |
+| EASYRIG | Testmodus einschalten |
 
 ### Testmodus
 
-Auf der Seite **PHONIE** in das Feld Rufzeichen **easyrig** eingeben. Ab dann lässt sich alles mit dem echten Transceiver ausprobieren oder vorführen: Es wird nichts gesendet, gespeichert, hochgeladen oder gespottet, das Senden wird nur nachgeahmt. Empfang, Frequenzwahl, Rotor und Antenne sind echt. Ein gestreifter Balken zeigt das auf allen Seiten; **Testmodus beenden** darin beendet ihn, und die Test-QSOs verschwinden. Der Testmodus gilt nur für den Benutzer, der ihn eingeschaltet hat. Winlink-Verbindungen sind währenddessen nicht möglich.
+In das Feld Rufzeichen **easyrig** eingeben und **Enter** drücken. Ab dann lässt sich alles mit dem echten Transceiver ausprobieren oder vorführen: Es wird nichts gesendet, gespeichert, hochgeladen oder gespottet, das Senden wird nur nachgeahmt. Empfang, Frequenzwahl, Rotor und Antenne sind echt. Ein gestreifter Balken zeigt das auf allen Seiten; **Testmodus beenden** darin beendet ihn, und die Test-QSOs verschwinden. Der Testmodus gilt nur für den Benutzer, der ihn eingeschaltet hat. Winlink-Verbindungen sind währenddessen nicht möglich.
 
 ### Ohne Funkgerät ausprobieren
 

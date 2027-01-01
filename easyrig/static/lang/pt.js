@@ -1645,4 +1645,13 @@ export default {
   cmdMany: "São demasiados para esta via. Exporte o log em ADIF e carregue-o na página do Club Log.",
   cmdAsk: "Enviar estes QSO agora?",
   cmdGo: "Enviar",
+  cmdKonami: "ligar ou desligar versões não testadas do EasyRIG",
+  knT: "Versões não testadas",
+  knOn: "As versões não testadas estão ligadas.",
+  knOnN: "Podem conter falhas, também ao transmitir. Não deixe a estação sem vigilância na primeira vez. Com KONAMI e Enter volta-se atrás.",
+  knOff: "As versões não testadas estão desligadas.",
+  knOffN: "A partir de agora só são oferecidas versões publicadas.",
+  knTag: "não testada",
+  knBack: "Está instalada uma versão não testada. A publicada é",
+  knGo: "Voltar à versão publicada",
 };

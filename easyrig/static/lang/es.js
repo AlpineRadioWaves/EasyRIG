@@ -1645,4 +1645,13 @@ export default {
   cmdMany: "Son demasiados para esta vía. Exporte el libro como ADIF y súbalo en la página de Club Log.",
   cmdAsk: "¿Enviar estos QSO ahora?",
   cmdGo: "Enviar",
+  cmdKonami: "activar o desactivar versiones no probadas de EasyRIG",
+  knT: "Versiones no probadas",
+  knOn: "Las versiones no probadas están activadas.",
+  knOnN: "Pueden contener fallos, también al transmitir. No deje la estación sin vigilancia la primera vez. Con KONAMI y Enter se vuelve atrás.",
+  knOff: "Las versiones no probadas están desactivadas.",
+  knOffN: "A partir de ahora solo se ofrecen versiones publicadas.",
+  knTag: "no probada",
+  knBack: "Está instalada una versión no probada. La publicada es",
+  knGo: "Volver a la versión publicada",
 };

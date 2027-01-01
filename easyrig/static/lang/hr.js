@@ -1645,4 +1645,13 @@ export default {
   cmdMany: "Previše za ovaj način. Izvezite dnevnik kao ADIF i pošaljite ga na stranici Club Log.",
   cmdAsk: "Poslati ove QSO-ove sada?",
   cmdGo: "Pošalji",
+  cmdKonami: "uključi ili isključi netestirane verzije EasyRIG-a",
+  knT: "Netestirane verzije",
+  knOn: "Netestirane verzije su uključene.",
+  knOnN: "Mogu sadržavati greške, i pri odašiljanju. Prvi put ne ostavljajte postaju bez nadzora. KONAMI i Enter vraćaju natrag.",
+  knOff: "Netestirane verzije su isključene.",
+  knOffN: "Od sada se nude samo objavljene verzije.",
+  knTag: "netestirano",
+  knBack: "Instalirana je netestirana verzija. Objavljena je",
+  knGo: "Natrag na objavljenu verziju",
 };

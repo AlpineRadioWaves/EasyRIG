@@ -2,6 +2,7 @@
 # Installs, updates or removes EasyRIG on Raspberry Pi OS, Debian, Ubuntu and Linux Mint.
 #
 #   sudo bash install.sh                    install or update; settings and logbook stay
+#   sudo bash install.sh --testing          the same with the newest untested version
 #   sudo bash install.sh --local            install exactly the files next to this script
 #   sudo bash install.sh --token            store a GitHub token, only while the repository is private
 #   sudo bash install.sh --reset-password   new code for the first login
@@ -17,6 +18,7 @@ HERE=""
 if [ -f "${BASH_SOURCE[0]:-}" ]; then HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); fi
 
 REPO=AlpineRadioWaves/EasyRIG
+BRANCH=main
 BASE=/opt/easyrig
 DATA=/var/lib/easyrig
 CONF=/etc/easyrig.conf
@@ -63,12 +65,12 @@ newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail 
 download() {
   command -v curl >/dev/null || { quiet apt-get update; quiet apt-get install -y --no-install-recommends curl ca-certificates; }
   # A connection that stands still is given up after half a minute and tried again; at a terminal the progress is shown.
-  local options=(-fL --retry 3 --connect-timeout 20 --speed-limit 500 --speed-time 30 -o "$TMP/app.tar.gz") url="https://github.com/$REPO/archive/refs/heads/main.tar.gz"
+  local options=(-fL --retry 3 --connect-timeout 20 --speed-limit 500 --speed-time 30 -o "$TMP/app.tar.gz") url="https://github.com/$REPO/archive/refs/heads/$BRANCH.tar.gz"
   if [ -s $TOKEN ]; then
     # Through a file, so that the token does not show up in the process list.
     (umask 077; printf 'Authorization: Bearer %s\n' "$(cat $TOKEN)" >"$TMP/header")
     options+=(-H "@$TMP/header")
-    url="https://api.github.com/repos/$REPO/tarball/main"
+    url="https://api.github.com/repos/$REPO/tarball/$BRANCH"
   fi
   if [ -t 2 ]; then options+=(-\#); else options+=(-sS); fi
   curl "${options[@]}" "$url" || return 1
@@ -737,6 +739,7 @@ main() {
       --system-refresh) action=refresh ;;
       --system-upgrade) action=upgrade ;;
       --local) source=local ;;
+      --testing) BRANCH=testing ;;
       *) die "Unbekannte Option: $arg" "Unknown option: $arg" ;;
     esac
   done
@@ -749,6 +752,8 @@ main() {
     token) set_token; return ;;
     refresh | upgrade) update_system $action; return ;;
   esac
+  # The web page may ask for the untested version. Nothing else in this file counts.
+  if [ -f /run/easyrig/update ] && [ "$(head -c 20 /run/easyrig/update)" = testing ]; then BRANCH=testing; fi
   rm -f /run/easyrig/update # the request from the web page, if there was one
   TMP=$(mktemp -d)
   ACTION=$action

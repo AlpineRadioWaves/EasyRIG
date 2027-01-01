@@ -1645,4 +1645,13 @@ export default {
   cmdMany: "이 방법으로는 너무 많습니다. 로그를 ADIF로 내보내 Club Log 페이지에서 올리세요.",
   cmdAsk: "이 QSO를 지금 보낼까요?",
   cmdGo: "보내기",
+  cmdKonami: "EasyRIG 미검증 버전 켜기 또는 끄기",
+  knT: "미검증 버전",
+  knOn: "미검증 버전이 켜져 있습니다.",
+  knOnN: "송신할 때를 포함해 오류가 있을 수 있습니다. 처음에는 무전국을 비워 두지 마십시오. KONAMI와 Enter로 되돌립니다.",
+  knOff: "미검증 버전이 꺼져 있습니다.",
+  knOffN: "이제 정식 버전만 제공됩니다.",
+  knTag: "미검증",
+  knBack: "미검증 버전이 설치되어 있습니다. 정식 버전은",
+  knGo: "정식 버전으로 돌아가기",
 };

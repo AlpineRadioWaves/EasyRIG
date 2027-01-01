@@ -140,7 +140,7 @@ class Server:
         self.books = {}  # user -> logbook -> its state, see Logbook.turn()
         self._gateways = {}  # modem, service codes -> (when, stations, for which locator)
         self.bluetooth = bluetooth.Bluetooth(self.sim)
-        self.updater, self.system, self.origins = Updater(self._restart), System(), Origins()
+        self.updater, self.system, self.origins = Updater(self._restart, self.config), System(), Origins()
         self.pretend = {"rows": [{"id": "00000000-0000-4000-8000-000000000001", "device": "eth0", "kind": "lan", "name": "LAN", "mac": "02:00:00:00:00:01", "auto": True, "now": "192.168.1.50", "prefix": 24,
                                   "gateway": "192.168.1.1", "servers": ["192.168.1.1"], "dns": [], "address": "", "fixed": 24}], "state": {}, "addresses": ["192.168.1.50"]}
         self.done, self.restart = asyncio.Event(), False
@@ -272,6 +272,7 @@ class Server:
         r.add_get("/api/easyrig-ca.crt", self.get_ca)
         r.add_get("/api/update", self.get_update)
         r.add_post("/api/update/check", self.check_update)
+        r.add_post("/api/update/channel", self.choose_updates)
         r.add_post("/api/update/install", self.install_update)
         r.add_post(r"/api/log/{id:\d+}/send", self.send_log)
         r.add_post("/api/log/send", self.send_logs)
@@ -1730,6 +1731,13 @@ class Server:
             await self.updater.check()
         except UpdateError as err:
             return problem(str(err), 502)
+        return web.json_response(self.updater.info())
+
+    async def choose_updates(self, request):
+        try:
+            self.updater.choose((await request.json()).get("testing") is True)
+        except UpdateError as err:
+            return problem(str(err))
         return web.json_response(self.updater.info())
 
     async def install_update(self, request):

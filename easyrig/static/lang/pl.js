@@ -1645,4 +1645,13 @@ export default {
   cmdMany: "To za dużo na ten sposób. Wyeksportuj dziennik jako ADIF i prześlij go na stronie Club Log.",
   cmdAsk: "Wysłać te QSO teraz?",
   cmdGo: "Wyślij",
+  cmdKonami: "włącz lub wyłącz nietestowane wersje EasyRIG",
+  knT: "Wersje nietestowane",
+  knOn: "Wersje nietestowane są włączone.",
+  knOnN: "Mogą zawierać błędy, także przy nadawaniu. Za pierwszym razem nie zostawiaj stacji bez nadzoru. KONAMI i Enter przywracają poprzedni stan.",
+  knOff: "Wersje nietestowane są wyłączone.",
+  knOffN: "Odtąd oferowane są tylko wersje wydane.",
+  knTag: "nietestowana",
+  knBack: "Zainstalowana jest wersja nietestowana. Wydana jest",
+  knGo: "Wróć do wersji wydanej",
 };

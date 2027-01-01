@@ -21,7 +21,7 @@ import { lotwCard } from "/static/lotw.js";
 import { pskPage } from "/static/psk.js";
 import { js8Page } from "/static/js8.js";
 import { PROGRAMS as USED, SOURCES as DATA } from "/static/credits.js";
-import { read, sideband, showList, syncAll, getConfirmations } from "/static/commands.js";
+import { read, sideband, showList, syncAll, getConfirmations, konami } from "/static/commands.js";
 import { winlinkPage, winlinkCard, modemCards, formsCard } from "/static/winlink.js";
 
 // -- helpers ---------------------------------------------------------------
@@ -355,7 +355,7 @@ function updateWindow(info) {
     setting = "sys";
     draw();
   } }, t("up_go"));
-  const box = h("dialog.panel.newsbox", { "aria-label": t("up_new"), onclose: () => { try { sessionStorage.later = info.latest; } catch { /* asks again next time */ } box.remove(); } }, h("h2", null, `${t("up_new")} ${info.latest}`),
+  const box = h("dialog.panel.newsbox", { "aria-label": t("up_new"), onclose: () => { try { sessionStorage.later = info.latest; } catch { /* asks again next time */ } box.remove(); } }, h("h2", null, `${t("up_new")} ${info.latest}${info.untested ? ` (${t("knTag")})` : ""}`), info.untested && h("p.warn", null, t("knOnN")),
     h("div.changes", null, changeList(info.news)), h("p", null, t(info.possible ? "up_note" : "e_manual")), others, error,
     h("div.row", null, info.possible && go, h("button.b", { type: "button", onclick: () => box.close() }, t("upLater"))));
   document.body.append(box);
@@ -2365,11 +2365,6 @@ function logPanels() {
       describe();
     } catch { /* the page reconnects by itself */ }
   };
-  call.addEventListener("input", async () => {
-    if (tab === "station" && typed().replace(/\s+/g, " ") === "HELLO JOSHUA") { clear(); import("/static/joshua.js").then((m) => m.greet(h, t)); return; }
-    if (tab !== "station" || testing || typed() !== "EASYRIG") return;
-    try { await api("POST", "test", { on: true }); clear(); note.textContent = ""; } catch (err) { note.className = "note error"; note.textContent = fail(err.message); }
-  });
   call.addEventListener("input", () => { country = null; source = ""; turn++; describe(); clearTimeout(timer); timer = setTimeout(history, 250); });
   f.locator.addEventListener("input", describe);
   const clear = () => {
@@ -2388,6 +2383,7 @@ function logPanels() {
     const wrong = doOrder(wish);
     note.className = "note " + (wrong ? "error" : "good");
     note.textContent = wrong || (wish.word ? "" : wish.band || wish.mode || `${khzText(wish.hz)} kHz`);
+    if (wish.word === "EASYRIG" && !testing) api("POST", "test", { on: true }).catch((err) => { note.className = "note error"; note.textContent = fail(err.message); });
   };
   call.addEventListener("keydown", (e) => { const wish = e.key === "Enter" && !e.isComposing && order(); if (wish) { e.preventDefault(); obey(wish); } });
   const form = h("form.panel.tight.log", { onsubmit: async (e) => {
@@ -2433,7 +2429,7 @@ function logPanels() {
 const khzText = (hz) => (hz / 1000).toLocaleString(lang, { maximumFractionDigits: 3, useGrouping: false });
 /** Carries out what was typed into the callsign field. Returns what went wrong or "". */
 function doOrder({ band, there, hz, mode, word }) {
-  const kit = { h, t, api, fail, inLog, many: (n) => n.toLocaleString(lang) };
+  const kit = { h, t, api, fail, inLog, admin: me.admin, many: (n) => n.toLocaleString(lang) };
   if (word === "TEXT") showList(kit);
   else if (word === "SYNCALL") syncAll(kit);
   else if (word === "GETCONF") getConfirmations(kit);
@@ -2441,6 +2437,11 @@ function doOrder({ band, there, hz, mode, word }) {
   else if (word === "SET") open("settings");
   else if (word === "MIC") mic.start();
   else if (word === "NOMIC") mic.stop();
+  else if (word === "KONAMI") {
+    if (!me.admin) return t("e_admin");
+    konami(kit, () => { tab = "settings"; setting = "sys"; draw(); });
+  }
+  else if (word === "HELLO JOSHUA") import("/static/joshua.js").then((m) => m.greet(h, t));
   if (word) return "";
   if (rig.status !== "online" || rig.ptt) return t(rig.ptt ? "e_transmitting" : "e_offline");
   if (band) {
@@ -4298,19 +4299,21 @@ function updateCard() {
   const status = h("p", { role: "status" }), note = h("p.error.note", { role: "alert" }), last = h("p"), why = h("p.quiet"), news = h("div.changes"), keep = h("p", null, t("up_note"));
   const search = h("button.b", { type: "button", onclick: () => check() }, t("up_check"));
   const go = h("button.b.main", { type: "button", onclick: () => run("install") }, t("up_go"));
-  const bar = progressBar();
+  const bar = progressBar(), channel = h("p.warn", { hidden: true }, `${t("knOn")} (KONAMI)`);
   let timer = 0;
   const show = (info) => {
     const busy = info.state && info.state !== "failed", newer = info.news.length > 0;
     status.className = newer || busy ? "" : "good";
-    status.textContent = busy ? `${t("up_run")} ${t("up_" + info.state)}` : newer ? `${t("up_new")} ${info.latest}` : info.latest ? t("up_ok") : "";
+    status.textContent = busy ? `${t("up_run")} ${t("up_" + info.state)}` : newer ? `${t("up_new")} ${info.latest}${info.untested ? ` (${t("knTag")})` : ""}` : info.back ? `${t("knBack")} ${info.back}` : info.latest ? t("up_ok") : "";
+    channel.hidden = !info.testing;
+    go.textContent = t(info.back ? "knGo" : "up_go");
     bar.show(busy ? info.progress || [0, 3] : null, info.state === "failed");
     const [german, english, line] = info.reason || [];
     why.textContent = info.state === "failed" && english ? [lang === "de" ? german : english, line].filter(Boolean).join(" ") : "";
     note.textContent = info.state === "failed" ? t(info.git ? "e_git" : "up_failed") : newer && !info.possible ? t("e_manual") : "";
     last.textContent = info.checked ? `${t("up_last")} ${new Date(info.checked * 1000).toLocaleString(lang)}` : "";
     news.replaceChildren(...changeList(info.news));
-    keep.hidden = go.hidden = !newer || !info.possible || busy;
+    keep.hidden = go.hidden = !(newer || info.back) || !info.possible || busy;
     search.hidden = busy;
     clearTimeout(timer);
     if (busy) timer = setTimeout(watch, 2000);
@@ -4331,7 +4334,7 @@ function updateCard() {
     // Opening the tab looks for updates, but not more than once an hour.
     if (!info.state && Date.now() / 1000 - info.checked > 3600) check();
   }).catch(() => {});
-  return h("section.panel", null, h("h2", null, t("sysUpOwn")), h("p", null, `Version ${me.version}`), status, bar.box, news, keep, h("div.row", null, go, search), last, note, why);
+  return h("section.panel", null, h("h2", null, t("sysUpOwn")), h("p", null, `Version ${me.version}`), channel, status, bar.box, news, keep, h("div.row", null, go, search), last, note, why);
 }
 
 const megabytes = (n) => (n >= 1e9 ? (n / 1e9).toLocaleString(lang, { maximumFractionDigits: 1 }) + " GB" : Math.round(n / 1e6) + " MB");
