@@ -694,11 +694,11 @@ class Digital:
                 texts[number - 1] = text
         self._put(texts=texts)
 
-    def _free(self):
-        """A place for a Hound: above the Fox, where nobody else has been heard calling in the last minutes."""
-        low, since, taken = 1000 if self.state["role"] == "hound" else 300, time.time() - 90, []
+    def _free(self, *but):
+        """A place where nobody else has been heard calling in the last minutes, for a Hound above the Fox. but: not there either."""
+        low, since, taken = 1000 if self.state["role"] == "hound" else 300, time.time() - 90, list(but)
         for line in self.lines:
-            if not line["tx"] and line["time"] / 1000 > since and (round(line["time"] / 15000) % 2 == 0) == self.state["even"]:
+            if not line["tx"] and line["time"] / 1000 > since and (int(line["time"] / 1000 / self.mode.slot + 0.01) % 2 == 0) == self.state["even"]:
                 taken.append(line["hz"])
         places = [hz for hz in range(low, 2701, 10)]
         random.shuffle(places)
@@ -765,15 +765,23 @@ class Digital:
         answer = next((line for line in ours if his and base(line["de"]) == his), None)
         if answer:
             if s["enabled"] or self._closing:
-                self._put(rx_hz=answer["hz"])
+                self._put(rx_hz=answer["hz"], note="" if s["note"] == "ft_busy" else s["note"])
                 self._answer(answer)
                 self._write()
         elif self.hunting():
             return  # the Fox works others all the time
         elif s["enabled"] and s["next"] == 6 and (s["first"] or s["robot"] != "off") and any(line["kind"] in ("grid", "report", "roger") for line in ours):  # a late 73 is no call
             self._take(next(line for line in ours if line["kind"] in ("grid", "report", "roger")))
-        elif s["enabled"] and s["next"] in (1, 2) and any(base(line["de"]) == his and line["to"] and not line["me"] for line in new):
-            self._put(enabled=False, note="ft_busy" if s["robot"] == "off" else "")  # works somebody else, do not get in the way
+        elif s["enabled"] and s["next"] in (1, 2):
+            line = next((line for line in new if his and base(line["de"]) == his), None)
+            if line and line["to"] and s["robot"] != "off":
+                self._put(enabled=False, note="")  # works somebody else: there are others to call
+            elif line and line["to"]:
+                # Go on calling, he may be next. But not where the one he works just now may be transmitting.
+                aside = not s["hold"] and abs(s["tx_hz"] - line["hz"]) < 60
+                self._put(note="ft_busy", tx_hz=self._free(line["hz"]) if aside else s["tx_hz"])
+            elif line and s["note"] == "ft_busy":
+                self._put(note="")  # he is free again
         self._robot(new)
 
     def _finish(self):

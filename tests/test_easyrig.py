@@ -49,7 +49,7 @@ import easyrig
 from easyrig import audio, auth, backup, bands, bluetooth, camera, camera_worker, diary, civ, club, cluster, cw, device, drafts, export, files, filters, finder, cwread, forms, fox, freedv, freedv_worker, ft, ftx, hamlib, js8, js8_worker, js8box, js8text, network, keyer, level, localweather, logins, lookup, morse, mail, mailbox, origin, packet, pactor, pat, places, power, prefs, ptlevel, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import awards, lotw, tqsl_worker
 from easyrig import app as server
-from easyrig.app import Server
+from easyrig.app import Server, called
 from easyrig.bands import band_of
 from easyrig.certs import Certificates
 from easyrig.config import DEFAULTS, Config
@@ -1267,8 +1267,27 @@ Simple mixer control 'Mic',0
 
             # The other one works somebody else.
             await one.do("pick", hear("CQ PA3QNL JO22"))
+            his_hz = one.lines[-1]["hz"]
+            one._put(tx_hz=his_hz)
             hear("DJ2QXX PA3QNL -09")
-            self.assertEqual((s["enabled"], s["note"]), (False, "ft_busy"))
+            self.assertEqual((s["enabled"], s["next"], s["his"], s["note"]), (True, 1, "PA3QNL", "ft_busy"))  # he may take us next
+            self.assertGreaterEqual(abs(s["tx_hz"] - his_hz), 60)  # not where DJ2QXX may be
+            beside = s["tx_hz"]
+            hear("DJ2QXX PA3QNL RR73")
+            self.assertEqual((s["enabled"], s["tx_hz"]), (True, beside))  # and not somewhere else each time
+            hear("CQ PA3QNL JO22")
+            self.assertEqual((s["enabled"], s["note"]), (True, ""))
+            hear("DJ2QXX PA3QNL -09")
+            hear("OE4JHW PA3QNL -11")
+            self.assertEqual((s["enabled"], s["next"], s["note"]), (True, 3, ""))
+            await one.do("halt")
+            await one.do("hold", True)
+            await one.do("pick", hear("CQ PA3QNL JO22"))
+            one._put(tx_hz=his_hz)
+            hear("DJ2QXX PA3QNL -09")
+            self.assertEqual((s["enabled"], s["tx_hz"]), (True, his_hz))  # held by the user
+            await one.do("hold", False)
+            await one.do("halt")
             self.assertEqual(await one.do("his", "NOCALL"), "call")
             self.assertEqual(await one.do("nonsense"), "invalid")
             self.assertEqual(await one.do("tx_hz", "x"), "invalid")
@@ -3364,6 +3383,73 @@ class ReachTest(unittest.IsolatedAsyncioTestCase):
         self.assertGreater(near[0], 80)  # 80 m in the evening
         self.assertEqual(far[0], 0)  # 10 m at night
         self.assertFalse([v for v in rest if v is None or not 0 <= v[0] <= 100])
+
+
+class VoiceTest(unittest.IsolatedAsyncioTestCase):
+    """No syllable of somebody speaking may be lost when the radio is switched."""
+    def block(self, loud, count=audio.CHUNK):
+        return array.array("h", [loud] * count).tobytes()
+
+    async def asyncSetUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        program = self.dir / "aplay"  # takes everything and writes it down
+        program.write_text("#!/bin/sh\nexec cat > %s\n" % (self.dir / "sound"))
+        program.chmod(0o755)
+        patch = mock.patch.dict("os.environ", {"PATH": "%s:%s" % (self.dir, os.environ["PATH"])})
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.addCleanup(shutil.rmtree, self.dir, True)
+
+    def sound(self):
+        return array.array("h", (self.dir / "sound").read_bytes())
+
+    async def test_waits_for_the_radio_and_for_the_end(self):
+        voice = audio.Voice(False, "x")
+        await voice.start()
+        for loud in (9000, 9100, 9200):
+            voice.put(self.block(loud))
+        await asyncio.sleep(0.15)
+        self.assertEqual(set(self.sound()), {0})  # the radio does not transmit yet
+        self.assertGreater(voice.rest(), 0.1)
+        voice.open()
+        began = time.monotonic()
+        while voice.rest():
+            self.assertLess(time.monotonic() - began, 1)
+            await asyncio.sleep(0.01)
+        heard = self.sound()
+        self.assertEqual([heard.count(v) for v in (9000, 9100, 9200)], [audio.CHUNK] * 3)
+        self.assertEqual([v for v in dict.fromkeys(heard) if v], [9000, 9100, 9200])
+        self.assertGreater(time.monotonic() - began, 0.12)
+        await asyncio.sleep(0.05)
+        self.assertEqual(voice.rest(), 0)  # the silence that follows does not count
+        await voice.stop()
+
+    async def test_catches_up_in_the_pauses(self):
+        voice = audio.Voice(True, "x")
+        voice.sim = False
+        voice.open()
+        for loud in (9000, 20, 20, 20, 9100):
+            voice.put(self.block(loud))
+        said = [array.array("h", voice._next())[0] for _ in range(4)]
+        self.assertEqual(said, [0, 9000, 9100, 0])
+
+    async def test_letting_go_plays_the_rest_but_stop_does_not_wait(self):
+        config = Config(self.dir / "data")
+        config["tx"].update(enabled=True)
+        for who, least, most in (("me", 0.15, 1.0), (None, 0, 0.12)):
+            sender = tx.Transmitter(config, False, FakeRig(), QUIET, types.SimpleNamespace(device="x"), asyncio.Event())
+            voice = audio.Voice(False, "x")
+            await voice.start()
+            voice.open()
+            sender._who, sender._output = "me", voice
+            sender.state["on"] = True
+            for _ in range(5):
+                sender.audio("me", self.block(9000))
+            began = time.monotonic()
+            await sender.release(who)
+            self.assertFalse(sender.state["on"])
+            self.assertTrue(least <= time.monotonic() - began <= most, time.monotonic() - began)
+            self.assertEqual(self.sound().count(9000) == 5 * audio.CHUNK, who == "me")
 
 
 class WinlinkTest(unittest.IsolatedAsyncioTestCase):
@@ -7120,6 +7206,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertLessEqual(answer["seconds"], 1800)
         self.assertEqual((await self.person("oe4jhw", PASSWORD))[1], 200)
         self.assertEqual((await self.person("admin", PASSWORD))[1], 403)
+        self.assertEqual((await self.call(admin, "POST", "/api/login", {"user": "oe4jhw", "password": PASSWORD}))[0], 200)
         # Miles are up to everybody himself, without a choice it is that of the station.
         self.assertEqual(me["station"]["units"], "km")
         self.assertEqual((await self.call(one, "PUT", "/api/operator", {"call": "OE1ABC", "name": "", "units": "mi"}))[1]["units"], "mi")
@@ -7382,7 +7469,8 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
 
         one = (await self.person("OE1ABC", "first password"))[0]
         made = (await self.call(one, "POST", "/api/log?log=club", {"call": "K1ABC", "mode": "CW"}))[1]["id"]
-        boss, status, _, _ = await self.person("OE2BOS", "first password")
+        self.assertEqual((await self.person("OE2BOS", "first password"))[1:3], (409, {"error": "admin_here", "user": "OE4JHW"}))
+        boss, status, _, _ = await self.person("OE2BOS", "first password", take=True)
         self.assertEqual(status, 200)  # although somebody is at the station
         self.assertEqual(self.server.turns.holder, "OE1ABC")
         me = (await self.call(boss, "GET", "/api/me"))[1]
@@ -7394,8 +7482,54 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.call(boss, "PUT", "/api/station", {"call": "OE4JHW", "locator": "JN88"}))[0], 200)
         self.assertEqual((await self.call(boss, "GET", "/api/log"))[1]["total"], 0)  # his own logbook
         self.assertEqual((await self.call(boss, "DELETE", "/api/log/%d?log=club" % made))[0], 200)
+        self.assertEqual((await self.call(admin, "POST", "/api/login", {"user": "OE4JHW", "password": PASSWORD, "take": True}))[0], 200)
         await self.call(admin, "POST", "/api/users", {"name": "OE2BOS", "log": "both"})
         self.assertEqual((await self.person("OE2BOS", "first password"))[1], 409)  # an ordinary user again, so he has to wait
+
+    async def test_never_two_administrators(self):
+        """At most one administrator and one user at a time, each in one browser."""
+        admin = await self.club_station()
+        for name in ("OE1ABC", "OE2BOS", "OE3NEW"):
+            await self.call(admin, "POST", "/api/users", {"name": name, "password": "first password", **({"admin": True} if name == "OE2BOS" else {})})
+
+        async def here(http):
+            return (await self.call(http, "GET", "/api/log"))[0] == 200
+
+        owner = self.server.config["owner"]
+        line = await admin.ws_connect(self.base + "/ws")
+        await line.receive()
+        self.assertEqual((await self.person("OE2BOS", "wrong password"))[1:3], (403, {"error": "password"}))  # who is here is only told with the right password
+        boss, status, answer, _ = await self.person("OE2BOS", "first password")
+        self.assertEqual((status, answer), (409, {"error": "admin_here", "user": called(self.server.config, auth.ADMIN)}))
+        self.assertEqual((await here(admin), await here(boss)), (True, False))
+        user = (await self.person("OE1ABC", "first password"))[0]
+        self.assertEqual((await here(admin), await here(user)), (True, True))  # one of each
+        self.assertEqual((await self.person("OE3NEW", "first password", take=True))[1], 409)  # a user puts nobody out
+
+        boss, status, _, _ = await self.person("OE2BOS", "first password", take=True)
+        self.assertEqual((status, await here(admin), await here(boss), await here(user)), (200, False, True, True))
+        while (got := await asyncio.wait_for(line.receive(), 5)).type not in (aiohttp.WSMsgType.CLOSE, aiohttp.WSMsgType.CLOSED):
+            pass
+        self.assertEqual((await self.call(admin, "GET", "/api/me"))[1]["why"], {"error": "taken"})
+        # The same person on another device: the first one is logged out.
+        other = (await self.person("OE2BOS", "first password"))[0]
+        self.assertEqual((await here(boss), await here(other)), (False, True))
+        second = (await self.person("OE1ABC", "first password"))[0]
+        self.assertEqual((await here(user), await here(second)), (False, True))
+        # Two valid cookies, as after a restart: the first one counts.
+        for seat in self.server.seats.values():
+            seat.token = seat.user = None
+        token = self.server.sessions.create(auth.ADMIN, True)
+        kept = aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=self.tls), headers={**self.own, "Cookie": "%s=%s" % (auth.COOKIE, token)})
+        self.addAsyncCleanup(kept.close)
+        self.assertTrue(await here(kept))
+        self.assertEqual(await self.call(other, "GET", "/api/log"), (401, {"error": "admin_here", "user": called(self.server.config, auth.ADMIN)}))
+        self.assertEqual((await self.call(other, "GET", "/api/me"))[1]["login"], False)
+        await self.call(kept, "POST", "/api/logout")
+        self.assertTrue(await here(other))
+        # A page that is open nowhere does not keep the seat for ever.
+        self.server.seats[True]._seen -= club.AWAY + 1
+        self.assertEqual((await self.person(owner or "admin", PASSWORD))[1], 200)
 
     async def test_direction_buttons(self):
         admin = await self.club_station()

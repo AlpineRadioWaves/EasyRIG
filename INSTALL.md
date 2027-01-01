@@ -71,7 +71,7 @@ RCU-06 and SteppIR were built from the published descriptions and only tested wi
 - **Remove the browser warning:** in SYSTEM under **Access, HTTPS** (without administrator rights: **Password**) choose **Download certificate** and import the file on your PC or phone as a trusted certificate authority.
 - **Yaesu SCU-LAN10** (FTDX10, FTDX101, FT-710) for the spectrum: ACC socket of the transceiver to the SCU-LAN10, the SCU-LAN10 to the network, the USB cable of the transceiver stays at the computer of EasyRIG. Then choose it under **Audio and spectrum** and enter address and login.
 - **SDRplay receiver:** its maker wants you to accept a licence, so this needs one extra step: `sudo bash /opt/easyrig/install.sh --sdrplay`
-- **Club station:** switch on several users under **Users**.
+- **Club station:** switch on several users under **Users**. At most one administrator and one user are logged in at the same time, never two administrators; whoever logs in as an administrator while another one is there is asked whether to log that one out.
 
 #### Email for forgotten passwords
 
@@ -196,7 +196,7 @@ Ultra is called *JS8 60* in JS8Call and is not known to older versions. The firs
 4. Into a dummy load press **Tune** two or three times: **Auto-Level** finds the level at which the ALC stays below 5 % and keeps it for each band. If the radio does not tell its ALC, set the level by hand so that the ALC just begins to move.
 5. A double click on a station starts the QSO. When it is complete, EasyRIG asks whether to log it.
 
-Transmitting ends by itself when nobody has the page open, after six minutes without any input, and when the other station answers somebody else.
+Transmitting ends by itself when nobody has the page open and after six minutes without any input. If the other station answers somebody else first, EasyRIG keeps calling it on a free spot nearby.
 
 **DXpeditions:** with **Hound** you call a Fox, with **SuperHound** a SuperFox. First set the frequency the DXpedition has announced, then double-click the Fox in the window with the decoded messages. EasyRIG calls above 1000 Hz, sends the report on the frequency of the Fox (with a SuperFox it stays where it is), stops after his RR73 and asks whether the QSO shall go into the log. With a SuperFox EasyRIG shows whether his signature is genuine. This needs the internet.
 
@@ -422,7 +422,7 @@ RCU-06 und SteppIR sind nach den veröffentlichten Beschreibungen gebaut und bis
 - **Browserwarnung loswerden:** in SYSTEM unter **Zugriff, HTTPS** (ohne Administratorrechte: **Passwort**) auf **Zertifikat herunterladen** klicken und die Datei auf PC oder Handy als vertrauenswürdige Zertifizierungsstelle importieren.
 - **Yaesu SCU-LAN10** (FTDX10, FTDX101, FT-710) für das Spektrum: ACC-Buchse des Transceivers zum SCU-LAN10, das SCU-LAN10 ins Netzwerk, das USB-Kabel des Transceivers bleibt am Computer von EasyRIG. Dann unter **Audio und Spektrum** auswählen und Adresse und Zugangsdaten eintragen.
 - **SDRplay-Empfänger:** Der Hersteller will eine Lizenz bestätigt haben, deshalb ein eigener Schritt: `sudo bash /opt/easyrig/install.sh --sdrplay`
-- **Klubstation:** mehrere Benutzer unter **Benutzer** einschalten.
+- **Klubstation:** mehrere Benutzer unter **Benutzer** einschalten. Höchstens ein Admin und ein Benutzer sind gleichzeitig angemeldet, nie zwei Admins; wer sich als Admin anmeldet, während schon einer da ist, wird gefragt, ob dieser abgemeldet werden soll.
 
 #### E-Mail für vergessene Passwörter
 
@@ -547,7 +547,7 @@ Ultra heißt in JS8Call *JS8 60* und ist älteren Versionen nicht bekannt. Bei d
 4. An der Dummyload zwei- oder dreimal auf **Abstimmen** drücken: **Auto-Level** findet den Pegel, bei dem die ALC unter 5 % bleibt, und merkt ihn sich für jedes Band. Meldet das Gerät seine ALC nicht, den Pegel von Hand so einstellen, dass die ALC gerade erst ausschlägt.
 5. Ein Doppelklick auf eine Station startet das QSO. Ist es fertig, fragt EasyRIG, ob es ins Log soll.
 
-Das Senden endet von selbst, wenn niemand mehr die Seite offen hat, nach sechs Minuten ohne Eingabe und wenn die Gegenstation jemand anderem antwortet.
+Das Senden endet von selbst, wenn niemand mehr die Seite offen hat und nach sechs Minuten ohne Eingabe. Nimmt die Gegenstation zuerst jemand anderen dran, ruft EasyRIG sie auf einer freien Stelle daneben weiter.
 
 **DXpeditionen:** Mit **Hound** rufst du einen Fox, mit **SuperHound** einen SuperFox. Zuerst die Frequenz einstellen, die die DXpedition bekannt gibt, dann im Dekodierfenster auf den Fox doppelklicken. EasyRIG ruft über 1000 Hz, sendet den Rapport auf der Frequenz des Fox (beim SuperFox bleibt es, wo es ist), hört nach seinem RR73 auf und fragt, ob das QSO ins Log soll. Beim SuperFox zeigt EasyRIG, ob seine Signatur echt ist. Dafür ist Internet nötig.
 

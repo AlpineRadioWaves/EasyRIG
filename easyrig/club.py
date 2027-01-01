@@ -113,6 +113,30 @@ def logs_of(user):
     return LOGS[user.get("log", "own")]
 
 
+class Seat:
+    """One browser at a time, with as many windows as it likes. There is one seat for administrators and one for users.
+
+    It stays taken while a page is open, and for a short time after that.
+    """
+
+    def __init__(self, clock=time.monotonic):
+        self.clock, self.token, self.user, self._seen = clock, None, None, 0
+
+    def free(self):
+        return self.token is None or self.clock() - self._seen > AWAY
+
+    def take(self, token, user):
+        """True if this browser has the seat now."""
+        if token != self.token and not self.free():
+            return False
+        self.token, self.user, self._seen = token, user, self.clock()
+        return True
+
+    def leave(self, token):
+        if token == self.token:
+            self.token = self.user = None
+
+
 class Turns:
     """Who is at the station and for how long. The administrator is not counted here.
 

@@ -13,6 +13,7 @@ import re
 import shutil
 import socket
 import ssl
+import struct
 import tempfile
 import time
 import types
@@ -130,6 +131,7 @@ class Server:
         self.audio.device = self.config["audio"]["device"]
         self.audio.ears = self.rig.ears
         self.sessions, self.throttle, self.logins = auth.Sessions(self.config), auth.Throttle(), logins.Logins(self.config.dir)
+        self.seats, self.put_out = {True: club.Seat(), False: club.Seat()}, {}  # administrators, users; put_out: whose login ended because somebody else took the seat
         self.turns, self.people = club.Turns(self.config), {}  # people: open connection -> (token, user)
         self.members, self._members_lock = {}, None  # own logbook and accounts of each user
         self.club_book = None  # the same for the club station as a whole
@@ -604,6 +606,7 @@ class Server:
                 user = self.sessions.user(token)  # an open page keeps its login alive
                 if user:
                     self.logins.seen(token, called(self.config, user))
+            await self._one_each()
             for user in {user for _, user in self.people.values()}:
                 now = {which: self._book_for(user, which).log.turn() for which in self._logs(user) if user == auth.ADMIN or user in self.members}
                 if self.books.get(user) != now:  # the open pages mark who is in the log
@@ -624,9 +627,43 @@ class Server:
         if user in self.members:
             self.members[user].winlink.cut("over")
         self.sessions.drop_user(user)
+        for seat in self.seats.values():
+            if seat.user == user:
+                seat.leave(seat.token)
         self.logins.left(user=called(self.config, user))
         await self._hang_up(lambda token, who: who == user, over)
         await self._end_test(user)
+
+    def _seat(self, token, user):
+        """Never two administrators at the same time, and never two users: {} or the reason why this browser has to wait."""
+        admin = club.is_admin(self.config, user)
+        seat = self.seats[admin]
+        if not admin and seat.user != user:  # whose turn it is among the users has been decided before
+            seat.leave(seat.token)
+        if seat.take(token, user):
+            return {}
+        return {"error": "elsewhere"} if seat.user == user else {"error": "admin_here", "user": called(self.config, seat.user)}
+
+    async def _put_out(self, token):
+        """The one on the seat has to go, because somebody else logs in."""
+        for seat in self.seats.values():
+            if token and seat.token == token:
+                user = seat.user
+                log.info("%s is logged out, somebody else takes over", called(self.config, user))
+                seat.leave(token)
+                self.put_out[auth.Sessions._key(token)] = time.monotonic()
+                self.put_out = dict(list(self.put_out.items())[-50:])
+                self.sessions.drop(token)
+                self.logins.left(token)
+                await self._hang_up(lambda other, who: other == token)
+                if user not in {who for _, who in self.people.values()}:
+                    await self._end_test(user)
+
+    async def _one_each(self):
+        """Somebody may have become an administrator while he was here. Whoever has no seat goes."""
+        for token, user in set(self.people.values()):
+            if self.sessions.user(token) == user and self._seat(token, user):
+                await self._hang_up(lambda other, who, gone=token: other == gone)
 
     async def _hang_up(self, which, over=False):
         gone = [ws for ws, person in self.people.items() if which(*person)]
@@ -905,6 +942,9 @@ class Server:
                 refused = self.turns.take(user)
                 if refused:
                     return web.json_response(refused, status=401)
+            refused = self._seat(token, user)
+            if refused:
+                return web.json_response(refused, status=401)
             if user in self.tests and NOT_IN_TEST.fullmatch("%s %s" % (request.method, path)):
                 return problem("test_no", 409)
             request["token"], request["user"] = token, user
@@ -930,13 +970,16 @@ class Server:
         return web.FileResponse(STATIC / "index.html")
 
     async def me(self, request):
-        user = self.sessions.user(request.cookies.get(auth.COOKIE))
+        token = request.cookies.get(auth.COOKIE)
+        user = self.sessions.user(token)
+        gone = not user and token and auth.Sessions._key(token) in self.put_out
         if user != auth.ADMIN and user not in self.members:
             user = None
         barred = self._barred(user, self._where(request))
         user = None if barred else user
         admin = club.is_admin(self.config, user)
         refused = self.turns.take(user) if user and not admin else {}
+        refused = refused or (self._seat(token, user) if user else {})
         answer = {"version": __version__, "sim": self.sim, "setup": not self.config["auth"], "login": bool(user) and not refused,
                   "club": self.config["club"]["on"], "reset": self._reset_possible()}
         if answer["setup"]:
@@ -945,6 +988,8 @@ class Server:
             answer["why"] = {"error": barred}
         elif refused:
             answer["why"] = refused
+        elif gone:
+            answer["why"] = {"error": "taken"}
         elif user:
             answer.update(station=(self if user == auth.ADMIN else self.members[user]).config["station"], user=user, admin=admin, owner=self.config["owner"] or "",
                           guide=not (self if user == auth.ADMIN else self.members[user]).config["guided"],
@@ -960,7 +1005,9 @@ class Server:
     def _let_in(self, user, remember):
         """Without "remember" the browser forgets the cookie when it is closed."""
         response = web.json_response({"ok": True})
-        response.set_cookie(auth.COOKIE, self.sessions.create(user, remember), max_age=auth.REMEMBER_SECONDS if remember else None, path="/",
+        token = self.sessions.create(user, remember)
+        self.seats[club.is_admin(self.config, user)].take(token, user)
+        response.set_cookie(auth.COOKIE, token, max_age=auth.REMEMBER_SECONDS if remember else None, path="/",
                             httponly=True, secure=True, samesite="Strict")
         return response
 
@@ -1059,6 +1106,13 @@ class Server:
             refused = self.turns.take(name)
             if refused:
                 return web.json_response(refused, status=409)
+        seat, mine = self.seats[club.is_admin(self.config, name)], request.cookies.get(auth.COOKIE)
+        # Another administrator is only put out after a second question. The same person on another device needs none, nor does this browser itself.
+        if not seat.free() and seat.user != name and seat.token != mine and club.is_admin(self.config, name) and data.get("take") is not True:
+            return web.json_response({"error": "admin_here", "user": called(self.config, seat.user)}, status=409)
+        await self._put_out(seat.token)
+        if mine:
+            await self._put_out(mine)  # the same browser may have been here under another name
         return self._let_in(name, data.get("remember") is True)
 
     async def logout(self, request):
@@ -1066,6 +1120,8 @@ class Server:
         user = self.sessions.user(token)
         self.sessions.drop(token)
         if token:
+            for seat in self.seats.values():
+                seat.leave(token)
             self.logins.left(token)
             await self._hang_up(lambda other, who: other == token)
         if user not in {who for _, who in self.people.values()}:
@@ -3075,6 +3131,16 @@ class Server:
         except (ConnectionError, RuntimeError, asyncio.TimeoutError):
             pass  # already gone
 
+    @staticmethod
+    def _line(request):
+        """How long a message to this page and back takes at the moment, for the log. Only Linux tells."""
+        try:
+            raw = request.transport.get_extra_info("socket").getsockopt(socket.IPPROTO_TCP, socket.TCP_INFO, 104)
+            rtt, swing = struct.unpack_from("II", raw, 68)
+            return "line %d ms +-%d, %d repeated" % (rtt / 1000, swing / 1000, struct.unpack_from("I", raw, 100)[0])
+        except (AttributeError, OSError, struct.error):
+            return "line unknown"
+
     async def ws_mic(self, request):
         """The microphone of one page. {"ptt": true} switches to transmit, with "freedv" in digital voice; binary messages are 16 kHz mono audio."""
         ws = web.WebSocketResponse(heartbeat=5, max_msg_size=16384, compress=False, autoclose=False)  # first receive, then say goodbye
@@ -3091,6 +3157,7 @@ class Server:
                         wanted = said.get("ptt")
                     except (ValueError, AttributeError):
                         continue
+                    began, was = time.monotonic(), self.tx.state["on"]
                     if wanted is True:
                         if said.get("freedv"):
                             error = await self.freedv.press(ws, request["user"], self._on_air(request["user"], said.get("log"))[0] or "")
@@ -3101,6 +3168,8 @@ class Server:
                     else:
                         await self.freedv.release(ws)
                         await self.tx.release(ws)
+                    if self.tx.state["on"] != was:
+                        log.info("%s after %d ms, %s", "transmitting" if self.tx.state["on"] else "receiving", (time.monotonic() - began) * 1000, self._line(request))
         finally:
             await self.tx.release(ws)
             await self.freedv.cut(ws)

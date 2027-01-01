@@ -11,7 +11,7 @@ import logging
 import math
 import time
 
-from .audio import Output
+from .audio import Output, Voice
 from .bands import BY_NAME, band_of, edge, tx_band, tx_width
 from .hamlib import RigError
 from .tasks import end
@@ -20,6 +20,8 @@ log = logging.getLogger("easyrig.tx")
 DATA = ("PKTUSB", "USB")  # for FT8 and the like
 MORSE = ("CW", "CWR")
 VOICE = ("USB", "LSB", "AM", "AMN", "FM", "FMN")
+WHOLE = 2.0  # seconds at most for what has been said but not yet been transmitted
+AFTER = 0.04  # seconds from the sound card to the antenna
 SILENCE = 1.0  # seconds without audio from the page
 PATIENCE = 3.0  # the same for telegraphy, where the page only says that it is still there
 BLIND = 3.0  # seconds without a reading of the SWR
@@ -155,7 +157,7 @@ class Transmitter:
             if word:
                 return word
             test = user in self.testing  # he may have ended it meanwhile
-            output = cw or Output(self.sim or test, self.sound.device, data)
+            output = cw or (Output(self.sim or test, self.sound.device, True) if data else Voice(self.sim or test, self.sound.device))
             try:
                 await (cw.start(test) if cw else output.start())
             except OSError:
@@ -179,6 +181,8 @@ class Transmitter:
                 if not await self._receive():
                     self._put(stop={"why": "stuck", "swr": None})
                 return "refused"
+            if isinstance(output, Voice):
+                output.open()
             self._who, self._output, self._cw, self._heard, self._count = who, output, cw, time.monotonic(), self._count + 1
             # One message of FT8 takes 12.6 seconds and must fit in, and one frame of JS8, too.
             limit = self.config["tx"]["seconds"]
@@ -237,6 +241,16 @@ class Transmitter:
     async def _release(self, who, why, swr):
         if who is not None and who is not self._who:
             return
+        if who is not None and not why and isinstance(self._output, Voice):
+            # Letting go of the button: what was said before still goes out. STOP and the protections do not wait for that.
+            voice, until = self._output, time.monotonic() + WHOLE
+            while self._output is voice and time.monotonic() < until and voice.rest() > 0:
+                self._heard = time.monotonic()
+                await asyncio.sleep(min(0.02, voice.rest() + 0.001))
+            if self._output is voice:
+                await asyncio.sleep(0 if voice.sim else AFTER)
+            if who is not self._who:
+                return
         async with self._lock:
             if not self.state["on"]:
                 return

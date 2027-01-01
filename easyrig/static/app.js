@@ -380,6 +380,7 @@ const refusal = (e) => {
   if (word === "wait") return `${t("e_wait")} ${e.seconds}`;
   if (word === "occupied") return `${t("e_occupied")} ${e.user}.${e.seconds === null ? "" : ` ${t("freeIn")} ${minutes(e.seconds)}.`}`;
   if (word === "pause") return `${t("e_pause")} ${minutes(e.seconds)}.`;
+  if (word === "admin_here") return `${t("e_admin_here")} ${e.user}.`;
   return word === "password" && me.club ? t("s_password") : fail(word);
 };
 // The logbook in use: the own one or that of the club station, as far as the user may.
@@ -914,6 +915,8 @@ function gate() {
   const two = input({ type: "password", autocomplete: "new-password" });
   const call = me.ask && input({ type: "text", name: "username", autocomplete: "username", autocapitalize: "characters", spellcheck: "false", minlength: 3, maxlength: 20 });
   const button = h("button.b.main", { type: "submit" }, t(first ? "start" : "login"));
+  let over = false; // never two administrators: the other one is logged out, but only after this was asked
+  const take = h("button.b", { type: "button", hidden: true, onclick: () => { over = true; form.requestSubmit(); } }, t("admTake"));
   const user = input({ type: "text", name: "username", autocomplete: "username", autocapitalize: "none", spellcheck: "false" }), stay = h("input", { type: "checkbox" });
   if (me.why?.error && me.why.error !== "login") note.textContent = refusal(me.why);
   // The station is in use: say so before anybody types a password. Who it is stays secret here.
@@ -938,21 +941,22 @@ function gate() {
       if (first && one.value !== two.value) { note.textContent = t("e_same"); return; }
       button.disabled = true;
       try {
-        await api("POST", first ? "setup" : "login", { password: one.value, remember: stay.checked, ...(first ? { code: code.value, call: call?.value } : me.club ? { user: user.value } : {}) });
+        await api("POST", first ? "setup" : "login", { password: one.value, remember: stay.checked, ...(first ? { code: code.value, call: call?.value } : me.club ? { user: user.value } : {}), ...(over ? { take: true } : {}) });
         await whoAmI();
         draw();
         connect();
       } catch (err) {
         note.textContent = refusal(err);
         note.className = "error note";
-        button.disabled = false;
+        button.disabled = over = false;
+        take.hidden = err.message !== "admin_here";
       }
     },
   },
     h("div.row.apart", null, h("div.brand", null, "Easy", h("span", null, "RIG")), h("div.row", null, themeButton(), languagePicker())),
     busy, first && h("h1", null, t("firstT")), first && h("p", null, t("firstN")),
     me.ask ? [field(t("firstCall"), call), h("p.quiet", null, t("firstCallN"))] : me.club ? field(t("tpUser"), user) : h("input", { type: "text", name: "username", value: "easyrig", autocomplete: "username", hidden: true }),
-    first && field(t("code"), code), field(t(first ? "pwNew" : "pw"), visible(one)), first && field(t("pwAgain"), visible(two)), h("label.row", null, stay, t("stay")), note, button,
+    first && field(t("code"), code), field(t(first ? "pwNew" : "pw"), visible(one)), first && field(t("pwAgain"), visible(two)), h("label.row", null, stay, t("stay")), note, take, button,
     !first && me.reset && h("button.link", { type: "button", onclick: () => { forgotten = "ask"; draw(); } }, t("forgot")));
   return [h("div.gate", null, gateKeys(form))];
 }
@@ -1372,7 +1376,7 @@ function transmitPanel() {
     const mine = mic.wanted && tx.on, fits = spoken(sending().mode), own = OWN_STOP[tab];
     // What such a page sends itself it also stops itself. A moment's patience, because both messages do not come at the same time.
     if (!tx.on || own?.()) other = 0; else other ||= Date.now();
-    const foreign = tx.on && !mine && (!own || (other && Date.now() - other > 1500));
+    const foreign = tx.on && !mine && !mic.ending() && (!own || (other && Date.now() - other > 1500));
     alarm.hidden = !tx.stop || !!own;
     if (tx.stop) reason.textContent = t("stop_" + tx.stop.why) + (tx.stop.swr ? ` SWR ${tx.stop.swr.toLocaleString(lang, { maximumFractionDigits: 1 })}` : "");
     stops.hidden = !foreign;
@@ -1380,7 +1384,7 @@ function transmitPanel() {
     left.classList.toggle("soon", tx.on && tx.left !== null && tx.left < 15);
     box.hidden = !phone && !foreign && alarm.hidden;
     if (!phone) return;
-    key.disabled = !mic.on || !!tx.stop || (tx.on && !mic.wanted) || rig.status !== "online" || !fits;
+    key.disabled = !mic.on || !!tx.stop || (tx.on && !mic.wanted && !mic.ending()) || rig.status !== "online" || !fits;
     both.classList.toggle("off", key.disabled);
     both.classList.toggle("on", mine);
     key.title = t(rig.status === "online" && !fits ? (tab === "freedv" ? "e_fdv_mode" : "e_tx_mode") : "txUp");
@@ -2429,7 +2433,7 @@ function logPanels() {
 const khzText = (hz) => (hz / 1000).toLocaleString(lang, { maximumFractionDigits: 3, useGrouping: false });
 /** Carries out what was typed into the callsign field. Returns what went wrong or "". */
 function doOrder({ band, there, hz, mode, word }) {
-  const kit = { h, t, api, fail, inLog, admin: me.admin, many: (n) => n.toLocaleString(lang) };
+  const kit = { h, t, api, fail, inLog, many: (n) => n.toLocaleString(lang) };
   if (word === "TEXT") showList(kit);
   else if (word === "SYNCALL") syncAll(kit);
   else if (word === "GETCONF") getConfirmations(kit);
@@ -4299,7 +4303,7 @@ function updateCard() {
   const status = h("p", { role: "status" }), note = h("p.error.note", { role: "alert" }), last = h("p"), why = h("p.quiet"), news = h("div.changes"), keep = h("p", null, t("up_note"));
   const search = h("button.b", { type: "button", onclick: () => check() }, t("up_check"));
   const go = h("button.b.main", { type: "button", onclick: () => run("install") }, t("up_go"));
-  const bar = progressBar(), channel = h("p.warn", { hidden: true }, `${t("knOn")} (KONAMI)`);
+  const bar = progressBar(), channel = h("p.warn", { hidden: true }, t("knOn"));
   let timer = 0;
   const show = (info) => {
     const busy = info.state && info.state !== "failed", newer = info.news.length > 0;

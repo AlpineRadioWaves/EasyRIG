@@ -1,8 +1,13 @@
 import { compressor, filters, press, softener } from "/static/eq.js";
 
 // Microphone and the button that transmits. The server only transmits while audio arrives from here.
+const BEFORE = 2, AFTER = 100; // blocks of 40 ms from before the button was pressed, and ms after it was let go
+
 export class Microphone {
   constructor(onChange, onError) {
+    this.before = []; // what the microphone has heard last
+    this.tail = 0; // the moment after the button was let go
+    this.let = -1e9; // when that was
     this.onChange = onChange;
     this.onError = onError;
     this.on = false; // the microphone is ready
@@ -33,7 +38,8 @@ export class Microphone {
       low[0].connect(low[1]).connect(node);
       node.port.onmessage = ({ data }) => {
         this.level = Math.max(this.level - 1.5, 20 * Math.log10(data.peak + 1e-5));
-        if (this.wanted && this.ws?.readyState === WebSocket.OPEN) this.ws.send(data.data);
+        if ((this.wanted || this.tail) && this.ws?.readyState === WebSocket.OPEN) this.ws.send(data.data);
+        else { this.before.push(data.data); if (this.before.length > BEFORE) this.before.shift(); }
       };
       await this.context.resume();
       this.on = true;
@@ -49,6 +55,8 @@ export class Microphone {
 
   stop() {
     this.on = this.wanted = false;
+    clearTimeout(this.tail);
+    this.tail = 0;
     const ws = this.ws;
     this.ws = null;
     ws?.close();
@@ -112,11 +120,29 @@ export class Microphone {
     if (this.amp) this.amp.gain.value = value * value * 4;
   }
 
+  /** Is the radio still transmitting only because this page's last words are going out? Then the button stays usable. */
+  ending() { return !this.wanted && performance.now() - this.let < 2500; }
+
   press(on) {
     if (on === this.wanted) return;
     if (on && (!this.on || this.ws?.readyState !== WebSocket.OPEN)) return;
     this.wanted = on;
-    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ ptt: on, ...(on ? this.with() : {}) }));
+    if (!on) this.let = performance.now();
+    if (on && this.tail) { clearTimeout(this.tail); this.tail = 0; this.onChange(); return; } // pressed again before the station has noticed
+    const say = () => { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ ptt: on, ...(on ? this.with() : {}) })); };
+    if (on) { // and the moment before: many begin to speak while they press
+      say();
+      for (const block of this.before) this.ws?.send(block);
+    } else { // the last syllable is still on its way from the microphone
+      this.tail = setTimeout(() => {
+        this.tail = 0;
+        say();
+        // While speaking the sound follows at once. Now nothing would follow, and the browser would notice only
+        // late that this last message was lost on the way. So it says it some more times.
+        for (const ms of [30, 60, 100, 160, 250]) setTimeout(() => { if (!this.wanted && !this.tail) say(); }, ms);
+      }, AFTER);
+    }
+    this.before = [];
     this.onChange();
   }
 }

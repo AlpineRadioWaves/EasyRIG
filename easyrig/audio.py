@@ -5,13 +5,19 @@ Mono, except in split at a radio with two receivers: then the left ear hears VFO
 
 import array
 import asyncio
+import collections
+import contextlib
+import fcntl
 import json
 import logging
 import math
+import os
 import random
 import re
 import shutil
+import stat
 import sys
+import termios
 import time
 
 from .tasks import end, gone, over
@@ -90,6 +96,8 @@ def sim_loop(seconds=8):
 class Output:
     """Transmit audio to the sound card of the radio, only while EasyRIG transmits."""
 
+    early = ()
+
     def __init__(self, sim, device, ahead=False):
         """ahead: the sound comes from this computer a little early, so it can wait here instead of being dropped."""
         self.sim, self.device, self.level, self._proc = sim, device, 0.0, None
@@ -101,7 +109,7 @@ class Output:
             return
         self._proc = await asyncio.create_subprocess_exec(
             "aplay", "-q", "-D", self.device, "-t", "raw", "-f", "S16_LE", "-c", "1", "-r", str(RATE),
-            "--period-size=%d" % (CHUNK // 2), "--buffer-size=%d" % (CHUNK * 4), "-",
+            "--period-size=%d" % (CHUNK // 2), "--buffer-size=%d" % (CHUNK * 4), *self.early, "-",
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
         self._proc.stdin.write(lead)
 
@@ -131,6 +139,106 @@ class Output:
         proc, self._proc = self._proc, None
         if proc and proc.returncode is None:
             await gone(proc)
+
+
+class Voice(Output):
+    """The same for somebody speaking: no syllable may be lost when the transmitter is switched on and off.
+
+    The sound card gets silence from the beginning, so it never stands still. When the radio transmits, open() lets the
+    voice through, a moment later, because the first instant is lost in most radios. What had to wait for that is made
+    up for in the pauses between the words, and rest() tells how much has to be played before the radio may receive again.
+    """
+    early = ("--start-delay=60000",)  # do not wait until the whole buffer is full
+    AHEAD = 0.08  # seconds that are given to the sound card early
+    LATEST = 0.03  # so long it waits for the next piece before it plays silence
+    LEAD = 1  # blocks of silence after the radio has begun to transmit, besides those the sound card already has
+    MOST = 50  # blocks that may wait
+
+    def __init__(self, sim, device):
+        super().__init__(sim, device)
+        self._waiting, self._open, self._lead, self._end, self._said, self._loudest, self._task = collections.deque(), False, 0, 0.0, 0.0, 0.0, None
+
+    async def start(self):
+        await super().start(b"")
+        if self._proc:
+            self._task = asyncio.ensure_future(self._feed())
+
+    def open(self):
+        self._open, self._lead = True, self.LEAD
+
+    def put(self, data):
+        samples = array.array("h", data[:len(data) // 2 * 2])
+        top = max((abs(v) for v in samples), default=0) / 32768
+        self.level, self._loudest = max(self.level * 0.8, top), max(self._loudest * 0.998, top)
+        if not self.sim:
+            self._waiting.append((data[:len(data) // 2 * 2], top))
+            if len(self._waiting) > self.MOST:
+                self._waiting.popleft()
+
+    def _next(self):
+        if not self._open:
+            return bytes(CHUNK * 2)
+        if self._lead:
+            self._lead -= 1
+            return bytes(CHUNK * 2)
+        # A pause between two words is the place to catch up.
+        while len(self._waiting) > 1 and self._waiting[0][1] < max(0.004, self._loudest * 0.06):
+            self._waiting.popleft()
+        return self._waiting.popleft()[0] if self._waiting else bytes(CHUNK // 2)
+
+    async def _feed(self):
+        proc = self._proc
+        with contextlib.suppress(OSError):
+            # The clock starts when the sound card is open and takes what it is given; that can need a moment.
+            proc.stdin.write(bytes(int(self.AHEAD * RATE) * 2))
+            until = time.monotonic() + 1
+            while proc.returncode is None and time.monotonic() < until and self._unread(proc.stdin.transport):
+                await asyncio.sleep(0.005)
+            self._end = time.monotonic() + self.AHEAD
+            while proc.returncode is None:
+                ahead = self._end - time.monotonic()
+                if ahead > self.AHEAD:
+                    await asyncio.sleep(ahead - self.AHEAD + 0.002)
+                    continue
+                if self._open and not self._lead and not self._waiting and ahead > self.LATEST:
+                    await asyncio.sleep(0.005)  # the next piece may be a little late, there is still time
+                    continue
+                block = self._next()
+                self._end = max(self._end, time.monotonic()) + len(block) / 2 / RATE
+                if any(block):
+                    self._said = self._end
+                if proc.stdin.transport.get_write_buffer_size() < RATE:  # the sound card does not take it any more
+                    proc.stdin.write(block)
+
+    @staticmethod
+    def _unread(transport):
+        """Does the program that plays the sound still have something to fetch?"""
+        if transport.get_write_buffer_size():
+            return True
+        left = array.array("i", [0])
+        try:
+            fd = transport.get_extra_info("pipe").fileno()
+            fcntl.ioctl(fd, termios.FIONREAD if stat.S_ISFIFO(os.fstat(fd).st_mode) else termios.TIOCOUTQ, left)
+        except (OSError, AttributeError, ValueError):
+            return False
+        return left[0] > 0
+
+    def rest(self):
+        """Seconds until everything said so far has been played."""
+        if self.sim or not self.alive():
+            return 0.0
+        left = list(self._waiting)
+        while left and left[-1][1] < max(0.004, self._loudest * 0.06):
+            left.pop()  # nobody needs the silence at the end
+        if not left:
+            return max(0.0, self._said - time.monotonic())
+        return max(0.0, self._end - time.monotonic()) + self._lead * CHUNK / RATE + sum(len(d) for d, _ in left) / 2 / RATE
+
+    async def stop(self):
+        task, self._task = self._task, None
+        if task:
+            task.cancel()
+        await super().stop()
 
 
 class AudioHub:
