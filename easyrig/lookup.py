@@ -167,10 +167,12 @@ class Lookup:
             found = {f: v for f, v in found.items() if f == "name"}  # portable: not at the home location
         return {"found": found, "sources": sources if found else [], "errors": errors}
 
-    async def test(self):
-        """Log in to every configured service and say how it went."""
+    async def test(self, which=SERVICES):
+        """Log in to these services, as far as they are set up, and say how it went."""
         result = {}
         for service in self.configured():
+            if service not in which:
+                continue
             async with self._locks[service]:
                 self._failed.pop(service, None)
                 self._sessions.pop(service, None)

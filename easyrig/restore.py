@@ -10,7 +10,7 @@ from . import __version__, auth, camera, club, cluster, cw, eq, filters, fox, ma
 from .bands import BY_NAME
 from .mailbox import CALL, MailError
 from .steppir import BAUDS
-from .upload import UploadError, base_url
+from .upload import QRZ_KEY, UploadError, base_url
 
 NAMES = {"rig": "rig", "rotor": "rotor", "targets": "rotor", "antenna": "ant", "audio": "snd", "sdr": "snd", "sculan": "snd", "tx": "tx", "keyer": "tx", "cw": "cw", "eq": "eq", "filters": "dx", "page": "me", "ft": "ft", "rtty": "rtty", "rtty_texts": "rtty", "psk": "psk", "psk_texts": "psk", "sstv": "sstv", "station": "me",
          "services": "third", "winlink": "wl", "modems": "modems", "cluster": "dx", "club": "club", "mail": "mail", "leave": "me", "backup": "me", "webcam": "cam", "band_memory": "rig", "connectors": "rig"}
@@ -48,6 +48,12 @@ def _services(raw, old):
         raise ValueError("invalid")
     new["clublog"] = {"email": email, "password": email and (str(r.get("password") or "")[:200] or (o["password"] if email == o["email"] else "")), "call": call,
                       "token": line(r.get("token"), 200) or (o["token"] if call == o["call"] else ""), "key": line(r.get("key"), 100) or o["key"], "auto": bool(r.get("auto", True)), "stopped": ""}
+    r, o = raw.get("qrzlog") or {}, old["qrzlog"]
+    call = line(r.get("call"), 20).upper()
+    key = line(r.get("key"), 100) or (o["key"] if call == o["call"] else "")
+    if (call and not re.fullmatch(r"[A-Z0-9/]{3,20}", call)) or (key and not re.fullmatch(QRZ_KEY, key)):
+        raise ValueError("invalid")
+    new["qrzlog"] = {"call": call, "key": key if call else "", "auto": bool(r.get("auto", True)), "stopped": ""}
     r, o = raw.get("lotw") or {}, old["lotw"]
     user, state = line(r.get("user"), 60), line(r.get("state"), 4).upper()
     if state and not re.fullmatch(r"[A-Z0-9]{1,4}", state):

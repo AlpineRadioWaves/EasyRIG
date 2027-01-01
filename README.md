@@ -46,7 +46,7 @@ Remote control of an amateur radio station in the browser: a Raspberry Pi (or an
 | HTTPS with a self-signed certificate, password login | |
 | Club station: several users with their own logbook and accounts and a common logbook under the club callsign, one at the station at a time, with a time limit | |
 | Name, location and locator from QRZ.com and HamQTH with your own accounts | |
-| QSO upload to Wavelog / Cloudlog and Club Log | |
+| QSO upload to Wavelog / Cloudlog, Club Log and the logbook of QRZ.com | |
 | German, English, French, Spanish, Portuguese, Italian, Dutch, Danish, Swedish, Norwegian, Czech, Polish, Croatian, Hungarian, Russian, Chinese, Japanese, Korean | |
 
 ## Installation

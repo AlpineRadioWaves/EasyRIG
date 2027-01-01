@@ -245,6 +245,8 @@ export default {
   tpLoc: "Station Location",
   tpMail: "Adresse e-mail",
   tpCl: "Créez le jeton chez Club Log : connexion, Settings, onglet API, créer un jeton (sans Test mode). Il n’est affiché qu’une fois, copiez-le donc ici aussitôt. Il appartient à votre compte ; clé API et mot de passe d’application ne sont plus nécessaires. Si votre Wavelog transmet déjà les QSO à Club Log, ceci est inutile.",
+  tpQl: "La clé API se trouve sur logbook.qrz.com, dans Settings de ton log. Il faut un abonnement QRZ de niveau XML ou supérieur. Chaque clé appartient à un seul log et indicatif et vaut un mot de passe. Si ton Wavelog transmet déjà les QSO à QRZ.com, tu n'en as pas besoin.",
+  s_qrzsub: "QRZ.com refuse l'accès. Il faut un abonnement de niveau XML ou supérieur.",
   tpClub: "Ces accès appartiennent au journal commun de la station de club. Ils ne valent que pour les QSO qui y sont inscrits.",
   tpSim: "Dans la simulation, rien n’est envoyé automatiquement. Dans le journal, vous pouvez envoyer des QSO à Wavelog à la main, mais pas à Club Log.",
   s_key: "La clé API manque ou est incorrecte.",

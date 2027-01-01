@@ -245,6 +245,8 @@ export default {
   tpLoc: "Lokacija postaje",
   tpMail: "Adresa e-pošte",
   tpCl: "Token izradite na Club Logu: prijava, Settings, kartica API, izradi token (bez Test mode). Prikazuje se samo jednom, pa ga odmah kopirajte ovamo. Pripada vašem računu; API ključ i lozinka aplikacije više nisu potrebni. Ako vaš Wavelog već prosljeđuje veze na Club Log, ovo vam ne treba.",
+  tpQl: "API ključ nalazi se na logbook.qrz.com pod Settings kod tvog dnevnika. Potrebna je QRZ pretplata od razine XML. Svaki ključ pripada točno jednom dnevniku i pozivnom znaku i vrijedi kao lozinka. Ako tvoj Wavelog već prosljeđuje QSO-e na QRZ.com, ovo ti ne treba.",
+  s_qrzsub: "QRZ.com odbija pristup. Potrebna je pretplata od razine XML.",
   tpClub: "Ovi pristupi pripadaju zajedničkom dnevniku klupske postaje. Vrijede samo za veze upisane ondje.",
   tpSim: "U simulaciji se ništa ne šalje automatski. Iz dnevnika možete ručno poslati pojedine QSO-e u Wavelog, ali ne u Club Log.",
   s_key: "API ključ nedostaje ili je pogrešan.",

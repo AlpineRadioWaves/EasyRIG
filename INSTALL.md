@@ -137,6 +137,8 @@ PSK31 and its relatives also go through the sound card, no other cable is needed
 1. In TQSL on your computer open the tab **Callsign Certificates**, select your callsign and save the certificate as a `.p12` file. A password for it is optional.
 2. In EasyRIG open **SETTINGS > My account > Third Party Integration > LoTW** and choose this file. It stays on the device and is not part of the backup, so keep the original.
 3. Switch on sending only if Wavelog or another program does not send to LoTW already.
+
+**QRZ.com Logbook:** Under **Third Party Integration > QRZ.com Logbook** enter the callsign and the API key. The key is at logbook.qrz.com under Settings of the logbook; QRZ.com only accepts it with a subscription, XML level or higher. Treat it like a password.
 4. For the confirmations enter user name and password of your LoTW account, save, and press **Fetch confirmations now**. Later this happens once a day by itself.
 
 TQSL is installed together with EasyRIG; its window is not needed.
@@ -492,6 +494,8 @@ PSK31 und seine Verwandten gehen ebenfalls über die Soundkarte, ein weiteres Ka
 1. In TQSL am Computer den Tab **Callsign Certificates** (Rufzeichen-Zertifikate) öffnen, das eigene Rufzeichen markieren und das Zertifikat als `.p12`-Datei speichern. Ein Passwort dafür ist freiwillig.
 2. In EasyRIG unter **EINSTELLUNGEN > Mein Account > Third Party Integration > LoTW** diese Datei wählen. Sie bleibt auf dem Gerät und ist nicht in der Sicherung enthalten, das Original also aufheben.
 3. Das Senden nur einschalten, wenn nicht schon Wavelog oder ein anderes Programm an LoTW sendet.
+
+**QRZ.com Logbook:** Unter **Third Party Integration > QRZ.com Logbook** das Rufzeichen und den API-Schlüssel eintragen. Der Schlüssel steht auf logbook.qrz.com unter Settings beim Logbuch; QRZ.com nimmt ihn nur mit einem Abo ab der Stufe XML an. Er gilt wie ein Passwort.
 4. Für die Bestätigungen Benutzername und Passwort des LoTW-Zugangs eintragen, speichern und **Bestätigungen jetzt holen** drücken. Danach geschieht das einmal am Tag von selbst.
 
 TQSL wird mit EasyRIG installiert, sein Fenster braucht man nicht.

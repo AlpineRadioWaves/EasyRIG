@@ -21,6 +21,7 @@ DEFAULTS = {
     "services": {"qrz": {"user": "", "password": ""}, "hamqth": {"user": "", "password": ""},
                  "wavelog": {"url": "", "key": "", "station": "", "stations": [], "auto": True, "stopped": ""},
                  "clublog": {"call": "", "token": "", "email": "", "password": "", "key": "", "auto": True, "stopped": ""},
+                 "qrzlog": {"call": "", "key": "", "auto": True, "stopped": ""},  # the logbook of QRZ.com; "qrz" are the addresses there
                  "lotw": {"user": "", "password": "", "auto": False, "state": "", "since": "", "since_call": "", "synced": 0, "stopped": ""}},  # auto: off, Wavelog may do that already
     "tx": {"enabled": False, "swr": 3.0, "seconds": 180, "power": 100, "rtty": 50, "psk": 50, "sstv": 50, "freedv": 50, "js8": 50, "bands": [b[0] for b in BANDS], "limits": True},
     "keyer": {"port": "", "line": "dtr"},  # for telegraphy

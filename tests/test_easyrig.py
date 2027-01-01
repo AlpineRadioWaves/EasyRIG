@@ -5640,6 +5640,23 @@ class FakeLogs:
     def __init__(self):
         self.wavelog, self.clublog, self.clubcode, self.down, self.rights = [], [], (200, "QSO OK"), False, "rw"
         self.agents, self.sent, self.apicode = [], [], None
+        self.qrz, self.qrzsays = [], None
+
+    async def qrzlog(self, request):
+        """The logbook of QRZ.com. Its answers as they are described there, with reasons as other programs have seen them."""
+        data = await request.post()
+        self.qrz.append((dict(data), request.headers["User-Agent"]))
+        if self.qrzsays:
+            return web.Response(status=self.qrzsays[0], text=self.qrzsays[1])
+        if data["KEY"] != "ABCD-0A0B-1111-2222":
+            return web.Response(text="RESULT=FAIL&REASON=invalid+api+key+" + data["KEY"] + "&EXTENDED=")
+        if data["ACTION"] == "STATUS":
+            return web.Response(text="RESULT=OK&DATA=COUNT%3D5%26OWNER%3DOE1ABC")
+        if "OE9DUP" in data["ADIF"]:
+            return web.Response(text="RESULT=FAIL&REASON=Unable+to+add+QSO+to+database%3A+duplicate&COUNT=0")
+        if "OE9BAD" in data["ADIF"]:
+            return web.Response(text="RESULT=FAIL&REASON=QSO+outside+of+the+date+range&COUNT=0")
+        return web.Response(text="RESULT=OK&LOGID=130877825&COUNT=1")
 
     async def auth(self, request):
         if request.match_info["key"] != "wl-good":
@@ -5860,6 +5877,7 @@ class UploadTest(unittest.IsolatedAsyncioTestCase):
         app.router.add_get("/index.php/api/station_info/{key}", self.fake.stations)
         app.router.add_post("/index.php/api/qso", self.fake.qso)
         app.router.add_post("/club", self.fake.club)
+        app.router.add_post("/qrz", self.fake.qrzlog)
         app.router.add_get("/api/v1/me/usage", self.fake.api_usage)
         app.router.add_post("/api/v1/qso", self.fake.api_qso)
         self.runner = web.AppRunner(app)
@@ -5867,7 +5885,7 @@ class UploadTest(unittest.IsolatedAsyncioTestCase):
         port = device.free_port()
         await web.TCPSite(self.runner, "127.0.0.1", port).start()
         self.url = "http://127.0.0.1:%d" % port
-        for name, value in (("CLUBLOG", self.url + "/club"), ("CLUBAPI", self.url + "/api/v1"), ("PACE", {"wavelog": 0, "clublog": 0}), ("RETRY", (0.2,))):
+        for name, value in (("CLUBLOG", self.url + "/club"), ("CLUBAPI", self.url + "/api/v1"), ("QRZLOG", self.url + "/qrz"), ("PACE", {"wavelog": 0, "clublog": 0, "qrzlog": 0}), ("RETRY", (0.2,))):
             patch = mock.patch.object(upload, name, value)
             patch.start()
             self.addCleanup(patch.stop)
@@ -5986,6 +6004,37 @@ class UploadTest(unittest.IsolatedAsyncioTestCase):
         self.qso("OE9DUP")
         self.qso("OE9BAD")
         await self.until(lambda: self.states() == {"OE9DUP": {"clublog": "ok"}, "OE9BAD": {"clublog": "rejected"}})
+
+    async def test_logbook_of_qrz(self):
+        good = {"call": "oe1abc", "key": "ABCD-0A0B-1111-2222"}
+        self.assertEqual(await self.up.save({"qrzlog": {**good, "key": "what?"}}), {"qrzlog": "key"})
+        self.assertEqual(self.fake.qrz, [])
+        with self.assertNoLogs("easyrig", "WARNING") if hasattr(self, "assertNoLogs") else contextlib.nullcontext():
+            self.assertEqual(await self.up.save({"qrzlog": {**good, "key": "FFFF-FFFF-FFFF-FFFF"}}), {"qrzlog": "key"})
+        self.assertEqual(self.up.stopped(), {"qrzlog": "invalid api key ..."})  # not the key itself
+        self.assertEqual(await self.up.save({"qrzlog": good}), {"qrzlog": "ok"})
+        self.assertEqual((self.up.stopped(), self.up.usable(), self.fake.qrz[-1][1]), ({}, ["qrzlog"], "EasyRIG/%s (OE1ABC)" % upload.__version__))
+        self.assertNotIn("0A0B", str(self.up.info()))
+        for call in ("DL1ABC", "OE9DUP", "OE9BAD"):
+            self.qso(call)
+        await self.until(lambda: self.states() == {"DL1ABC": {"qrzlog": "ok"}, "OE9DUP": {"qrzlog": "ok"}, "OE9BAD": {"qrzlog": "rejected"}})
+        self.assertIn("<CALL:6>DL1ABC", next(d["ADIF"] for d, _ in self.fake.qrz if "DL1ABC" in d.get("ADIF", "")))
+        self.assertIn("date range", str([q["uploads"] for q in self.log.find()[1]]))
+        # Each service is saved for itself, and the key stays as long as the callsign does.
+        self.assertEqual(await self.up.save({"wavelog": self.both()["wavelog"]}), {"wavelog": "ok"})
+        self.assertEqual(self.up.usable(), ["wavelog", "qrzlog"])
+        self.assertEqual(await self.up.save({"qrzlog": {"call": "OE1ABC", "key": "", "auto": False}}), {"qrzlog": "ok"})
+        self.assertEqual(await self.up.save({"qrzlog": {"call": "OE1ABC/P", "key": ""}}), {"qrzlog": "key"})
+        # Without a subscription nothing more is sent, and a page about maintenance is no answer.
+        self.fake.qrzsays = (200, "RESULT=AUTH&REASON=user+is+unauthorized")
+        self.assertEqual(await self.up.save({"qrzlog": good}), {"qrzlog": "qrzsub"})
+        self.assertEqual(self.up.stopped(), {"qrzlog": "user is unauthorized"})
+        self.fake.qrzsays = (200, "<html>Maintenance</html>")
+        self.assertEqual(await self.up.save({"qrzlog": good}), {"qrzlog": "answer"})
+        self.fake.qrzsays = (503, "")
+        self.assertEqual(await self.up.save({"qrzlog": good}), {"qrzlog": "network"})
+        self.assertEqual(await self.up.save({"qrzlog": {"call": ""}}), {})
+        self.assertEqual((self.up.usable(), self.config["services"]["qrzlog"]["key"]), (["wavelog"], ""))
 
     async def test_clublog_waits_as_long_as_told(self):
         await self.up.save({"clublog": self.both()["clublog"]})

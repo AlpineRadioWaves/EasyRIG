@@ -37,6 +37,7 @@
   const begun = ready.then((answers) => {
     A = answers;
     Object.assign(S, copy(A.state));
+    for (const part of [A.answers.settings?.services, A.answers.settings?.club_services]) if (part) part.qrzlog ||= { call: "", stored: false, auto: true, ready: false }; // newer than the recording
     Object.assign(S.sdr, { status: "online", error: "" });
     azimuth = S.rotor.az ?? 0;
     S.rig.other ||= { freq: 14225000, mode: "USB", width: 2400 };

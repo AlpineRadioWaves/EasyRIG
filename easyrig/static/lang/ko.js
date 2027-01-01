@@ -245,6 +245,8 @@ export default {
   tpLoc: "Station Location",
   tpMail: "이메일 주소",
   tpCl: "토큰은 Club Log에서 만듭니다: 로그인, Settings, API 탭, 토큰 만들기(Test mode 없이). 한 번만 표시되므로 바로 여기에 복사하세요. 본인 계정용이며 API 키나 앱 비밀번호는 더 이상 필요 없습니다. Wavelog가 이미 Club Log로 전달한다면 필요하지 않습니다.",
+  tpQl: "API 키는 logbook.qrz.com의 로그북 Settings에 있습니다. XML 이상의 QRZ 구독이 필요합니다. 각 키는 로그북과 호출부호 하나에만 속하며 비밀번호처럼 다뤄야 합니다. Wavelog가 이미 QSO를 QRZ.com으로 전달한다면 필요하지 않습니다.",
+  s_qrzsub: "QRZ.com이 접근을 거부했습니다. XML 이상의 구독이 필요합니다.",
   tpClub: "이 계정들은 클럽 무선국의 공동 로그북용입니다. 그곳에 기록한 QSO에만 적용됩니다.",
   tpSim: "시뮬레이션에서는 아무것도 자동 전송되지 않습니다. 로그북에서 개별 QSO를 Wavelog로 직접 보낼 수 있지만 Club Log로는 보낼 수 없습니다.",
   s_key: "API 키가 없거나 올바르지 않습니다.",

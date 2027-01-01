@@ -3542,7 +3542,7 @@ function settingsPage() {
     const secret = (...more) => ["pw", t("pw"), () => called(me, me.user), h("div.stack", null, passwordCard(), ...more)];
     const groups = !me.admin ? [
       [["me", t("sMe"), () => s.operator.call, h("div.stack", null, operatorCard(s), wheelCard(), againCard())], [
-        ["third", "Third Party Integration", accounts, h("div.stack", null, thirdPartyCard(s, me.logs.some((l) => l.id === "own") ? "own" : "ask"), me.logs.some((l) => l.id === "own") && lotwCard(kit, s, "own"))],
+        ["third", "Third Party Integration", accounts, h("div.stack", null, thirdPartyCards(s, me.logs.some((l) => l.id === "own") ? "own" : "ask"), me.logs.some((l) => l.id === "own") && lotwCard(kit, s, "own"))],
         ["wl", "Winlink", () => s.winlink.call || t("st_unset"), winlinkCard(kit, s)],
         secret(certificateCard())]],
     ] : [
@@ -3614,7 +3614,7 @@ function assistant() {
   };
   Promise.all([api("GET", "settings"), me.admin ? api("GET", "models") : null]).then(([s, models]) => {
     const kit = { lang: () => lang, h, t, api, card, field, visible, live, me, options, fail, portPicker }, own = !me.admin || !!s.operator; // the built-in administrator sets up the station, everybody else only his own things
-    const third = { name: "Third Party Integration", text: t("gThird"), cards: [thirdPartyCard(s, me.logs.some((l) => l.id === "own") ? "own" : "ask")], keep: true };
+    const third = { name: "Third Party Integration", text: t("gThird"), cards: thirdPartyCards(s, me.logs.some((l) => l.id === "own") ? "own" : "ask").filter((c) => c.save), keep: true, titles: true };
     const line = (name, value) => { const now = h("span"); live.push(() => { const v = value(); now.textContent = v || t("st_unset"); now.className = v && v !== t("none") ? "good" : "quiet"; }); return h("div.row.apart", null, h("strong", null, name), now); };
     const link = (where, name) => h("div", null, h("button.b", { type: "button", onclick: () => finish(where) }, name));
     const steps = own ? [
@@ -3643,7 +3643,7 @@ function assistant() {
 function card(title, label, action, ...content) {
   const note = h("p.note", { role: "status" });
   const save = async () => {
-    try { note.textContent = (await action()) || t("saved"); note.className = "note good"; form.dirty = false; return true; }
+    try { const said = await action(); note.textContent = said?.wrong || said || t("saved"); note.className = said?.wrong ? "note error" : "note good"; form.dirty = false; return true; } // wrong: the service has refused it
     catch (err) { note.textContent = [fail(err.message), err.detail && `(${err.detail})`].filter(Boolean).join(" "); note.className = "note error"; return false; }
   };
   const touched = () => { form.dirty = true; };
@@ -4173,9 +4173,9 @@ function sdrCard(s) {
 
 /** The own accounts and those of the common logbook, one of them at a time. */
 function thirdPages(kit, s) {
-  const own = h("div.stack", null, thirdPartyCard(s, "own"), lotwCard(kit, s, "own"));
+  const own = h("div.stack", null, thirdPartyCards(s, "own"), lotwCard(kit, s, "own"));
   if (!s.club_services || !s.club.call) return own;
-  const club = h("div.stack", null, h("p.quiet", null, t("tpClub")), thirdPartyCard(s, "club"), lotwCard(kit, s, "club"));
+  const club = h("div.stack", null, h("p.quiet", null, t("tpClub")), thirdPartyCards(s, "club"), lotwCard(kit, s, "club"));
   const show = (common) => { own.hidden = common; club.hidden = !common; press(one, !common); press(two, common); };
   const one = h("button.b.small", { type: "button", onclick: () => show(false) }, `${t("lOwn")} (${s.station.call || called(me, me.user)})`);
   const two = h("button.b.small", { type: "button", onclick: () => show(true) }, `${t("lClub1")} (${s.club.call})`);
@@ -4183,61 +4183,57 @@ function thirdPages(kit, s) {
   // Of no use while everybody has only an own logbook, unless something is entered there.
   live.push(() => {
     const c = s.club_services;
-    swap.hidden = !(s.club.users.some((u) => u.log !== "own") || c.qrz.stored || c.hamqth.stored || c.wavelog.ready || c.clublog.ready || c.lotw.stored || c.lotw.ready);
+    swap.hidden = !(s.club.users.some((u) => u.log !== "own") || c.qrz.stored || c.hamqth.stored || c.wavelog.ready || c.clublog.ready || c.qrzlog.ready || c.lotw.stored || c.lotw.ready);
     if (swap.hidden) show(false);
   });
   show(false);
   return h("div.stack", null, swap, own, club);
 }
 
-const SERVICES = { qrz: "QRZ.com", hamqth: "HamQTH", wavelog: "Wavelog / Cloudlog", clublog: "Club Log", lotw: "LoTW" };
-/** Named as in Wavelog, in every language. */
-function thirdPartyCard(s, kind) { // own, club: the common logbook, ask: only QRZ.com and HamQTH
-  const part = kind === "club" ? "club_services" : "services", call = kind === "club" ? s.club.call : (s.operator || s.station).call;
+const SERVICES = { qrz: "QRZ.com Callbook", qrzlog: "QRZ.com Logbook", hamqth: "HamQTH", wavelog: "Wavelog / Cloudlog", clublog: "Club Log", lotw: "LoTW" };
+/** One panel for each service, with a button of its own. Named as in Wavelog, in every language. */
+function thirdPartyCards(s, kind) { // own, club: the common logbook, ask: only for the addresses
+  const part = kind === "club" ? "club_services" : "services", call = kind === "club" ? s.club.call : (s.operator || s.station).call, now = s[part];
   const text = (value, attrs) => h("input.i", { value: value || "", maxlength: 200, autocomplete: "off", autocapitalize: "none", spellcheck: "false", ...attrs });
   // Not a login to EasyRIG: the browser must not offer or overwrite its password.
-  const secret = () => text("", { type: "password", autocomplete: "new-password" });
-  const tick = (on) => h("input", { type: "checkbox", checked: on });
-  const results = Object.fromEntries(["qrz", "hamqth", "wavelog", "clublog"].map((key) => [key, h("p.note", { role: "status" })]));
-  const now = s[part];
-  const callbook = Object.fromEntries(["qrz", "hamqth"].map((key) => [key, { user: text(now[key].user, { maxlength: 60 }), password: secret() }]));
-  const wavelog = { url: text(now.wavelog.url, { placeholder: "https://log.example.org", inputmode: "url" }), key: secret(), station: h("select.i"), auto: tick(now.wavelog.auto) };
-  const clublog = { call: text(now.clublog.call || call, { maxlength: 20, autocapitalize: "characters" }), token: secret(), auto: tick(now.clublog.auto) };
-  const old = h("p.warn", { hidden: true }, t("s_clnew"));
-  const location = field(t("tpLoc"), wavelog.station);
-  const show = () => {
-    const kept = (input, stored) => { input.value = ""; input.placeholder = stored ? t("tpKept") : ""; };
-    for (const key of ["qrz", "hamqth"]) kept(callbook[key].password, s[part][key].stored);
-    const w = s[part].wavelog, c = s[part].clublog;
-    kept(wavelog.key, w.stored);
-    kept(clublog.token, c.stored);
-    old.hidden = !c.old;
-    wavelog.url.value = w.url || wavelog.url.value;
-    wavelog.station.replaceChildren(...options(w.stations.map((x) => [x.id, [x.name, x.call].filter(Boolean).join(", ")]), w.station));
-    location.hidden = !w.stations.length;
+  const secret = () => text("", { type: "password", autocomplete: "new-password" }), tick = (on) => h("input", { type: "checkbox", checked: on });
+  const kept = (input, stored) => { input.value = ""; input.placeholder = stored ? t("tpKept") : ""; };
+  const send = (input) => h("label.row", null, input, t("tpAuto")), caller = (value) => text(value || call, { maxlength: 20, autocapitalize: "characters" });
+  /** inputs: what is sent to the station. show: after that, and at the beginning. */
+  const panel = (key, inputs, show, ...content) => {
+    show(now[key]);
+    return card(SERVICES[key] + (kind === "club" ? `, ${call}` : ""), t("tpSave"), async () => {
+      const values = Object.fromEntries(Object.entries(inputs).map(([name, input]) => [name, input.type === "checkbox" ? input.checked : input.value]));
+      const answer = await api("PUT", "services?log=" + (kind === "club" ? "club" : "own"), { [key]: values }), word = answer.result[key];
+      s[part] = answer.services;
+      show(answer.services[key]);
+      update();
+      return !word ? "" : ["ok", "limited", "stored"].includes(word) ? t("s_" + word) : { wrong: t("s_" + word) };
+    }, ...content);
   };
-  show();
-  const send = (input) => h("label.row", null, input, t("tpAuto"));
-  const account = (key) => [h("h2", null, SERVICES[key]), h("div.fields", null, field(t("tpUser"), callbook[key].user), field(t("pw"), callbook[key].password)), key === "qrz" && h("p", null, t("tpQrz")), results[key]];
-  return card(kind === "club" ? `Third Party Integration, ${call}` : "Third Party Integration", t("tpSave"), async () => {
-    const values = (part) => Object.fromEntries(Object.entries(part).map(([key, input]) => [key, input.type === "checkbox" ? input.checked : input.value]));
-    const answer = await api("PUT", "services?log=" + (kind === "club" ? "club" : "own"), { qrz: values(callbook.qrz), hamqth: values(callbook.hamqth), ...(kind === "ask" ? {} : { wavelog: values(wavelog), clublog: values(clublog) }) });
-    s[part] = answer.services;
-    show();
-    for (const [key, note] of Object.entries(results)) {
-      const word = answer.result[key];
-      note.textContent = word ? t("s_" + word) : "";
-      note.className = ["ok", "limited", "stored"].includes(word) ? "note good" : "note error";
-    }
-    update();
-  }, h("p", null, t("tpN")), account("qrz"), account("hamqth"),
-  kind !== "ask" && [h("h2", null, SERVICES.wavelog), h("div.fields", null, field(t("tpUrl"), wavelog.url), field(t("tpKey"), wavelog.key), location), send(wavelog.auto), h("p", null, t("tpWl")), results.wavelog,
-  h("h2", null, SERVICES.clublog), h("div.fields", null, field(t("callsign"), clublog.call), field("API-Token", clublog.token)), old, send(clublog.auto), h("p", null, t("tpCl")), results.clublog],
-  me.sim && kind !== "ask" && h("p", null, t("tpSim")), h("p", null, `${t("tpStore")} ${t("tpDel")}`));
+  const account = (key, ...more) => { const user = text(now[key].user, { maxlength: 60 }), password = secret(); return panel(key, { user, password }, (c) => kept(password, c.stored), ...more, h("div.fields", null, field(t("tpUser"), user), field(t("pw"), password))); };
+  const addresses = [account("qrz", h("p", null, t("tpN")), h("p", null, t("tpQrz"))), account("hamqth")];
+  const about = h("p.quiet.tpabout", null, `${t("tpStore")} ${t("tpDel")}`);
+  if (kind === "ask") return [about, ...addresses];
+
+  const book = { call: caller(now.qrzlog.call), key: secret(), auto: tick(now.qrzlog.auto) };
+  const qrz = panel("qrzlog", book, (c) => kept(book.key, c.stored), h("div.fields", null, field(t("callsign"), book.call), field(t("tpKey"), book.key)), send(book.auto), h("p", null, t("tpQl")));
+
+  const wave = { url: text(now.wavelog.url, { placeholder: "https://log.example.org", inputmode: "url" }), key: secret(), station: h("select.i"), auto: tick(now.wavelog.auto) }, place = field(t("tpLoc"), wave.station);
+  const wavelog = panel("wavelog", wave, (c) => {
+    kept(wave.key, c.stored);
+    wave.url.value = c.url || wave.url.value;
+    wave.station.replaceChildren(...options(c.stations.map((x) => [x.id, [x.name, x.call].filter(Boolean).join(", ")]), c.station));
+    place.hidden = !c.stations.length;
+  }, h("div.fields", null, field(t("tpUrl"), wave.url), field(t("tpKey"), wave.key), place), send(wave.auto), h("p", null, t("tpWl")), me.sim && h("p", null, t("tpSim")));
+
+  const club = { call: caller(now.clublog.call), token: secret(), auto: tick(now.clublog.auto) }, old = h("p.warn", { hidden: true }, t("s_clnew"));
+  const clublog = panel("clublog", club, (c) => { kept(club.token, c.stored); old.hidden = !c.old; }, h("div.fields", null, field(t("callsign"), club.call), field("API-Token", club.token)), old, send(club.auto), h("p", null, t("tpCl")));
+  return [about, addresses[0], qrz, addresses[1], wavelog, clublog];
 }
 
 /** Where a QSO has been sent: a tick, or a button to send it by hand. */
-const SENDS = { lotw: "LoTW", wavelog: "Wavelog", clublog: "Clublog" };
+const SENDS = { lotw: "LoTW", wavelog: "Wavelog", clublog: "Clublog", qrzlog: "QRZ" };
 const SIGNS = {
   up: [["M7 18.500a4.500 4.500 0 0 1-.6-8.960A6 6 0 0 1 18 8.600a5 5 0 0 1-.5 9.900"], ["M12 21v-8.500M8.500 15.500L12 12l3.500 3.500"]],
   ok: [["M12 1.500a10.500 10.500 0 1 0 0 21a10.500 10.500 0 1 0 0-21z", "disc"], ["M7 12.500l3.500 3.500L17 9", "tick"]],

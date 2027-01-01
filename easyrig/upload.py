@@ -1,4 +1,4 @@
-"""Sends logged QSOs to Wavelog or Cloudlog and to Club Log.
+"""Sends logged QSOs to Wavelog or Cloudlog, to Club Log and to the logbook of QRZ.com.
 
 Every QSO waits in the logbook until the service has accepted it, so nothing is lost
 while the network is down. After a refused login nothing more is sent until the
@@ -11,6 +11,7 @@ import json
 import logging
 import re
 import time
+import urllib.parse
 import xml.etree.ElementTree as ElementTree
 
 import aiohttp
@@ -19,10 +20,12 @@ from . import __version__
 from .lotw import Lotw, LotwError
 
 log = logging.getLogger("easyrig")
-SERVICES = ("wavelog", "clublog")
+SERVICES = ("wavelog", "clublog", "qrzlog")
 CLUBLOG = "https://clublog.org/realtime.php"  # the old way, for those who have not entered a token yet
 CLUBAPI = "https://clublog.org/api/v1"
-PACE = {"wavelog": 1, "clublog": 2}  # seconds between two QSOs; Club Log takes 60 a minute
+QRZLOG = "https://logbook.qrz.com/api"
+QRZ_KEY = r"[A-Za-z0-9\-]{8,60}"
+PACE = {"wavelog": 1, "clublog": 2, "qrzlog": 2}  # seconds between two QSOs; Club Log takes 60 a minute
 MASS = 500  # Club Log wants larger logs as a file on its page
 RETRY = (30, 120, 600, 1800)
 
@@ -179,6 +182,43 @@ async def send_clublog(conf, record):
     raise UploadError("network", said)
 
 
+async def ask_qrz(conf, **what):
+    """(RESULT, what it says). The answer looks like the address of a page: RESULT=FAIL&REASON=..."""
+    status, text = await request("POST", QRZLOG, conf["call"], data={"KEY": conf["key"], **what})
+    if status >= 500:
+        raise UploadError("network")
+    answer = {k.strip().upper(): v[0] for k, v in urllib.parse.parse_qs(text, keep_blank_values=True).items()}
+    result = (answer.get("RESULT") or answer.get("STATUS") or "").strip().upper()
+    if result not in ("OK", "REPLACE", "FAIL", "AUTH"):
+        raise UploadError("network" if status != 200 else "answer")  # perhaps a page about maintenance
+    return result, plain(answer.get("REASON", "")).replace(conf["key"], "...")  # the key must not get into the log
+
+
+def qrz_key_wrong(said):
+    return bool(re.search(r"(api|access) ?key|invalid key", said, re.I))
+
+
+async def qrzlog_check(conf):
+    """Does QRZ.com know the key, and does the subscription include it?"""
+    result, said = await ask_qrz(conf, ACTION="STATUS")
+    if result == "AUTH":
+        raise UploadError("qrzsub", said)
+    if result == "FAIL":
+        raise UploadError("key", said)
+
+
+async def send_qrzlog(conf, record):
+    result, said = await ask_qrz(conf, ACTION="INSERT", ADIF=record)
+    if result in ("OK", "REPLACE") or "duplicate" in said.lower():
+        return ""
+    if result == "AUTH" or qrz_key_wrong(said):
+        raise UploadError("stop", said or result)
+    raise UploadError("rejected", said)
+
+
+SENDERS = {"wavelog": send_wavelog, "clublog": send_clublog, "qrzlog": send_qrzlog}
+
+
 class Uploader:
     def __init__(self, config, logbook, sim, spare_key=lambda: ""):
         # Club Log issues its key for the program, so the users of a club station can use that of the station.
@@ -198,13 +238,16 @@ class Uploader:
 
     def ready(self, service):
         c = self.conf(service)
+        if service == "qrzlog":
+            return bool(c["call"] and c["key"])
         return bool(c["url"] and c["key"] and c["station"]) if service == "wavelog" else bool(c["call"] and (c["token"] or c["email"] and c["password"] and c["key"]))
 
     def info(self):
         """For the settings page, without the secrets."""
-        w, c = self.conf("wavelog"), self.conf("clublog")
+        w, c, q = self.conf("wavelog"), self.conf("clublog"), self.conf("qrzlog")
         return {"wavelog": {"url": w["url"], "stored": bool(w["key"]), "station": w["station"], "stations": w["stations"], "auto": w["auto"], "ready": self.ready("wavelog")},
                 "clublog": {"call": c["call"], "stored": bool(c["token"]), "old": self.ready("clublog") and not c["token"], "auto": c["auto"], "ready": self.ready("clublog")},
+                "qrzlog": {"call": q["call"], "stored": bool(q["key"]), "auto": q["auto"], "ready": self.ready("qrzlog")},
                 "lotw": self.lotw.info()}
 
     def usable(self):
@@ -233,7 +276,7 @@ class Uploader:
             return
         if service not in SERVICES or not self.ready(service):
             raise UploadError("unset")
-        if self.sim and service == "clublog":
+        if self.sim and service != "wavelog":
             raise UploadError("sim")
         if self.conf(service)["stopped"]:
             raise UploadError("stopped")
@@ -282,9 +325,22 @@ class Uploader:
         self._wake.set()
 
     async def save(self, data):
-        """Store what the settings page sends and check it as far as the service allows. Returns {service: word}."""
+        """Store what the settings page sends and check it as far as the service allows. Returns {service: word}.
+        A service that is not mentioned stays as it is."""
         result = {}
-        new, old = data.get("wavelog") or {}, self.conf("wavelog")
+        if "wavelog" in data:
+            await self._save_wavelog(data["wavelog"] or {}, result)
+        if "clublog" in data:
+            await self._save_clublog(data["clublog"] or {}, result)
+        if "qrzlog" in data:
+            await self._save_qrzlog(data["qrzlog"] or {}, result)
+        self.config.save()
+        self._free, self._trouble = dict.fromkeys(SERVICES, 0), dict.fromkeys(SERVICES, 0)
+        self.wake()
+        return result
+
+    async def _save_wavelog(self, new, result):
+        old = self.conf("wavelog")
         text = lambda key, size=200: str(new.get(key) or "").strip()[:size]
         conf = {"url": "", "key": "", "station": "", "stations": [], "auto": bool(new.get("auto", True)), "stopped": ""}
         if text("url"):
@@ -306,7 +362,9 @@ class Uploader:
                     conf.update(station=old["station"], stations=old["stations"])  # only unreachable at the moment
         self.config["services"]["wavelog"] = conf
 
-        new, old = data.get("clublog") or {}, self.stored("clublog")
+    async def _save_clublog(self, new, result):
+        old = self.stored("clublog")
+        text = lambda key, size=200: str(new.get(key) or "").strip()[:size]
         call, token = text("call", 20).upper(), text("token", 200)
         if not call:
             self.config["services"]["clublog"] = {**dict.fromkeys(old, ""), "auto": True}
@@ -334,10 +392,32 @@ class Uploader:
                     if err.word in ("cltoken", "clblock"):
                         conf["stopped"] = "401" if err.word == "cltoken" else "403"
             self.config["services"]["clublog"] = conf
-        self.config.save()
-        self._free, self._trouble = dict.fromkeys(SERVICES, 0), dict.fromkeys(SERVICES, 0)
-        self.wake()
-        return result
+
+    async def _save_qrzlog(self, new, result):
+        old = self.stored("qrzlog")
+        call, key = str(new.get("call") or "").strip().upper()[:20], str(new.get("key") or "").strip()[:100]
+        if not call:
+            self.config["services"]["qrzlog"] = {"call": "", "key": "", "auto": True, "stopped": ""}
+            return
+        if not re.fullmatch(r"[A-Z0-9/]{3,20}", call):
+            result["qrzlog"] = "call"
+            return
+        key = key or (old["key"] if call == old["call"] else "")  # each logbook there has one callsign and a key of its own
+        if not re.fullmatch(QRZ_KEY, key):
+            result["qrzlog"] = "key"
+            return
+        conf = {"call": call, "key": key, "auto": bool(new.get("auto", True)), "stopped": ""}
+        if not self.sim:
+            try:
+                await qrzlog_check(conf)
+                result["qrzlog"] = "ok"
+            except UploadError as err:
+                result["qrzlog"] = err.word
+                if err.word in ("key", "qrzsub"):
+                    conf["stopped"] = err.detail or err.word
+                elif key == old["key"]:
+                    conf["stopped"] = old["stopped"]
+        self.config["services"]["qrzlog"] = conf
 
     async def run(self):
         lotw = asyncio.ensure_future(self.lotw.run())
@@ -360,7 +440,7 @@ class Uploader:
                 pass
 
     def _active(self, service):
-        return self.ready(service) and not self.conf(service)["stopped"] and not (self.sim and service == "clublog")
+        return self.ready(service) and not self.conf(service)["stopped"] and not (self.sim and service != "wavelog")
 
     async def _next(self, service):
         if not self._active(service) or time.monotonic() < self._free[service]:
@@ -373,7 +453,7 @@ class Uploader:
         record = self.log.record(qso, self.config["station"], count_bytes=service != "wavelog")
         self._free[service] = time.monotonic() + PACE[service]
         try:
-            remark = await (send_wavelog if service == "wavelog" else send_clublog)(conf, record)
+            remark = await SENDERS[service](conf, record)
             self.log.set_upload(qso["id"], service, "ok", remark)
             self._trouble[service] = 0
         except UploadError as err:

@@ -2525,19 +2525,21 @@ class Server:
         data = await request.json()
         stored = {}
         for service in SERVICES:
-            new, old = data.get(service) or {}, mine.config["services"][service]
+            if service not in data:
+                continue  # every service has its own form
+            new, old = data[service] or {}, mine.config["services"][service]
             user, password = str(new.get("user", "")).strip()[:60], str(new.get("password", ""))[:200]
             # An empty password field means "leave it", an empty user name deletes the account.
             stored[service] = {"user": user, "password": password or (old["password"] if user == old["user"] else "")} if user else {"user": "", "password": ""}
         mine.config["services"].update(stored)
         sending = {}
-        if "wavelog" in data or "clublog" in data:
+        if {"wavelog", "clublog", "qrzlog"} & set(data):
             sending = await mine.uploader.save(data)  # saves the settings
         else:
             mine.config.save()
         mine.lookup.reset()
         return web.json_response({"services": {**mine.lookup.info(), **mine.uploader.info()},
-                                  "result": {**await mine.lookup.test(), **sending}})
+                                  "result": {**(await mine.lookup.test([s for s in SERVICES if s in data]) if stored else {}), **sending}})
 
     async def add_log(self, request):
         mine = self._book(request)
