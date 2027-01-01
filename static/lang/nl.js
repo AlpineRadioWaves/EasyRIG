@@ -245,6 +245,8 @@ export default {
   tpLoc: "Station Location",
   tpMail: "E-mailadres",
   tpCl: "Maak het token bij Club Log: aanmelden, Settings, tabblad API, token maken (zonder Test mode). Het wordt maar één keer getoond, kopieer het dus meteen hierheen. Het hoort bij je account; een API-sleutel of app-wachtwoord is niet meer nodig. Stuurt je Wavelog de QSO’s al door naar Club Log, dan heb je dit niet nodig.",
+  tpQl: "De API-sleutel vind je op logbook.qrz.com onder Settings bij je logboek. Nodig is een QRZ-abonnement vanaf niveau XML. Elke sleutel hoort bij precies één logboek en roepnaam en geldt als een wachtwoord. Stuurt je Wavelog de QSO's al door naar QRZ.com, dan heb je dit niet nodig.",
+  s_qrzsub: "QRZ.com weigert de toegang. Nodig is een abonnement vanaf niveau XML.",
   tpClub: "Deze toegangen horen bij het gemeenschappelijke logboek van het clubstation. Ze gelden alleen voor QSO’s die daar worden ingevoerd.",
   tpSim: "In de simulatie wordt niets automatisch verzonden. In het logboek kun je losse QSO's met de hand naar Wavelog sturen, maar niet naar Club Log.",
   s_key: "De API-sleutel ontbreekt of is onjuist.",

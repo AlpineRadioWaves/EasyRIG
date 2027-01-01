@@ -245,6 +245,8 @@ export default {
   tpLoc: "Station Location",
   tpMail: "メールアドレス",
   tpCl: "トークンは Club Log で作成します：ログイン、Settings、API タブ、トークン作成（Test mode はオフ）。一度しか表示されないので、すぐここにコピーしてください。あなたのアカウント専用で、API キーやアプリパスワードは不要になりました。Wavelog がすでに Club Log へ転送している場合は不要です。",
+  tpQl: "APIキーは logbook.qrz.com のログの Settings にあります。XML以上のQRZ有料プランが必要です。キーは1つのログとコールサイン専用で、パスワードと同じ扱いです。Wavelog がすでに QRZ.com へ転送している場合は不要です。",
+  s_qrzsub: "QRZ.com がアクセスを拒否しました。XML以上の有料プランが必要です。",
   tpClub: "これらのアカウントはクラブ局の共同ログブック用です。そこに記入した QSO にのみ適用されます。",
   tpSim: "シミュレーションでは自動送信されません。ログブックから個別の QSO を Wavelog へ手動で送れますが、Club Log へは送れません。",
   s_key: "API キーがないか、正しくありません。",

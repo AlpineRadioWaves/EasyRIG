@@ -245,6 +245,8 @@ export default {
   tpLoc: "Station Location",
   tpMail: "电子邮箱",
   tpCl: "在 Club Log 创建令牌：登录，Settings，API 标签，创建令牌（不要勾选 Test mode）。它只显示一次，请立即复制到这里。令牌属于您的账户，不再需要 API 密钥或应用密码。如果您的 Wavelog 已将 QSO 转发到 Club Log，则无需此项。",
+  tpQl: "API 密钥在 logbook.qrz.com 您日志的 Settings 中。需要 XML 级或更高的 QRZ 订阅。每个密钥只对应一个日志和呼号，应像密码一样保管。如果您的 Wavelog 已将 QSO 转发到 QRZ.com，则不需要此项。",
+  s_qrzsub: "QRZ.com 拒绝访问。需要 XML 级或更高的订阅。",
   tpClub: "这些账户属于俱乐部电台的共用日志，仅适用于在其中登记的 QSO。",
   tpSim: "模拟模式下不会自动发送任何内容。您可以在日志中手动将单个 QSO 发送到 Wavelog，但不能发送到 Club Log。",
   s_key: "API 密钥缺失或不正确。",

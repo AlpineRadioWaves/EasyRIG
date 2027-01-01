@@ -31,7 +31,7 @@ export function guidePage({ h, t }, steps, at, finish) {
     for (const card of s.cards) {
       for (const form of card.querySelectorAll ? [card, ...card.querySelectorAll("form")] : []) {
         if (!form.matches("form")) continue;
-        form.querySelector(":scope > h1")?.remove();
+        if (!s.titles) form.querySelector(":scope > h1")?.remove();
         form.querySelector(":scope > .row > [type=submit]")?.classList.remove("main"); // there is one main button, "Next"
         if (!s.keep) form.querySelector(":scope > .row > [type=submit]")?.setAttribute("hidden", "");
       }

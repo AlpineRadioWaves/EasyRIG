@@ -245,6 +245,8 @@ export default {
   tpLoc: "Állomáshely",
   tpMail: "E-mail-cím",
   tpCl: "A tokent a Club Logban hozza létre: bejelentkezés, Settings, API lap, token létrehozása (Test mode nélkül). Csak egyszer jelenik meg, ezért azonnal másolja ide. A fiókjához tartozik; API-kulcs és alkalmazásjelszó már nem kell. Ha a Wavelog már továbbítja a QSO-kat a Club Lognak, erre nincs szükség.",
+  tpQl: "Az API-kulcsot a logbook.qrz.com oldalon, a naplód Settings részében találod. Legalább XML szintű QRZ-előfizetés kell hozzá. Minden kulcs pontosan egy naplóhoz és hívójelhez tartozik, és jelszónak számít. Ha a Wavelog már továbbítja a QSO-kat a QRZ.com-ra, erre nincs szükséged.",
+  s_qrzsub: "A QRZ.com elutasítja a hozzáférést. Legalább XML szintű előfizetés kell.",
   tpClub: "Ezek a hozzáférések a klubállomás közös naplójához tartoznak. Csak az oda beírt QSO-kra vonatkoznak.",
   tpSim: "A szimulációban semmi sem megy el automatikusan. A naplóból kézzel küldhet egyes QSO-kat a Wavelogba, de a Club Logba nem.",
   s_key: "Az API-kulcs hiányzik vagy hibás.",

@@ -245,6 +245,8 @@ export default {
   tpLoc: "Posizione della stazione",
   tpMail: "Indirizzo e-mail",
   tpCl: "Crea il token su Club Log: accedi, Settings, scheda API, crea token (senza Test mode). Viene mostrato una sola volta, quindi copialo subito qui. Appartiene al tuo account; chiave API e password per le app non servono più. Se il tuo Wavelog inoltra già i QSO a Club Log, non ti serve.",
+  tpQl: "La chiave API si trova su logbook.qrz.com, in Settings del tuo log. Serve un abbonamento QRZ di livello XML o superiore. Ogni chiave appartiene a un solo log e nominativo e vale come una password. Se il tuo Wavelog inoltra già i QSO a QRZ.com, questo non ti serve.",
+  s_qrzsub: "QRZ.com rifiuta l'accesso. Serve un abbonamento di livello XML o superiore.",
   tpClub: "Questi accessi appartengono al registro comune della stazione di club. Valgono solo per i QSO inseriti lì.",
   tpSim: "Nella simulazione non si invia nulla automaticamente. Dal registro puoi inviare a mano singoli QSO a Wavelog, ma non a Club Log.",
   s_key: "La chiave API manca o è errata.",

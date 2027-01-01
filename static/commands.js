@@ -24,7 +24,7 @@ export function read(text, bands, bandOf) {
 export const LIST = (t) => [["160, 80, 40 … 144, 432", t("cmdBand")], ["14234.4, 1843, 144300", t("cmdFreq")], ["CW, SSB, USB, LSB, AM, FM", t("cmdMode")], ["MIC", t("cmdMic")], ["NOMIC", t("cmdNomic")], ["SYNCALL", t("cmdSync")],
   ["GETCONF", t("cmdConf")], ["TEXT", t("cmdText")], ["ABOUT", t("cmdAbout")], ["SET", t("settings")], ["EASYRIG", t("cmdTest")]];
 
-const NAMES = { lotw: "LoTW", clublog: "Club Log", wavelog: "Wavelog" };
+const NAMES = { lotw: "LoTW", clublog: "Club Log", wavelog: "Wavelog", qrzlog: "QRZ.com" };
 
 function windowOf({ h, t }, title) {
   const body = h("div.stack.close"), close = h("button.b", { type: "button", onclick: () => box.close() }, t("eqClose")), row = h("div.row", null, close);

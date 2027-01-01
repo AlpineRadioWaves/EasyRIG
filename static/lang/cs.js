@@ -245,6 +245,8 @@ export default {
   tpLoc: "Stanoviště",
   tpMail: "E-mailová adresa",
   tpCl: "Token vytvoříte v Club Logu: přihlásit se, Settings, karta API, vytvořit token (bez Test mode). Zobrazí se jen jednou, hned ho sem zkopírujte. Patří k vašemu účtu; klíč API ani heslo aplikace už nejsou potřeba. Pokud váš Wavelog už předává QSO do Club Logu, toto nepotřebujete.",
+  tpQl: "Klíč API najdeš na logbook.qrz.com v části Settings u svého deníku. Je potřeba předplatné QRZ od úrovně XML. Každý klíč patří právě k jednomu deníku a značce a platí jako heslo. Pokud tvůj Wavelog už QSO na QRZ.com předává, toto nepotřebuješ.",
+  s_qrzsub: "QRZ.com přístup odmítá. Je potřeba předplatné od úrovně XML.",
   tpClub: "Tyto přístupy patří ke společnému deníku klubové stanice. Platí jen pro QSO zapsaná tam.",
   tpSim: "V simulaci se nic neodesílá automaticky. Z deníku lze jednotlivá QSO ručně odeslat do Wavelogu, ne však do Club Logu.",
   s_key: "Klíč API chybí nebo je nesprávný.",
