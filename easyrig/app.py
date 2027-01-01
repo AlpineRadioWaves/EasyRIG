@@ -625,7 +625,9 @@ class Server:
                     self.rig.changed.set()
             if not self.config["club"]["on"]:
                 continue
-            over = self.turns.tick({user for _, user in self.people.values()})
+            away = {user for ws, (_, user) in self.people.items() if ws["where"] != "local"}
+            present = {user for _, user in self.people.values()}
+            over = self.turns.tick(present, present - away)
             if over:
                 await self._send_away(over, True)
             count += 1
@@ -1066,7 +1068,7 @@ class Server:
                 desk = club.at_desk(self.config, user)
                 if desk and NOT_AT_DESK.fullmatch("%s %s" % (request.method, path)):
                     return problem("desk", 403)
-                refused = {} if desk else self.turns.take(user)
+                refused = {} if desk else self.turns.take(user, self._where(request) == "local")
                 if refused:
                     return web.json_response(refused, status=401)
             refused = self._seat(token, user)
@@ -1106,7 +1108,7 @@ class Server:
         user = None if barred else user
         admin = club.is_admin(self.config, user)
         desk = bool(user) and club.at_desk(self.config, user)
-        refused = self.turns.take(user) if user and not admin and not desk else {}
+        refused = self.turns.take(user, self._where(request) == "local") if user and not admin and not desk else {}
         refused = refused or (self._seat(token, user) if user else {})
         answer = {"version": __version__, "sim": self.sim, "setup": not self.config["auth"], "login": bool(user) and not refused,
                   "club": self.config["club"]["on"], "reset": self._reset_possible()}
@@ -1236,7 +1238,7 @@ class Server:
         if barred:
             return problem(barred, 403)
         if not club.is_admin(self.config, name) and not club.at_desk(self.config, name):
-            refused = self.turns.take(name)
+            refused = self.turns.take(name, self._where(request) == "local")
             if refused:
                 return web.json_response(refused, status=409)
         seat, mine = self._seat_of(name), request.cookies.get(auth.COOKIE)

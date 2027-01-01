@@ -3571,7 +3571,7 @@ function settingsPage() {
         ["snd", t("tSnd"), () => [me.sim ? t("sim") : (s.sounds.find((d) => d.id === s.audio.device) || {}).name || t("st_unset"), sdr.enabled && (sdr.source === "dx" ? "DX-Cluster" : sdr.name)].filter(Boolean).join(", "), h("div.stack", null, soundCard(s), sdrCard(s))],
         ["modems", "Modems", () => [s.modems.telnet.enabled && "Telnet", s.modems.pactor.enabled && "PACTOR", s.modems.varahf.enabled && "VARA HF", s.modems.varafm.enabled && "VARA FM", s.modems.packet.enabled && "Packet"].filter(Boolean).join(", ") || t("none"), h("div.stack", null, modemCards(kit, s), formsCard(kit))],
         ["dx", "DX-Cluster", () => (s.cluster.enabled ? s.cluster.host : cluster.enabled ? t("sim") : t("none")), clusterCard(s)],
-        ["club", t("users"), () => (s.club.on ? String(s.club.users.length + 1) : t("none")), clubCards(s)]]],
+        ["club", t("users"), () => (s.club.on ? String(s.club.users.length + 1 + loneClub(s.club).length) : t("none")), clubCards(s)]]],
       [["sys", "SYSTEM", () => s.system.name, systemCards(s)], [
         ["sys_mail", t("mailT"), () => s.mail.host || t("st_unset"), mailCard(s)],
         ["sys_backup", "Backup", () => t("bkT"), h("div.stack", null, backupCard(), setsCard(), h("div.cols", null, exportCard(), importCard()))],
@@ -3736,6 +3736,11 @@ function operatorCard(s) {
 }
 
 const ALL_BANDS = BANDS.map(([name]) => name);
+/** Somebody with a key: the owner of the station. */
+const ownerSign = () => g("svg", { viewBox: "0 0 24 24", width: 34, height: 34, fill: "none", stroke: "currentColor", "stroke-width": 1.8, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" },
+  g("circle", { cx: 9, cy: 7, r: 4 }), g("path", { d: "M2.500 20.500v-1a5.500 5.500 0 0 1 5.500-5.500h1" }), g("circle", { cx: 14, cy: 17.500, r: 2.700 }), g("path", { d: "M16.700 17.500H22.500M19.500 17.500v2.700M22.500 17.500v2.200" }));
+/** Older installations only have the callsign of the club. It becomes a user as soon as somebody saves it in the list. */
+const loneClub = (club) => (club.call && !club.users.some((user) => user.club || user.name === club.call) ? [{ name: club.call, club: true, word: false, log: "club", access: "both", bands: null, last: 0, made: true }] : []);
 function clubCards(s) {
   const c = s.club, on = h("input", { type: "checkbox", checked: c.on, onchange: () => { rest.hidden = !on.checked; } });
   const number = (value) => h("input.i", { type: "number", value, min: 0, max: 1440, step: 1, required: true }), limit = number(c.minutes), pause = number(c.pause);
@@ -3815,17 +3820,16 @@ function clubCards(s) {
   };
   const bandsOf = (user) => (user.admin || !user.bands ? h("span.mini", null, h("i", null, t("txAny"))) : !user.bands.length ? h("span.quiet", null, t("txNot")) : h("span.mini", null, user.bands.map((band) => h("i", null, band.replace(/ m$/, "")))));
   const wasHere = (last) => (last === null ? t("vsNow") : last ? new Date(last * 1000).toLocaleString(lang, { dateStyle: "short", timeStyle: "short" }) : "–");
-  const row = (user, ...buttons) => h("tr", { "data-user": user.name }, h("th", { scope: "row" }, user.name, user.person && h("div.quiet", null, user.person)),
+  const row = (user, ...buttons) => h("tr", { "data-user": user.name }, h("th", { scope: "row" }, h("div.owner", { title: user.first ? t("usOwner") : null }, h("div", null, user.name, (user.person || user.first) && h("div.quiet", null, [user.person, user.first && t("usOwner")].filter(Boolean).join(", "))), user.first && ownerSign())),
     h("td", null, h("div.row", null, user.club && h("span.tag.club", null, t("lClub1")), user.admin && h("span.tag.boss", null, "Admin"), user.qsl && h("span.tag.qsl", null, t("qslM")), !user.admin && !user.club && (!user.qsl || !user.bands || user.bands.length > 0) && h("span.tag.usr", null, t("usOne")))),
     h("td", null, user.qsl ? t("lgAll") : t({ own: "lOwn", both: "lBoth", club: "lClub" }[user.log])), h("td", null, user.word === false ? "–" : user.access === "both" ? `${t("acLocal")}, ${t("acRemote")}` : t(places[user.access])), h("td", null, user.word === false ? "–" : bandsOf(user)), h("td.quiet", null, wasHere(user.last)), h("td", null, h("div.userkeys", null, buttons)));
   const show = (club) => {
     s.club = club;
     known.hidden = now.hidden = !club.on;
     if (!club.on) people.hidden = true;
-    // Older installations only have the callsign. It becomes a user as soon as somebody saves it here.
-    const alone = club.call && !club.users.some((user) => user.club || user.name === club.call) ? [{ name: club.call, club: true, word: false, log: "club", access: "both", bands: null, last: 0, made: true }] : [];
+    const alone = loneClub(club);
     many.textContent = `${t("usList")} (${club.users.length + 1 + alone.length})`;
-    list.replaceChildren(row({ ...club.own, admin: true, log: club.call ? "both" : "own", access: "both", bands: null },
+    list.replaceChildren(row({ ...club.own, first: true, admin: true, qsl: true, log: club.call ? "both" : "own", access: "both", bands: null },
       me.user === "admin" && h("button.b.small", { type: "button", "aria-label": `${t("edit")}: ${club.own.name}`, onclick: () => rename(true) }, t("edit"))), ...[...alone, ...club.users].map((user) => row(user,
       h("button.b.small", { type: "button", "aria-label": `${t("edit")}: ${user.name}`, onclick: () => edit(user) }, t("edit")),
       !user.made && h("button.b.small", { type: "button", "aria-label": `${t("del")}: ${user.name}`, onclick: async () => {
@@ -3872,7 +3876,7 @@ function clubCards(s) {
     await again(await api("PUT", "club", { on: on.checked, minutes: limit.value, pause: pause.value }));
   }, h("label.row", null, on, t("clubOn")), rest);
   show(c);
-  return h("div.stack", null, known, self, people, now, main);
+  return h("div.stack", null, main, now, known, self, people);
 }
 
 /** What GMX and Gmail want before they accept a login; most who try them fail with this. */

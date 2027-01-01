@@ -5201,6 +5201,25 @@ class TurnsTest(unittest.TestCase):
         self.turns.take("a")
         self.assertEqual(self.turns.left(), 600)
 
+    def test_no_limit_in_the_network_of_the_station(self):
+        here = lambda seconds: [self.turns.tick({"a"}, {"a"}) for self.now in range(self.now + 1, self.now + seconds + 1)]
+        self.assertEqual(self.turns.take("a", True), {})
+        self.assertIsNone(self.turns.left())
+        self.assertEqual(set(here(9000)), {None})
+        # Now he comes from outside: the full time, and then the break, which does not keep him out at the station itself.
+        self.assertIsNone(self.wait(1, "a"))
+        self.assertEqual(self.turns.left(), 3599)
+        self.assertEqual(self.wait(4000, "a"), "a")
+        self.assertEqual(self.turns.take("a")["error"], "pause")
+        self.assertEqual(self.turns.take("a", True), {})
+        here(600)
+        self.turns.leave()  # the break goes on meanwhile
+        self.assertEqual(self.turns.take("a"), {"error": "pause", "seconds": 300})
+        # Away from the station during the break: his time is over at once.
+        self.turns.take("a", True)
+        here(10)
+        self.assertEqual(self.wait(5, "a"), "a")
+
     def test_closed_page_frees_the_station(self):
         self.turns.take("a")
         self.wait(club.AWAY + 1)
@@ -7243,6 +7262,10 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         admin = aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=self.tls), cookie_jar=self.http.cookie_jar, headers=self.own)
         self.addAsyncCleanup(admin.close)
         self.assertEqual((await self.call(admin, "PUT", "/api/club", {"on": True, "minutes": 30, "pause": 10}))[0], 200)
+        # The time only counts for those who come from outside, so here everybody does.
+        turns = self.server.turns
+        take, tick = turns.take, turns.tick
+        turns.take, turns.tick = lambda user, local=False: take(user), lambda present, local=(): tick(present)
         for name, word in (("admin", "name"), ("Oe4jhw", "usertaken"), ("a b", "name"), ("../x", "name"), ("oe1abc", "")):
             status, answer = await self.call(admin, "POST", "/api/users", {"name": name, "password": "first password"})
             self.assertEqual(answer.get("error", ""), word, name)
@@ -7585,7 +7608,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await post(name="OE1ABC", was="OE4XBB", club=True))[1], {"error": "usertaken"})
         status, answer = await post(name="OE4XBA", was="OE4XBB", club=True, password="")
         self.assertEqual((status, answer["call"], [u["name"] for u in answer["users"]]), (200, "OE4XBA", ["OE1ABC", "OE4XBA"]))
-        self.assertEqual([(b["id"], b["call"]) for b in (await self.call(admin, "GET", "/api/me"))[1]["logs"]], [("own", self.server.config["station"]["call"]), ("club", "OE4XBA")])
+        self.assertEqual([(b["id"], b["call"]) for b in (await self.call(admin, "GET", "/api/me"))[1]["logs"]], [("own", self.server.config["station"]["call"]), ("club", "OE4XBA"), ("u:OE1ABC", "OE1ABC")])
         self.assertEqual((await self.call(admin, "PUT", "/api/club", {"on": True, "minutes": 5, "pause": 1}))[1]["call"], "OE4XBA")
 
         # As long as others use the common logbook, the club stays.
@@ -7620,6 +7643,31 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         seen = await turn(user)
         self.assertEqual((seen["user"], "admins" in seen), ("OE1ABC", False))
 
+    async def test_time_limit_only_from_outside(self):
+        admin = await self.club_station()
+        await self.call(admin, "PUT", "/api/club", {"on": True, "minutes": 30, "pause": 10})
+        for name, boss in (("OE1ABC", False), ("OE1XYZ", True)):
+            await self.call(admin, "POST", "/api/users", {"name": name, "password": "first password", "log": "own", "admin": boss})
+        user = (await self.person("OE1ABC", "first password"))[0]
+        ws = await user.ws_connect(self.base + "/ws")
+        await asyncio.sleep(1.5)
+        turns = self.server.turns
+        self.assertEqual((turns.holder, turns.local, turns.left()), ("OE1ABC", True, None))
+        await ws.close()
+        self.server.config["remote"]["enabled"] = True
+        with mock.patch.object(self.server.origins, "where", lambda *_: "internet"):
+            ws = await user.ws_connect(self.base + "/ws")
+            await asyncio.sleep(2.5)
+            self.assertEqual((turns.holder, turns.local), ("OE1ABC", False))
+            self.assertTrue(1700 < turns.left() <= 1800)
+            # An administrator from outside has no limit either.
+            await self.call(admin, "POST", "/api/logout")
+            boss, status, _, _ = await self.person("OE1XYZ", "first password")
+            self.assertEqual(status, 200)
+            self.assertEqual((await self.call(boss, "GET", "/api/me"))[1]["admin"], True)
+            self.assertNotIn("OE1XYZ", turns._left)
+            await ws.close()
+
     async def test_bands_and_qsl_manager(self):
         """Who may transmit where, and somebody who looks after all logbooks without keeping others from the station."""
         admin = await self.club_station()
@@ -7650,6 +7698,10 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(calls(await self.call(desk, "GET", "/api/log?log=u:admin")), ["JA1ABC"])
         self.assertEqual(calls(await self.call(desk, "GET", "/api/log")), [])
         self.assertEqual(calls(await self.call(user, "GET", "/api/log?log=u:admin")), ["K1ABC"])  # his own instead
+        # The owner has every right, this one as well. Another administrator has not.
+        me = (await self.call(admin, "GET", "/api/me"))[1]
+        self.assertEqual((me["desk"], me["keeper"], [b["id"] for b in me["logs"]]), (False, True, ["own", "club", "u:OE1ABC", "u:OE4QSL"]))
+        self.assertEqual(calls(await self.call(admin, "GET", "/api/log?log=u:OE1ABC")), ["K1ABC"])
         # He corrects and imports, but neither deletes nor logs there, and the accounts stay hidden.
         self.assertEqual((await self.call(desk, "PUT", "/api/log/%d?log=u:OE1ABC" % made, {"call": "K1ABD", "mode": "CW", "freq": 14010000}))[0], 200)
         self.assertEqual(calls(await self.call(user, "GET", "/api/log")), ["K1ABD"])

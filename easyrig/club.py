@@ -107,8 +107,8 @@ def is_admin(config, name):
 
 
 def is_keeper(config, name):
-    """A QSL manager looks after all logbooks."""
-    return bool(name and name != ADMIN and (find_user(config, name) or {}).get("qsl"))
+    """A QSL manager looks after all logbooks. The built-in account has every right, always."""
+    return name == ADMIN or bool(name and (find_user(config, name) or {}).get("qsl"))
 
 
 def may_send(config, name, band):
@@ -173,55 +173,68 @@ class Turns:
 
     The time runs while a page is open. Whoever leaves early keeps the rest; the full time is
     there again after the break. So logging out and in again does not extend it.
+    Time and break are only for those who come from outside: in the network of the station nobody has a limit.
     """
 
     def __init__(self, config, clock=time.monotonic):
         self.config, self.clock = config, clock
-        self.holder, self._left, self._gone = None, {}, {}
+        self.holder, self._left, self._gone, self.local = None, {}, {}, False  # local: the one at the station is in its network
         self._ticked = self._seen = clock()
 
     def left(self):
         """Seconds of the one at the station, None without a limit."""
-        value = self._left.get(self.holder)
+        value = None if self.local else self._left.get(self.holder)
         return None if value is None else max(0, int(value + 0.999))
 
-    def take(self, user):
+    def _fill(self, user):
+        """The full time after the break, or what is left. Returns the seconds until the break is over."""
+        club = self.config["club"]
+        rest = self._gone[user] + club["pause"] * 60 - self.clock() if user in self._gone else 0
+        if not club["minutes"]:
+            self._left[user] = None
+        elif rest <= 0 or self._left.get(user) is None:
+            self._left[user] = club["minutes"] * 60
+        return rest
+
+    def take(self, user, local=False):
         """Go to the station. Returns {} or the reason why not."""
         if self.holder == user:
             return {}
         if self.holder:
             return {"error": "occupied", "user": self.holder, "seconds": self.left()}
-        now, club = self.clock(), self.config["club"]
-        rest = self._gone.get(user, 0) + club["pause"] * 60 - now if user in self._gone else 0
-        if not club["minutes"]:
-            self._left[user] = None
-        elif rest <= 0 or self._left.get(user) is None:
-            self._left[user] = club["minutes"] * 60
-        elif self._left[user] <= 0:
+        now, rest = self.clock(), self._fill(user)
+        if not local and self._left[user] is not None and self._left[user] <= 0:
             return {"error": "pause", "seconds": int(rest + 0.999)}
-        self.holder, self._ticked, self._seen = user, now, now
+        self.holder, self._ticked, self._seen, self.local = user, now, now, local
         return {}
 
     def leave(self, used_up=False):
         if self.holder:
             if used_up:
                 self._left[self.holder] = 0
-            self._gone[self.holder] = self.clock()
-            self.holder = None
+            if used_up or not self.local:
+                self._gone[self.holder] = self.clock()
+            self.holder, self.local = None, False
 
     def forget(self, user):
         if self.holder == user:
-            self.holder = None
+            self.holder, self.local = None, False
         self._left.pop(user, None)
         self._gone.pop(user, None)
 
-    def tick(self, present):
-        """Call this every second. Returns the user whose time has just run out."""
+    def tick(self, present, local=()):
+        """Call this every second. local: those present who are in the network of the station. Returns the user whose time has just run out."""
         now = self.clock()
         passed, self._ticked = now - self._ticked, now
         if not self.holder:
             return None
-        if self._left[self.holder] is not None:
+        if self.holder in present and self.local != (self.holder in local):
+            self.local = not self.local
+            if self.local:
+                self._gone[self.holder] = now
+            else:
+                self._fill(self.holder)
+        if self._left[self.holder] is not None and not self.local:
             self._left[self.holder] -= passed
             if self._left[self.holder] <= 0:
                 user = self.holder
