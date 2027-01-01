@@ -1471,3 +1471,23 @@ dialog.joshua::backdrop { background: rgba(0, 0, 0, .8); }
 @media (prefers-reduced-motion: reduce) { .jsglass .at::after, .jsask input { animation: none; } }
 .syncline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .syncline > p { flex: 1 1 240px; margin: 0; }
+table.ulist { min-width: 900px; }
+.ulist th, .ulist td { padding: 10px 12px; vertical-align: middle; }
+.ulist tr.now { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.ulist th .quiet { font-weight: 400; }
+.userkeys { display: flex; gap: 8px; }
+.tag.qsl { background: #6aa9ff; color: #0b1015; }
+.tag.usr { background: var(--raised); color: var(--text); }
+.mini { display: flex; flex-wrap: wrap; gap: 3px; max-width: 260px; }
+.mini i { padding: 2px 5px; border-radius: 4px; background: #1f5a36; color: #dff7e6; font-size: 12px; font-style: normal; }
+.rights { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 16px; }
+.rights > div { display: grid; gap: 10px; align-content: start; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; }
+.rights label.row { flex-wrap: nowrap; }
+.rights small { display: block; margin-top: 2px; color: var(--quiet); font-size: 13px; }
+.bandgrid { display: grid; grid-template-columns: repeat(15, minmax(58px, 1fr)); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.bandgrid > label { display: grid; gap: 8px; justify-items: center; padding-bottom: 10px; border-right: 1px solid var(--line); cursor: pointer; }
+.bandgrid > label:last-child { border-right: 0; }
+.bandgrid b { width: 100%; padding: 6px 0; background: var(--raised); font-size: 14px; text-align: center; white-space: nowrap; }
+.bandgrid .gone { opacity: .45; }
+.bandgrid.off { opacity: .5; }
+.ulist .tag { white-space: nowrap; }
