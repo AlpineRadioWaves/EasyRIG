@@ -519,7 +519,8 @@
     if (path.startsWith("net/")) { const error = stepNet(path.slice(4), body); if (error) return { error }; const { seen: _, ...got } = showNet(); return got; }
     const id = Number((path.match(/^log\/(\d+)$/) || [])[1]);
     if (method === "GET") {
-      if (path === "log") return { ...log(query), services: SERVICES };
+      if (path === "log") return { ...log(query), services: SERVICES, confirm: true };
+      if (path === "log/sync") return { services: Object.fromEntries(SERVICES.map((k) => [k, { missing: rows.filter((q) => !q.uploads[k]).length, stopped: "", many: false, marked: 0 }])), confirm: false };
       if (path === "local") return localWeather();
       if (path === "local/rain") return { time: Math.floor(now() / 600) * 600 - 600, zoom: 5, x: 16, y: 10 };
       if (path === "worked") { // as if some of them had been worked today

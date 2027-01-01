@@ -2449,12 +2449,13 @@ function logPanels() {
 }
 
 const khzText = (hz) => (hz / 1000).toLocaleString(lang, { maximumFractionDigits: 3, useGrouping: false });
+const orderKit = (more) => ({ h, t, api, fail, inLog, many: (n) => n.toLocaleString(lang), ...more });
 /** Carries out what was typed into the callsign field. Returns what went wrong or "". */
 function doOrder({ band, there, hz, mode, word }) {
-  const kit = { h, t, api, fail, inLog, many: (n) => n.toLocaleString(lang) };
+  const kit = orderKit();
   if (word === "TEXT") showList(kit);
   else if (word === "SYNCALL") syncAll(kit);
-  else if (word === "GETCONF") getConfirmations(kit);
+  else if (word === "GETLOTW") getConfirmations(kit);
   else if (word === "ABOUT") open("about");
   else if (word === "SET") open("settings");
   else if (word === "MIC") mic.start();
@@ -3453,13 +3454,16 @@ function logPage() {
   });
   let turn = 0;
   let again = 0, open = {}, shown = [];
-  // What this page of the list shows and a service does not have yet.
+  // All that a service does not have yet. In the logbook of a club only administrators may do that, the others send what this page of the list shows.
+  const mayAll = () => logNow().id !== "club" || me.admin, fresh = () => { if (body.isConnected) load(); };
   const toAll = h("button.b.small", { type: "button", hidden: true, onclick: async () => {
+    if (mayAll()) { syncAll(orderKit({ title: t("upAll"), after: fresh })); return; }
     if (!confirm(`${t("upAllQ")}\n\n${Object.entries(open).map(([key, n]) => `${SENDS[key]}: ${n} ${t("count")}`).join("\n")}`)) return;
     try { await api("POST", inLog("log/send"), { ids: shown }); note.textContent = ""; } catch (err) { note.textContent = fail(err.message); }
     load();
   } }, t("upAll"));
-  pagers[0].row.append(toAll);
+  const fromLotw = h("button.b.small", { type: "button", hidden: true, onclick: () => getConfirmations(orderKit({ after: fresh }), t("upLotw")) }, t("upLotw"));
+  pagers[0].row.append(h("div.row", null, fromLotw, toAll));
   const common = logNow().id === "club"; // the logbook of the club station, everybody deletes only his own QSOs there
   const stop = h("p.error", { role: "alert", hidden: true });
   const load = async () => {
@@ -3482,8 +3486,9 @@ function logPage() {
     const can = Object.keys(SENDS).filter((key) => (data.services || []).includes(key) && !(me.sim && key !== "wavelog"));
     shown = data.rows.filter((q) => !q.test).map((q) => q.id);
     open = Object.fromEntries(can.filter((key) => !data.stopped[key]).map((key) => [key, data.rows.filter((q) => ["", "rejected"].includes((q.uploads[key] || [""])[0])).length]).filter(([, n]) => n));
-    toAll.hidden = !can.length;
-    toAll.disabled = !Object.keys(open).length;
+    toAll.hidden = !(mayAll() ? data.services || [] : can).length;
+    toAll.disabled = !mayAll() && !Object.keys(open).length;
+    fromLotw.hidden = !data.confirm || !mayAll();
     stop.textContent = stoppedText(data.stopped);
     stop.hidden = !stop.textContent;
     clearTimeout(again);
