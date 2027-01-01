@@ -7551,6 +7551,72 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         await self.call(admin, "POST", "/api/users", {"name": "OE2BOS", "log": "both"})
         self.assertEqual((await self.person("OE2BOS", "first password"))[1], 409)  # an ordinary user again, so he has to wait
 
+    async def test_bands_and_qsl_manager(self):
+        """Who may transmit where, and somebody who looks after all logbooks without keeping others from the station."""
+        admin = await self.club_station()
+        await self.call(admin, "PUT", "/api/club", {"on": True, "minutes": 30, "pause": 10, "call": "OE4XYZ"})
+
+        async def put(name, **more):
+            return await self.call(admin, "POST", "/api/users", {"name": name, "password": "first password", "log": "own", **more})
+
+        self.assertEqual((await put("OE1ABC", bands=["13 m"]))[1], {"error": "invalid"})
+        await put("OE1ABC", bands=["20 m", "40 m"])
+        status, answer = await put("OE4QSL", qsl=True, bands=[])
+        self.assertEqual([(u["name"], u["qsl"], u["bands"]) for u in answer["users"]], [("OE1ABC", False, ["40 m", "20 m"]), ("OE4QSL", True, [])])
+        may = self.server.tx.may
+        self.assertEqual([may("OE1ABC", "20 m"), may("OE1ABC", "80 m"), may("OE4QSL", "20 m"), may(auth.ADMIN, "80 m")], [True, False, False, True])
+
+        # All three at the same time; the manager sees every logbook, the user only his own.
+        user = (await self.person("OE1ABC", "first password"))[0]
+        desk, status, _, _ = await self.person("OE4QSL", "first password")
+        self.assertEqual((status, self.server.turns.holder), (200, "OE1ABC"))
+        made = (await self.call(user, "POST", "/api/log", {"call": "K1ABC", "mode": "CW", "freq": 14010000}))[1]["id"]
+        boss = (await self.call(admin, "POST", "/api/log", {"call": "JA1ABC", "mode": "CW", "freq": 14010000}))[1]["id"]
+        for http in (admin, user, desk):
+            self.assertEqual((await self.call(http, "GET", "/api/log"))[0], 200)
+        me = (await self.call(desk, "GET", "/api/me"))[1]
+        self.assertEqual((me["desk"], me["keeper"], [b["id"] for b in me["logs"]]), (True, True, ["own", "club", "u:admin", "u:OE1ABC"]))
+        calls = lambda got: [q["call"] for q in got[1]["rows"]]
+        self.assertEqual(calls(await self.call(desk, "GET", "/api/log?log=u:OE1ABC")), ["K1ABC"])
+        self.assertEqual(calls(await self.call(desk, "GET", "/api/log?log=u:admin")), ["JA1ABC"])
+        self.assertEqual(calls(await self.call(desk, "GET", "/api/log")), [])
+        self.assertEqual(calls(await self.call(user, "GET", "/api/log?log=u:admin")), ["K1ABC"])  # his own instead
+        # He corrects and imports, but neither deletes nor logs there, and the accounts stay hidden.
+        self.assertEqual((await self.call(desk, "PUT", "/api/log/%d?log=u:OE1ABC" % made, {"call": "K1ABD", "mode": "CW", "freq": 14010000}))[0], 200)
+        self.assertEqual(calls(await self.call(user, "GET", "/api/log")), ["K1ABD"])
+        for method, path, data in (("DELETE", "/api/log/%d?log=u:OE1ABC" % made, None), ("DELETE", "/api/log/%d?log=u:admin" % boss, None), ("POST", "/api/log?log=u:OE1ABC", {"call": "K2ABC", "mode": "CW", "freq": 14010000})):
+            self.assertEqual((await self.call(desk, method, path, data))[0], 403, path)
+        async with desk.post(self.base + "/api/log/import?log=u:OE1ABC", data=b"x<eoh><CALL:5>K3ABC<QSO_DATE:8>20250101<TIME_ON:4>1200<BAND:3>20m<MODE:2>CW<EOR>") as r:
+            await r.read()
+        self.assertEqual(calls(await self.call(user, "GET", "/api/log")), ["K1ABD", "K3ABC"])
+        self.assertEqual((await self.call(desk, "GET", "/api/log/sync?log=club"))[0], 200)
+        self.server.members["OE1ABC"].config["services"]["lotw"]["user"] = "secret-name"
+        self.assertNotIn("secret-name", str((await self.call(desk, "GET", "/api/lotw?log=u:OE1ABC"))[1]) + str(await self.call(desk, "POST", "/api/lotw/sync?log=u:OE1ABC", {})))
+        # The station is not his: neither its sound nor a command.
+        for path in ("/ws/mic", "/ws/audio", "/ws/spectrum"):
+            with self.assertRaises(aiohttp.WSServerHandshakeError):
+                await desk.ws_connect(self.base + path)
+        ws = await desk.ws_connect(self.base + "/ws")
+        await ws.send_json({"dev": "rig", "cmd": "freq", "value": 7100000})
+        while (got := await asyncio.wait_for(ws.receive_json(), 5)).get("error") is None:
+            pass
+        self.assertEqual(got["error"], "desk")
+        self.assertEqual((await self.call(admin, "GET", "/api/log"))[0], 200)
+        # With a band he is a user like the others, and has to wait.
+        await self.call(admin, "POST", "/api/users", {"name": "OE4QSL", "qsl": True, "bands": ["20 m"]})
+        self.assertEqual((await self.call(desk, "GET", "/api/log"))[0], 401)
+        self.assertEqual((await self.person("OE4QSL", "first password"))[1:3][0], 409)
+
+    async def test_transmitting_only_on_the_own_bands(self):
+        rigged = FakeRig()
+        sender = tx.Transmitter(Config(self.dir), False, rigged, QUIET, types.SimpleNamespace(device=""), rigged.changed)
+        sender.refusal = lambda *_: ""
+        sender.may = lambda user, band: user != "eva" or band == "80 m"
+        with mock.patch.object(type(rigged), "sending", lambda _: [{"freq": 14205000, "mode": "USB", "width": 2400}], create=True), mock.patch.object(type(rigged), "refresh", mock.AsyncMock(), create=True):
+            for how in ({}, {"data": True}, {"cw": mock.Mock()}):
+                self.assertEqual(await sender.press(self, "eva", **how), "tx_user")
+            self.assertEqual((sender.barred("eva"), sender.barred("max"), sender.state["on"]), ("tx_user", "", False))
+
     async def test_atlas_and_ticks(self):
         """The log as a map, and where a station is in the log already."""
         admin = await self.club_station()

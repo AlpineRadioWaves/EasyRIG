@@ -50,6 +50,8 @@ OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/a
 # All that the users of a club station may do, everything else is for the administrator.
 FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/camera|/ws/mic|/api/(spots|lines|worked(/(grids|calls))?|weather|local(/rain(/\d)?)?|sun/\w+(/film)?|xota|settings|js8(/box)?|rtty|psk|sstv|sstv/picture/\d+|album(/\d+)?|lotw|awards(/\w+(/qsos)?)?|log|log/atlas|log/mail|log/sync|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|prefs|draft|net|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
                        r"|POST /api/(guided|album|lotw/\w+|spot|test|js8/length|psk/sound|sstv/picture|log|log/import|log/mail|log/send|log/sync|log/\d+/send|net/\w+|password|winlink/\w+)|PUT /api/(operator|services|lotw|cw|eq|prefs|filters/(dx|ota)|draft/(qso|mail)|rtty|psk|sstv/picture/\d+|log/\d+)|DELETE /api/(log|album)/\d+")
+# The station itself is not for a QSL manager who may not transmit; what comes over the live connection is refused there.
+NOT_AT_DESK = re.compile(r"GET /ws/(mic|audio|spectrum)|POST /api/(js8/length|psk/sound|sstv/picture|net/\w+|test|winlink/connect)")
 # The test mode: what would go out to others or change the real logbook. The radio itself is guarded in tx.py.
 NOT_IN_TEST = re.compile(r"POST /api/(spot|log/(import|send|sync|\d+/send)|lotw/(sync|all|send)|winlink/connect)|(PUT|DELETE) /api/log/\d+|GET /ws/modem(/level)?")
 PATIENCE = 10  # seconds for one message to one page
@@ -339,12 +341,13 @@ class Server:
         self.tx = tx.Transmitter(self.config, self.sim, self.rig, self.antenna, self.audio, self.rig.changed)
         self._resume_tests()
         self.tx.ended, self.tx.echo = self._let_go, self._echo
+        self.tx.may = lambda user, band: club.may_send(self.config, user, band)
         self.cw = cw.Cw(self.config, self.sim, self.rig, self.tx, self.rig.changed)
         self.cw.start_task()
         self.ft = ft.Digital(self.config, self.sim, self.rig, self.audio, self.tx, self.rig.changed, lambda user: any(who == user for _, who in self.people.values()), self._keep_fox,
                              lambda grid: reach.way(place(self.config["station"]["locator"]), place(grid))[0] if place(self.config["station"]["locator"] or "") and place(grid) else None, self._who_is, self._ft_done)
         self.ft.start()
-        shared = (self.config, self.sim, self.rig, self.audio, self.tx, self.rig.changed, lambda: bool(self.people), lambda: self.ft.state["gain"], self.ft.measure)
+        shared = (self.config, self.sim, self.rig, self.audio, self.tx, self.rig.changed, lambda: any(not club.at_desk(self.config, who) for _, who in self.people.values()), lambda: self.ft.state["gain"], self.ft.measure)
         self.rtty, self.psk, self.sstv = rtty.Rtty(*shared), psk.Psk(*shared), sstv.Sstv(*shared)
         self.psk.level = self.sstv.level = self.ft.level
         self.ft.level.testing = lambda: self.tx.state["test"]
@@ -636,10 +639,15 @@ class Server:
         await self._hang_up(lambda token, who: who == user, over)
         await self._end_test(user)
 
+    def _seat_of(self, user):
+        """One for administrators, one for users, and one for each QSL manager who only works in the logbooks."""
+        admin = club.is_admin(self.config, user)
+        return self.seats.setdefault("desk " + user if not admin and club.at_desk(self.config, user) else admin, club.Seat())
+
     def _seat(self, token, user):
         """Never two administrators at the same time, and never two users: {} or the reason why this browser has to wait."""
         admin = club.is_admin(self.config, user)
-        seat = self.seats[admin]
+        seat = self._seat_of(user)
         if not admin and seat.user != user:  # whose turn it is among the users has been decided before
             seat.leave(seat.token)
         if seat.take(token, user):
@@ -648,7 +656,7 @@ class Server:
 
     async def _put_out(self, token):
         """The one on the seat has to go, because somebody else logs in."""
-        for seat in self.seats.values():
+        for seat in list(self.seats.values()):
             if token and seat.token == token:
                 user = seat.user
                 log.info("%s is logged out, somebody else takes over", called(self.config, user))
@@ -717,9 +725,28 @@ class Server:
             return ["own"]
         return ["own", "club"] if user == auth.ADMIN else club.logs_of(club.find_user(self.config, user) or {})
 
+    def _others(self, user):
+        """The logbooks that only a QSL manager sees besides: "u:" and whose it is."""
+        if not club.is_keeper(self.config, user):
+            return []
+        mine = self._logs(user)
+        return [b for b in ("own", "club") if b not in mine and (b == "own" or self.club_book and self.config["club"]["call"])] + ["u:" + n for n in (auth.ADMIN, *sorted(self.members, key=str.casefold)) if n != user]
+
+    def _foreign(self, request):
+        """Has the page chosen the logbook of somebody else?"""
+        wanted = request.query.get("log") or ""
+        return wanted.startswith("u:") and wanted in self._others(request["user"])
+
     def _book(self, request):
         """The logbook that the page has chosen, as far as it is allowed."""
-        return self._book_of(request, request.query.get("log"))
+        wanted = request.query.get("log")
+        if wanted and wanted in self._others(request["user"]):
+            return self._book_for(wanted[2:], "own") if wanted.startswith("u:") else self._book_for(request["user"], wanted)
+        return self._book_of(request, wanted)
+
+    def _keeps(self, user):
+        """May change everything in the common logbook, too."""
+        return club.is_admin(self.config, user) or club.is_keeper(self.config, user)
 
     def _book_of(self, request, wanted):
         logs = self._logs(request["user"])
@@ -752,8 +779,11 @@ class Server:
 
     def _club(self):
         """For the settings page: names only, never the hashes. person: the name that each of them can change himself, too."""
+        last = self.logins.latest()
         person = lambda name: self.members[name].config["station"].get("name", "") if name in self.members else ""
-        return {**self.config["club"], "users": [{"name": u["name"], "person": person(u["name"]), "email": u.get("email", ""), "log": u.get("log", "own"), "access": u.get("access", "both"), "admin": bool(u.get("admin"))} for u in self.config["club"]["users"]]}
+        return {**self.config["club"], "users": [{"name": u["name"], "person": person(u["name"]), "email": u.get("email", ""), "log": u.get("log", "own"), "access": u.get("access", "both"), "admin": bool(u.get("admin")),
+                                                 "qsl": bool(u.get("qsl")), "bands": u.get("bands"), "last": last.get(u["name"], 0)} for u in self.config["club"]["users"]],
+                "own": {"name": club.owner(self.config), "person": self.config["station"]["name"], "last": last.get(club.owner(self.config), 0)}}
 
     async def end_turn(self, request):
         user = self.turns.holder
@@ -778,6 +808,10 @@ class Server:
         access = data.get("access", "both")
         if books not in club.LOGS or access not in club.ACCESS:
             return problem("invalid")
+        try:
+            bands = club.check_bands(data.get("bands"))
+        except (ValueError, TypeError):
+            return problem("invalid")
         if name == request["user"] and access == ("local" if self._where(request) != "local" else "remote"):
             return problem("rem_self")
         if books != "own" and not self.config["club"]["call"]:
@@ -788,14 +822,15 @@ class Server:
         old = club.find_user(self.config, name)
         if not old and not hashed:
             return problem("short")  # deleted in the meantime
+        was = old and (club.at_desk(self.config, old["name"]), bool(old.get("qsl")))
         users = [u for u in self.config["club"]["users"] if u is not old]
         name, admin = old["name"] if old else name, bool(data.get("admin"))
-        self.config["club"]["users"] = sorted(users + [{**(old or {}), "name": name, "email": email, "log": books, "access": access, "admin": admin, **hashed}], key=lambda u: u["name"].casefold())
+        self.config["club"]["users"] = sorted(users + [{**(old or {}), "name": name, "email": email, "log": books, "access": access, "admin": admin, "qsl": bool(data.get("qsl")), "bands": bands, **hashed}], key=lambda u: u["name"].casefold())
         self.config.save()
         if hashed or (old and old.get("email", "") != email):
             self.codes.drop(name)
-        if old and (hashed or old.get("log", "own") != books or old.get("access", "both") != access or bool(old.get("admin")) != admin):
-            if admin:
+        if old and (hashed or old.get("log", "own") != books or old.get("access", "both") != access or bool(old.get("admin")) != admin or was != (club.at_desk(self.config, name), bool(data.get("qsl")))):
+            if admin or club.at_desk(self.config, name):
                 self.turns.forget(name)  # no time limit any more
             await self._send_away(name)
         await self._sync_members()
@@ -941,7 +976,10 @@ class Server:
             if not club.is_admin(self.config, user):
                 if not FOR_USERS.fullmatch("%s %s" % (request.method, path)):
                     return problem("admin", 403)
-                refused = self.turns.take(user)
+                desk = club.at_desk(self.config, user)
+                if desk and NOT_AT_DESK.fullmatch("%s %s" % (request.method, path)):
+                    return problem("desk", 403)
+                refused = {} if desk else self.turns.take(user)
                 if refused:
                     return web.json_response(refused, status=401)
             refused = self._seat(token, user)
@@ -980,7 +1018,8 @@ class Server:
         barred = self._barred(user, self._where(request))
         user = None if barred else user
         admin = club.is_admin(self.config, user)
-        refused = self.turns.take(user) if user and not admin else {}
+        desk = bool(user) and club.at_desk(self.config, user)
+        refused = self.turns.take(user) if user and not admin and not desk else {}
         refused = refused or (self._seat(token, user) if user else {})
         answer = {"version": __version__, "sim": self.sim, "setup": not self.config["auth"], "login": bool(user) and not refused,
                   "club": self.config["club"]["on"], "reset": self._reset_possible()}
@@ -1002,13 +1041,18 @@ class Server:
                 answer["leave"] = self.config["leave"]
             own = answer["station"]["call"]
             answer["logs"] = [{"id": b, "call": own if b == "own" else self.config["club"]["call"]} for b in self._logs(user)]
+            for b in self._others(user):  # for the pages with the logbook only, see logNow() in app.js
+                whose = b[2:] if b.startswith("u:") else ""
+                book = self._book_for(whose, "own") if whose else self._book_for(user, b)
+                answer["logs"].append({"id": b, "other": True, "call": book.config["station"]["call"] or called(self.config, whose), "name": book.config["station"]["name"] if whose else ""})
+            answer.update(desk=desk, keeper=club.is_keeper(self.config, user))
         return web.json_response(answer)
 
     def _let_in(self, user, remember):
         """Without "remember" the browser forgets the cookie when it is closed."""
         response = web.json_response({"ok": True})
         token = self.sessions.create(user, remember)
-        self.seats[club.is_admin(self.config, user)].take(token, user)
+        self._seat_of(user).take(token, user)
         response.set_cookie(auth.COOKIE, token, max_age=auth.REMEMBER_SECONDS if remember else None, path="/",
                             httponly=True, secure=True, samesite="Strict")
         return response
@@ -1104,11 +1148,11 @@ class Server:
         barred = self._barred(name, self._where(request))
         if barred:
             return problem(barred, 403)
-        if not club.is_admin(self.config, name):
+        if not club.is_admin(self.config, name) and not club.at_desk(self.config, name):
             refused = self.turns.take(name)
             if refused:
                 return web.json_response(refused, status=409)
-        seat, mine = self.seats[club.is_admin(self.config, name)], request.cookies.get(auth.COOKIE)
+        seat, mine = self._seat_of(name), request.cookies.get(auth.COOKIE)
         # Another administrator is only put out after a second question. The same person on another device needs none, nor does this browser itself.
         if not seat.free() and seat.user != name and seat.token != mine and club.is_admin(self.config, name) and data.get("take") is not True:
             return web.json_response({"error": "admin_here", "user": called(self.config, seat.user)}, status=409)
@@ -2542,6 +2586,8 @@ class Server:
                                   "result": {**(await mine.lookup.test([s for s in SERVICES if s in data]) if stored else {}), **sending}})
 
     async def add_log(self, request):
+        if self._foreign(request):
+            return problem("admin", 403)  # what he works himself does not belong there
         mine = self._book(request)
         data = await request.json()
         rig = self.rig.state
@@ -2709,7 +2755,7 @@ class Server:
     async def get_log_sync(self, request):
         """What the services do not have yet, and whether confirmations can be fetched."""
         mine = self._book(request)
-        if mine is self.club_book and not club.is_admin(self.config, request["user"]):
+        if mine is self.club_book and not self._keeps(request["user"]):
             return problem("admin", 403)
         return web.json_response({"services": mine.uploader.missing(), "confirm": mine.uploader.lotw.can_ask()})
 
@@ -2717,7 +2763,7 @@ class Server:
         """All that has never been sent. The page has shown before how many that are."""
         mine, data = self._book(request), await request.json()
         wanted = data.get("services")
-        if mine is self.club_book and not club.is_admin(self.config, request["user"]):
+        if mine is self.club_book and not self._keeps(request["user"]):
             return problem("admin", 403)
         if "mark" in data or "unmark" in data:
             try:
@@ -2740,8 +2786,8 @@ class Server:
         return web.json_response({"ok": True})
 
     def _may_change(self, request, book, number):
-        """In the common logbook users only correct their own QSOs."""
-        return book is not self.club_book or club.is_admin(self.config, request["user"]) or book.log.owner(number) == request["user"]
+        """In the common logbook users only correct their own QSOs, a QSL manager all of them."""
+        return book is not self.club_book or self._keeps(request["user"]) or book.log.owner(number) == request["user"]
 
     async def edit_log(self, request):
         book, number, data = self._book(request), int(request.match_info["id"]), await request.json()
@@ -2757,8 +2803,8 @@ class Server:
 
     async def del_log(self, request):
         book, number = self._book(request), int(request.match_info["id"])
-        if book is self.club_book and not club.is_admin(self.config, request["user"]):
-            return problem("admin", 403)  # users never delete anything in the common logbook
+        if (book is self.club_book or self._foreign(request)) and not club.is_admin(self.config, request["user"]):
+            return problem("admin", 403)  # users never delete anything in the common logbook, and nobody but an administrator in that of somebody else
         return web.json_response({"ok": book.log.delete(number)})
 
     async def export_log(self, request):
@@ -2841,6 +2887,10 @@ class Server:
 
     async def post_lotw(self, request):
         mine, what, result = self._lotw(request), request.match_info["what"], {}
+        wanted = request.query.get("log") or "own"
+        other = what != "cert" and wanted != "own" and club.is_keeper(self.config, request["user"]) and wanted in self._others(request["user"]) + self._logs(request["user"])
+        if other:  # he sends and fetches with the account of whoever has that logbook, but never sees or changes it
+            mine = self._book(request).uploader.lotw
         data = await request.json() if request.can_read_body else {}
         try:
             if what == "cert":
@@ -2854,7 +2904,7 @@ class Server:
                 result = await mine.sync(what == "all")
         except LotwError as err:
             return web.json_response({"error": "lotw_" + err.word if not err.word.startswith("tqsl") else err.word, "detail": err.detail}, status=400)
-        return web.json_response({**mine.info(), "result": result})
+        return web.json_response({**({} if other else mine.info()), "result": result})
 
     @staticmethod
     def _award(request):
@@ -2884,7 +2934,7 @@ class Server:
     async def import_log(self, request):
         """Answers line by line: how far it is, and at last the result."""
         mine = self._book(request)
-        if mine is self.club_book and not club.is_admin(self.config, request["user"]):
+        if mine is self.club_book and not self._keeps(request["user"]):
             return problem("admin", 403)
         raw = bytearray()
         async for part in request.content.iter_chunked(1 << 18):  # large logs have more than what is allowed elsewhere
@@ -2961,7 +3011,9 @@ class Server:
         slow, page = set(), None
 
         async def run(data):
-            if data.get("dev") == "cw":
+            if club.at_desk(self.config, request["user"]):
+                error = None if data["cmd"] == "beat" or data.get("dev") == "page" else "desk"
+            elif data.get("dev") == "cw":
                 error = await self.cw.command(ws, request["user"], {**data, "near": ws["where"] == "local"})
             elif data.get("dev") == "cwread":
                 error = await self.cwread.command(data)

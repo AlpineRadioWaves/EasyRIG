@@ -170,7 +170,7 @@ let message = "", messageOf = "rig", messageTimer = 0, draft = {};
 let turn = null, turnAt = 0; // club station: who is at the station, and when we heard it
 const receiver = new Receiver(() => update());
 /** Receiving never needs a button. Browsers only play sound after a click or a key, so the first one starts it. */
-const listen = () => { if (me.login && !only && !receiver.on && !receiver.silent) receiver.start().catch(() => receiver.stop()); };
+const listen = () => { if (me.login && !me.desk && !only && !receiver.on && !receiver.silent) receiver.start().catch(() => receiver.stop()); };
 for (const kind of ["click", "keydown"]) document.addEventListener(kind, (e) => { if (!e.target.closest?.(".sound")) listen(); }, true);
 const spectrum = new Spectrum();
 const mic = new Microphone(() => update(), (word) => say(fail(word), "mic"));
@@ -386,14 +386,15 @@ const refusal = (e) => {
   return word === "password" && me.club ? t("s_password") : fail(word);
 };
 // The logbook in use: the own one or that of the club station, as far as the user may.
-const logNow = () => { const all = me.logs || [], id = store.get("log." + me.user); return all.find((l) => l.id === id) || all[0] || { id: "own", call: "" }; };
-const inLog = (path) => path + (path.includes("?") ? "&" : "?") + "log=" + logNow().id;
+// A QSL manager also sees those of the others, but only on the pages that work with the logbook: what he works himself never gets in there.
+const logNow = () => { const all = (me.logs || []).filter((l) => !l.other || ["log", "awards"].includes(tab)), id = store.get("log." + me.user); return all.find((l) => l.id === id) || all[0] || { id: "own", call: "" }; };
+const inLog = (path) => path + (path.includes("?") ? "&" : "?") + "log=" + encodeURIComponent(logNow().id);
 function logPicker() {
   if (!me.club) return null;
-  const name = (l) => l.call || called(me, me.user);
-  if (me.logs.length < 2) return h("span.quiet", null, `${t("logbook")}: ${name(logNow())}`);
+  const name = (l) => l.call || called(me, me.user), all = me.logs.filter((l) => !l.other || ["log", "awards"].includes(tab));
+  if (all.length < 2) return h("span.quiet", null, `${t("logbook")}: ${name(logNow())}`);
   const pick = h("select.i", { "aria-label": t("logbook"), onchange: () => { store.set("log." + me.user, pick.value); draw(); } },
-    options(me.logs.map((l) => [l.id, `${name(l)} (${t(l.id === "own" ? "lOwn" : "lClub1")})`]), logNow().id));
+    options(all.map((l) => [l.id, l.id.startsWith("u:") ? [l.call, l.name].filter(Boolean).join(", ") : `${name(l)} (${t(l.id === "own" ? "lOwn" : "lClub1")})`]), logNow().id));
   pick.style.width = "auto";
   pick.classList.add("slim");
   return pick;
@@ -464,7 +465,11 @@ function connect() {
 
 // -- frame -----------------------------------------------------------------
 
+const DESK = ["cluster", "xota", "weather", "log", "awards", "settings", "about"]; // for a QSL manager who may not transmit
 function tabs() {
+  return allTabs().filter(([id]) => !me.desk || DESK.includes(id));
+}
+function allTabs() {
   return [["station", t("phone")], ["freedv", "FreeDV"], ["cw", "CW"], ["digital", "FT8/4/2"], ["js8", "JS8"], ["psk", "PSK"], ["rtty", "RTTY"], ["sstv", "SSTV"], ["winlink", "Winlink"], ["cluster", "DX-Cluster"],
     ["xota", "xOTA"], ["weather", t("wx")], ["log", t("logbook")], ["awards", "Awards"], ...(webcam.cams.length ? [["webcam", "Webcam"]] : []), ["settings", t("settings")], ["about", "ABOUT"]];
 }
@@ -630,7 +635,7 @@ function themeButton() {
 }
 
 const open = (id) => { if (tab !== id) suitMode(id); tab = id; draw(); };
-const tabButtons = () => tabs().filter(([id]) => id !== "settings").flatMap(([id, name]) => [id === "cluster" && h("i.navline", { "aria-hidden": "true" }), h("button", { type: "button", "aria-current": tab === id ? "page" : null, onclick: () => open(id),
+const tabButtons = () => tabs().filter(([id]) => id !== "settings").flatMap(([id, name]) => [id === "cluster" && !me.desk && h("i.navline", { "aria-hidden": "true" }), h("button", { type: "button", "aria-current": tab === id ? "page" : null, onclick: () => open(id),
   title: WINDOWS.includes(id) ? t("tabWin") : null, oncontextmenu: WINDOWS.includes(id) ? (e) => { e.preventDefault(); popOut(id); } : () => {} }, name)].filter(Boolean));
 
 /** How much of the top row may leave the screen: nothing, or on a small one all but the tabs. */
@@ -653,7 +658,7 @@ function draw() {
   receiver.canvas = null;
   newSpots = bookNews = ftNew = sstvRows = rttyText = pskText = pskNews = js8News = receiver.tap = null;
   if (tab !== "freedv") receiver.want("");
-  setTimeout(() => receiver.watch(!!(receiver.tap || receiver.canvas || document.querySelector(".filterset")) && !!me.login));
+  setTimeout(() => receiver.watch(!me.desk && !!(receiver.tap || receiver.canvas || document.querySelector(".filterset")) && !!me.login));
   if (mic.wanted && (!talks() || tab !== talkedOn || !store.get("latch"))) mic.press(false);
   talkedOn = tab; // the PTT is only on that page, nobody would see it elsewhere
   const watched = spectrum.wanted;
@@ -668,6 +673,7 @@ function draw() {
   if (only) tab = only;
   else if (me.guide && tab !== "guide") { tab = "guide"; guide = { step: 0 }; }
   if (tab === "webcam" && !webcam.cams.length) tab = "station"; // unplugged
+  if (me.desk && !DESK.includes(tab) && tab !== "guide") tab = "log";
   const pages = { station: stationPage, cw: morsePage, digital: digitalPage, js8: js8Tab, psk: pskTab, rtty: rttyTab, sstv: sstvTab, freedv: voicePage, cluster: clusterPage, log: logPage, awards: awardsTab, webcam: () => [h("main", null, rigPanel(), webcamPage({ h, t }, webcam.cams)), side()], weather: weatherPage, xota: xotaPage, winlink: mailPage, settings: settingsPage, about: aboutPage, guide: assistant };
   const status = h("span");
   live.push(() => {
@@ -689,7 +695,7 @@ function draw() {
   const time = h("span.time", { role: "timer" });
   live.push(() => {
     const left = secondsLeft(), who = me.admin && turn?.user ? `${t("atSt")} ${called(me, turn.user)}` : "";
-    time.hidden = !me.club || !turn?.user;
+    time.hidden = !me.club || !turn?.user || me.desk;
     time.textContent = [who, left === null ? "" : `${t("left")} ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")}`].filter(Boolean).join(", ");
     time.classList.toggle("soon", left !== null && left < 300);
   });
@@ -706,7 +712,7 @@ function draw() {
     h("div.status", null, me.sim && h("span.tag", null, t("sim")), status, themeButton()))
     : h("header", null, h("div.brand", null, "Easy", h("span", null, "RIG")),
       h("nav", { hidden: tab === "guide" }, tabButtons()),
-      h("div.status", null, me.sim && h("span.tag", null, t("sim")), mains, status, h("span.who", { title: `${t("inAs")} ${called(me, me.user)}` }, h("span", null, `${t("inAs")} `), h("strong", null, called(me, me.user))), time, soundButton(), themeButton(), picker, out),
+      h("div.status", null, me.sim && h("span.tag", null, t("sim")), !me.desk && mains, !me.desk && status, h("span.who", { title: `${t("inAs")} ${called(me, me.user)}` }, h("span", null, `${t("inAs")} `), h("strong", null, called(me, me.user))), time, !me.desk && soundButton(), themeButton(), picker, out),
       tab !== "guide" && tabs().some(([id]) => id === "settings") && gear);
   app.replaceChildren(top, lost, ...(testing ? [testBanner()] : []),
     h("div.page", null, ...pages[tab]().filter((part) => !only || part.tagName !== "ASIDE")), ...(tx.enabled && tab !== "guide" ? [transmitPanel()] : []));
@@ -1000,6 +1006,7 @@ function slimRig(onBand, open) {
 }
 
 function rigPanel(onBand, fold, own) {
+  if (me.desk) return h("span", { hidden: true }); // the station is not his business
   if (only) { // the radio is in the main window, here only what went wrong
     const word = h("p.error.note", { role: "status" });
     live.push(() => { word.textContent = message; word.hidden = !message; });
@@ -2217,9 +2224,9 @@ function path(from, to) {
 /** Under the waterfall: the form for the current QSO and beside or below it the latest QSOs. */
 /** Pencil and red X of a QSO. In the logbook of a club station users correct their own QSOs, only administrators delete. */
 function tools(q, after) {
-  const common = logNow().id === "club";
+  const common = logNow().id === "club" || logNow().other;
   return h("div.tools", null,
-    (!common || me.admin || q.owner === me.user) && icon("edit", `${t("edit")}: ${q.call}`, () => editQso(q, after)),
+    (!common || me.admin || me.keeper || q.owner === me.user) && icon("edit", `${t("edit")}: ${q.call}`, () => editQso(q, after)),
     (!common || me.admin) && icon("del", `${t("del")}: ${q.call}`, async () => {
       if (!confirm(`${q.call}, ${q.time.slice(0, 16)} UTC\n${t("delQ")}`)) return;
       try { await api("DELETE", inLog("log/" + q.id)); } catch (err) { alert(fail(err.message)); }
@@ -2600,6 +2607,7 @@ function spotMode(s) {
 const spotKhz = (s) => s.khz.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false });
 /** Tune to a spot and prepare the log entry. */
 function takeSpot(s, more, note) {
+  if (me.desk) { note.textContent = t("e_desk"); return; }
   if (rig.status !== "online" || rig.ptt) { say(t(rig.ptt ? "e_transmitting" : "e_offline")); return; }
   const said = () => { note.textContent = `${[s.call, ...Object.entries(more).map(([key, refs]) => `${key.toUpperCase()} ${refs}`)].join(", ")}, ${spotKhz(s)} kHz: ${t("dxTaken")}`; };
   if (only) {
@@ -3333,7 +3341,7 @@ const filter = { call: "", band: "", mode: "", start: "", end: "" };
 let logSkip = 0;
 /** Import and export in a window of their own. done: the log has new QSOs. */
 function logFiles(done) {
-  const may = logNow().id !== "club" || me.admin, call = logNow().call || me.station.call || "";
+  const may = logNow().id !== "club" || me.admin || me.keeper, call = logNow().call || me.station.call || "";
   const says = h("p.note", { role: "status" }), bar = progressBar(), many = (n) => n.toLocaleString(lang);
   const pick = h("button.b.main", { type: "button", onclick: () => file.click() }, t("lgPick"));
   const run = (from) => new Promise((yes, no) => {
@@ -3387,7 +3395,7 @@ function logFiles(done) {
     const mine = ++asked;
     aim();
     try {
-      const { total } = await api("GET", `log?${query()}&log=${logNow().id}&limit=1`);
+      const { total } = await api("GET", `log?${query()}&log=${encodeURIComponent(logNow().id)}&limit=1`);
       if (mine === asked) shows.textContent = `${many(total)} ${t("count")}`;
     } catch (err) { if (mine === asked) shows.textContent = fail(err.message); }
   };
@@ -3400,7 +3408,7 @@ function logFiles(done) {
     told.className = "note";
     told.textContent = t("lgMailing");
     try {
-      const r = await api("POST", `log/mail?${query()}&log=${logNow().id}`, { to: to.value, lang });
+      const r = await api("POST", `log/mail?${query()}&log=${encodeURIComponent(logNow().id)}`, { to: to.value, lang });
       told.className = "note good";
       told.textContent = `${many(r.count)} ${t("count")}: ${t("lgMailed")} ${r.to}`;
     } catch (err) {
@@ -3416,8 +3424,8 @@ function logFiles(done) {
   const aim = () => {
     store.set("contest", contest.value);
     store.set("exchange", sent.value);
-    for (const a of files) a.href = `/api/log/export.${a.dataset.kind}?${query()}&log=${logNow().id}`;
-    cabrillo.href = `/api/log/export.cbr?${query()}&log=${logNow().id}&${new URLSearchParams({ contest: contest.value, sent: sent.value, power: power.value })}`;
+    for (const a of files) a.href = `/api/log/export.${a.dataset.kind}?${query()}&log=${encodeURIComponent(logNow().id)}`;
+    cabrillo.href = `/api/log/export.cbr?${query()}&log=${encodeURIComponent(logNow().id)}&${new URLSearchParams({ contest: contest.value, sent: sent.value, power: power.value })}`;
   };
   for (const el of [contest, sent, power]) el.addEventListener("input", aim);
   count();
@@ -3455,7 +3463,7 @@ function logPage() {
   let turn = 0;
   let again = 0, open = {}, shown = [];
   // All that a service does not have yet. In the logbook of a club only administrators may do that, the others send what this page of the list shows.
-  const mayAll = () => logNow().id !== "club" || me.admin, fresh = () => { if (body.isConnected) load(); };
+  const mayAll = () => logNow().id !== "club" || me.admin || me.keeper, fresh = () => { if (body.isConnected) load(); };
   const toAll = h("button.b.small", { type: "button", hidden: true, onclick: async () => {
     if (mayAll()) { syncAll(orderKit({ title: t("upAll"), after: fresh })); return; }
     if (!confirm(`${t("upAllQ")}\n\n${Object.entries(open).map(([key, n]) => `${SENDS[key]}: ${n} ${t("count")}`).join("\n")}`)) return;
@@ -3470,7 +3478,7 @@ function logPage() {
     const mine = ++turn;
     if (atlas) {
       try {
-        const got = await api("GET", `log/atlas?${query()}&log=${logNow().id}`);
+        const got = await api("GET", `log/atlas?${query()}&log=${encodeURIComponent(logNow().id)}`);
         if (mine !== turn) return;
         info.textContent = got.total ? `${got.total.toLocaleString(lang)} ${t("count")}` : t("empty");
         stop.hidden = true;
@@ -3478,7 +3486,7 @@ function logPage() {
       } catch (err) { note.textContent = fail(err.message); }
       return;
     }
-    const data = await api("GET", `log?${query()}&log=${logNow().id}&limit=${size()}&skip=${logSkip}`);
+    const data = await api("GET", `log?${query()}&log=${encodeURIComponent(logNow().id)}&limit=${size()}&skip=${logSkip}`);
     if (mine !== turn) return; // a newer search is on its way
     if (!data.rows.length && logSkip) { logSkip = Math.floor(Math.max(0, data.total - 1) / size()) * size(); load(); return; } // the last page has become empty
     total = data.total;
@@ -3509,7 +3517,7 @@ function logPage() {
     store.set("logview", kind);
     clearTimeout(again);
     atlas = kind === "map" ? logAtlas({ h, g, t, store, press, lang, home: () => coordinates(me.station.locator || ""), miles: () => me.station.units === "mi", nation: (q) => (q.code ? countryName(q) : q.country), proofs,
-      fetch: (at) => api("GET", `log/atlas?${query()}&log=${logNow().id}&at=${encodeURIComponent(at)}`), note: (err) => { note.textContent = fail(err.message); } }) : null;
+      fetch: (at) => api("GET", `log/atlas?${query()}&log=${encodeURIComponent(logNow().id)}&at=${encodeURIComponent(at)}`), note: (err) => { note.textContent = fail(err.message); } }) : null;
     press(list, !atlas);
     press(chart, !!atlas);
     place.replaceChildren(...(atlas ? [atlas.box] : table));
@@ -3727,53 +3735,87 @@ function operatorCard(s) {
   }, h("div.fields", null, field(t("callsign"), f.call), field(t("name"), f.name), field(t("tpMail"), f.email), field(t("unit"), f.units)), h("p", null, t("gMail")));
 }
 
+const ALL_BANDS = BANDS.map(([name]) => name);
 function clubCards(s) {
   const c = s.club, on = h("input", { type: "checkbox", checked: c.on, onchange: () => { rest.hidden = !on.checked; } });
   const number = (value) => h("input.i", { type: "number", value, min: 0, max: 1440, step: 1, required: true }), limit = number(c.minutes), pause = number(c.pause);
   const text = (value, attrs) => h("input.i", { value: value || "", maxlength: 200, autocomplete: "off", autocapitalize: "none", spellcheck: "false", ...attrs });
   const call = text(c.call, { maxlength: 20, autocapitalize: "characters" });
-  const rest = h("div.stack.close", { hidden: !c.on }, h("p", null, t("clubN")), h("div.fields", null, field(t("clubCall"), call), field(t("maxT"), limit), field(t("pause"), pause)),
+  const rest = h("div.stack.close", { hidden: !c.on }, h("p", null, t("clubN").replace("admin", c.own?.name || "admin")), h("div.fields", null, field(t("clubCall"), call), field(t("maxT"), limit), field(t("pause"), pause)),
     h("p", null, t("clubCallN")), h("p", null, t("maxN")));
 
-  // One form for new users and for changes.
-  const list = h("div.users"), name = text("", { required: true, maxlength: 20 }), person = text("", { maxlength: 60, autocapitalize: "words" }), email = text("", { type: "email" });
-  const books = h("select.i", null, options([["own", t("lOwn")], ["both", t("lBoth")], ["club", t("lClub")]], "own"));
-  const boss = h("input", { type: "checkbox" }), places = { local: "acLocal", remote: "acRemote", both: "acBoth" };
-  const place = h("select.i", null, options(Object.entries(places).map(([id, key]) => [id, t(key)]), "both"));
+  // The list, and one form for new users and for changes. It is only there while somebody is being added or changed.
+  const places = { local: "acLocal", remote: "acRemote", both: "acBoth" }, can = rig.caps?.bands || [], names = ALL_BANDS;
+  const list = h("tbody"), name = text("", { required: true, maxlength: 20 }), person = text("", { maxlength: 60, autocapitalize: "words" }), email = text("", { type: "email" });
+  const tick = (more) => h("input", { type: "checkbox", ...more }), line = (input, label, more) => h("label.row", null, input, h("span", null, label, more && h("small", null, more)));
+  /** At least one of the two stays on. */
+  const pair = () => { const two = [0, 1].map((n) => tick({ onchange: () => { if (!two[n].checked && !two[1 - n].checked) two[1 - n].checked = true; } })); return two; };
+  const [ownLog, clubLog] = pair(), [local, remote] = pair(), boss = tick({ onchange: () => limits() }), keeper = tick({ onchange: () => limits() }), sends = names.map((band) => tick({ "aria-label": band, onchange: () => limits() }));
   const word = () => h("input.i", { type: "password", autocomplete: "new-password" }), one = word(), two = word();
-  const edit = (user) => {
+  const grid = h("div.bandgrid", null, names.map((band, i) => h("label" + (can.length && !can.includes(band) ? ".gone" : ""), null, h("b", null, band), sends[i]))), desk = h("p.warn", { hidden: true }, t("usDesk"));
+  const all = (which) => h("button.b.small", { type: "button", onclick: () => { sends.forEach((s, i) => { s.checked = which(names[i]); }); people.dirty = true; limits(); } }, t(which("2 m") ? "all" : which("20 m") ? "txHf" : "txNone"));
+  const quick = h("div.row", null, all(() => true), all(() => false), all((band) => !["6 m", "4 m", "2 m", "70 cm", "23 cm"].includes(band)));
+  const limits = () => { // administrators may transmit everywhere
+    for (const s of sends) s.disabled = boss.checked;
+    for (const b of quick.children) b.disabled = boss.checked;
+    grid.classList.toggle("off", boss.checked);
+    desk.hidden = boss.checked || !keeper.checked || sends.some((s) => s.checked);
+    allLogs.hidden = !keeper.checked;
+  };
+  const allLogs = h("p.quiet", { hidden: true }, t("qslMN"));
+  const edit = (user, open = true) => {
+    people.hidden = !open || !s.club.on;
     name.value = user?.name || "";
     name.readOnly = !!user;
     person.value = user?.person || "";
     head.textContent = user ? `${t("edit")}: ${user.name}` : t("usNew");
     email.value = user?.email || "";
-    books.value = user?.log || "own";
+    ownLog.checked = (user?.log || "own") !== "club";
+    clubLog.checked = (user?.log || "own") !== "own";
     boss.checked = !!user?.admin;
-    place.value = user?.access || "both";
+    keeper.checked = !!user?.qsl;
+    local.checked = (user?.access || "both") !== "remote";
+    remote.checked = (user?.access || "both") !== "local";
+    sends.forEach((box, i) => { box.checked = !user?.bands || user.bands.includes(names[i]); });
     for (const input of [one, two]) { input.value = ""; input.required = !user; input.placeholder = user ? t("tpKept") : ""; }
+    limits();
+    people.dirty = false;
+    for (const row of list.children) row.classList.toggle("now", open && !!user && row.dataset.user === user.name);
+    if (open) { people.scrollIntoView({ block: "nearest" }); (user ? person : name).focus(); }
   };
+  const bandsOf = (user) => (user.admin || !user.bands ? h("span.mini", null, h("i", null, t("txAny"))) : !user.bands.length ? h("span.quiet", null, t("txNot")) : h("span.mini", null, user.bands.map((band) => h("i", null, band.replace(/ m$/, "")))));
+  const wasHere = (last) => (last === null ? t("vsNow") : last ? new Date(last * 1000).toLocaleString(lang, { dateStyle: "short", timeStyle: "short" }) : "–");
+  const row = (user, ...buttons) => h("tr", { "data-user": user.name }, h("th", { scope: "row" }, user.name, user.person && h("div.quiet", null, user.person)),
+    h("td", null, h("div.row", null, user.admin && h("span.tag.boss", null, "Admin"), user.qsl && h("span.tag.qsl", null, t("qslM")), !user.admin && (!user.qsl || !user.bands || user.bands.length > 0) && h("span.tag.usr", null, t("usOne")))),
+    h("td", null, user.qsl ? t("lgAll") : t({ own: "lOwn", both: "lBoth", club: "lClub" }[user.log])), h("td", null, user.access === "both" ? `${t("acLocal")}, ${t("acRemote")}` : t(places[user.access])), h("td", null, bandsOf(user)), h("td.quiet", null, wasHere(user.last)), h("td", null, h("div.userkeys", null, buttons)));
   const show = (club) => {
     s.club = club;
-    people.hidden = known.hidden = now.hidden = !club.on;
-    many.textContent = club.users.length ? `${t("usList")} (${club.users.length})` : t("usList");
-    list.replaceChildren(...club.users.map((user) => h("div.row.apart", null,
-      h("div", null, h("strong", null, user.name), user.person && h("span", null, user.person), user.admin && h("span.tag.boss", null, "Admin"), h("div.quiet", null, [t({ own: "lOwn", both: "lBoth", club: "lClub" }[user.log]), `${t("acT")}: ${t(places[user.access])}`, user.email].filter(Boolean).join(", "))), h("div.row", null,
-        h("button.b.small", { type: "button", "aria-label": `${t("edit")}: ${user.name}`, onclick: () => { edit(user); people.scrollIntoView({ block: "nearest" }); person.focus(); } }, t("edit")),
-        h("button.b.small", { type: "button", "aria-label": `${t("del")}: ${user.name}`, onclick: async () => {
-          if (confirm(`${user.name}\n${t("usrDelQ")}`)) { show(await api("DELETE", "users?name=" + encodeURIComponent(user.name))); edit(); }
-        } }, t("del"))))));
-    if (!club.users.length) list.replaceChildren(h("p", null, t("noneYet")));
+    known.hidden = now.hidden = !club.on;
+    if (!club.on) people.hidden = true;
+    many.textContent = `${t("usList")} (${club.users.length + 1})`;
+    list.replaceChildren(row({ ...club.own, admin: true, log: club.call ? "both" : "own", access: "both", bands: null }), ...club.users.map((user) => row(user,
+      h("button.b.small", { type: "button", "aria-label": `${t("edit")}: ${user.name}`, onclick: () => edit(user) }, t("edit")),
+      h("button.b.small", { type: "button", "aria-label": `${t("del")}: ${user.name}`, onclick: async () => {
+        if (confirm(`${user.name}\n${t("usrDelQ")}`)) { show(await api("DELETE", "users?name=" + encodeURIComponent(user.name))); edit(null, false); }
+      } }, t("del")))));
     update();
   };
-  const head = h("h2"), many = h("h2"), known = h("section.panel.known", null, many, list);
+  const head = h("h2"), many = h("h2"), plus = h("button.b.main", { type: "button", onclick: () => edit() }, "+ " + t("usNew"));
+  const known = h("section.panel.known", null, h("div.row.apart", null, many, plus), h("div.scroll", null, h("table.ulist", null, h("thead", null, h("tr", null, [t("usOne"), t("usRole"), t("logbook"), t("acT"), t("txMay"), t("usLast"), ""].map((x) => h("th", { scope: "col" }, x)))), list)));
   const people = card(head, t("usrAdd"), async () => {
     if (one.value !== two.value) throw new Error("same");
-    show(await api("POST", "users", { name: name.value, person: person.value, email: email.value, log: books.value, access: place.value, admin: boss.checked, password: one.value }));
-    edit();
-  }, h("div.fields", null, field(t("tpUser"), name), field(t("name"), person), field(t("tpMail"), email), field(t("logbook"), books), field(t("acT"), place)), h("p", null, t("usrN")), h("p", null, t("acN")), h("label.row", null, boss, t("usrBoss")),
-  h("div.fields.slim", null, field(t("pwNew"), visible(one)), field(t("pwAgain"), visible(two))), h("p", null, t("usrKeep")), h("p", null, t("mailW")));
-  people.querySelector("[type=submit]").after(h("button.b", { type: "button", onclick: () => edit() }, t("clear")));
-  edit();
+    const club = await api("POST", "users", { name: name.value, person: person.value, email: email.value, log: ownLog.checked ? (clubLog.checked ? "both" : "own") : "club", access: local.checked ? (remote.checked ? "both" : "local") : "remote",
+      admin: boss.checked, qsl: keeper.checked, bands: sends.every((box) => box.checked) ? null : names.filter((_, i) => sends[i].checked), password: one.value });
+    show(club);
+    edit(null, false);
+  }, h("div.fields", null, field(t("tpUser"), name), field(t("name"), person), field(t("tpMail"), email)), h("p.quiet", null, t("usrN")),
+  h("div.rights", null, h("div", null, h("strong", null, t("logbook")), line(ownLog, t("lOwn")), line(clubLog, `${t("lClub1")}${c.call ? ` (${c.call})` : ""}`), allLogs),
+    h("div", null, h("strong", null, t("acT")), line(local, t("acLocal"), t("acLocN")), line(remote, t("acRemote"), t("acRemN"))),
+    h("div", null, h("strong", null, t("usRole")), line(boss, "Admin", t("usBossN")), line(keeper, t("qslM"), t("qslMN")))),
+  h("div.row.apart", null, h("strong", null, t("txMay")), quick), h("div.scroll", null, grid), desk, h("p.quiet", null, t("txMayN")),
+  h("div.fields.slim", null, field(t("pwNew"), visible(one)), field(t("pwAgain"), visible(two))), h("p.quiet", null, t("usrKeep")), h("p.quiet", null, t("mailW")));
+  people.querySelector("[type=submit]").after(h("button.b", { type: "button", onclick: () => edit(null, false) }, t("cancel")));
+  edit(null, false);
 
   const who = h("p"), stop = h("button.b", { type: "button", onclick: () => api("POST", "club/end").catch(() => {}) }, t("endS"));
   live.push(() => {
@@ -3791,7 +3833,7 @@ function clubCards(s) {
     if (club.on !== before.on || club.call !== before.call) { me = await api("GET", "me"); draw(); }
   }, h("label.row", null, on, t("clubOn")), rest);
   show(c);
-  return h("div.stack", null, main, now, people, known);
+  return h("div.stack", null, known, people, now, main);
 }
 
 /** What GMX and Gmail want before they accept a login; most who try them fail with this. */
@@ -4182,7 +4224,7 @@ function thirdPages(kit, s) {
   if (!s.club_services || !s.club.call) return own;
   const club = h("div.stack", null, h("p.quiet", null, t("tpClub")), thirdPartyCards(s, "club"), lotwCard(kit, s, "club"));
   const show = (common) => { own.hidden = common; club.hidden = !common; press(one, !common); press(two, common); };
-  const one = h("button.b.small", { type: "button", onclick: () => show(false) }, `${t("lOwn")} (${s.station.call || called(me, me.user)})`);
+  const one = h("button.b.small", { type: "button", onclick: () => show(false) }, `${t("lOwn")} (${(s.operator || s.station).call || called(me, me.user)})`);
   const two = h("button.b.small", { type: "button", onclick: () => show(true) }, `${t("lClub1")} (${s.club.call})`);
   const swap = h("div.row.netswap", { role: "group", "aria-label": t("logbook") }, one, two);
   // Of no use while everybody has only an own logbook, unless something is entered there.

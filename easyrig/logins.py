@@ -100,6 +100,12 @@ class Logins:
         names = self._do("SELECT DISTINCT user FROM logins WHERE user != ''")
         return {"rows": rows, "users": sorted((r[0] for r in names or ()), key=str.casefold), "days": KEEP // 86400}
 
+    def latest(self):
+        """When each user was here last; None: he is here now."""
+        found = {r[0]: r[1] for r in self._do("SELECT user, max(last) FROM logins WHERE user != '' AND failed = '' GROUP BY user") or ()}
+        found.update({v[3]: None for v in self._live.values() if time.time() - v[1] < 90})
+        return found
+
     def close(self):
         now = time.time()
         for visit in self._live.values():

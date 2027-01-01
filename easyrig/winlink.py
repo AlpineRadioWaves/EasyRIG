@@ -505,7 +505,7 @@ class Winlink:
             else:
                 await rig.usb_sound()
             await self._antenna()
-            word = await desk.tx.lend(dial + shift, low, high, self._stop_modem, link.modes)
+            word = desk.tx.barred(self.user) or await desk.tx.lend(dial + shift, low, high, self._stop_modem, link.modes)
             if word:
                 raise MailError(word)
             await link.begin()

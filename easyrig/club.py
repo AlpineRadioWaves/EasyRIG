@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 
 from .auth import ADMIN
+from .bands import BY_NAME
 from .config import Config
 from .logbook import Logbook
 from .lookup import Lookup
@@ -98,6 +99,31 @@ def check_settings(raw):
 def is_admin(config, name):
     """The built-in account, or a user with that right."""
     return name == ADMIN or bool(name and (find_user(config, name) or {}).get("admin"))
+
+
+def is_keeper(config, name):
+    """A QSL manager looks after all logbooks."""
+    return bool(name and name != ADMIN and (find_user(config, name) or {}).get("qsl"))
+
+
+def may_send(config, name, band):
+    """Each user can be limited to some bands; administrators are not, they could change it anyway."""
+    bands = None if is_admin(config, name) else (find_user(config, name) or {}).get("bands")
+    return bands is None or band in bands
+
+
+def at_desk(config, name):
+    """A QSL manager who may not transmit anywhere: he only needs the logbooks, never the station, and so he keeps nobody from it."""
+    return is_keeper(config, name) and not is_admin(config, name) and (find_user(config, name) or {}).get("bands") == []
+
+
+def check_bands(raw):
+    """None: all. Otherwise a list in the usual order."""
+    if raw is None:
+        return None
+    if not isinstance(raw, list) or any(b not in BY_NAME for b in raw):
+        raise ValueError("invalid")
+    return None if len(set(raw)) == len(BY_NAME) else [b for b in BY_NAME if b in raw]
 
 
 def owner(config):

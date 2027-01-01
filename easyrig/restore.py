@@ -136,12 +136,13 @@ def _users(raw, old, me):
         if (email and not mail.is_address(email)) or books not in club.LOGS or access not in club.ACCESS:
             raise ValueError("invalid")
         entry = {**before, "name": before.get("name", name), "email": email, "log": books, "access": access, "admin": bool(u.get("admin"))}
+        entry.update({k: f(u[k]) for k, f in (("qsl", bool), ("bands", club.check_bands)) if k in u})  # newer than some files
         if u.get("hash"):
             if not (re.fullmatch(r"[0-9a-f]{16,128}", str(u.get("salt"))) and len(u["salt"]) % 2 == 0 and re.fullmatch(r"[0-9a-f]{64}", str(u["hash"])) and isinstance(u.get("iterations"), int) and 10_000 <= u["iterations"] <= 5_000_000):
                 raise ValueError("invalid")
             entry.update({k: u[k] for k in ("salt", "iterations", "hash")})
         if before and before["name"] == me:
-            entry = {**entry, **{k: before[k] for k in ("admin", "access", "salt", "iterations", "hash") if k in before}}  # nobody locks himself out
+            entry = {**entry, **{k: before[k] for k in ("admin", "access", "qsl", "bands", "salt", "iterations", "hash") if k in before}}  # nobody locks himself out
         if not entry.get("hash"):
             missing.append(entry["name"])
         found[name.casefold()] = entry

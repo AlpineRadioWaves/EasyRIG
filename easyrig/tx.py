@@ -61,6 +61,7 @@ class Transmitter:
         self._heard = self._until = 0
         self._looked = -math.inf  # when it was last read where the radio transmits
         self.ended = None  # called with the one who transmitted when somebody or something else ended it
+        self.may = None  # (user, band): is he allowed to transmit there?
         self.echo, self._echo = None, None  # gets the sidetone for the one who sends, see audio.Echo
         self._lock = asyncio.Lock()
         self.state = {}
@@ -138,6 +139,10 @@ class Transmitter:
             return "tx_sound"
         return self._band() or self._connector() or self._antenna()
 
+    def barred(self, user):
+        """Some users may not transmit on every band."""
+        return "tx_user" if self.may and any(not self.may(user, band_of(v["freq"])) for v in self.rig.sending() if v) else ""
+
     # -- on and off -------------------------------------------------------
 
     async def press(self, who, user, data=False, cw=None, power=100, least=15, heard=True):
@@ -155,6 +160,7 @@ class Transmitter:
                     return "offline"
                 self._looked = -math.inf
                 word = self.refusal(data, cw)
+            word = word or self.barred(user)
             if word:
                 return word
             test = user in self.testing  # he may have ended it meanwhile
@@ -451,7 +457,7 @@ class Transmitter:
             # In telegraphy many radios go to receive in every pause between two words, and some never say that they transmit.
             elif rig.unkeyed >= 3 if not self._cw else sent and now - sent > RESTS:
                 why = "radio"  # switched off at the radio itself or by its own protection
-            elif self._band():
+            elif self._band() or self.barred(self.state["user"]):
                 why = "band"
             elif self._connector():
                 why = "ant"
