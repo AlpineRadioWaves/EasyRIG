@@ -464,6 +464,8 @@ export default {
   spec: "Spektar",
   specH: "Klik: podesi primopredajnik na ovu frekvenciju. Kotačić miša: mali koraci",
   specSpan: "Širina",
+  specLight: "Svjetlina",
+  specSharp: "Kontrast",
   specMid: "Sredina",
   specFix: "Fiksno",
   cancel: "Odustani",

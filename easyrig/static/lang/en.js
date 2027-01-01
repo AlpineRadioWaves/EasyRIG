@@ -464,6 +464,8 @@ export default {
   spec: "Spectrum",
   specH: "Click: tune the transceiver to this frequency. Mouse wheel: small steps",
   specSpan: "Width",
+  specLight: "Brightness",
+  specSharp: "Contrast",
   specMid: "Centre",
   specFix: "Fixed",
   cancel: "Cancel",

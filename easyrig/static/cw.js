@@ -1,4 +1,4 @@
-// The page CW: typing, texts on F1 to F8, sidetone and practice. The rhythm on the air is made by keyer.py.
+// The page CW: typing, texts on F1 to F9, sidetone and practice. The rhythm on the air is made by keyer.py.
 
 import { called } from "/static/called.js";
 import { Hand } from "/static/key.js";
@@ -8,10 +8,11 @@ const CODES = { A: ".-", B: "-...", C: "-.-.", D: "-..", E: ".", F: "..-.", G: "
   0: "-----", 1: ".----", 2: "..---", 3: "...--", 4: "....-", 5: ".....", 6: "-....", 7: "--...", 8: "---..", 9: "----.",
   ".": ".-.-.-", ",": "--..--", "?": "..--..", "/": "-..-.", "=": "-...-", "+": ".-.-.", "-": "-....-", "@": ".--.-.", ":": "---...", "'": ".----.", "(": "-.--.", ")": "-.--.-", '"': ".-..-.", "!": "-.-.--" };
 const TOKEN = /<[A-Z]{2,3}>|[\s\S]/g;
-/** What F1 to F8 send as long as a user has not written his own texts. */
+/** What F1 to F9 send as long as a user has not written his own texts. */
 const USUAL = ["CQ CQ CQ DE {MYCALL} {MYCALL} {MYCALL} K", "{CALL} DE {MYCALL} TNX FER CALL = UR RST {RST} {RST} = ", "NAME {MYNAME} {MYNAME} = QTH {MYQTH} {MYQTH} = HW? {CALL} DE {MYCALL} <KN>", "{CALL}",
-  "{MYCALL}", "AGN?", "TNX QSO = 73 {CALL} DE {MYCALL} <SK>", "QRZ? DE {MYCALL} K"];
-const NAMES = ["CQ", null, null, null, null, "AGN?", "73", "QRZ?"]; // null: from the language file
+  "{MYCALL}", "AGN?", "TNX QSO = 73 {CALL} DE {MYCALL} <SK>", "QRZ? DE {MYCALL} K",
+  "{CALL} DE {MYCALL} {MYCALL} K"]; // the answer to a CQ came later, so it has the last key, but its place is beside the CQ
+const NAMES = ["CQ", null, null, null, null, "AGN?", "73", "QRZ?", null]; // null: from the language file
 
 /** As the server does it, for practice and to see what is wrong before anything is sent. */
 function clean(text) {
@@ -65,7 +66,7 @@ class Sidetone {
 }
 const side = new Sidetone(), hand = new Hand(CODES);
 // Kept while the page is drawn anew.
-const keep = { typed: "", mine: false, played: 0, turn: 0, lines: [], own: null, practice: null };
+const keep = { typed: "", mine: false, played: 0, turn: 0, lines: [], cleared: 0, own: null, practice: null }; // cleared: what was sent until then is not shown any more
 
 window.addEventListener("blur", () => hand.halt());
 
@@ -77,7 +78,8 @@ export function cwPage(ctx) {
   const pitch = () => rig.levels?.CWPITCH || 600;
   let saving = 0;
   const save = (now) => { clearTimeout(saving); saving = setTimeout(() => api("PUT", "cw", set).catch(() => {}), now ? 0 : 800); };
-  const textOf = (n) => set.texts[n]?.text || USUAL[n], nameOf = (n) => set.texts[n]?.name || NAMES[n] || t("cwF" + (n + 1));
+  const usualName = (n) => t(n === 8 ? "jsReply" : "cwF" + (n + 1));
+  const textOf = (n) => set.texts[n]?.text || USUAL[n], nameOf = (n) => set.texts[n]?.name || NAMES[n] || usualName(n);
 
   const error = h("p.error.note", { role: "alert" });
   let wrong = "";
@@ -153,12 +155,15 @@ export function cwPage(ctx) {
 
   // -- what the page shows
   const talk = h("div.cwtalk", { role: "log", "aria-label": "CW", tabindex: 0 }), locked = h("div.alarm", { role: "alert" }), why = h("p");
+  // Only here: others at the station go on seeing what was sent.
+  ctx.sideMenu(talk, () => [[t("clear"), false, () => { keep.cleared = Math.max(keep.cleared, ...(cw.lines || []).map((l) => l.at)); keep.lines = []; store.set("cwcleared", String(keep.cleared)); update(); }]], t("clear"));
+  keep.cleared = Math.max(keep.cleared, Number(store.get("cwcleared", 0)) || 0);
   locked.append(why, h("button.b.main", { type: "button", onclick: () => command({ dev: "tx", cmd: "ack" }) }, t("txAck")));
   const input = h("input.i", { value: keep.typed, maxlength: 300, autocomplete: "off", autocapitalize: "characters", spellcheck: "false", "aria-label": t("cwType"), placeholder: t("cwType"), oninput: () => { keep.typed = input.value; } });
   const goes = h("button.b.main", { type: "submit" }, t("cwSend"));
   const form = h("form.cwsend", { onsubmit: (e) => { e.preventDefault(); if (go(input.value)) { input.value = keep.typed = ""; } input.focus(); } }, input, goes, h("button.b.halt", { type: "button", onclick: halt }, `${t("stop")} (ESC)`));
-  const keys = h("div.cwkeys", null, USUAL.map((_, n) => h("button.b", { type: "button", onclick: () => go(textOf(n)) }, h("small", null, "F" + (n + 1)), h("span"))));
-  const showKeys = () => [...keys.children].forEach((b, n) => { b.lastChild.textContent = nameOf(n); b.title = textOf(n); });
+  const keys = h("div.cwkeys.nine", null, [0, 8, 1, 2, 3, 4, 5, 6, 7].map((n) => h("button.b", { type: "button", "data-n": n, onclick: () => go(textOf(n)) }, h("small", null, "F" + (n + 1)), h("span"))));
+  const showKeys = () => [...keys.children].forEach((b) => { const n = Number(b.dataset.n); b.lastChild.textContent = nameOf(n); b.title = textOf(n); });
   const how = h("select.i", { "aria-label": t("cwPad"), title: t("cwPadN"), onchange: () => { halt(); store.set("cwpad", how.value); hand.set(how.value); how.blur(); update(); } },
     options([["off", t("cwPadOff")], ["b", t("cwPadP") + ", Iambic B"], ["a", t("cwPadP") + ", Iambic A"], ["s", t("cwPadS")]], store.get("cwpad", "off")));
   if (hand.kind !== how.value) hand.set(how.value);
@@ -175,11 +180,12 @@ export function cwPage(ctx) {
   live(() => {
     if (!talk.isConnected && drawn) return;
     const p = keep.practice, now = p || (cw.on ? cw : null);
-    const key = JSON.stringify([cw.lines?.length, cw.lines?.at(-1)?.at, keep.lines.length, now && [now.text, now.sent]]);
+    const sent = (cw.lines || []).filter((l) => l.at > keep.cleared);
+    const key = JSON.stringify([sent.length, sent.at(-1)?.at, keep.lines.length, now && [now.text, now.sent]]);
     if (key !== drawn) {
       drawn = key;
       const low = talk.scrollHeight - talk.scrollTop - talk.clientHeight < 30;
-      talk.replaceChildren(...[...(cw.lines || []), ...keep.lines].sort((a, b) => a.at - b.at).map((l) => h("div" + (l.train ? ".train" : ""), null, l.text)), now ? h("div" + (p ? ".train" : ""), null, now.text.slice(0, now.sent), h("span", null, now.text.slice(now.sent))) : "");
+      talk.replaceChildren(...[...sent, ...keep.lines].sort((a, b) => a.at - b.at).map((l) => h("div" + (l.train ? ".train" : ""), null, l.text)), now ? h("div" + (p ? ".train" : ""), null, now.text.slice(0, now.sent), h("span", null, now.text.slice(now.sent))) : "");
       if (low || now) talk.scrollTop = talk.scrollHeight;
     }
     // The sidetone follows what the station says has begun.
@@ -217,7 +223,7 @@ export function cwPage(ctx) {
     if (!talk.isConnected) { document.removeEventListener("keydown", pressed); return; }
     if (document.querySelector("dialog[open]") || e.ctrlKey || e.altKey || e.metaKey) return;
     if (e.key === "Escape") { halt(); return; }
-    const n = /^F([1-8])$/.exec(e.key);
+    const n = /^F([1-9])$/.exec(e.key);
     if (n) { e.preventDefault(); if (!e.repeat) go(textOf(n[1] - 1)); }
   };
   document.addEventListener("keydown", pressed);
@@ -242,7 +248,7 @@ export function cwPage(ctx) {
   document.addEventListener("keydown", arrow, true);
   document.addEventListener("keyup", arrow, true);
 
-  const change = () => edit(ctx, { where: "cw", set, usual: USUAL, nameOf: (n) => NAMES[n] || t("cwF" + (n + 1)), hint: t("cwSignN"), done: showKeys });
+  const change = () => edit(ctx, { where: "cw", set, usual: USUAL, nameOf: (n) => NAMES[n] || usualName(n), hint: t("cwSignN"), done: showKeys });
 
   const panel = h("section.panel.tight.cw", { "aria-label": "CW" }, h("div.row.apart", null, h("h2", null, "CW"), state), talk, locked, hint, error, form, keys,
     h("div.row.cwpad", null, h("label.row", { title: t("cwPadN") }, t("cwPad"), how), padHint),

@@ -128,6 +128,13 @@ export function equalizer(ctx) {
     if (box) { close(); return; }
     const W = 640, H = 220, X = (f) => Math.log(f / LOW) / Math.log(HIGH / LOW) * W, F = (x) => LOW * (HIGH / LOW) ** (x / W), Y = (db) => H / 2 - db * 7;
     const sample = new OfflineAudioContext(1, 1, 48000), places = Float32Array.from({ length: 129 }, (_, i) => F(i * 5));
+    /** What these settings do at these frequencies, in dB. */
+    const level = (nodes, at) => {
+      const sum = new Float32Array(at.length), one = new Float32Array(at.length), phase = new Float32Array(at.length);
+      for (const f of nodes) { f.getFrequencyResponse(at, one, phase); one.forEach((v, i) => { sum[i] += 20 * Math.log10(v + 1e-6); }); }
+      return sum;
+    };
+    const inside = (y) => Math.max(8, Math.min(H - 8, y)); // the curve and the dots on it stay in the picture
     const line = g("path", { class: "eqline" }), handles = [], note = h("p.error", { role: "status", hidden: true });
     const chart = g("svg", { viewBox: `0 0 ${W} ${H}`, class: "eqchart", role: "group", "aria-label": t("eqT") });
     for (const db of [-12, -6, 0, 6, 12]) chart.append(g("path", { class: db ? "grid" : "grid zero", d: `M0 ${Y(db)}H${W}` }), g("text", { x: 4, y: Y(db) - 3 }, (db > 0 ? "+" : "") + db + " dB"));
@@ -138,6 +145,19 @@ export function equalizer(ctx) {
       const bands = set.bands.map((b) => [...b]), least = i ? bands[i - 1][0] + 20 : LOW, most = i < bands.length - 1 ? bands[i + 1][0] - 20 : HIGH;
       bands[i] = [Math.max(least, Math.min(most, hertz(f))), Math.max(-MOST, Math.min(MOST, Math.round(db)))];
       change({ bands });
+    };
+    /** The curve follows the pointer: the gain with which everything together comes closest to it. */
+    const pull = (i, f, db) => {
+      f = hertz(f);
+      const at = Float32Array.of(f), all = filters(sample, { cut: set.cut, bands: set.bands.map((b, n) => (n === i ? [f, 0] : b)) }), own = all.at(i - set.bands.length);
+      const rest = level(all, at)[0];
+      let best = 0, miss = Infinity;
+      for (let gain = -MOST; gain <= MOST; gain++) {
+        own.gain.value = gain;
+        const away = Math.abs(rest + level([own], at)[0] - db);
+        if (away < miss) { miss = away; best = gain; }
+      }
+      move(i, f, best);
     };
     const moveCut = (f) => change({ cut: f < LOW * 1.12 ? 0 : Math.min(500, Math.round(f / 10) * 10) });
     const handle = (label, drag, keys) => {
@@ -153,7 +173,7 @@ export function equalizer(ctx) {
       return el;
     };
     set.bands.forEach((_, i) => {
-      const el = handle(`${t("eqBand")} ${i + 1}`, (f, db) => move(i, f, db), (times, more) => { const [f, db] = set.bands[i]; move(i, times > 1 ? Math.max(f + 10, f * times) : times < 1 ? Math.min(f - 10, f * times) : f, db + more); });
+      const el = handle(`${t("eqBand")} ${i + 1}`, (f, db) => pull(i, f, db), (times, more) => { const [f, db] = set.bands[i]; move(i, times > 1 ? Math.max(f + 10, f * times) : times < 1 ? Math.min(f - 10, f * times) : f, db + more); });
       el.append(g("circle", { r: 11 }), g("text", { y: 4, "text-anchor": "middle" }, i + 1));
       el.addEventListener("wheel", (e) => { e.preventDefault(); if (e.timeStamp - (el.turned || 0) < 60) return; el.turned = e.timeStamp; move(i, set.bands[i][0], set.bands[i][1] + (ctx.upwards(e) ? 1 : -1)); }, { passive: false });
       handles.push(el);
@@ -197,14 +217,13 @@ export function equalizer(ctx) {
     for (const what of ["pointerup", "pointercancel", "lostpointercapture"]) bar.addEventListener(what, () => { from = null; });
 
     refresh = () => {
-      const response = new Float32Array(places.length).fill(1), one = new Float32Array(places.length), phase = new Float32Array(places.length);
-      for (const f of filters(sample, set)) { f.getFrequencyResponse(places, one, phase); one.forEach((v, i) => { response[i] *= v; }); }
-      line.setAttribute("d", [...response].map((v, i) => `${i ? "L" : "M"}${i * 5} ${Math.max(-5, Math.min(H + 5, Y(20 * Math.log10(v + 1e-6)))).toFixed(1)}`).join(""));
+      const nodes = filters(sample, set), dots = level(nodes, Float32Array.from(set.bands, ([f]) => f));
+      line.setAttribute("d", [...level(nodes, places)].map((db, i) => `${i ? "L" : "M"}${i * 5} ${inside(Y(db)).toFixed(1)}`).join(""));
       line.classList.toggle("off", !set.on);
       set.bands.forEach(([f, db], i) => {
         const el = handles[i], said = `${f} Hz, ${db > 0 ? "+" : ""}${db} dB`;
-        [el.x, el.y] = [X(f), Y(db)];
-        el.setAttribute("transform", `translate(${el.x.toFixed(1)} ${el.y})`);
+        [el.x, el.y] = [X(f), inside(Y(dots[i]))]; // on the curve, which is the sum of all bands
+        el.setAttribute("transform", `translate(${el.x.toFixed(1)} ${el.y.toFixed(1)})`);
         el.setAttribute("aria-valuetext", said);
         el.setAttribute("aria-valuenow", db);
         cells[i + 1].replaceChildren(h("span.quiet", null, `${i + 1}: ${f} Hz`), h("strong", null, `${db > 0 ? "+" : ""}${db} dB`));

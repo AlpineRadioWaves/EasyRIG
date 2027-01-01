@@ -464,6 +464,8 @@ export default {
   spec: "Widmo",
   specH: "Kliknięcie: dostrój transceiver do tej częstotliwości. Kółko myszy: małe kroki",
   specSpan: "Szerokość",
+  specLight: "Jasność",
+  specSharp: "Kontrast",
   specMid: "Środek",
   specFix: "Stałe",
   cancel: "Anuluj",

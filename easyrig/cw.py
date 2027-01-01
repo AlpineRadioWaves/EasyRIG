@@ -46,9 +46,9 @@ def within(value, limits, usual):
 
 
 def check_texts(raw):
-    """What a user keeps: speed, time until receive and his texts for F1 to F8 (empty: the usual one)."""
+    """What a user keeps: speed, time until receive and his texts for F1 to F9 (empty: the usual one)."""
     texts = []
-    for entry in (raw.get("texts") or [])[:8]:
+    for entry in (raw.get("texts") or [])[:9]:
         name, text = " ".join(str(entry.get("name") or "").split())[:14], " ".join(str(entry.get("text") or "").split())[:200]
         plain = text
         for word in ("{MYCALL}", "{CALL}", "{RST}", "{NAME}", "{MYNAME}", "{MYQTH}", "{MYLOC}"):

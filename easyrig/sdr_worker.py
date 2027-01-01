@@ -23,6 +23,7 @@ RATE = 2_048_000
 PER_SECOND = 12
 FLOOR, STEP = -150.0, 0.5  # dB of value 0, dB per unit
 LARGEST = 1 << 17
+FINE = 80  # Hz: no wider than this is what is measured at once, otherwise weak narrow signals drown in the noise beside them
 NOT_RADIOS = ("audio", "null")  # sound cards show up in SoapySDR too
 LOWEST = 24_000_000  # below this the tuner of an RTL-SDR does not work
 
@@ -320,7 +321,7 @@ class Spectrum:
     def line(self, tuned, low, high):
         """Levels from low to high in COLUMNS steps; None while there are not enough samples."""
         np = self.np
-        size = 1 << max(10, min(17, math.ceil(math.log2(self.rate / (high - low) * COLUMNS))))
+        size = 1 << max(10, min(17, math.ceil(math.log2(self.rate / min(FINE, (high - low) / COLUMNS)))))
         if self.fill < size:
             return None
         if size not in self._windows:

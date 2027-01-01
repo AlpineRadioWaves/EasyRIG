@@ -1235,14 +1235,14 @@ function meters() {
   return h("div.meter", null, receive, send, steady);
 }
 
-/** The small menu of a button: right click, long press or the menu key of the keyboard. */
-function sideMenu(button, entries) {
+/** The small menu of a button: right click, long press or the menu key of the keyboard. label: it belongs to a field with text and opens at the pointer. */
+function sideMenu(button, entries, label = "") {
   let box = null, timer = 0, swallow = false;
   const away = (e) => { if (!box?.contains(e.target)) close(); };
   const close = () => { box?.remove(); box = null; removeEventListener("pointerdown", away, true); removeEventListener("scroll", close, true); removeEventListener("resize", close); };
-  const open = () => {
+  const open = (spot) => {
     if (box || button.disabled) return;
-    box = h("div.sidemenu", { role: "menu", "aria-label": button.textContent, onkeydown: (e) => {
+    box = h("div.sidemenu", { role: "menu", "aria-label": label || button.textContent, onkeydown: (e) => {
       const all = [...box.children], at = all.indexOf(document.activeElement);
       if (e.key === "Escape" || e.key === "Tab") { close(); button.focus(); }
       else if (e.key === "ArrowDown" || e.key === "ArrowUp") all[(at + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length].focus();
@@ -1251,7 +1251,7 @@ function sideMenu(button, entries) {
       e.stopPropagation(); // the arrow keys do something else on the page
     } }, entries().map(([name, on, go]) => h("button.b", { type: "button", role: "menuitemradio", "aria-checked": String(on), "aria-pressed": String(on), onclick: () => { close(); button.focus(); go(); } }, name)));
     document.body.append(box);
-    const at = button.getBoundingClientRect();
+    const field = button.getBoundingClientRect(), at = label && spot?.clientX ? { left: spot.clientX, top: spot.clientY, bottom: spot.clientY } : label ? { left: field.left + 12, top: field.top, bottom: field.top + 8 } : field;
     box.style.left = Math.max(8, Math.min(at.left, innerWidth - box.offsetWidth - 8)) + "px";
     box.style.top = (at.bottom + 4 + box.offsetHeight > innerHeight ? at.top - 4 - box.offsetHeight : at.bottom + 4) + "px";
     addEventListener("pointerdown", away, true);
@@ -1259,9 +1259,13 @@ function sideMenu(button, entries) {
     addEventListener("resize", close);
     box.firstChild.focus({ preventScroll: true });
   };
-  button.addEventListener("contextmenu", (e) => { e.preventDefault(); open(); });
+  button.addEventListener("contextmenu", (e) => {
+    if (label && !box && String(getSelection())) return; // somebody wants to copy the text that he has marked
+    e.preventDefault();
+    open(e);
+  });
   // Safari on the iPad has no event of its own for a long press.
-  button.addEventListener("pointerdown", (e) => { swallow = false; clearTimeout(timer); if (e.pointerType === "touch") timer = setTimeout(() => { swallow = true; open(); }, 550); });
+  button.addEventListener("pointerdown", (e) => { swallow = false; clearTimeout(timer); if (e.pointerType === "touch") timer = setTimeout(() => { swallow = true; open(e); }, 550); });
   for (const end of ["pointerup", "pointercancel", "pointerleave"]) button.addEventListener(end, () => clearTimeout(timer));
   button.addEventListener("click", (e) => { if (swallow) { swallow = false; e.stopImmediatePropagation(); } }, true);
   live.push(() => { if (box && !button.isConnected) close(); });
@@ -1593,11 +1597,11 @@ function notchField(auto, manual, by) {
  * A control: a ring to take hold of ("mini": a small one), or a field beside the filter curve ("field"). Behind both there is
  * a slider nobody sees. It keeps the value and does the work for the wheel, the keys and screen readers.
  */
-/** func: the radio can switch it on and off; flip: the same for something in this computer. */
-function knob({ name, label, min, max, step, func, flip, usable, text, read, write, local, normal, look = "ring" }) {
+/** func: the radio can switch it on and off; flip: the same for something in this computer; pull: a field that can be dragged to the sides. */
+function knob({ name, label, min, max, step, func, flip, usable, text, read, write, local, normal, pull, look = "ring" }) {
   const slider = h("input.unseen", { type: "range", min, max: typeof max === "function" ? max() : max, step, "aria-label": label });
   const value = look === "field" ? h("strong") : ringFace(slider, look === "mini"), wait = hold(name);
-  const show = () => { const now = text(Number(slider.value)); if (look === "field") value.textContent = now; else value.show(now); slider.setAttribute("aria-valuetext", now); };
+  const show = () => { const now = text(Number(slider.value)); if (look === "field") value.textContent = now; else value.show(now); if (pull) box.style.setProperty("--at", (slider.value - slider.min) / (slider.max - slider.min)); slider.setAttribute("aria-valuetext", now); };
   slider.addEventListener("input", () => { if (local) local(Number(slider.value)); else wait.send(() => write(Number(slider.value))); show(); });
   const check = (func || flip) && h("input", { type: "checkbox", onchange: (e) => (flip ? flip.write(e.target.checked) : command({ cmd: "func", name: func, value: e.target.checked })) });
   const reset = look === "field" && normal && h("button.reset", { type: "button", title: t("norm"), "aria-label": `${label}: ${t("norm")}`, onclick: () => {
@@ -1608,6 +1612,18 @@ function knob({ name, label, min, max, step, func, flip, usable, text, read, wri
   const title = check ? h("label", null, check, label) : h("span", null, label);
   const box = look === "field" ? h("div.knob.field", null, slider, title, value, reset) : h("div.knob.ringed" + (look === "mini" ? ".mini" : ""), null, h("div", null, title), h("div.ringbox", null, slider, value));
   box.slider = slider;
+  if (pull) {
+    let from = null;
+    box.classList.add("pull");
+    box.addEventListener("pointerdown", (e) => { if (e.button || slider.disabled || e.target.closest("button")) return; slider.focus({ preventScroll: true }); box.setPointerCapture(e.pointerId); from = [e.clientX, Number(slider.value)]; e.preventDefault(); });
+    box.addEventListener("pointermove", (e) => {
+      if (!from) return;
+      const before = slider.value;
+      slider.value = from[1] + (e.clientX - from[0]) / box.clientWidth * (slider.max - slider.min);
+      if (slider.value !== before) slider.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    for (const what of ["pointerup", "pointercancel", "lostpointercapture"]) box.addEventListener(what, () => { from = null; });
+  }
   live.push(() => {
     const ok = usable() && (!keyed() || local || (tx.on && ["RFPOWER", "cwspeed"].includes(name)));
     box.classList.toggle("off", !ok);
@@ -1814,7 +1830,7 @@ function voicePage() {
 }
 
 function morsePage() {
-  const page = cwPage({ h, t, api, fail, store, rig, tx, cw, me, press, knob, command, powerKnob, powerText, txLeft, draft: () => draft, mine: () => logNow().call || me.station.call || "", live: (f) => live.push(f), update, options, field, here: () => tab === "cw" && me.login,
+  const page = cwPage({ h, t, sideMenu, api, fail, store, rig, tx, cw, me, press, knob, command, powerKnob, powerText, txLeft, draft: () => draft, mine: () => logNow().call || me.station.call || "", live: (f) => live.push(f), update, options, field, here: () => tab === "cw" && me.login,
     note: () => (messageOf === "cw" ? message : ""), goSettings: () => { tab = "settings"; setting = "tx"; draw(); } });
   return [h("main", null, rigPanel(placeBand("cw"), null, page.knobs), cwreadPanel({ h, t, cwread, rig, tx, receiver, press, lang, take: takeCall, command, live: (f) => live.push(f) }), h("div.cwpair", null, receivePanel(), page.panel), logPanels()), side()];
 }
@@ -1978,6 +1994,11 @@ function bandView(turn = "") {
     e.preventDefault();
     tune((wait.active() ? wanted : rig.freq) + (upwards(e) ? step() : -step()));
   }, { passive: false });
+  // Only for the picture, as LEVEL at the radio. 0: as it is found best.
+  const look = (name, key, label, min, max, step, unit) => knob({ name, look: "field", label: t(label), min, max, step, pull: true, usable: () => true, text: (v) => (v ? `${v > 0 ? "+" : "−"}${Math.abs(v)} ${unit}` : "Auto"),
+    read: () => spectrum[key], normal: () => 0, local: (v) => { spectrum[key] = v; store.set(name, v ? String(v) : ""); update(); if (spectrum.deep) spectrum.render(); } });
+  for (const [key, name] of [["light", "speclight"], ["sharp", "specsharp"]]) spectrum[key] = Number(store.get(name)) || 0;
+  const looks = h("div.row.looks", null, look("speclight", "light", "specLight", -10, 20, 1, "dB"), look("specsharp", "sharp", "specSharp", -50, 80, 5, "%"));
   const spanName = (hz) => (hz >= 1e6 ? hz / 1e6 + " MHz" : hz / 1e3 + " kHz");
   const spans = h("select.i.slim", { "aria-label": t("specSpan"), onchange: () => command({ dev: "sdr", cmd: "span", value: Number(spans.value) }) });
   const mode = [[false, t("specMid")], [true, t("specFix")]].map(([value, name]) => {
@@ -2001,7 +2022,7 @@ function bandView(turn = "") {
     hint.textContent = invented ? t("dxOff") : sdr.error ? t("e_" + sdr.error) : t("st_connecting");
     for (const b of mode) b.hidden = sdr.source === "rig" && !me.sim; // the scope of the radio always follows it
   });
-  return [box, scale, h("div.row.apart", null, h("div.row", null, spans, mode, views, withTags, withOta), h("span." + (invented ? "warn" : "quiet"), null, invented ? t("scDxS") : sdr.name))];
+  return [box, scale, h("div.row.apart", null, h("div.row", null, spans, mode, views, withTags, withOta, !invented && looks), h("span." + (invented ? "warn" : "quiet"), null, invented ? t("scDxS") : sdr.name))];
 }
 
 function stationZone() {

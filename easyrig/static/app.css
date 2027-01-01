@@ -232,6 +232,11 @@ div.testing .b { margin-left: auto; }
 @media (max-width: 620px) { .eqcells { grid-template-columns: repeat(3, minmax(0, 1fr)); } .panel.eqwin { top: 8px; max-height: calc(100vh - 16px - var(--send, 0px)); } }
 .reset { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--accent); font-size: 17px; line-height: 1; cursor: pointer; visibility: hidden; }
 .changed .reset { visibility: visible; }
+.looks { gap: 6px; }
+.looks .knob.field { width: 168px; height: 28px; }
+.field.pull { cursor: ew-resize; touch-action: pan-y; user-select: none; }
+.field.pull::after { content: ""; position: absolute; bottom: 2px; left: calc(8px + var(--at, 0.5) * (100% - 24px)); width: 8px; height: 2px; border-radius: 1px; background: var(--quiet); }
+.field.pull.changed::after { background: var(--accent); }
 .reset:hover { background: var(--raised); }
 /* The filter belongs to receiving. With enough room everything stands in one row, the filter at the end. */
 .filterset { align-items: center; }
@@ -698,6 +703,7 @@ html { scroll-padding-bottom: calc(var(--send, 0px) + 12px); }
 .cwsend .i { text-transform: uppercase; }
 .cwsend .i::placeholder, .cwrows .i::placeholder { text-transform: none; }
 .cwkeys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.cwkeys.nine { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .cwkeys .b { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; min-width: 0; padding: 2px 4px; font-size: 13px; line-height: 1.25; }
 .cwkeys small { color: var(--quiet); font-size: 11px; }
 .cwkeys span { max-width: 100%; overflow-wrap: anywhere; }

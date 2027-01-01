@@ -464,6 +464,8 @@ export default {
   spec: "Spettro",
   specH: "Clic: sintonizza il ricetrasmettitore su questa frequenza. Rotella: piccoli passi",
   specSpan: "Larghezza",
+  specLight: "Luminosità",
+  specSharp: "Contrasto",
   specMid: "Centro",
   specFix: "Fisso",
   cancel: "Annulla",

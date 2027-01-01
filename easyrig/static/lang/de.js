@@ -464,6 +464,8 @@ export default {
   spec: "Spektrum",
   specH: "Klick: Transceiver auf diese Frequenz stellen. Mausrad: in kleinen Schritten",
   specSpan: "Breite",
+  specLight: "Helligkeit",
+  specSharp: "Kontrast",
   specMid: "Mitte",
   specFix: "Fest",
   cancel: "Abbrechen",

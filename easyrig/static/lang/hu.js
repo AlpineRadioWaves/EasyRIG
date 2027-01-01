@@ -464,6 +464,8 @@ export default {
   spec: "Spektrum",
   specH: "Kattintás: a rádió ráhangolása erre a frekvenciára. Egérgörgő: kis lépések",
   specSpan: "Szélesség",
+  specLight: "Fényerő",
+  specSharp: "Kontraszt",
   specMid: "Közép",
   specFix: "Rögzített",
   cancel: "Mégse",
