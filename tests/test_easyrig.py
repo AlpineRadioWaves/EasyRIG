@@ -7692,12 +7692,13 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.call(admin, "GET", "/api/log"))[0], 200)
         # The user is there: an administrator is asked first, and then the user goes.
         await self.call(admin, "POST", "/api/logout")
+        self.assertIsNone((await self.call(admin, "GET", "/api/busy"))[1]["busy"])  # who only looks after the logbooks blocks nobody
         user, status, _, _ = await self.person("OE1ABC", "first password")
         self.assertEqual((status, self.server.turns.holder), (200, "OE1ABC"))
         ws = await user.ws_connect(self.base + "/ws")
         await asyncio.sleep(0.2)
         busy = (await self.call(admin, "GET", "/api/busy"))[1]["busy"]
-        self.assertEqual(busy["users"], ["OE1ABC"])
+        self.assertEqual((busy["users"], busy["one"]), (["OE1ABC"], True))  # the login page shows only this
         with mock.patch.object(self.server.origins, "where", lambda *_: "net"):
             self.server.config["remote"]["enabled"] = True
             self.assertNotIn("users", (await self.call(admin, "GET", "/api/busy"))[1]["busy"])
@@ -7706,10 +7707,13 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.server.turns.holder, "OE1ABC")
         self.assertEqual((await self.call(boss, "POST", "/api/login", {"user": "OE1XYZ", "password": "first password", "take": True}))[0], 200)
         self.assertEqual((self.server.turns.holder, (await self.call(user, "GET", "/api/log"))[0], (await self.call(boss, "GET", "/api/log"))[0]), (None, 401, 200))
+        # His page is closed, but his seat is still kept for a while: that is told as well.
+        self.assertEqual((await self.call(admin, "GET", "/api/busy"))[1]["busy"], {"one": True, "users": ["OE1XYZ (Admin)"]})
         # Switched on again, both are there, and each of them sees the other.
         self.assertEqual((await self.call(boss, "PUT", "/api/club", {"on": True, "minutes": 0, "pause": 0, "two": True}))[1]["two"], True)
         self.assertEqual((await self.call(user, "POST", "/api/login", {"user": "OE1ABC", "password": "first password"}))[0], 200)
         self.assertEqual((await self.call(boss, "GET", "/api/log"))[0], 200)
+        self.assertNotIn("one", (await self.call(admin, "GET", "/api/busy"))[1]["busy"])
         await ws.close()
 
     async def test_two_users_at_one_vpn_address(self):

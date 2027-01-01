@@ -365,7 +365,7 @@ export default {
   users: "Utilisateurs",
   clubOn: "Plusieurs utilisateurs",
   clTwo: "Autoriser deux connexions simultanées",
-  clTwoN: "Au plus un administrateur et un utilisateur. Désactivé, une seule personne est à la station ; un administrateur peut déconnecter l’utilisateur après une question. Les QSL managers sans droit d’émettre ne comptent pas.",
+  clTwoN: "Au plus un administrateur et un utilisateur. Désactivé, une seule personne est à la station : tant qu’elle est utilisée, la page de connexion montre seulement par qui et personne ne peut se connecter. Les QSL managers sans droit d’émettre n’occupent pas la station.",
   usNew: "Nouvel utilisateur",
   usOne: "Utilisateur",
   usRole: "Rôle",

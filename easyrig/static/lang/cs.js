@@ -365,7 +365,7 @@ export default {
   users: "Uživatelé",
   clubOn: "Více uživatelů",
   clTwo: "Povolit dvě přihlášení současně",
-  clTwoN: "Nejvýše jeden administrátor a jeden uživatel. Při vypnutí je u stanice vždy jen jeden; administrátor může uživatele po dotazu odhlásit. QSL manažeři bez práva vysílat se nepočítají.",
+  clTwoN: "Nejvýše jeden administrátor a jeden uživatel. Při vypnutí je u stanice vždy jen jeden: dokud se používá, přihlašovací stránka ukazuje jen kým a nikdo se nemůže přihlásit. QSL manažeři bez práva vysílat stanici neobsazují.",
   usNew: "Nový uživatel",
   usOne: "Uživatel",
   usRole: "Role",

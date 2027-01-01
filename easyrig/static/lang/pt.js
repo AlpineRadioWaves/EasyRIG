@@ -365,7 +365,7 @@ export default {
   users: "Utilizadores",
   clubOn: "Vários utilizadores",
   clTwo: "Permitir duas sessões ao mesmo tempo",
-  clTwoN: "No máximo um administrador e um utilizador. Desligado, só há uma pessoa na estação de cada vez; um administrador pode terminar a sessão do utilizador após uma pergunta. Os QSL managers sem permissão para transmitir não contam.",
+  clTwoN: "No máximo um administrador e um utilizador. Desligado, só há uma pessoa na estação de cada vez: enquanto está em uso, a página de entrada mostra apenas por quem e ninguém pode entrar. Os QSL managers sem permissão para transmitir não ocupam a estação.",
   usNew: "Novo utilizador",
   usOne: "Utilizador",
   usRole: "Função",

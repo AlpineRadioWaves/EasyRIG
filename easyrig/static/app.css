@@ -281,6 +281,7 @@ h3 { margin: 0; font-size: 14px; }
 .finger { font-size: 12px; overflow-wrap: anywhere; }
 
 .gate { flex: 1; display: grid; place-items: center; }
+.gate form.shut > :nth-child(n+3) { display: none; }
 .gate form { width: min(100%, 420px); }
 
 @media (max-width: 620px) {

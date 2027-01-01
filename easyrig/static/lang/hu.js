@@ -365,7 +365,7 @@ export default {
   users: "Felhasználók",
   clubOn: "Több felhasználó",
   clTwo: "Két egyidejű bejelentkezés engedélyezése",
-  clTwoN: "Legfeljebb egy adminisztrátor és egy felhasználó. Kikapcsolva egyszerre csak egy személy van az állomásnál; az adminisztrátor kérdés után kijelentkeztetheti a felhasználót. Az adási jog nélküli QSL-menedzserek nem számítanak.",
+  clTwoN: "Legfeljebb egy adminisztrátor és egy felhasználó. Kikapcsolva egyszerre csak egy személy van az állomásnál: amíg használatban van, a bejelentkező oldal csak azt mutatja, ki használja, és senki sem jelentkezhet be. Az adási jog nélküli QSL-menedzserek nem foglalják az állomást.",
   usNew: "Új felhasználó",
   usOne: "Felhasználó",
   usRole: "Szerep",

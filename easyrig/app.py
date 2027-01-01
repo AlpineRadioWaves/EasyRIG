@@ -1263,7 +1263,12 @@ class Server:
                 busy = {"seconds": self.turns.left()}
             elif any(club.is_admin(self.config, user) for _, user in self.people.values()):
                 busy = {"admin": True}  # he has no limit
-            there = sorted({user for _, user in self.people.values() if not club.at_desk(self.config, user)} | ({self.turns.holder} if self.turns.holder else set()), key=str.casefold)
+            there = {user for _, user in self.people.values() if not club.at_desk(self.config, user)} | ({self.turns.holder} if self.turns.holder else set())
+            if not self.config["club"]["two"]:  # only one at a time: as long as his seat is kept, nobody else can log in
+                kept = {seat.user for seat in self.seats.values() if not seat.free() and not club.at_desk(self.config, seat.user)}
+                if busy or kept:
+                    busy, there = {**(busy or {}), "one": True}, there | kept
+            there = sorted(there, key=str.casefold)
             if busy and self._where(request) != "net":
                 busy["users"] = [self._sign(user) + (" (Admin)" if club.is_admin(self.config, user) else "") for user in there]
         return web.json_response({"busy": busy})

@@ -958,15 +958,18 @@ function gate() {
   const ask = async () => { try { taken = (await api("GET", "busy")).busy; since = performance.now(); } catch { taken = null; } };
   const count = () => {
     busy.hidden = !taken;
+    form.classList.toggle("shut", !!taken?.one); // only one at a time: nothing to fill in as long as somebody is there
+    if (taken?.one) one.value = "";
     if (!taken) return;
     const left = taken.seconds === null || taken.seconds === undefined ? null : Math.max(0, taken.seconds - (performance.now() - since) / 1000);
     busy.textContent = [taken.users?.length ? `${t("e_occupied")} ${taken.users.join(", ")}.` : t(taken.admin ? "busyAdm" : "busyN"), left !== null && `${t("busyLeft")} ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")} min.`].filter(Boolean).join(" ");
   };
-  if (me.club && !first) {
+  const watch = () => {
+    form.classList.add("shut"); // until the answer is here, so that the fields do not flash up
     ask().then(count);
     let n = 0;
     const timer = setInterval(async () => { if (!busy.isConnected) { clearInterval(timer); return; } if (++n % 10 === 0) await ask(); count(); }, 1000);
-  }
+  };
   if (me.why?.done) { note.textContent = t("pwDone"); note.className = "note good"; }
   const form = h("form.panel", {
     onsubmit: async (e) => {
@@ -991,6 +994,7 @@ function gate() {
     me.ask ? [field(t("firstCall"), call), h("p.quiet", null, t("firstCallN"))] : me.club ? field(t("tpUser"), user) : h("input", { type: "text", name: "username", value: "easyrig", autocomplete: "username", hidden: true }),
     first && field(t("code"), code), field(t(first ? "pwNew" : "pw"), visible(one)), first && field(t("pwAgain"), visible(two)), h("label.row", null, stay, t("stay")), note, take, button,
     !first && me.reset && h("button.link", { type: "button", onclick: () => { forgotten = "ask"; draw(); } }, t("forgot")));
+  if (me.club && !first) watch();
   return [h("div.gate", null, gateKeys(form))];
 }
 

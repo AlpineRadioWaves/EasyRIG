@@ -365,7 +365,7 @@ export default {
   users: "Brugere",
   clubOn: "Flere brugere",
   clTwo: "Tillad to logins samtidig",
-  clTwoN: "Højst en administrator og en bruger. Slået fra er der kun én ad gangen ved stationen; en administrator kan logge brugeren ud efter et spørgsmål. QSL-managere uden sendetilladelse tæller ikke med.",
+  clTwoN: "Højst en administrator og en bruger. Slået fra er der kun én ad gangen ved stationen: så længe den er i brug, viser loginsiden kun af hvem, og ingen kan logge ind. QSL-managere uden sendetilladelse optager ikke stationen.",
   usNew: "Ny bruger",
   usOne: "Bruger",
   usRole: "Rolle",

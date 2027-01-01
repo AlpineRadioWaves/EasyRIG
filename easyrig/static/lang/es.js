@@ -365,7 +365,7 @@ export default {
   users: "Usuarios",
   clubOn: "Varios usuarios",
   clTwo: "Permitir dos sesiones a la vez",
-  clTwoN: "Como máximo un administrador y un usuario. Desactivado, solo hay una persona en la estación; un administrador puede cerrar la sesión del usuario tras una pregunta. Los QSL managers sin permiso para transmitir no cuentan.",
+  clTwoN: "Como máximo un administrador y un usuario. Desactivado, solo hay una persona en la estación: mientras está en uso, la página de acceso solo muestra por quién y nadie puede entrar. Los QSL managers sin permiso para transmitir no ocupan la estación.",
   usNew: "Nuevo usuario",
   usOne: "Usuario",
   usRole: "Función",

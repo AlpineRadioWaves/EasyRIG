@@ -365,7 +365,7 @@ export default {
   users: "Utenti",
   clubOn: "Più utenti",
   clTwo: "Consenti due accessi contemporanei",
-  clTwoN: "Al massimo un amministratore e un utente. Se disattivato, alla stazione c’è una sola persona; un amministratore può scollegare l’utente dopo una domanda. I QSL manager senza permesso di trasmettere non contano.",
+  clTwoN: "Al massimo un amministratore e un utente. Se disattivato, alla stazione c’è una sola persona: mentre è in uso, la pagina di accesso mostra solo da chi e nessuno può accedere. I QSL manager senza permesso di trasmettere non occupano la stazione.",
   usNew: "Nuovo utente",
   usOne: "Utente",
   usRole: "Ruolo",

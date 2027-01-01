@@ -365,7 +365,7 @@ export default {
   users: "Gebruikers",
   clubOn: "Meerdere gebruikers",
   clTwo: "Twee aanmeldingen tegelijk toestaan",
-  clTwoN: "Hoogstens één beheerder en één gebruiker. Uitgeschakeld is er altijd maar één bij het station; een beheerder kan de gebruiker na een vraag afmelden. QSL-managers zonder zendrecht tellen niet mee.",
+  clTwoN: "Hoogstens één beheerder en één gebruiker. Uitgeschakeld is er altijd maar één bij het station: zolang het in gebruik is, toont de aanmeldpagina alleen door wie en kan niemand zich aanmelden. QSL-managers zonder zendrecht houden het station niet bezet.",
   usNew: "Nieuwe gebruiker",
   usOne: "Gebruiker",
   usRole: "Rol",

@@ -365,7 +365,7 @@ export default {
   users: "Korisnici",
   clubOn: "Više korisnika",
   clTwo: "Dopusti dvije prijave istodobno",
-  clTwoN: "Najviše jedan administrator i jedan korisnik. Kad je isključeno, na stanici je uvijek samo jedan; administrator može nakon upita odjaviti korisnika. QSL menadžeri bez dozvole za odašiljanje ne računaju se.",
+  clTwoN: "Najviše jedan administrator i jedan korisnik. Kad je isključeno, na stanici je uvijek samo jedan: dok se koristi, stranica za prijavu prikazuje samo tko je koristi i nitko se ne može prijaviti. QSL menadžeri bez dozvole za odašiljanje ne zauzimaju stanicu.",
   usNew: "Novi korisnik",
   usOne: "Korisnik",
   usRole: "Uloga",

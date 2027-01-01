@@ -365,7 +365,7 @@ export default {
   users: "Użytkownicy",
   clubOn: "Wielu użytkowników",
   clTwo: "Zezwól na dwa logowania jednocześnie",
-  clTwoN: "Najwyżej jeden administrator i jeden użytkownik. Po wyłączeniu przy stacji jest zawsze tylko jedna osoba; administrator może po pytaniu wylogować użytkownika. Menedżerowie QSL bez prawa nadawania nie są liczeni.",
+  clTwoN: "Najwyżej jeden administrator i jeden użytkownik. Po wyłączeniu przy stacji jest zawsze tylko jedna osoba: gdy stacja jest używana, strona logowania pokazuje tylko przez kogo i nikt nie może się zalogować. Menedżerowie QSL bez prawa nadawania nie zajmują stacji.",
   usNew: "Nowy użytkownik",
   usOne: "Użytkownik",
   usRole: "Rola",

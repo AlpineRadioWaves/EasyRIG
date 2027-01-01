@@ -365,7 +365,7 @@ export default {
   users: "Användare",
   clubOn: "Flera användare",
   clTwo: "Tillåt två inloggningar samtidigt",
-  clTwoN: "Högst en administratör och en användare. Avstängt är det alltid bara en vid stationen; en administratör kan logga ut användaren efter en fråga. QSL-managers utan sändningsrätt räknas inte.",
+  clTwoN: "Högst en administratör och en användare. Avstängt är det alltid bara en vid stationen: så länge den används visar inloggningssidan bara av vem, och ingen kan logga in. QSL-managers utan sändningsrätt upptar inte stationen.",
   usNew: "Ny användare",
   usOne: "Användare",
   usRole: "Roll",

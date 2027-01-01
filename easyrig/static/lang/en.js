@@ -365,7 +365,7 @@ export default {
   users: "Users",
   clubOn: "Several users",
   clTwo: "Allow two logins at the same time",
-  clTwoN: "At most one administrator and one user. Switched off, only one person is at the station at a time; an administrator can log the user out after a question. QSL managers who may not transmit do not count.",
+  clTwoN: "At most one administrator and one user. Switched off, only one person is at the station at a time: while it is in use, the login page only shows by whom, and nobody can log in. QSL managers who may not transmit do not occupy the station.",
   usNew: "New user",
   usOne: "User",
   usRole: "Role",
