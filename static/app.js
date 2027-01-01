@@ -511,7 +511,7 @@ function tabs() {
   return allTabs().filter(([id]) => !me.desk || DESK.includes(id));
 }
 function allTabs() {
-  return [["station", t("phone")], ["freedv", "FreeDV"], ["cw", "CW"], ["digital", "FT8/4/2"], ["js8", "JS8"], ["psk", "PSK"], ["rtty", "RTTY"], ["sstv", "SSTV"], ["winlink", "Winlink"], ["cluster", "DX-Cluster"],
+  return [["station", t("phone")], ["freedv", "FreeDV"], ["cw", "CW"], ["digi", "DIGI-MODES"], ["sstv", "SSTV"], ["winlink", "Winlink"], ["cluster", "DX-Cluster"],
     ["xota", "xOTA"], ["weather", t("wx")], ["log", t("logbook")], ["awards", "Awards"], ...(webcam.cams.length ? [["webcam", "Webcam"]] : []), ["settings", t("settings")], ["about", "ABOUT"]];
 }
 
@@ -558,7 +558,7 @@ function handOver(s, more, said, alone) {
   wire?.postMessage({ id, user: me.user, spot: s, more });
 }
 
-let spotAt = 0, spotPage = ""; // the frequency that was taken from a spot, and the page that suits it
+let spotAt = 0, spotDigi = "", spotPage = ""; // the frequency that was taken from a spot, and the page that suits it
 const PAGE_OF = { station: "phone", cw: "cw", digital: "ft", js8: "js8", psk: "psk", rtty: "rtty", sstv: "sstv", freedv: "freedv" };
 /** The radio follows the page: mode and frequency. Only when somebody opens it, and never while something transmits. */
 function suitMode(id, again) {
@@ -676,7 +676,23 @@ function themeButton() {
 }
 
 const open = (id) => { if (tab !== id) suitMode(id); tab = id; draw(); };
-const tabButtons = () => tabs().filter(([id]) => id !== "settings").flatMap(([id, name]) => [id === "cluster" && !me.desk && h("i.navline", { "aria-hidden": "true" }), h("button", { type: "button", "aria-current": tab === id ? "page" : null, onclick: () => open(id),
+/** One tab for all these, with a drop-down for the mode. Each of them still has a page of its own. */
+const DIGI = { FT8: "digital", FT4: "digital", FT2: "digital", JS8: "js8", PSK: "psk", RTTY: "rtty" }, inDigi = () => Object.values(DIGI).includes(tab);
+const digiName = () => (tab === "digital" ? ft.mode : Object.keys(DIGI).find((name) => DIGI[name] === tab));
+function openDigi(name) {
+  store.set("digi", name);
+  if (DIGI[name] === "digital" && ft.mode !== name) ftDo(tab === "digital" ? "mode" : "kind", name); // opening the page tunes the radio
+  if (tab !== DIGI[name]) open(DIGI[name]);
+}
+/** The tab itself opens the mode of a spot that has just been taken, otherwise what this user had there last. */
+const lastDigi = () => { if (spotDigi && Math.abs(rig.freq - spotAt) < 20) return spotDigi; const name = store.get("digi"); return DIGI[name] ? name : DIGI[ft.mode] ? ft.mode : "FT8"; };
+function digiPick() {
+  if (!inDigi()) return null;
+  const pick = h("select.i.slim.digimode", { "aria-label": "Mode", onchange: () => { pick.blur(); openDigi(pick.value); } }, Object.keys(DIGI).flatMap((name, i, all) => [i && DIGI[name] !== DIGI[all[i - 1]] ? h("hr") : null, h("option", { value: name }, name)]));
+  live.push(() => { pick.disabled = !!(rig.ptt || tx.on); if (document.activeElement !== pick) pick.value = digiName(); });
+  return pick;
+}
+const tabButtons = () => tabs().filter(([id]) => id !== "settings").flatMap(([id, name]) => [id === "cluster" && !me.desk && h("i.navline", { "aria-hidden": "true" }), h("button", { type: "button", "aria-current": tab === id || id === "digi" && inDigi() ? "page" : null, onclick: () => { if (id !== "digi") open(id); else if (inDigi()) draw(); else openDigi(lastDigi()); },
   title: WINDOWS.includes(id) ? t("tabWin") : null, oncontextmenu: WINDOWS.includes(id) ? (e) => { e.preventDefault(); popOut(id); } : () => {} }, name)].filter(Boolean));
 
 /** How much of the top row may leave the screen: nothing, or on a small one all but the tabs. */
@@ -1048,7 +1064,7 @@ function slimRig(onBand, open) {
     note.hidden = !note.textContent;
   });
   const voice = talks() && tx.enabled && h("div.row.slimmic", null, micSwitch(), vuMeter(true));
-  return h("section.panel.tight", { "aria-label": "Transceiver" }, h("div.row.apart.slimline", null, h("div.row.slimrow", null, at, what, pick), meter, h("div.row.slimrow", null, level, volumeKnob("mini"), powerKnob("mini"), voice, open)), edgeNote(), note);
+  return h("section.panel.tight", { "aria-label": "Transceiver" }, h("div.row.apart.slimline", null, h("div.row.slimrow", null, at, what, pick, digiPick()), meter, h("div.row.slimrow", null, level, volumeKnob("mini"), powerKnob("mini"), voice, open)), edgeNote(), note);
 }
 
 function rigPanel(onBand, fold, own) {
@@ -1061,10 +1077,10 @@ function rigPanel(onBand, fold, own) {
   if (rig.status !== "online") {
     const reason = h("p");
     live.push(() => { reason.textContent = rig.status === "unset" ? t("noRigN") : t(rig.error ? "r_" + rig.error : "st_" + (rig.status || "connecting")); });
-    return h("section.panel", null, h("h1", null, t("noRig")), reason,
+    return h("section.panel", null, h("h1", null, t("noRig")), reason, digiPick(),
       me.admin && h("div", null, h("button.b.main", { type: "button", onclick: () => { tab = "settings"; setting = "rig"; draw(); } }, t("goSet"))));
   }
-  fold ||= "fold." + tab; // each page remembers it for itself
+  fold ||= inDigi() ? "ftfold" : "fold." + tab; // each page remembers it for itself
   const folded = store.get(fold, ["wlfold", "fold.webcam", "fold.awards"].includes(fold) ? "1" : "") === "1"; // these pages need the height
   const flip = h("button.b.small.flip", { type: "button", "aria-expanded": String(!folded), onclick: () => { store.set(fold, folded ? "" : "1"); draw(); app.querySelector(".flip")?.focus(); } }, `${t(folded ? "unfold" : "fold")} ${folded ? "▾" : "▴"}`);
   if (folded) return slimRig(onBand, flip);
@@ -1076,7 +1092,7 @@ function rigPanel(onBand, fold, own) {
       const b = h("button.b", { type: "button", onclick: () => (onBand ? onBand(name) : command({ cmd: "band", value: name })) }, name);
       live.push(() => press(b, rig.band === name));
       return b;
-    })), modes(), antennas(), vfos(), flip))),
+    })), modes(), antennas(), vfos(), digiPick(), flip))),
     controls(own), note);
 }
 
@@ -2693,6 +2709,7 @@ function takeSpot(s, more, note) {
 function tuneTo(s) {
   spotAt = Math.round(s.khz * 1000);
   spotPage = s.mode === "CW" ? "cw" : ["PHONE", "SSB", "AM", "FM"].includes(s.mode) ? "station" : s.mode === "RTTY" ? "rtty" : /^FT/.test(s.mode) ? "digital" : s.mode === "JS8" ? "js8" : /PSK/.test(s.mode) ? "psk" : s.mode === "SSTV" ? "sstv" : "";
+  spotDigi = { digital: SLOT[s.mode] ? s.mode : "FT8", js8: "JS8", psk: "PSK", rtty: "RTTY" }[spotPage] || "";
   command({ cmd: "freq", value: spotAt });
   const mode = spotMode(s);
   if (mode && mode !== rig.mode) command({ cmd: "mode", value: mode, stay: true });
@@ -2700,9 +2717,10 @@ function tuneTo(s) {
 /** Change to the page for the mode of a spot that has just been taken. */
 function goSpot(s) {
   if (only || !spotPage || rig.status !== "online" || rig.ptt) return;
-  if (spotPage === "digital" && SLOT[s.mode] && ft.mode !== s.mode) ftDo("mode", s.mode);
+  if (spotPage === "digital" && SLOT[s.mode] && ft.mode !== s.mode) ftDo("kind", s.mode);
   command({ dev: "place", cmd: PAGE_OF[spotPage], stay: true });
   tab = spotPage;
+  if (inDigi()) store.set("digi", spotDigi);
   draw();
 }
 const lens = (call) => h("a.lens", { href: "https://www.qrz.com/db/" + encodeURIComponent(call), target: "_blank", rel: "noopener noreferrer", title: "QRZ.com: " + call, "aria-label": "QRZ.com: " + call, onclick: (e) => e.stopPropagation() },
@@ -3100,8 +3118,6 @@ function digitalPage() {
   const note = h("p.error.note", { role: "status" });
   live.push(() => { note.textContent = messageOf === "ft" && message ? message : ft.note ? fail(ft.note) : Math.abs(ft.late ?? 0) >= 1 ? t("ftClock") : ""; });
 
-  // Mode and how far the period has come.
-  const modes = Object.keys(SLOT).map((m) => { const b = h("button.b", { type: "button", onclick: () => ftDo("mode", m) }, m); live.push(() => press(b, ft.mode === m)); return b; });
   // Working a DXpedition. Only in FT8.
   const roles = h("div.row.roles", { role: "group", "aria-label": "Fox / Hound" }, [["normal", t("fhNormal")], ["hound", "Hound"], ["super", "SuperHound"], ["fox", "Fox"]].map(([value, name]) => {
     const b = h("button.b", { type: "button", title: value === "super" && !ft.super ? t("e_ft_super") : null, onclick: () => ftDo("role", value) }, name);
@@ -3283,7 +3299,7 @@ function digitalPage() {
   const aside = side();
   aside.append(levelPanel(() => ft.on, () => ft.sending || ft.tune, "ft"));
   const page = h("main" + (rig.status === "online" && store.get("ftfold") === "1" ? ".compact" : ""), null, rigPanel((name) => ftDo("band", name), "ftfold"),
-    h("section.panel.tight", null, h("div.row.apart", null, h("div.row", null, modes, roles), h("div.row.period", null, what, h("div.track", null, past), seconds)), box, h("div.scale", { "aria-hidden": true }, [200, 760, 1320, 1880, 2440, 3000].map((f) => h("span", null, f === HIGH ? f + " Hz" : f)))),
+    h("section.panel.tight", null, h("div.row.apart", null, h("div.row", null, roles), h("div.row.period", null, what, h("div.track", null, past), seconds)), box, h("div.scale", { "aria-hidden": true }, [200, 760, 1320, 1880, 2440, 3000].map((f) => h("span", null, f === HIGH ? f + " Hz" : f)))),
     foxPair, h("div.pair.notfox", null, h("section.panel.tight", null, h("div.row.apart", null, h("h2", null, t("ftBand")), h("label.row", null, onlyCq, t("ftCq"))), all.view), h("section.panel.tight", null, title, mine.view, wait, steps, signed)),
     h("section.panel.tight", null, h("div.keys", null, go, halt, cqKey, tune, clear, logIt),
       h("div.legend.notfox", null, legend, h("span", null, t("ftDbl"))), hound, note, alarm),

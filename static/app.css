@@ -354,6 +354,7 @@ header nav button { text-transform: uppercase; }
   .headin .edgeline:not(:has(> :not([hidden]))) { display: none; }
   .bandrow > .row { order: 4; }
   .bandrow > .flip { order: 5; }
+  .bandrow > .digimode { order: 5; margin-left: 0; }
   .bandrow > .row .b { padding: 0 10px; }
 }
 /* With the antennas in the same line everything moves together a little. */
@@ -782,6 +783,9 @@ table.ft { width: 100%; min-width: 0; font: 12.5px/1.35 "DejaVu Sans Mono", Menl
 .nudges { gap: 4px; }
 .nudges .b { padding: 0 2px; font-variant-numeric: tabular-nums; }
 .flip { margin-left: auto; }
+.digimode { min-width: 96px; }
+.bandrow > .digimode { margin-left: auto; }
+.bandrow > .digimode + .flip, .bandrow > .equal:not([hidden]) ~ .digimode { margin-left: 0; }
 .slimrow { gap: 4px 16px; }
 .slimf { font-size: 24px; color: var(--accent); font-variant-numeric: tabular-nums; }
 main.compact { gap: 10px; }
@@ -1250,7 +1254,6 @@ dialog.panel.stask { width: min(460px, calc(100vw - 24px)); }
 .otapop[hidden] { display: none; }
 
 /* Fox and Hound */
-.roles { margin-left: 12px; padding-left: 12px; border-left: 1px solid var(--line); }
 .roles[hidden] { display: none; }
 .foxzone { position: absolute; top: 0; bottom: 0; pointer-events: none; box-sizing: border-box; border: 1px solid #7cc4f0; background: rgb(124 196 240 / .10); }
 .foxzone b { position: absolute; top: 4px; left: 8px; color: #7cc4f0; font-size: 13px; text-shadow: 0 0 4px #000, 0 0 4px #000; }
