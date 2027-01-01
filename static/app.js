@@ -327,6 +327,7 @@ async function greet() {
   greeted = me.user;
   if (!me.admin) return;
   if (me.rescued) await rescueWindow(me.rescued);
+  if (me.samevpn) await sameWayWindow(me.samevpn);
   try {
     let info = await api("GET", "update");
     if (Date.now() / 1000 - info.checked > 3600) info = await api("POST", "update/check");
@@ -336,6 +337,26 @@ async function greet() {
     while (!calm()) { if (!me.login) return; await new Promise((done) => setTimeout(done, 2000)); }
     updateWindow(info);
   } catch { /* no network: the page SYSTEM tells more */ }
+}
+/** Two users at the same address of the VPN: probably both devices have the same access, and then both stand still. */
+function sameWayWindow(found) {
+  delete me.samevpn;
+  if (document.querySelector(".sameway")) return Promise.resolve();
+  return new Promise((done) => {
+    const read = (quiet) => () => { api("POST", "samevpn", { quiet }).catch(() => {}); box.close(); };
+    const box = h("dialog.panel.newsbox.sameway", { "aria-label": t("vpT"), onclose: () => { box.remove(); done(); } }, h("h2", null, t("vpT")),
+      h("p", null, h("strong", null, found.users.join(", ")), ` (${found.address}, ${new Date(found.time * 1000).toLocaleString(lang, { dateStyle: "short", timeStyle: "short" })})`),
+      h("p", null, t("vpN")), h("p", null, h("strong", null, t("vpDo"))), h("p.quiet", null, t("vpFine")),
+      h("div.row", null, h("button.b.main", { type: "button", onclick: read(false) }, t("rsOk")), h("button.b", { type: "button", onclick: read(true) }, t("vpQuiet"))));
+    document.body.append(box);
+    box.showModal();
+  });
+}
+/** While somebody is transmitting or has another window open, it waits. */
+async function sameWaySoon(found) {
+  me.samevpn = found;
+  while (rig.ptt || tx.on || mic.on || tab === "guide" || document.querySelector("dialog[open]")) { await new Promise((ok) => setTimeout(ok, 2000)); if (!me.login || !me.samevpn) return; }
+  if (me.samevpn) sameWayWindow(me.samevpn);
 }
 function rescueWindow(all) {
   return new Promise((done) => {
@@ -382,6 +403,7 @@ const refusal = (e) => {
   if (word === "wait") return `${t("e_wait")} ${e.seconds}`;
   if (word === "occupied") return `${t("e_occupied")} ${e.user}.${e.seconds === null ? "" : ` ${t("freeIn")} ${minutes(e.seconds)}.`}`;
   if (word === "pause") return `${t("e_pause")} ${minutes(e.seconds)}.`;
+  if (word === "user_here") return `${t("e_occupied")} ${e.user}.`;
   if (word === "admin_here") return `${t("e_admin_here")} ${e.user}.`;
   return word === "password" && me.club ? t("s_password") : fail(word);
 };
@@ -399,6 +421,23 @@ function logPicker() {
   pick.classList.add("slim");
   return pick;
 }
+/** Whoever clicks, types or turns the wheel is there. The server logs out who does nothing for too long, if that is switched on. */
+let hereSeen = Date.now(), hereTold = 0;
+const tellHere = () => { if (hereSeen > hereTold && socket?.readyState === WebSocket.OPEN) { hereTold = Date.now(); command({ dev: "here", cmd: "touch" }); } };
+for (const kind of ["pointerdown", "keydown", "wheel"]) document.addEventListener(kind, (e) => { if (!e.isTrusted || !me.login) return; hereSeen = Date.now(); if (hereSeen - hereTold > 10000 || document.querySelector(".stillthere")) tellHere(); }, { passive: true, capture: true });
+setInterval(tellHere, 10000);
+/** Shortly before that: is somebody there? null: yes, in this or another window. */
+function stillThere(seconds) {
+  document.querySelector(".stillthere")?.close();
+  if (!seconds) return;
+  const end = performance.now() + seconds * 1000, text = h("p", { role: "timer" });
+  const count = () => { text.textContent = t("idAsk").replace("{n}", Math.max(0, Math.ceil((end - performance.now()) / 1000))); };
+  count();
+  const timer = setInterval(count, 500);
+  const box = h("dialog.panel.newsbox.stillthere", { "aria-label": t("idT"), onclose: () => { clearInterval(timer); box.remove(); } }, h("h2", null, t("idT")), text, h("div", null, h("button.b.main", { type: "button", onclick: () => box.close() }, t("idStay"))));
+  document.body.append(box);
+  box.showModal();
+}
 const secondsLeft = () => (turn && turn.left !== null ? Math.max(0, turn.left - (performance.now() - turnAt) / 1000) : null);
 
 let testing = false; // the test mode of this user, see post_test in app.py
@@ -413,11 +452,13 @@ function connect() {
   if (!me.login) return;
   const ws = socket = new WebSocket(`wss://${location.host}/ws`);
   spotsAsked = false;
-  ws.onopen = () => { connected = true; toldPage = ""; tellPage(); update(); };
+  ws.onopen = () => { connected = true; tellHere(); toldPage = ""; tellPage(); update(); };
   ws.onmessage = (e) => {
     const data = JSON.parse(e.data);
-    if (data.over) { goodbye({ error: "over" }); return; }
+    if (data.over) { stillThere(null); goodbye({ error: data.over === "idle" ? "idle" : "over" }); return; }
+    if ("idle" in data) { stillThere(data.idle); return; }
     if (data.error) { say(fail(data.error), data.dev); return; }
+    if (data.samevpn && !only) { sameWaySoon(data.samevpn); return; }
     if ("turn" in data) { turn = data.turn; turnAt = performance.now(); }
     Object.assign(rig, data.rig);
     Object.assign(rotor, data.rotor);
@@ -691,12 +732,13 @@ function draw() {
     main.setAttribute("aria-label", mains.title);
   });
   const picker = languagePicker();
-  // Club station: a user sees the rest of his time, the administrator who is at the station.
+  // Club station: everybody sees who else is at the station, and a user the rest of his time.
   const time = h("span.time", { role: "timer" });
   live.push(() => {
-    const left = secondsLeft(), who = me.admin && turn?.user ? `${t("atSt")} ${called(me, turn.user)}` : "";
-    time.hidden = !me.club || !turn?.user || me.desk;
-    time.textContent = [who, left === null ? "" : `${t("left")} ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")}`].filter(Boolean).join(", ");
+    const mine = !me.admin && turn?.user === me.user, seconds = secondsLeft(), left = me.desk ? null : seconds, rest = left === null ? "" : `${t("left")} ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")}`;
+    const others = [...(me.admin ? [] : turn?.admins || []), ...(turn?.user && !mine ? [turn.sign || turn.user] : [])], who = others.length ? `${t("atSt")} ${others.join(", ")}` : "";
+    time.textContent = (mine ? [rest, who] : [who, rest]).filter(Boolean).join(mine ? "  ·  " : ", ");
+    time.hidden = !me.club || !time.textContent;
     time.classList.toggle("soon", left !== null && left < 300);
   });
   const small = (name, onclick, ...paths) => h("button.b.theme", { type: "button", title: name, "aria-label": name, onclick }, g("svg", { viewBox: "0 0 24 24", width: 20, height: 20, fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, ...paths.map((d) => g("path", { d }))));
@@ -928,21 +970,24 @@ function gate() {
   const take = h("button.b", { type: "button", hidden: true, onclick: () => { over = true; form.requestSubmit(); } }, t("admTake"));
   const user = input({ type: "text", name: "username", autocomplete: "username", autocapitalize: "none", spellcheck: "false" }), stay = h("input", { type: "checkbox" });
   if (me.why?.error && me.why.error !== "login") note.textContent = refusal(me.why);
-  // The station is in use: say so before anybody types a password. Who it is stays secret here.
+  // The station is in use: say so before anybody types a password. The server only tells who it is in its own network and over a VPN.
   const busy = h("p.busy", { role: "status", hidden: true });
   let taken = null, since = 0;
   const ask = async () => { try { taken = (await api("GET", "busy")).busy; since = performance.now(); } catch { taken = null; } };
   const count = () => {
     busy.hidden = !taken;
+    form.classList.toggle("shut", !!taken?.one); // only one at a time: nothing to fill in as long as somebody is there
+    if (taken?.one) one.value = "";
     if (!taken) return;
     const left = taken.seconds === null || taken.seconds === undefined ? null : Math.max(0, taken.seconds - (performance.now() - since) / 1000);
-    busy.textContent = [t(taken.admin ? "busyAdm" : "busyN"), left !== null && `${t("busyLeft")} ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")} min.`].filter(Boolean).join(" ");
+    busy.textContent = [taken.users?.length ? `${t("e_occupied")} ${taken.users.join(", ")}.` : t(taken.admin ? "busyAdm" : "busyN"), left !== null && `${t("busyLeft")} ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")} min.`].filter(Boolean).join(" ");
   };
-  if (me.club && !first) {
+  const watch = () => {
+    form.classList.add("shut"); // until the answer is here, so that the fields do not flash up
     ask().then(count);
     let n = 0;
     const timer = setInterval(async () => { if (!busy.isConnected) { clearInterval(timer); return; } if (++n % 10 === 0) await ask(); count(); }, 1000);
-  }
+  };
   if (me.why?.done) { note.textContent = t("pwDone"); note.className = "note good"; }
   const form = h("form.panel", {
     onsubmit: async (e) => {
@@ -958,7 +1003,7 @@ function gate() {
         note.textContent = refusal(err);
         note.className = "error note";
         button.disabled = over = false;
-        take.hidden = err.message !== "admin_here";
+        take.hidden = !["admin_here", "user_here"].includes(err.message);
       }
     },
   },
@@ -967,6 +1012,7 @@ function gate() {
     me.ask ? [field(t("firstCall"), call), h("p.quiet", null, t("firstCallN"))] : me.club ? field(t("tpUser"), user) : h("input", { type: "text", name: "username", value: "easyrig", autocomplete: "username", hidden: true }),
     first && field(t("code"), code), field(t(first ? "pwNew" : "pw"), visible(one)), first && field(t("pwAgain"), visible(two)), h("label.row", null, stay, t("stay")), note, take, button,
     !first && me.reset && h("button.link", { type: "button", onclick: () => { forgotten = "ask"; draw(); } }, t("forgot")));
+  if (me.club && !first) watch();
   return [h("div.gate", null, gateKeys(form))];
 }
 
@@ -3764,9 +3810,12 @@ const ownerSign = () => g("svg", { viewBox: "0 0 24 24", width: 34, height: 34, 
 const loneClub = (club) => (club.call && !club.own?.club && !club.users.some((user) => user.club || user.name === club.call) ? [{ name: club.call, club: true, word: false, log: "club", access: "both", bands: null, last: 0, made: true }] : []);
 function clubCards(s) {
   const c = s.club, on = h("input", { type: "checkbox", checked: c.on, onchange: () => { rest.hidden = !on.checked; } });
+  const both = h("input", { type: "checkbox", checked: c.two !== false });
   const number = (value) => h("input.i", { type: "number", value, min: 0, max: 1440, step: 1, required: true }), limit = number(c.minutes), pause = number(c.pause);
+  const idle = h("input", { type: "checkbox", checked: !!c.idle }), after = h("input.i.slim", { type: "number", value: c.idle_minutes || 30, min: 1, max: 1440, step: 1, required: true, "aria-label": t("idOn").replace("{n}", "…") }), around = t("idOn").split("{n}");
+  const quiet = h("div.stack.close", null, h("div.row.idle", null, h("label.row", null, idle, around[0].trim()), after, around[1].trim()), h("p.quiet", null, t("idN")));
   const text = (value, attrs) => h("input.i", { value: value || "", maxlength: 200, autocomplete: "off", autocapitalize: "none", spellcheck: "false", ...attrs });
-  const rest = h("div.stack.close", { hidden: !c.on }, h("p", null, t("clubN").replace("admin", c.own?.name || "admin")), h("div.fields", null, field(t("maxT"), limit), field(t("pause"), pause)),
+  const rest = h("div.stack.close", { hidden: !c.on }, h("p", null, t("clubN").replace("admin", c.own?.name || "admin")), h("label.row", null, both, t("clTwo")), h("p.quiet", null, t("clTwoN")), h("div.fields", null, field(t("maxT"), limit), field(t("pause"), pause)),
     h("p", null, t("maxN")));
 
   // The list, and one form for new users and for changes. It is only there while somebody is being added or changed.
@@ -3890,15 +3939,15 @@ function clubCards(s) {
   live.push(() => {
     const left = secondsLeft();
     const all = (turn?.admins || []).map((name) => `${name} (Admin)`);
-    if (turn?.user) all.push([turn.user, left === null ? "" : `${t("left")} ${minutes(left)}`].filter(Boolean).join(", "));
+    if (turn?.user) all.push([turn.sign || turn.user, left === null ? "" : `${t("left")} ${minutes(left)}`].filter(Boolean).join(", "));
     who.textContent = all.join("; ") || t("nobody");
     stop.hidden = !turn?.user;
   });
   const now = h("section.panel", null, h("h2", null, t("nowOn")), who, h("div", null, stop));
 
   const main = card(t("users"), t("save"), async () => {
-    await again(await api("PUT", "club", { on: on.checked, minutes: limit.value, pause: pause.value }));
-  }, h("label.row", null, on, t("clubOn")), rest);
+    await again(await api("PUT", "club", { on: on.checked, two: both.checked, minutes: limit.value, pause: pause.value, idle: idle.checked, idle_minutes: after.value }));
+  }, h("label.row", null, on, t("clubOn")), rest, quiet);
   show(c);
   return h("div.stack", null, main, now, known, self, people);
 }
