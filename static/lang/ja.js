@@ -465,6 +465,8 @@ export default {
   spec: "スペクトラム",
   specH: "クリック：無線機をこの周波数に合わせます。マウスホイール：細かく調整",
   specSpan: "幅",
+  specLight: "明るさ",
+  specSharp: "コントラスト",
   specMid: "中央",
   specFix: "固定",
   cancel: "キャンセル",

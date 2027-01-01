@@ -465,6 +465,8 @@ export default {
   spec: "Espectro",
   specH: "Clique: sintonizar o transcetor nesta frequência. Roda: passos pequenos",
   specSpan: "Largura",
+  specLight: "Brilho",
+  specSharp: "Contraste",
   specMid: "Centrado",
   specFix: "Fixo",
   cancel: "Cancelar",

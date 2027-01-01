@@ -465,6 +465,8 @@ export default {
   spec: "스펙트럼",
   specH: "클릭: 무전기를 이 주파수로 맞춤. 마우스 휠: 작은 단위로 조정",
   specSpan: "폭",
+  specLight: "밝기",
+  specSharp: "대비",
   specMid: "가운데",
   specFix: "고정",
   cancel: "취소",

@@ -465,6 +465,8 @@ export default {
   spec: "Spektrum",
   specH: "Kliknutí: naladit transceiver na tento kmitočet. Kolečko myši: malé kroky",
   specSpan: "Šířka",
+  specLight: "Jas",
+  specSharp: "Kontrast",
   specMid: "Střed",
   specFix: "Pevně",
   cancel: "Zrušit",

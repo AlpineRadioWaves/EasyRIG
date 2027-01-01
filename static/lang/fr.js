@@ -465,6 +465,8 @@ export default {
   spec: "Spectre",
   specH: "Clic : régler l’émetteur-récepteur sur cette fréquence. Molette : petits pas",
   specSpan: "Largeur",
+  specLight: "Luminosité",
+  specSharp: "Contraste",
   specMid: "Centré",
   specFix: "Fixe",
   cancel: "Annuler",

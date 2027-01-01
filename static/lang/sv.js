@@ -465,6 +465,8 @@ export default {
   spec: "Spektrum",
   specH: "Klick: ställ transceivern på denna frekvens. Mushjul: små steg",
   specSpan: "Bredd",
+  specLight: "Ljusstyrka",
+  specSharp: "Kontrast",
   specMid: "Mitten",
   specFix: "Fast",
   cancel: "Avbryt",

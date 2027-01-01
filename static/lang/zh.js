@@ -465,6 +465,8 @@ export default {
   spec: "频谱",
   specH: "点击：将电台调到此频率。鼠标滚轮：小步调节",
   specSpan: "宽度",
+  specLight: "亮度",
+  specSharp: "对比度",
   specMid: "居中",
   specFix: "固定",
   cancel: "取消",

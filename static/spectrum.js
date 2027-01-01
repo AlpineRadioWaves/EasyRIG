@@ -13,6 +13,8 @@ export class Spectrum {
     this.start = this.span = 0;
     this.floor = -110;
     this.reach = 45; // dB from the noise to the strong signals: the colours and the height fit to what is there
+    this.rough = 1; // dB by which the noise itself goes up and down
+    this.light = this.sharp = 0; // set by hand: dB by which weak signals are lifted, and percent of contrast
     this.marks = () => ({}); // {freq, low, high, other} in Hz
     this.trace = this.make(TRACE);
     this.fall = this.make(FALL);
@@ -72,13 +74,17 @@ export class Spectrum {
       if (Math.abs(this.start - start) < span + this.span) spare.drawImage(this.fall, (this.start - start) / span * WIDTH, 0, WIDTH * scale, FALL);
       fall.drawImage(this.spare, 0, 0);
     }
+    const first = !this.span; // nothing to be careful with yet
     this.start = start;
     this.span = span;
     // The noise sets the dark end of the scale, slowly, so that signals do not pump.
     const seen = levels.filter((v) => v > 0).sort(), noise = (seen[seen.length >> 1] || 0) / 2 - 150;
     this.floor += (noise - this.floor) * (Math.abs(noise - this.floor) > 15 ? 0.5 : 0.05);
+    if (first) this.floor = noise;
     const strong = Math.max(24, Math.min(50, (seen[Math.floor(seen.length * 0.995)] || 0) / 2 - 150 - this.floor + 6));
     this.reach += (strong - this.reach) * (strong > this.reach ? 0.15 : 0.01); // quickly down when something loud appears, slowly up again
+    const rough = Math.min(6, ((seen[Math.floor(seen.length * 0.84)] || 0) - (seen[seen.length >> 1] || 0)) / 2);
+    this.rough += (rough - this.rough) * (first ? 1 : 0.05);
     const row = new Uint8Array(POINTS);
     for (let i = 0; i < POINTS; i++) row[i] = Math.max(levels[2 * i], levels[2 * i + 1]);
     this.past.unshift({ start, span, row });
@@ -88,12 +94,15 @@ export class Spectrum {
     fall.drawImage(this.fall, 0, 0, WIDTH, FALL - 1, 0, 1, WIDTH, FALL - 1);
     const line = fall.createImageData(WIDTH, 1);
     for (let x = 0; x < WIDTH; x++) {
-      const c = Math.max(0, Math.min(255, (levels[x] / 2 - 150 - this.floor + 3) * 255 / (this.reach + 3) | 0)) * 3;
+      const c = Math.round(255 * this.shade(levels[x] / 2 - 150 - this.floor - this.rough, Math.min(FULL, this.reach)) ** 0.5) * 3; // what is weak is lifted more than what is strong
       line.data[x * 4] = COLORS[c]; line.data[x * 4 + 1] = COLORS[c + 1]; line.data[x * 4 + 2] = COLORS[c + 2]; line.data[x * 4 + 3] = 255;
     }
     fall.putImageData(line, 0, 0);
     this.paint(levels);
   }
+
+  /** 0 to 1 for so many dB above the noise, with what has been set by hand. */
+  shade(above, reach) { return Math.max(0, Math.min(1, (above + this.light) / (reach * (this.sharp > 0 ? 1 - this.sharp / 100 : 1 - this.sharp / 50)))); }
 
   paint(levels) {
     const g = this.trace.getContext("2d"), x = (hz) => (hz - this.start) / this.span * WIDTH;
@@ -125,7 +134,7 @@ export class Spectrum {
     return { left: (w - wide) / 2, wide, ground: h - 8 - h * 0.69 * z ** 0.8, high: h * 0.3 * (1 - 0.3 * z), light: 1 - 0.45 * z };
   }
   /** 0 to 1 for a level. */
-  tall(value) { return Math.max(0, Math.min(1, (value / 2 - 150 - this.floor - 2) / Math.min(FULL, this.reach))); }
+  tall(value) { return this.shade(value / 2 - 150 - this.floor - 2, Math.min(FULL, this.reach)); }
 
   render() {
     const c = this.space, w = c.clientWidth, h = c.clientHeight, fine = Math.min(2, window.devicePixelRatio || 1);
