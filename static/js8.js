@@ -46,7 +46,7 @@ export function js8Page(ctx) {
     const last = list.contains(document.activeElement) ? document.activeElement.dataset.call : "";
     list.replaceChildren(...rows.map((s) => {
       const there = way(s.grid);
-      return h("tr" + (s.call === keep.with ? ".here" : ""), { onclick: () => talk(s.call) }, h("td", null, h("button.call", { type: "button", "data-call": s.call, onclick: (e) => { e.stopPropagation(); talk(s.call); } }, s.call)), h("td", null, s.grid), h("td.n", null, signed(s.db)),
+      return h("tr" + (s.call === keep.with ? ".here" : ""), { onclick: () => talk(s.call) }, h("td", null, h("button.call", { type: "button", "data-call": s.call, onclick: (e) => { e.stopPropagation(); talk(s.call); } }, s.call), ctx.tick?.(s.call)), h("td", null, s.grid), h("td.n", null, signed(s.db)),
         h("td.n", null, there ? there.far : ""), h("td.n", null, there ? `${there.heading}°` : ""), h("td.n", null, s.hz), h("td.n", null, clock(s.time)));
     }));
     if (last) list.querySelector(`[data-call="${last}"]`)?.focus({ preventScroll: true });

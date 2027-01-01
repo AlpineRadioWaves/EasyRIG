@@ -12,12 +12,16 @@ class Player extends AudioWorkletProcessor {
     this.keep = LEAST; // seconds that have to wait at every moment
     this.low = Infinity; // the fewest samples that waited since the last look
     this.seen = 0;
+    this.ended = this.steady = false;
     this.port.onmessage = (e) => {
       if (e.data === "now") { // back from transmitting: what waits is old
         while (this.length > sampleRate * START && this.blocks.length > 1) this.drop();
         this.look();
         return;
       }
+      if (e.data === "end") { this.ended = true; return; } // the rest is played, and then silence is no hesitation of the line
+      if (e.data === "steady") { this.steady = true; return; } // a sidetone: a piece left out would be heard as a jump
+      this.ended = false;
       this.blocks.push(e.data); // [left, right], twice the same in mono
       this.length += e.data[0].length;
       while (this.length > sampleRate * 0.5) this.drop(); // never lag more than half a second
@@ -60,7 +64,7 @@ class Player extends AudioWorkletProcessor {
       for (let i = 0; i < left.length; i++) {
         if (!this.blocks.length) { // the line hesitates: leave more waiting next time
           this.playing = false;
-          this.keep = Math.min(MOST, this.keep + 0.06);
+          if (!this.ended) this.keep = Math.min(MOST, this.keep + 0.06);
           break;
         }
         left[i] = this.blocks[0][0][this.offset];
@@ -70,7 +74,7 @@ class Player extends AudioWorkletProcessor {
       }
       this.low = Math.min(this.low, this.length);
       this.seen += left.length;
-      if (this.seen >= sampleRate * LOOK) {
+      if (this.seen >= sampleRate * LOOK && !this.steady) {
         const spare = Math.floor(this.low - this.keep * sampleRate);
         if (spare > sampleRate * 0.02) this.skip(spare); else this.keep = Math.max(LEAST, this.keep - 0.001); // a quiet line needs less and less
         this.look();

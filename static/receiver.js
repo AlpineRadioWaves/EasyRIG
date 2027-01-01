@@ -52,6 +52,7 @@ export class Receiver {
     this.wanted = ""; // "freedv" while its page is open
     this.fft = makeFFT(SIZE);
     this.last = [new Float32Array(SIZE), new Float32Array(SIZE)];
+    this.echo = { on: false, volume: 0.3 }; // the sidetone of the digital modes, worked out by EasyRIG
     this.channels = 1; // 2: VFO A left, VFO B right
     this.bins = new Float32Array(Math.ceil(TOP / RATE * SIZE));
     this.floor = [-70, -70];
@@ -70,6 +71,11 @@ export class Receiver {
     this.gain = this.context.createGain();
     this.setVolume(this.volume);
     this.node.connect(this.gain).connect(this.context.destination);
+    this.echoNode = new AudioWorkletNode(this.context, "easyrig-player", { numberOfInputs: 0, outputChannelCount: [2] });
+    this.echoNode.port.postMessage("steady");
+    this.echoGain = this.context.createGain();
+    this.setEcho({});
+    this.echoNode.connect(this.echoGain).connect(this.context.destination);
     this.context.resume();
     this.connect();
   }
@@ -80,13 +86,19 @@ export class Receiver {
     ws.binaryType = "arraybuffer";
     this.channels = 1;
     this.voice = false;
-    ws.onopen = () => { if (this.wanted) ws.send(this.wanted); };
+    ws.onopen = () => { if (this.wanted) ws.send(this.wanted); if (this.echo.on) ws.send("echo"); };
     ws.onmessage = (e) => {
       if (typeof e.data === "string") {
+        if (JSON.parse(e.data).echo) { this.echoNode?.port.postMessage("end"); return; }
         const { error = this.error, channels = this.channels, freedv = this.voice } = JSON.parse(e.data);
         if (channels !== this.channels) this.canvas?.getContext("2d").clearRect(0, 0, this.canvas.width, this.canvas.height);
         Object.assign(this, { error, channels, voice: freedv });
         this.onChange();
+        return;
+      }
+      if (e.data.byteLength % 2) { // not from the radio
+        const tone = Float32Array.from(new Int8Array(e.data, 1), (v) => v / 128);
+        this.echoNode?.port.postMessage([tone, tone]);
         return;
       }
       if (!this.live) { this.live = true; this.onChange(); }
@@ -110,7 +122,7 @@ export class Receiver {
   stop() {
     this.on = false;
     this.context?.close();
-    this.context = this.node = this.gain = null;
+    this.context = this.node = this.gain = this.echoNode = this.echoGain = null;
     if (!this.watched) this.hangUp();
     this.error = "";
     this.onChange();
@@ -132,9 +144,16 @@ export class Receiver {
     this.volume = value;
     if (this.gain) this.gain.gain.value = this.muted || this.silent ? 0 : value * value * 2;
   }
+  /** The sidetone. It does not care about mute(), which is for the sound of the radio. */
+  setEcho({ on = this.echo.on, volume = this.echo.volume }) {
+    if (on !== this.echo.on && this.ws?.readyState === 1) this.ws.send(on ? "echo" : "no echo");
+    this.echo = { on, volume };
+    if (this.echoGain) this.echoGain.gain.value = on && !this.silent ? volume * volume * 0.8 : 0;
+  }
   /** Switched off at the loudspeaker; the picture of the sound goes on. */
   silence(on) {
     this.silent = on;
+    this.setEcho({});
     this.setVolume(this.volume);
   }
   /** Silent while transmitting, so that nothing gets back into the microphone. */

@@ -9,6 +9,7 @@ import { webcamPage, webcamCard } from "./webcam.js";
 import { Microphone } from "./mic.js";
 import { worldMap, wheelKey, mapX, mapY } from "./map.js";
 import { landAround } from "./azimuth.js";
+import { logAtlas } from "./atlas.js";
 import { cwPage } from "./cw.js";
 import { guidePage } from "./guide.js";
 import { netPanel } from "./net.js";
@@ -36,7 +37,7 @@ const store = {
 };
 /** The server keeps all that for each user, see prefs.py. The browser only has a copy, so that the page can be drawn at once. */
 const prefs = (() => {
-  const OWN = ["mic", "comp", "compby", "volume", "silent", "cwloud", "wheel"]; // depends on the device
+  const OWN = ["mic", "comp", "compby", "volume", "silent", "echo", "echoby", "cwloud", "wheel"]; // depends on the device
   const HERE = /^(front|device|prefsof|echo|log\..*|dx|ota)$/; // means something only in this browser
   const PLAIN = /^[A-Za-z0-9_.]{1,40}$/;
   let user = null, news = {}, timer = 0, device = "";
@@ -182,6 +183,7 @@ const spoken = (mode) => (tab === "freedv" ? ["PKTUSB", "PKTLSB"] : VOICE).inclu
 async function adopt() {
   receiver.setVolume(Number(store.get("volume", 0.6)));
   receiver.silence(store.get("silent") === "yes");
+  receiver.setEcho({ on: store.get("echo") === "1", volume: Number(store.get("echoby", 0.3)) });
   mic.setGain(Number(store.get("mic", 0.5)));
   mic.setComp({ on: store.get("comp") === "1", amount: Number(store.get("compby", 0.35)) });
   document.documentElement.classList.toggle("light", store.get("theme") === "light");
@@ -473,6 +475,7 @@ function bookChanged(all) {
   const now = JSON.stringify(Object.assign(bookChanged.all ||= {}, all)), first = !bookState;
   if (now === bookState) return;
   bookState = now;
+  if (!first) ticksAgain();
   clearTimeout(bookTimer);
   if (!first) bookTimer = setTimeout(() => bookNews?.(), 300);
 }
@@ -1174,7 +1177,7 @@ function meters() {
     has("RFPOWER_METER_WATTS") ? ["RFPOWER_METER_WATTS", t("power"), "--bad", (v) => v, (v) => Math.round(v) + " W"]
       : has("RFPOWER_METER") && ["RFPOWER_METER", t("power"), "--bad", (v) => v * 100, (v) => powerText(v)],
     has("ALC") && ["ALC", "ALC", "--accent", (v) => v * 100, (v) => Math.round(v * 100) + " %"],
-    has("COMP_METER") && ["COMP_METER", t("comp"), "--blue", (v) => v * 5, (v) => Math.round(v) + " dB"],
+    has("COMP_METER") && ["COMP_METER", "PROC", "--blue", (v) => (procOff() ? 0 : v * 5), (v) => (procOff() ? t("ntOff") : Math.round(v) + " dB")],
     has("SWR") && ["SWR", "SWR", "--good", (v) => (v - 1) * 25, (v) => v.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })],
   ].filter(Boolean);
   const send = h("div", null, h("div.error.keyed", null, t("localTx")), list.map(([key, name, color, width, text]) => {
@@ -1449,8 +1452,8 @@ function controls(own) {
   const group = (look, name, where, list, ...more) => h("div.knobset" + look, null, h("div.knobhead", null, h("strong", null, name), h("span.quiet", null, where), more[0]), h("div.rings", null, list), more[1]);
   const phone = talks(), filter = make("width", "IF", "notch");
   return h("div.zone", null, h("div.zonein", null,
-    phone ? group(".voice", t("auT"), t("auIn"), [volumeKnob(), micKnob(), compKnob(), eq.button()], tx.enabled && micSwitch(), vuMeter()) : group("", t("auT"), "", [volumeKnob()]),
-    group("", t("rgT"), t("rgAt"), [h("div.rings", null, ...make("NR", "NB", "RF"), ...(own ? own(all) : [powerKnob()].filter(Boolean))), fronts()]),
+    phone ? group(".voice", t("auT"), t("auIn"), [volumeKnob(), micKnob(), compKnob(), eq.button()], tx.enabled && micSwitch(), vuMeter()) : group("", t("auT"), "", [volumeKnob(), TONES.includes(tab) && tx.enabled && echoKnob()].filter(Boolean)),
+    group("", t("rgT"), t("rgAt"), [h("div.rings", null, ...make("NR", "NB", "RF"), ...(own ? own(all) : [powerKnob()].filter(Boolean))), fronts()], tab === "station" && tx.enabled && rig.caps.funcs.includes("COMP") && procSwitch()),
     filter.length > 0 && h("div.filterset", null, filterCurve(filter), h("div.fieldset", null, filter))));
 }
 
@@ -1459,6 +1462,15 @@ const fronts = () => { const both = [frontField("PREAMP", t("preamp"), t("preamp
 /** The voice of this computer: how loud, and how dense. The radio gets the finished sound. */
 const micKnob = () => knob({ name: "mic", label: t("mic"), min: 0, max: 1, step: 0.01, usable: () => mic.on, text: (v) => Math.round(v * 100) + " %", read: () => mic.gain, local: (v) => { mic.setGain(v); store.set("mic", String(v)); eq.again(); } });
 const compKnob = () => knob({ name: "comp", label: t("comp"), min: 0, max: 1, step: 0.01, usable: () => mic.on, text: (v) => Math.round(v * 100) + " %", read: () => mic.comp.amount, local: (amount) => setComp({ amount }), flip: { read: () => mic.comp.on, write: (on) => setComp({ on }) } });
+
+/** The speech processor in the radio, besides the compressor of this page. */
+function procSwitch() {
+  const check = h("input", { type: "checkbox", onchange: () => command({ cmd: "func", name: "COMP", value: check.checked }) });
+  live.push(() => { check.checked = !!rig.funcs.COMP; check.disabled = keyed(); });
+  return h("label.row", null, check, "PROC");
+}
+/** Some radios report something for it even while it is switched off. */
+const procOff = () => rig.funcs.COMP === false;
 
 /** Name -> control, in the usual order; only what this radio has. */
 function knobList() {
@@ -1512,6 +1524,12 @@ const keyed = () => !!rig.ptt && !tx.lent;
 /** Loudness in this browser, not at the radio. */
 const volumeKnob = (look) => knob({ name: "volume", look, label: t("vol"), min: 0, max: 1, step: 0.01, usable: () => true, text: (v) => Math.round(v * 100) + " %",
   read: () => receiver.volume, local: (v) => { receiver.setVolume(v); store.set("volume", String(v)); } });
+
+/** What EasyRIG sends in the digital modes, heard here while it sends. It does not come from the radio. */
+const TONES = ["digital", "js8", "psk", "rtty", "sstv"];
+const echoKnob = (look) => knob({ name: "echo", look, label: t("cwTone"), min: 0, max: 1, step: 0.01, usable: () => true, text: (v) => Math.round(v * 100) + " %",
+  read: () => receiver.echo.volume, local: (volume) => { receiver.setEcho({ volume }); store.set("echoby", String(volume)); },
+  flip: { read: () => receiver.echo.on, write: (on) => { receiver.setEcho({ on }); store.set("echo", on ? "1" : "0"); update(); } } });
 
 /** For what the radio can only switch on and off. */
 function soloSwitch(func, label) {
@@ -2650,7 +2668,7 @@ function xotaPage() {
     h("td", null, new Date(s.time * 1000).toISOString().slice(11, 16)), h("td", null, h("span.badge.prog." + s.program, null, s.program.toUpperCase())),
     h("td.place", null, h("strong", null, s.refs.flatMap((ref, i) => [i && ", ", h("a.reflink", { href: REF_PAGE[s.program](ref), target: "_blank", rel: "noopener noreferrer", title: t("oInfo"), onclick: (e) => e.stopPropagation() }, ref)]).filter(Boolean)), s.name && h("div.quiet", null, s.name)),
     h("td", null, h("button.freqtag", { type: "button", onclick: (e) => { e.stopPropagation(); take(s); } }, spotKhz(s))), h("td", null, s.mode),
-    h("td", null, h("span.call", null, lens(s.call), h("strong", null, s.call))),
+    h("td", null, h("span.call", null, lens(s.call), h("strong", null, s.call), logTick(s.call, s.band, s.mode))),
     h("td", null, h("span.nation", null, s.flag && h("img.flag", { src: `static/flags/${s.flag}.svg`, alt: "", loading: "lazy", width: 28, height: 21 }), s.code ? countryName(s) : s.country)), h("td.remark", null, s.text));
   const show = () => {
     reset.hidden = !(ota.programs.length || ota.bands.length || ota.modes.length || ota.conts.length || ota.text);
@@ -2709,7 +2727,7 @@ function spotMap(take) {
   const line = (s) => {
     const { rank, missing, logged } = spotValue(s), mode = spotMode(s);
     const said = [`DE ${s.de}`, s.text].filter(Boolean).join(": ");
-    return h("div.spotline", null, h("div.row.apart", null, h("span.call", null, lens(s.call), h("strong", null, s.call), logged && h("span.tick", { title: t("dxLog") }, "✓")), h("strong", null, `${spotKhz(s)} kHz`)),
+    return h("div.spotline", null, h("div.row.apart", null, h("span.call", null, lens(s.call), h("strong", null, s.call), logTick(s.call, s.band, s.mode)), h("strong", null, `${spotKhz(s)} kHz`)),
       h("div", null, [s.band, s.mode, new Date(s.time * 1000).toISOString().slice(11, 16) + " UTC"].filter(Boolean).join(", ")),
       h("div.quiet.said", { title: said }, said),
       h("div.act", null, h("div.rank." + rank, null, rank === "part" ? `${t("ftNew")}: ${missing.join(", ")}` : t(rank === "new" ? "mNew" : "mHave")),
@@ -2823,7 +2841,7 @@ function clusterPage() {
   const row = (s, fresh) => h("tr" + (fresh ? ".fresh" : "") + (inBook(s) ? ".logged" : ""), { title: inBook(s) ? t("dxLog") : null },
     h("td", null, h("span.call", null, lens(s.de), s.de)),
     h("td", null, h("button.freqtag", { type: "button", title: t("dxTake"), onclick: () => take(s) }, spotKhz(s))),
-    h("td", null, h("span.call", null, lens(s.call), h("strong", null, s.call))),
+    h("td", null, h("span.call", null, lens(s.call), h("strong", null, s.call), logTick(s.call, s.band, s.mode))),
     h("td", null, s.flag && h("img.flag", { src: `static/flags/${s.flag}.svg`, alt: "", loading: "lazy", width: 28, height: 21 })),
     h("td", null, s.code ? countryName(s) : s.country), h("td", null, s.mode), h("td.remark", null, s.text), h("td", null, new Date(s.time * 1000).toISOString().slice(11, 16)));
   const show = () => {
@@ -2887,6 +2905,43 @@ const digits = (ms) => new Date(ms).toISOString().slice(11, 19).replaceAll(":", 
 const loadWorked = async () => {
   try { const got = await api("GET", inLog("worked")); worked = { countries: new Set(got.countries), calls: new Set(got.calls), places: got.places, days: got.days || {} }; } catch { /* only the marks are missing */ }
 };
+
+// A tick beside every callsign that is in the log: full for this band and mode, pale for only one of them.
+const inLogBefore = new Map();
+let askNext = new Set(), askTimer = 0;
+const family = (mode) => (["SSB", "USB", "LSB", "AM", "FM", "PHONE"].includes(mode) ? "PHONE" : mode);
+function fillTicks() {
+  for (const el of document.querySelectorAll(".wtick")) {
+    const have = inLogBefore.get(el.dataset.call) || [], mode = family(el.dataset.mode), like = (kind) => mode === family(kind) || mode === "DIGI" && !["CW", "PHONE"].includes(family(kind));
+    const both = have.some(([band, kind]) => band === el.dataset.band && like(kind)), one = have.some(([band, kind]) => band === el.dataset.band || like(kind));
+    el.textContent = one ? "✓" : "";
+    el.classList.toggle("pale", !both);
+    el.title = one ? `${t("wkd")}: ${have.map((x) => x.join(" ")).join(", ")}` : "";
+  }
+}
+const askTicks = async () => {
+  askTimer = 0;
+  const calls = [...askNext].slice(0, 300);
+  for (const call of calls) askNext.delete(call);
+  if (calls.length) {
+    const got = await api("GET", inLog("worked/calls?calls=" + calls.map(encodeURIComponent).join())).catch(() => null);
+    if (got) for (const call of calls) inLogBefore.set(call, got[call] || []);
+  }
+  if (askNext.size) askTimer = setTimeout(askTicks); else fillTicks();
+};
+const tickSoon = () => { askTimer ||= setTimeout(askTicks, 30); };
+function logTick(call, band, mode) {
+  if (!call) return null;
+  if (!inLogBefore.has(call)) askNext.add(call);
+  tickSoon();
+  return h("span.wtick", { "data-call": call, "data-band": band || "", "data-mode": mode || "" });
+}
+/** Something has changed in the log, or it is another one. */
+function ticksAgain() {
+  inLogBefore.clear();
+  for (const el of document.querySelectorAll(".wtick")) askNext.add(el.dataset.call);
+  tickSoon();
+}
 
 /** Auto-Level finds the level for sending for FT8 and PSK, not for RTTY. */
 const autoPossible = (kind) => !!kind && !!rig.caps?.meters?.includes("ALC");
@@ -3026,9 +3081,10 @@ function digitalPage() {
     const known = l.de && worked.calls.has(`${l.de} ${l.band} ${l.mode}`), fresh = l.country && !worked.countries.has(l.country);
     const pick = () => ftDo("pick", l.id);
     return h("tr" + (l.tx ? ".sent" : l.me ? ".me" : l.kind === "cq" ? ".cq" : "") + (known ? ".known" : ""), { tabindex: l.tx || !l.de ? null : 0, ondblclick: pick, onkeydown: (e) => { if (e.key === "Enter") pick(); } },
-      h("td", null, digits(l.time)), h("td.n", null, l.tx ? "TX" : (l.db > 0 ? "+" : "") + l.db), h("td.n", null, l.dt === null ? "" : l.dt.toFixed(1)), h("td.n", null, l.hz), h("td", null, l.text),
+      h("td", null, digits(l.time)), h("td.n", null, l.tx ? "TX" : (l.db > 0 ? "+" : "") + l.db), h("td.n", null, l.dt === null ? "" : l.dt.toFixed(1)), h("td.n", null, l.hz), h("td", null, withTick(l)),
       land && h("td.land", null, fresh && [h("span.badge", null, t("ftNew")), " "], l.code ? countryName(l) : l.country));
   };
+  const withTick = (l) => { const i = l.tx || !l.de ? -1 : l.text.indexOf(l.de); return i < 0 ? l.text : [l.text.slice(0, i + l.de.length), logTick(l.de, l.band, l.mode), l.text.slice(i + l.de.length)]; };
   const ours = (l) => l.tx || l.me || Math.abs(l.hz - ft.rx_hz) <= 10 || (ft.his && (l.de === ft.his || l.to === ft.his));
   const add = (lines) => {
     for (const [win, wanted, land] of [[all, (l) => !l.tx && (!onlyCq.checked || l.kind === "cq" || l.me), true], [mine, ours, false]]) {
@@ -3265,7 +3321,7 @@ function js8Tab() {
     }
     document.querySelector("form.log")?.scrollIntoView({ block: "center" });
   };
-  const panel = js8Page({ h, t, api, fail, rig, tx, js8, rotor, me, press, command, receiver, update, way, enter, lang: () => lang, logId: () => logNow().id, mine: () => logNow().call || me.station.call || "", live: (f) => live.push(f), onNews: (f) => { js8News = f; },
+  const panel = js8Page({ tick: (call) => logTick(call, rig.band, "JS8"), h, t, api, fail, rig, tx, js8, rotor, me, press, command, receiver, update, way, enter, lang: () => lang, logId: () => logNow().id, mine: () => logNow().call || me.station.call || "", live: (f) => live.push(f), onNews: (f) => { js8News = f; },
     here: () => tab === "js8" && me.login, note: () => (messageOf === "js8" ? message : "") });
   return [h("main", null, rigPanel(placeBand("js8")), panel, logPanels()), aside];
 }
@@ -3408,6 +3464,16 @@ function logPage() {
   const stop = h("p.error", { role: "alert", hidden: true });
   const load = async () => {
     const mine = ++turn;
+    if (atlas) {
+      try {
+        const got = await api("GET", `log/atlas?${query()}&log=${logNow().id}`);
+        if (mine !== turn) return;
+        info.textContent = got.total ? `${got.total.toLocaleString(lang)} ${t("count")}` : t("empty");
+        stop.hidden = true;
+        atlas.show(got);
+      } catch (err) { note.textContent = fail(err.message); }
+      return;
+    }
     const data = await api("GET", `log?${query()}&log=${logNow().id}&limit=${size()}&skip=${logSkip}`);
     if (mine !== turn) return; // a newer search is on its way
     if (!data.rows.length && logSkip) { logSkip = Math.floor(Math.max(0, data.total - 1) / size()) * size(); load(); return; } // the last page has become empty
@@ -3431,15 +3497,28 @@ function logPage() {
   const later = (key) => (e) => { filter[key] = e.target.value; logSkip = 0; clearTimeout(timer); timer = setTimeout(load, 250); };
   const bands = BANDS.map(([name]) => name);
   const all = [["", t("all")]];
-  load();
+  const place = h("div.stack"), list = h("button.b.small", { type: "button", onclick: () => choose("") }, t("mList")), chart = h("button.b.small", { type: "button", onclick: () => choose("map") }, t("mMap"));
+  const table = [pagers[0].row, h("div.scroll", null, h("table", null, h("thead", null, h("tr", null, [t("time"), t("callsign"), t("name"), "kHz", "Mode", t("sent"), t("rcvd"), t("ctry"), ...(common ? [t("sMe")] : []), "Locator", t("refs"), ""].map((x) => h("th", { scope: "col" }, x)))), body)), pagers[1].row];
+  let atlas = null;
+  const choose = (kind) => {
+    store.set("logview", kind);
+    clearTimeout(again);
+    atlas = kind === "map" ? logAtlas({ h, g, t, store, press, lang, home: () => coordinates(me.station.locator || ""), miles: () => me.station.units === "mi", nation: (q) => (q.code ? countryName(q) : q.country), proofs,
+      fetch: (at) => api("GET", `log/atlas?${query()}&log=${logNow().id}&at=${encodeURIComponent(at)}`), note: (err) => { note.textContent = fail(err.message); } }) : null;
+    press(list, !atlas);
+    press(chart, !!atlas);
+    place.replaceChildren(...(atlas ? [atlas.box] : table));
+    load();
+  };
+  choose(store.get("logview") === "map" ? "map" : "");
   if (only) bookNews = () => { if (body.isConnected) load(); }; // logged in the main window
   return [h("main", null, rigPanel(),
-    h("div.row.apart", null, h("div.row", null, h("h1", null, t("logbook")), logPicker()), h("button.b", { type: "button", onclick: () => logFiles(async () => { if (body.isConnected) await load(); }) }, t("lgFiles"))),
+    h("div.row.apart", null, h("div.row", null, h("h1", null, t("logbook")), h("div.row.two", { role: "group" }, list, chart), logPicker()), h("button.b", { type: "button", onclick: () => logFiles(async () => { if (body.isConnected) await load(); }) }, t("lgFiles"))),
     h("section.panel", null, h("div.fields", null, field(t("search"), h("input.i", { type: "search", value: filter.call, oninput: later("call") })),
       field(t("band"), h("select.i", { onchange: later("band") }, options([...all, ...bands.map((b) => [b, b])], filter.band))),
       field("Mode", h("select.i", { onchange: later("mode") }, options([...all, ...["SSB", "CW", "FT8", "FT4", "FT2", "RTTY", "AM", "FM"].map((m) => [m, m])], filter.mode))),
       field(t("from"), h("input.i", { type: "date", value: filter.start, onchange: later("start") })), field(t("to"), h("input.i", { type: "date", value: filter.end, onchange: later("end") }))), info, stop, note),
-    h("section.panel.grow.stack", null, pagers[0].row, h("div.scroll", null, h("table", null, h("thead", null, h("tr", null, [t("time"), t("callsign"), t("name"), "kHz", "Mode", t("sent"), t("rcvd"), t("ctry"), ...(common ? [t("sMe")] : []), "Locator", t("refs"), ""].map((x) => h("th", { scope: "col" }, x)))), body)), pagers[1].row)),
+    h("section.panel.grow.stack", null, place)),
   side()];
 }
 
