@@ -1646,4 +1646,13 @@ export default {
   cmdMany: "Too many for this way. Please export the logbook as ADIF and upload it on the page of Club Log.",
   cmdAsk: "Send these QSOs now?",
   cmdGo: "Send",
+  cmdKonami: "switch untested versions of EasyRIG on or off",
+  knT: "Untested versions",
+  knOn: "Untested versions are switched on.",
+  knOnN: "They may contain faults, also when transmitting. Please do not leave the station unattended the first time. KONAMI and Enter takes you back.",
+  knOff: "Untested versions are switched off.",
+  knOffN: "Only released versions are offered from now on.",
+  knTag: "untested",
+  knBack: "An untested version is installed. Released is",
+  knGo: "Back to the released version",
 };

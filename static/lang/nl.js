@@ -1646,4 +1646,13 @@ export default {
   cmdMany: "Dat is te veel voor deze weg. Exporteer het logboek als ADIF en upload het op de pagina van Club Log.",
   cmdAsk: "Deze QSO's nu verzenden?",
   cmdGo: "Verzenden",
+  cmdKonami: "niet-geteste versies van EasyRIG in- of uitschakelen",
+  knT: "Niet-geteste versies",
+  knOn: "Niet-geteste versies zijn ingeschakeld.",
+  knOnN: "Ze kunnen fouten bevatten, ook bij het zenden. Laat het station de eerste keer niet zonder toezicht. Met KONAMI en Enter gaat u terug.",
+  knOff: "Niet-geteste versies zijn uitgeschakeld.",
+  knOffN: "Vanaf nu worden alleen vrijgegeven versies aangeboden.",
+  knTag: "niet getest",
+  knBack: "Er is een niet-geteste versie geïnstalleerd. Vrijgegeven is",
+  knGo: "Terug naar de vrijgegeven versie",
 };

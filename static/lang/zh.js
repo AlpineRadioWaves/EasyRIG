@@ -1646,4 +1646,13 @@ export default {
   cmdMany: "这种方式数量过多。请将日志导出为 ADIF,并在 Club Log 网页上传。",
   cmdAsk: "现在发送这些 QSO 吗?",
   cmdGo: "发送",
+  cmdKonami: "打开或关闭 EasyRIG 的未测试版本",
+  knT: "未测试版本",
+  knOn: "未测试版本已打开。",
+  knOnN: "它们可能有错误,发射时也一样。第一次使用时请勿让电台无人看管。输入 KONAMI 并按 Enter 可恢复。",
+  knOff: "未测试版本已关闭。",
+  knOffN: "今后只提供正式版本。",
+  knTag: "未测试",
+  knBack: "已安装未测试版本。正式版本为",
+  knGo: "回到正式版本",
 };

@@ -1646,4 +1646,13 @@ export default {
   cmdMany: "Na tento způsob je to příliš. Exportujte deník jako ADIF a nahrajte ho na stránce Club Log.",
   cmdAsk: "Odeslat tato QSO nyní?",
   cmdGo: "Odeslat",
+  cmdKonami: "zapnout nebo vypnout netestované verze EasyRIG",
+  knT: "Netestované verze",
+  knOn: "Netestované verze jsou zapnuty.",
+  knOnN: "Mohou obsahovat chyby, i při vysílání. Napoprvé nenechávejte stanici bez dozoru. KONAMI a Enter vás vrátí zpět.",
+  knOff: "Netestované verze jsou vypnuty.",
+  knOffN: "Nadále se nabízejí jen uvolněné verze.",
+  knTag: "netestováno",
+  knBack: "Je nainstalována netestovaná verze. Uvolněná je",
+  knGo: "Zpět k uvolněné verzi",
 };

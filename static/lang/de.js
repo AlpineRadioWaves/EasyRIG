@@ -1646,4 +1646,13 @@ export default {
   cmdMany: "Das ist zu viel für diesen Weg. Bitte das Logbuch als ADIF exportieren und auf der Seite von Club Log hochladen.",
   cmdAsk: "Diese QSOs jetzt senden?",
   cmdGo: "Senden",
+  cmdKonami: "ungetestete Versionen von EasyRIG ein- oder ausschalten",
+  knT: "Ungetestete Versionen",
+  knOn: "Ungetestete Versionen sind eingeschaltet.",
+  knOnN: "Sie können Fehler enthalten, auch beim Senden. Bitte die Station beim ersten Mal nicht unbeaufsichtigt lassen. Mit KONAMI und Enter geht es zurück.",
+  knOff: "Ungetestete Versionen sind ausgeschaltet.",
+  knOffN: "Es werden nur noch freigegebene Versionen angeboten.",
+  knTag: "ungetestet",
+  knBack: "Installiert ist eine ungetestete Version. Freigegeben ist",
+  knGo: "Zur freigegebenen Version zurück",
 };

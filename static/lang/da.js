@@ -1646,4 +1646,13 @@ export default {
   cmdMany: "Det er for mange til denne vej. Eksportér loggen som ADIF og upload den på Club Logs side.",
   cmdAsk: "Send disse QSO'er nu?",
   cmdGo: "Send",
+  cmdKonami: "slå utestede versioner af EasyRIG til eller fra",
+  knT: "Utestede versioner",
+  knOn: "Utestede versioner er slået til.",
+  knOnN: "De kan indeholde fejl, også ved sending. Lad ikke stationen være uden opsyn første gang. KONAMI og Enter fører tilbage.",
+  knOff: "Utestede versioner er slået fra.",
+  knOffN: "Fra nu af tilbydes kun frigivne versioner.",
+  knTag: "utestet",
+  knBack: "En utestet version er installeret. Frigivet er",
+  knGo: "Tilbage til den frigivne version",
 };

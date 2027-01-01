@@ -2,14 +2,14 @@
 
 const METRES = { 160: "160 m", 80: "80 m", 60: "60 m", 40: "40 m", 30: "30 m", 20: "20 m", 17: "17 m", 15: "15 m", 12: "12 m", 10: "10 m", 6: "6 m", 4: "4 m", 2: "2 m", 70: "70 cm", 23: "23 cm",
   50: "6 m", 144: "2 m", 145: "2 m", 430: "70 cm", 432: "70 cm", 1296: "23 cm" };
-const MODES = ["CW", "SSB", "USB", "LSB", "AM", "FM"], WORDS = ["MIC", "NOMIC", "SYNCALL", "GETCONF", "TEXT", "ABOUT", "SET"];
+const MODES = ["CW", "SSB", "USB", "LSB", "AM", "FM"], WORDS = ["MIC", "NOMIC", "SYNCALL", "GETCONF", "TEXT", "ABOUT", "SET", "EASYRIG", "KONAMI", "HELLO JOSHUA"];
 
 /** The usual sideband. */
 export const sideband = (hz) => (hz < 10e6 && !(hz >= 5e6 && hz <= 5.5e6) ? "LSB" : "USB");
 
 /** What a text means: {band}, {hz}, {mode} or {word}; null if it is none of these. bands: those of the radio, bandOf(kHz): the name of an amateur band. */
 export function read(text, bands, bandOf) {
-  const word = String(text).trim().toUpperCase();
+  const word = String(text).trim().toUpperCase().replace(/\s+/g, " ");
   if (MODES.includes(word)) return { mode: word };
   if (WORDS.includes(word)) return { word };
   if (!/^\d{1,7}([.,]\d{1,3})?$|^\d{1,3}[.,]\d{4,6}$/.test(word)) return null;
@@ -21,8 +21,8 @@ export function read(text, bands, bandOf) {
 }
 
 /** For the list of all commands: what to type and what it does. */
-export const LIST = (t) => [["160, 80, 40 … 144, 432", t("cmdBand")], ["14234.4, 1843, 144300", t("cmdFreq")], ["CW, SSB, USB, LSB, AM, FM", t("cmdMode")], ["MIC", t("cmdMic")], ["NOMIC", t("cmdNomic")], ["SYNCALL", t("cmdSync")],
-  ["GETCONF", t("cmdConf")], ["TEXT", t("cmdText")], ["ABOUT", t("cmdAbout")], ["SET", t("settings")], ["EASYRIG", t("cmdTest")]];
+export const LIST = (t, admin) => [["160, 80, 40 … 144, 432", t("cmdBand")], ["14234.4, 1843, 144300", t("cmdFreq")], ["CW, SSB, USB, LSB, AM, FM", t("cmdMode")], ["MIC", t("cmdMic")], ["NOMIC", t("cmdNomic")], ["SYNCALL", t("cmdSync")],
+  ["GETCONF", t("cmdConf")], ["TEXT", t("cmdText")], ["ABOUT", t("cmdAbout")], ["SET", t("settings")], ["EASYRIG", t("cmdTest")], ...(admin ? [["KONAMI", t("cmdKonami")]] : [])];
 
 const NAMES = { lotw: "LoTW", clublog: "Club Log", wavelog: "Wavelog" };
 
@@ -36,7 +36,27 @@ function windowOf({ h, t }, title) {
 
 export function showList(kit) {
   const { body } = windowOf(kit, kit.t("cmdT"));
-  body.append(kit.h("p", null, kit.t("cmdN")), kit.h("table.cmds", null, kit.h("tbody", null, LIST(kit.t).map(([what, does]) => kit.h("tr", null, kit.h("th", { scope: "row" }, what), kit.h("td", null, does))))));
+  body.append(kit.h("p", null, kit.t("cmdN")), kit.h("table.cmds", null, kit.h("tbody", null, LIST(kit.t, kit.admin).map(([what, does]) => kit.h("tr", null, kit.h("th", { scope: "row" }, what), kit.h("td", null, does))))));
+}
+
+/** Untested versions on or off, for the whole station. Installing is another click. */
+export async function konami(kit, install) {
+  const { h, t, api, fail } = kit, { body, row } = windowOf(kit, t("knT")), busy = h("p", { role: "status" }, t("up_busy"));
+  let info;
+  try {
+    info = await api("GET", "update");
+    info = await api("POST", "update/channel", { testing: !info.testing });
+  } catch (err) { body.append(h("p.error", null, fail(err.message))); return; }
+  body.append(h("p" + (info.testing ? ".warn" : ".good"), null, h("strong", null, t(info.testing ? "knOn" : "knOff"))), h("p", null, t(info.testing ? "knOnN" : "knOffN")), busy);
+  try { info = await api("POST", "update/check"); } catch (err) { busy.className = "error"; busy.textContent = fail(err.message); return; }
+  const newer = info.news.length > 0, other = newer ? info.latest : info.back;
+  busy.textContent = newer ? `${t("up_new")} ${info.latest}${info.untested ? ` (${t("knTag")})` : ""}` : info.back ? `${t("knBack")} ${info.back}` : t("up_ok");
+  if (other && info.possible) row.prepend(h("button.b.main", { type: "button", onclick: async (e) => {
+    e.target.disabled = true;
+    try { await api("POST", "update/install"); } catch (err) { body.append(h("p.error", null, fail(err.message))); e.target.disabled = false; return; }
+    body.closest("dialog").close();
+    install();
+  } }, `${info.back ? t("knGo") : t("up_go")}`));
 }
 
 /** Fetches what has been confirmed. More services than LoTW can come here later. */

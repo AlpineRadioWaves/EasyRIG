@@ -1646,4 +1646,13 @@ export default {
   cmdMany: "Ez túl sok ezen az úton. Exportálja a naplót ADIF-ként, és töltse fel a Club Log oldalán.",
   cmdAsk: "Elküldi most ezeket a QSO-kat?",
   cmdGo: "Küldés",
+  cmdKonami: "az EasyRIG nem tesztelt verzióinak be- vagy kikapcsolása",
+  knT: "Nem tesztelt verziók",
+  knOn: "A nem tesztelt verziók be vannak kapcsolva.",
+  knOnN: "Hibákat tartalmazhatnak, adás közben is. Első alkalommal ne hagyja felügyelet nélkül az állomást. A KONAMI és az Enter visszavált.",
+  knOff: "A nem tesztelt verziók ki vannak kapcsolva.",
+  knOffN: "Mostantól csak kiadott verziók jelennek meg.",
+  knTag: "nem tesztelt",
+  knBack: "Nem tesztelt verzió van telepítve. A kiadott verzió:",
+  knGo: "Vissza a kiadott verzióra",
 };
