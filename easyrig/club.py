@@ -83,6 +83,11 @@ def forget_accounts(main, name):
         path.unlink()
 
 
+def station(config):
+    """The user that stands for the club station, if it has been entered as one."""
+    return next((u for u in config["club"]["users"] if u.get("club")), None)
+
+
 def check_settings(raw):
     def whole(key):
         value = int(raw.get(key) or 0)

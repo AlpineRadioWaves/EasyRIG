@@ -1477,6 +1477,8 @@ table.ulist { min-width: 900px; }
 .ulist th .quiet { font-weight: 400; }
 .userkeys { display: flex; gap: 8px; }
 .tag.qsl { background: #6aa9ff; color: #0b1015; }
+.ulist .tag.boss { margin-left: 0; }
+.tag.club { background: #7ccf8a; color: #0b1015; }
 .tag.usr { background: var(--raised); color: var(--text); }
 .mini { display: flex; flex-wrap: wrap; gap: 3px; max-width: 260px; }
 .mini i { padding: 2px 5px; border-radius: 4px; background: #1f5a36; color: #dff7e6; font-size: 12px; font-style: normal; }

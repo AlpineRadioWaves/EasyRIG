@@ -7243,7 +7243,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         admin = aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=self.tls), cookie_jar=self.http.cookie_jar, headers=self.own)
         self.addAsyncCleanup(admin.close)
         self.assertEqual((await self.call(admin, "PUT", "/api/club", {"on": True, "minutes": 30, "pause": 10}))[0], 200)
-        for name, word in (("admin", "name"), ("Oe4jhw", "name"), ("a b", "name"), ("../x", "name"), ("oe1abc", "")):
+        for name, word in (("admin", "name"), ("Oe4jhw", "usertaken"), ("a b", "name"), ("../x", "name"), ("oe1abc", "")):
             status, answer = await self.call(admin, "POST", "/api/users", {"name": name, "password": "first password"})
             self.assertEqual(answer.get("error", ""), word, name)
         self.assertEqual((await self.call(admin, "POST", "/api/users", {"name": "Eva", "password": "short"}))[1]["error"], "short")
@@ -7313,6 +7313,9 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.call(one, "GET", "/api/log"))[1]["total"], 0)
         await self.call(one, "POST", "/api/log", {"call": "JA1XYZ", "mode": "SSB", "freq": 14205000})
         self.assertIn("<STATION_CALLSIGN:8>OE1ABC/P", (await self.call(one, "GET", "/api/log/export.adi"))[1])
+        for kind, name in (("adi", "oe1abc-p.adi"), ("csv", "oe1abc-p.csv"), ("cbr", "oe1abc-p.log")):
+            async with one.get(self.base + "/api/log/export." + kind) as r:
+                self.assertEqual(r.headers["Content-Disposition"], 'attachment; filename="%s"' % name)
         self.assertEqual([q["call"] for q in (await self.call(admin, "GET", "/api/log"))[1]["rows"]], ["K1ABC"])
         with mock.patch.object(lookup.Lookup, "_login", mock.AsyncMock(side_effect=lookup.LookupFailed("password"))):
             answer = (await self.call(one, "PUT", "/api/services", {"qrz": {"user": "max", "password": "very secret"}}))[1]
@@ -7550,6 +7553,72 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.call(admin, "POST", "/api/login", {"user": "OE4JHW", "password": PASSWORD, "take": True}))[0], 200)
         await self.call(admin, "POST", "/api/users", {"name": "OE2BOS", "log": "both"})
         self.assertEqual((await self.person("OE2BOS", "first password"))[1], 409)  # an ordinary user again, so he has to wait
+
+    async def test_club_station_as_a_user(self):
+        """The built-in account gets a callsign, and the club station is one of the users."""
+        admin = await self.club_station(call="")
+        me = (await self.call(admin, "GET", "/api/me"))[1]
+        self.assertEqual(me["user"], auth.ADMIN)
+        post = lambda **data: self.call(admin, "POST", "/api/users", {"log": "own", "password": "first password", **data})
+        self.assertEqual((await post(name="OE1ABC", log="both"))[1], {"error": "clubcall"})
+        await post(name="OE1ABC")
+
+        # Another name for the administrator; the password stays.
+        rename = lambda http, name: self.call(http, "PUT", "/api/owner", {"name": name, "person": "Juergen"})
+        self.assertEqual((await rename(admin, "admin"))[1], {"error": "call"})
+        self.assertEqual((await rename(admin, "oe1abc"))[1], {"error": "usertaken"})
+        status, answer = await rename(admin, "oe4jhw")
+        self.assertEqual((status, answer["own"]["name"], answer["own"]["person"]), (200, "OE4JHW", "Juergen"))
+        self.assertEqual((await self.call(admin, "GET", "/api/me"))[1]["owner"], "OE4JHW")
+        self.assertEqual((await post(name="OE4JHW"))[1], {"error": "usertaken"})
+        user = (await self.person("OE1ABC", "first password"))[0]
+        self.assertEqual((await rename(user, "OE9ZZZ"))[0], 403)
+        self.assertEqual((await self.person("admin", "correct horse"))[1], 403)
+
+        # The club: no password, so nobody gets in with it.
+        self.assertEqual((await post(name="club", club=True))[1], {"error": "call"})
+        status, answer = await post(name="OE4XBB", club=True, password="")
+        entry = next(u for u in answer["users"] if u["club"])
+        self.assertEqual((status, answer["call"], entry["name"], entry["log"], entry["word"]), (200, "OE4XBB", "OE4XBB", "club", False))
+        self.assertEqual((await self.person("OE4XBB", ""))[1], 403)
+        self.assertEqual((await post(name="OE4XYZ", club=True))[1], {"error": "clubtwice"})
+        self.assertEqual((await post(name="OE1ABC", was="OE4XBB", club=True))[1], {"error": "usertaken"})
+        status, answer = await post(name="OE4XBA", was="OE4XBB", club=True, password="")
+        self.assertEqual((status, answer["call"], [u["name"] for u in answer["users"]]), (200, "OE4XBA", ["OE1ABC", "OE4XBA"]))
+        self.assertEqual([(b["id"], b["call"]) for b in (await self.call(admin, "GET", "/api/me"))[1]["logs"]], [("own", self.server.config["station"]["call"]), ("club", "OE4XBA")])
+        self.assertEqual((await self.call(admin, "PUT", "/api/club", {"on": True, "minutes": 5, "pause": 1}))[1]["call"], "OE4XBA")
+
+        # As long as others use the common logbook, the club stays.
+        self.assertEqual((await post(name="OE1ABC", log="both", password=""))[0], 200)
+        self.assertEqual((await self.call(admin, "DELETE", "/api/users?name=OE4XBA"))[1], {"error": "clubused"})
+        self.assertEqual((await post(name="OE4XBA", was="OE4XBA", club=False))[1], {"error": "clubused"})
+        await post(name="OE1ABC", log="own", password="")
+        self.assertEqual((await self.call(admin, "DELETE", "/api/users?name=OE4XBA"))[1]["call"], "")
+
+        # A user that existed before becomes the club and keeps what it has logged.
+        await post(name="OE4XBA")
+        await self.call(admin, "POST", "/api/club/end")
+        club_user = (await self.person("OE4XBA", "first password"))[0]
+        self.assertEqual((await self.call(club_user, "POST", "/api/log", {"call": "K1ABC", "mode": "CW", "freq": 14010000}))[0], 200)
+        answer = (await post(name="OE4XBA", was="OE4XBA", club=True, password=""))[1]
+        self.assertEqual([(u["name"], u["log"], u["word"]) for u in answer["users"] if u["club"]], [("OE4XBA", "both", True)])
+
+    async def test_administrators_are_shown_at_the_station(self):
+        admin = await self.club_station()
+        await self.call(admin, "POST", "/api/users", {"name": "OE1ABC", "password": "first password", "log": "own"})
+
+        async def turn(http):
+            ws = await http.ws_connect(self.base + "/ws")
+            self.addAsyncCleanup(ws.close)
+            async with asyncio.timeout(10) if hasattr(asyncio, "timeout") else contextlib.nullcontext():
+                while True:
+                    news = (await ws.receive()).json()
+                    if "turn" in news:
+                        return news["turn"]
+        self.assertEqual((await turn(admin))["admins"], [club.owner(self.server.config)])
+        user = (await self.person("OE1ABC", "first password"))[0]
+        seen = await turn(user)
+        self.assertEqual((seen["user"], "admins" in seen), ("OE1ABC", False))
 
     async def test_bands_and_qsl_manager(self):
         """Who may transmit where, and somebody who looks after all logbooks without keeping others from the station."""
@@ -8400,7 +8469,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
             for bad in ("", "max", "a@example.org, b@example.org", "a@example.org\nBcc: b@example.org"):
                 self.assertEqual((await send(user, bad))[1]["error"], "email")
             self.assertEqual((await send(user, "friend@example.org"))[1], {"to": "friend@example.org", "count": 2})
-            self.assertEqual((post.mails[-1][0], "QSOs: 2" in post.mails[-1][1], [name for name, _ in post.files]), ("friend@example.org", True, ["easyrig-OE1ABC.adi"]))
+            self.assertEqual((post.mails[-1][0], "QSOs: 2" in post.mails[-1][1], [name for name, _ in post.files]), ("friend@example.org", True, ["oe1abc.adi"]))
             text = post.files[0][1].decode()
             self.assertTrue("DL1QA" in text and "DL1QB" in text)
             self.assertEqual((await send(user, "max@example.org", "?band=40%20m"))[1]["count"], 1)
@@ -8408,7 +8477,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
             mine = self.server.members["OE1ABC"].log
             with mock.patch.object(mine, "adif", lambda *a, **k: "x" * 1_200_000):
                 self.assertEqual((await send(user, "max@example.org"))[0], 200)
-            self.assertEqual(post.files[0][0], "easyrig-OE1ABC.zip")
+            self.assertEqual(post.files[0][0], "oe1abc.zip")
             # The log file of EasyRIG goes the same way, but only for administrators.
             self.assertEqual((await self.call(user, "POST", "/api/diary/mail", {"to": "max@example.org"}))[0], 403)
             self.assertEqual((await self.call(admin, "POST", "/api/diary/mail", {"to": "max"}))[1]["error"], "email")

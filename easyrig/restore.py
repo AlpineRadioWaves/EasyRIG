@@ -136,7 +136,7 @@ def _users(raw, old, me):
         if (email and not mail.is_address(email)) or books not in club.LOGS or access not in club.ACCESS:
             raise ValueError("invalid")
         entry = {**before, "name": before.get("name", name), "email": email, "log": books, "access": access, "admin": bool(u.get("admin"))}
-        entry.update({k: f(u[k]) for k, f in (("qsl", bool), ("bands", club.check_bands)) if k in u})  # newer than some files
+        entry.update({k: f(u[k]) for k, f in (("qsl", bool), ("bands", club.check_bands), ("club", bool)) if k in u})  # newer than some files
         if u.get("hash"):
             if not (re.fullmatch(r"[0-9a-f]{16,128}", str(u.get("salt"))) and len(u["salt"]) % 2 == 0 and re.fullmatch(r"[0-9a-f]{64}", str(u["hash"])) and isinstance(u.get("iterations"), int) and 10_000 <= u["iterations"] <= 5_000_000):
                 raise ValueError("invalid")
@@ -194,6 +194,12 @@ def plan(raw, main, me, *, sim, models, rotors, sounds, details, stored):
     def of_club(v):
         users, need = _users(v, main["club"]["users"], me)
         new = {**main["club"], **club.check_settings(v), "users": users}
+        listed = [line(u.get("name"), 20).casefold() for u in v.get("users") or [] if u.get("club")]
+        flagged = sorted((u for u in users if u.get("club")), key=lambda u: u["name"].casefold() not in listed)  # the one of the file first
+        for u in flagged[1:]:
+            u["club"] = False
+        if flagged:
+            new["call"] = flagged[0]["name"]
         if new["on"] and not new["call"] and any("club" in club.logs_of(u) for u in users):
             raise ValueError("clubcall")
         missing.extend(need)

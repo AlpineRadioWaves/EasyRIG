@@ -85,6 +85,13 @@ class Logins:
                 self._do("UPDATE logins SET last = ?, open = 0 WHERE id = ?", now, visit[0])
                 del self._live[key]
 
+    def rename(self, old, new):
+        """The same person under another name."""
+        self._do("UPDATE logins SET user = ? WHERE user = ?", new, old)
+        for visit in self._live.values():
+            if visit[3] == old:
+                visit[3] = new
+
     def failed(self, user, place, address):
         """user: '' if there is nobody of that name. What was typed is not kept, it may be a password in the wrong field."""
         now = int(time.time())

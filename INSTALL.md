@@ -33,7 +33,7 @@ The first installation takes several minutes, because Hamlib is built. At the en
 
 1. Open the address in the browser, usually <https://easyrig.local>.
 2. The browser warns, because EasyRIG issued the certificate itself. Continue to the page.
-3. Enter the code, the callsign of the owner of the station (or of whoever is responsible for it) and a password. This person becomes the administrator. With **Users** switched on, the callsign is the user name for logging in. Installations from before version 0.66 keep the name **admin**.
+3. Enter the code, your callsign and a password. You become the administrator. A club station is added afterwards under **Users**. With **Users** switched on, the callsign is the user name for logging in. Installations from before version 0.66 keep the name **admin** until you change it to your callsign under **Users** with **Edit**.
 
 ### 4. Connect your devices
 
@@ -71,7 +71,7 @@ RCU-06 and SteppIR were built from the published descriptions and only tested wi
 - **Remove the browser warning:** in SYSTEM under **Access, HTTPS** (without administrator rights: **Password**) choose **Download certificate** and import the file on your PC or phone as a trusted certificate authority.
 - **Yaesu SCU-LAN10** (FTDX10, FTDX101, FT-710) for the spectrum: ACC socket of the transceiver to the SCU-LAN10, the SCU-LAN10 to the network, the USB cable of the transceiver stays at the computer of EasyRIG. Then choose it under **Audio and spectrum** and enter address and login.
 - **SDRplay receiver:** its maker wants you to accept a licence, so this needs one extra step: `sudo bash /opt/easyrig/install.sh --sdrplay`
-- **Club station:** switch on several users under **Users**. At most one administrator and one user are logged in at the same time, never two administrators; whoever logs in as an administrator while another one is there is asked whether to log that one out. For each user you choose the logbooks, the access and the bands he may transmit on. A **QSL manager** works with all logbooks; without any allowed band he does not occupy the station.
+- **Club station:** switch on several users under **Users** and add the club station there as a user with its callsign and the tick **Club station**. The common logbook runs under this callsign. Its password may stay empty, then nobody can sign in with it. At most one administrator and one user are logged in at the same time, never two administrators; whoever logs in as an administrator while another one is there is asked whether to log that one out. For each user you choose the logbooks, the access and the bands he may transmit on. A **QSL manager** works with all logbooks; without any allowed band he does not occupy the station.
 
 #### Email for forgotten passwords
 
@@ -390,7 +390,7 @@ Die erste Installation dauert einige Minuten, weil Hamlib gebaut wird. Am Ende z
 
 1. Die Adresse im Browser öffnen, meistens <https://easyrig.local>.
 2. Der Browser warnt, weil EasyRIG das Zertifikat selbst ausstellt. Trotzdem zur Seite weitergehen.
-3. Den Code, das Rufzeichen des Stationsbesitzers (oder Stationsverantwortlichen) und ein Passwort eingeben. Diese Person wird Administrator. Sind **Benutzer** eingeschaltet, ist das Rufzeichen der Benutzername für die Anmeldung. Installationen von vor Version 0.66 behalten den Namen **admin**.
+3. Den Code, dein Rufzeichen und ein Passwort eingeben. Du wirst Administrator. Eine Klubstation legst du erst danach unter **Benutzer** an. Sind **Benutzer** eingeschaltet, ist das Rufzeichen der Benutzername für die Anmeldung. Installationen von vor Version 0.66 behalten den Namen **admin**, bis du ihn unter **Benutzer** mit **Bearbeiten** in dein Rufzeichen änderst.
 
 ### 4. Geräte verbinden
 
@@ -428,7 +428,7 @@ RCU-06 und SteppIR sind nach den veröffentlichten Beschreibungen gebaut und bis
 - **Browserwarnung loswerden:** in SYSTEM unter **Zugriff, HTTPS** (ohne Administratorrechte: **Passwort**) auf **Zertifikat herunterladen** klicken und die Datei auf PC oder Handy als vertrauenswürdige Zertifizierungsstelle importieren.
 - **Yaesu SCU-LAN10** (FTDX10, FTDX101, FT-710) für das Spektrum: ACC-Buchse des Transceivers zum SCU-LAN10, das SCU-LAN10 ins Netzwerk, das USB-Kabel des Transceivers bleibt am Computer von EasyRIG. Dann unter **Audio und Spektrum** auswählen und Adresse und Zugangsdaten eintragen.
 - **SDRplay-Empfänger:** Der Hersteller will eine Lizenz bestätigt haben, deshalb ein eigener Schritt: `sudo bash /opt/easyrig/install.sh --sdrplay`
-- **Klubstation:** mehrere Benutzer unter **Benutzer** einschalten. Höchstens ein Admin und ein Benutzer sind gleichzeitig angemeldet, nie zwei Admins; wer sich als Admin anmeldet, während schon einer da ist, wird gefragt, ob dieser abgemeldet werden soll. Für jeden Benutzer legst du Logbücher, Zugriff und die Bänder fest, auf denen er senden darf. Ein **QSL-Manager** arbeitet mit allen Logbüchern; ohne erlaubtes Band belegt er die Station nicht.
+- **Klubstation:** mehrere Benutzer unter **Benutzer** einschalten und dort die Klubstation als Benutzer mit ihrem Rufzeichen anlegen, mit dem Häkchen **Klubstation**. Unter diesem Rufzeichen läuft das gemeinsame Logbuch. Ihr Passwort darf leer bleiben, dann kann sich niemand damit anmelden. Höchstens ein Admin und ein Benutzer sind gleichzeitig angemeldet, nie zwei Admins; wer sich als Admin anmeldet, während schon einer da ist, wird gefragt, ob dieser abgemeldet werden soll. Für jeden Benutzer legst du Logbücher, Zugriff und die Bänder fest, auf denen er senden darf. Ein **QSL-Manager** arbeitet mit allen Logbüchern; ohne erlaubtes Band belegt er die Station nicht.
 
 #### E-Mail für vergessene Passwörter
 

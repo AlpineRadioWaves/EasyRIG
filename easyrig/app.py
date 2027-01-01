@@ -70,6 +70,11 @@ def called(config, user):
     return club.owner(config) if user == auth.ADMIN else user
 
 
+def file_name(call, kind):
+    """A logbook as a file: "oe4jhw.adi"."""
+    return "%s.%s" % (re.sub(r"[^a-z0-9]+", "-", call.lower()).strip("-") or "log", kind)
+
+
 def problem(word, status=400):
     return web.json_response({"error": word}, status=status)
 
@@ -198,6 +203,7 @@ class Server:
         r.add_post("/api/club/end", self.end_turn)
         r.add_post("/api/users", self.put_user)
         r.add_delete("/api/users", self.del_user)
+        r.add_put("/api/owner", self.put_owner)
         r.add_put("/api/station", self.put_station)
         r.add_put("/api/operator", self.put_operator)
         r.add_put("/api/targets", self.put_targets)
@@ -623,8 +629,8 @@ class Server:
             if over:
                 await self._send_away(over, True)
             count += 1
-            if self.turns.holder != shown or count % 30 == 0:
-                shown = self.turns.holder
+            if (self.turns.holder, self._bosses()) != shown or count % 30 == 0:
+                shown = self.turns.holder, self._bosses()
                 await self._tell()
 
     async def _send_away(self, user, over=False):
@@ -689,14 +695,22 @@ class Server:
             except (ConnectionError, RuntimeError, asyncio.TimeoutError):
                 pass
 
-    def _turn(self):
-        return {"turn": {"user": self.turns.holder, "left": self.turns.left()} if self.config["club"]["on"] else None}
+    def _bosses(self):
+        """The administrators who have a page open. They have no turn of their own."""
+        return sorted({called(self.config, user) for _, user in list(self.people.values()) if club.is_admin(self.config, user)})
+
+    def _turn(self, ws=None):
+        """Who is at the station. The names of administrators are only for administrators."""
+        if not self.config["club"]["on"]:
+            return {"turn": None}
+        boss = club.is_admin(self.config, self.people.get(ws, ("", ""))[1])
+        return {"turn": {"user": self.turns.holder, "left": self.turns.left(), **({"admins": self._bosses()} if boss else {})}}
 
     async def _tell(self, news=None, page="", spare=False):
         """spare: pictures, which may have a gap where the line is too narrow."""
         for ws in list(self.sockets):
             if (not page or ws.get("page") == page) and not (spare and self._busy(ws)):
-                self._say(ws, news or self._turn())
+                self._say(ws, news or self._turn(ws))
 
     async def _sync_members(self):
         """Uploads of a user go on while somebody else is at the station."""
@@ -730,7 +744,7 @@ class Server:
         if not club.is_keeper(self.config, user):
             return []
         mine = self._logs(user)
-        return [b for b in ("own", "club") if b not in mine and (b == "own" or self.club_book and self.config["club"]["call"])] + ["u:" + n for n in (auth.ADMIN, *sorted(self.members, key=str.casefold)) if n != user]
+        return [b for b in ("own", "club") if b not in mine and (b == "own" or self.club_book and self.config["club"]["call"])] + ["u:" + n for n in (auth.ADMIN, *sorted(self.members, key=str.casefold)) if n != user and (n == auth.ADMIN or "own" in club.logs_of(club.find_user(self.config, n) or {}) or not (club.find_user(self.config, n) or {}).get("club"))]
 
     def _foreign(self, request):
         """Has the page chosen the logbook of somebody else?"""
@@ -757,10 +771,12 @@ class Server:
 
     async def put_club(self, request):
         try:
-            new = club.check_settings(await request.json())
+            new = club.check_settings({"call": self.config["club"]["call"], **await request.json()})
         except (ValueError, TypeError) as err:
             return problem("call" if str(err) == "call" else "invalid")
         old = self.config["club"]
+        if club.station(self.config):
+            new["call"] = old["call"]  # comes from the list of users
         if new["on"] and not new["call"] and any("club" in club.logs_of(u) for u in old["users"]):
             return problem("clubcall")
         before = self.cluster.login()
@@ -782,7 +798,7 @@ class Server:
         last = self.logins.latest()
         person = lambda name: self.members[name].config["station"].get("name", "") if name in self.members else ""
         return {**self.config["club"], "users": [{"name": u["name"], "person": person(u["name"]), "email": u.get("email", ""), "log": u.get("log", "own"), "access": u.get("access", "both"), "admin": bool(u.get("admin")),
-                                                 "qsl": bool(u.get("qsl")), "bands": u.get("bands"), "last": last.get(u["name"], 0)} for u in self.config["club"]["users"]],
+                                                 "qsl": bool(u.get("qsl")), "bands": u.get("bands"), "club": bool(u.get("club")), "word": bool(u.get("hash")), "last": last.get(u["name"], 0)} for u in self.config["club"]["users"]],
                 "own": {"name": club.owner(self.config), "person": self.config["station"]["name"], "last": last.get(club.owner(self.config), 0)}}
 
     async def end_turn(self, request):
@@ -794,17 +810,34 @@ class Server:
         return web.json_response({"ok": True})
 
     async def put_user(self, request):
-        """A new user, or changes to an old one; then an empty password means "leave it"."""
+        """A new user, or changes to an old one; then an empty password means "leave it".
+
+        One of them can be the club station: its name is the callsign of the common logbook. Without a password nobody can log in as the club.
+        """
         data = await request.json()
         try:
             name = club.user_name(data.get("name"))
         except ValueError:
             return problem("name")
         if name.casefold() == club.owner(self.config).casefold() and not club.find_user(self.config, name):
-            return problem("name")
+            return problem("usertaken")
+        old, station, was_name = club.find_user(self.config, name), club.station(self.config), str(data.get("was") or "").strip().casefold()
+        common = bool(data["club"]) if "club" in data else bool(old and old.get("club"))
+        if common:
+            if not club.is_call(name):
+                return problem("call")
+            if station and was_name != station["name"].casefold() and old is not station:
+                return problem("clubtwice")
+            if old and old is not station and was_name != old["name"].casefold():
+                return problem("usertaken")
+            old = station or old
+        elif old and old is station and self._club_used():
+            return problem("clubused")
         password, email, books = str(data.get("password") or ""), str(data.get("email") or "").strip(), data.get("log", "own")
         if email and not mail.is_address(email):
             return problem("email")
+        if common:  # QSOs that it has made as an ordinary user stay within reach
+            books = "both" if old and old["name"] in self.members and (old.get("log", "own") == "both" or self.members[old["name"]].log.find(limit=1)[0]) else "club"
         access = data.get("access", "both")
         if books not in club.LOGS or access not in club.ACCESS:
             return problem("invalid")
@@ -814,19 +847,27 @@ class Server:
             return problem("invalid")
         if name == request["user"] and access == ("local" if self._where(request) != "local" else "remote"):
             return problem("rem_self")
-        if books != "own" and not self.config["club"]["call"]:
+        if books != "own" and not common and (not self.config["club"]["call"] or old and old is station):
             return problem("clubcall")
-        if len(password) < auth.MIN_LENGTH and (password or not club.find_user(self.config, name)):
+        if len(password) < auth.MIN_LENGTH and (password or not old and not common):
             return problem("short")
         hashed = await self._hash(auth.hash_password, password) if password else {}
-        old = club.find_user(self.config, name)
-        if not old and not hashed:
+        old = club.find_user(self.config, old["name"]) if old else None
+        if not old and not hashed and not common:
             return problem("short")  # deleted in the meantime
         was = old and (club.at_desk(self.config, old["name"]), bool(old.get("qsl")))
         users = [u for u in self.config["club"]["users"] if u is not old]
-        name, admin = old["name"] if old else name, bool(data.get("admin"))
-        self.config["club"]["users"] = sorted(users + [{**(old or {}), "name": name, "email": email, "log": books, "access": access, "admin": admin, "qsl": bool(data.get("qsl")), "bands": bands, **hashed}], key=lambda u: u["name"].casefold())
+        login, admin = self.cluster.login(), bool(data.get("admin"))
+        if old and common and old["name"] != name:
+            await self._move_user(old["name"], name)
+        elif old:
+            name = old["name"]
+        self.config["club"]["users"] = sorted(users + [{**(old or {}), "name": name, "email": email, "log": books, "access": access, "admin": admin, "qsl": bool(data.get("qsl")), "bands": bands, "club": common, **hashed}], key=lambda u: u["name"].casefold())
+        if common or old and old.get("club"):
+            self.config["club"]["call"] = name if common else ""
         self.config.save()
+        if self.cluster.login() != login:
+            await self.cluster.restart()
         if hashed or (old and old.get("email", "") != email):
             self.codes.drop(name)
         if old and (hashed or old.get("log", "own") != books or old.get("access", "both") != access or bool(old.get("admin")) != admin or was != (club.at_desk(self.config, name), bool(data.get("qsl")))):
@@ -840,9 +881,53 @@ class Server:
             mine.save()
         return web.json_response(self._club())
 
+    def _club_used(self):
+        """Does anybody else work in the common logbook?"""
+        return any("club" in club.logs_of(u) for u in self.config["club"]["users"] if not u.get("club"))
+
+    async def _move_user(self, old, new):
+        """Another name for the same user: his folder goes along."""
+        self.turns.forget(old)
+        self.codes.drop(old)
+        await self._send_away(old)
+        if old in self.members:
+            await self.members.pop(old).close()
+        before, after = club.folder(self.config, old), club.folder(self.config, new)
+        if before.exists() and not after.exists():
+            before.rename(after)
+            mine = club.UserConfig(self.config, new)
+            if mine.data["station"]["call"].casefold() == old.casefold():
+                mine.data["station"]["call"] = new
+                mine.save()
+        self.logins.rename(old, new)
+
+    async def put_owner(self, request):
+        """Another callsign for the built-in account, which only he himself can change. In older installations it is called "admin"."""
+        if request["user"] != auth.ADMIN:
+            return problem("forbidden", 403)
+        data = await request.json()
+        name, old = str(data.get("name") or "").strip().upper(), club.owner(self.config)
+        if not club.is_call(name):
+            return problem("call")
+        if club.find_user(self.config, name):
+            return problem("usertaken")
+        station = {**self.config["station"], "call": self.config["station"]["call"] or name}
+        if "person" in data:
+            station["name"] = station_details({"name": data["person"]})["name"]
+        self.config["station"], self.config["owner"] = station, name
+        self.config.save()
+        self.logins.rename(old, name)
+        log.info("%s goes by the name %s now", old, name)
+        await self._tell()
+        return web.json_response(self._club())
+
     async def del_user(self, request):
-        old = club.find_user(self.config, request.query.get("name", ""))
+        old, login = club.find_user(self.config, request.query.get("name", "")), self.cluster.login()
+        if old and old.get("club") and self._club_used():
+            return problem("clubused")
         if old:
+            if old.get("club"):
+                self.config["club"]["call"] = ""  # the common logbook stays on the computer
             self.config["club"]["users"] = [u for u in self.config["club"]["users"] if u is not old]
             self.config.save()
             self.turns.forget(old["name"])
@@ -850,6 +935,8 @@ class Server:
             await self._send_away(old["name"])
             await self._sync_members()
             club.forget_accounts(self.config, old["name"])
+            if self.cluster.login() != login:
+                await self.cluster.restart()
             await self._tell()
         return web.json_response(self._club())
 
@@ -2821,7 +2908,7 @@ class Server:
         except LogError as err:
             return problem(str(err))
         return web.Response(text=text, content_type="text/csv" if kind == "csv" else "text/plain", charset="utf-8",
-                            headers={"Content-Disposition": 'attachment; filename="easyrig-log.%s"' % ("log" if kind == "cbr" else kind)})
+                            headers={"Content-Disposition": 'attachment; filename="%s"' % file_name(station["call"], "log" if kind == "cbr" else kind)})
 
     async def get_log_mail(self, request):
         """Whether mail can be sent, and the usual address: that of the user, for "admin" that of the station."""
@@ -2851,7 +2938,7 @@ class Server:
             return problem("lg_none")
         station = mine.config["station"]
         content = (await self._hash(lambda: mine.log.adif(station, **filters))).encode("utf-8")
-        name = "easyrig-%s.adi" % (re.sub(r"[^A-Z0-9]+", "-", station["call"].upper()).strip("-") or "log")
+        name = file_name(station["call"], "adi")
         if len(content) > 1_000_000:
             packed = io.BytesIO()
             with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as box:
@@ -3006,7 +3093,7 @@ class Server:
         last, ws["line"], ws["room"] = {}, request.transport, self._give_way(request)
         self.sockets[ws] = last
         self._arrive(ws, request)
-        self._say(ws, self._turn())
+        self._say(ws, self._turn(ws))
         self.rig.changed.set()
         slow, page = set(), None
 
