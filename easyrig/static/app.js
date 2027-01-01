@@ -5,7 +5,7 @@ import english from "/static/lang/en.js";
 import { Receiver, TOP } from "/static/receiver.js";
 import { Fall, LOW, HIGH } from "/static/digital.js";
 import { Spectrum } from "/static/spectrum.js";
-import { webcamPage, webcamCard } from "/static/webcam.js";
+import { webcamPage, webcamCard, webcamWindow } from "/static/webcam.js";
 import { Microphone } from "/static/mic.js";
 import { worldMap, wheelKey, mapX, mapY } from "/static/map.js";
 import { landAround } from "/static/azimuth.js";
@@ -38,7 +38,7 @@ const store = {
 /** The server keeps all that for each user, see prefs.py. The browser only has a copy, so that the page can be drawn at once. */
 const prefs = (() => {
   const OWN = ["mic", "comp", "compby", "volume", "silent", "echo", "echoby", "cwloud", "wheel"]; // depends on the device
-  const HERE = /^(front|device|prefsof|echo|log\..*|dx|ota)$/; // means something only in this browser
+  const HERE = /^(front|device|prefsof|echo|log\..*|dx|ota|camwin)$/; // means something only in this browser
   const PLAIN = /^[A-Za-z0-9_.]{1,40}$/;
   let user = null, news = {}, timer = 0, device = "";
   const local = () => { try { return Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith("easyrig.")).map((k) => [k.slice(8), localStorage.getItem(k)]).filter(([k]) => PLAIN.test(k) && !HERE.test(k))); } catch { return {}; } };
@@ -164,7 +164,7 @@ const app = document.getElementById("app");
 const rig = {}, rotor = {}, antenna = {}, sdr = {}, tx = {}, cluster = {}, ft = {}, winlink = {}, webcam = { cams: [] }, cw = {}, rtty = {}, psk = {}, js8 = {}, sstv = {}, freedv = {}, cwread = {};
 let spots = [], newest = 0; // of the DX cluster
 /** A window of its own with a single page in it, see popOut(). */
-const WINDOWS = ["cluster", "xota", "weather", "log", "awards"], only = WINDOWS.find((id) => location.hash === "#window=" + id) || "";
+const WINDOWS = ["cluster", "xota", "weather", "log", "awards", "webcam"], only = WINDOWS.find((id) => location.hash === "#window=" + id) || "";
 let me = {}, tab = only || "station", live = [], socket = null, connected = false, capsKey = "", ticker = null;
 let message = "", messageOf = "rig", messageTimer = 0, draft = {};
 let turn = null, turnAt = 0; // club station: who is at the station, and when we heard it
@@ -259,6 +259,7 @@ function goodbye(why) {
   winlinkPage.open = null;
   turn = null;
   webcam.cams = [];
+  camWindow();
   draw();
 }
 /** Also if the station does not answer: then the browser goes on trying to tell it, but nobody has to wait for that. */
@@ -512,7 +513,7 @@ function tabs() {
 }
 function allTabs() {
   return [["station", t("phone")], ["freedv", "FreeDV"], ["cw", "CW"], ["digi", "DIGI-MODES"], ["sstv", "SSTV"], ["winlink", "Winlink"], ["cluster", "DX-Cluster"],
-    ["xota", "xOTA"], ["weather", t("wx")], ["log", t("logbook")], ["awards", "Awards"], ...(webcam.cams.length ? [["webcam", "Webcam"]] : []), ["settings", t("settings")], ["about", "ABOUT"]];
+    ["xota", "xOTA"], ["weather", t("wx")], ["log", t("logbook")], ["awards", "Awards"], ...(webcam.cams.length || only === "webcam" ? [["webcam", "Webcam"]] : []), ["settings", t("settings")], ["about", "ABOUT"]];
 }
 
 /** Somebody logged, changed or deleted something: what marks the stations in the log has to follow. */
@@ -677,7 +678,18 @@ function themeButton() {
 
 const open = (id) => { if (tab !== id) suitMode(id); tab = id; draw(); };
 /** One tab for all these, with a drop-down for the mode. Each of them still has a page of its own. */
+/** The webcam lies over the page that is open, so that nothing has to be left for it. A click on its tab opens and closes it. */
+let cams = null, camsOf = "";
+function camWindow(flip) {
+  const now = JSON.stringify([webcam.cams, lang]);
+  const open = () => { camsOf = now; cams = webcamWindow({ h, t, store, closed: () => { cams = null; app.querySelector("header nav")?.replaceChildren(...tabButtons()); } }, webcam.cams); };
+  const was = !!cams;
+  if (cams && (flip || camsOf !== now)) cams.close();
+  if (webcam.cams.length && !only && !cams && was !== !!flip) open();
+  if (flip) app.querySelector("header nav")?.replaceChildren(...tabButtons());
+}
 const DIGI = { FT8: "digital", FT4: "digital", FT2: "digital", JS8: "js8", PSK: "psk", RTTY: "rtty" }, inDigi = () => Object.values(DIGI).includes(tab);
+const digiTitle = (name) => (name === "JS8" ? "JS8call" : name); // in the log it is JS8, as ADIF calls it
 const digiName = () => (tab === "digital" ? ft.mode : Object.keys(DIGI).find((name) => DIGI[name] === tab));
 function openDigi(name) {
   store.set("digi", name);
@@ -688,11 +700,11 @@ function openDigi(name) {
 const lastDigi = () => { if (spotDigi && Math.abs(rig.freq - spotAt) < 20) return spotDigi; const name = store.get("digi"); return DIGI[name] ? name : DIGI[ft.mode] ? ft.mode : "FT8"; };
 function digiPick() {
   if (!inDigi()) return null;
-  const pick = h("select.i.slim.digimode", { "aria-label": "Mode", onchange: () => { pick.blur(); openDigi(pick.value); } }, Object.keys(DIGI).flatMap((name, i, all) => [i && DIGI[name] !== DIGI[all[i - 1]] ? h("hr") : null, h("option", { value: name }, name)]));
+  const pick = h("select.i.digimode", { "aria-label": "Mode", onchange: () => { pick.blur(); openDigi(pick.value); } }, Object.keys(DIGI).flatMap((name, i, all) => [i && DIGI[name] !== DIGI[all[i - 1]] ? h("hr") : null, h("option", { value: name }, digiTitle(name))]));
   live.push(() => { pick.disabled = !!(rig.ptt || tx.on); if (document.activeElement !== pick) pick.value = digiName(); });
   return pick;
 }
-const tabButtons = () => tabs().filter(([id]) => id !== "settings").flatMap(([id, name]) => [id === "cluster" && !me.desk && h("i.navline", { "aria-hidden": "true" }), h("button", { type: "button", "aria-current": tab === id || id === "digi" && inDigi() ? "page" : null, onclick: () => { if (id !== "digi") open(id); else if (inDigi()) draw(); else openDigi(lastDigi()); },
+const tabButtons = () => tabs().filter(([id]) => id !== "settings").flatMap(([id, name]) => [id === "cluster" && !me.desk && h("i.navline", { "aria-hidden": "true" }), h("button", { type: "button", "aria-pressed": id === "webcam" ? String(!!cams) : null, "aria-current": tab === id || id === "digi" && inDigi() ? "page" : null, onclick: () => { if (id === "webcam") camWindow(true); else if (id !== "digi") open(id); else if (inDigi()) draw(); else openDigi(lastDigi()); },
   title: WINDOWS.includes(id) ? t("tabWin") : null, oncontextmenu: WINDOWS.includes(id) ? (e) => { e.preventDefault(); popOut(id); } : () => {} }, name)].filter(Boolean));
 
 /** How much of the top row may leave the screen: nothing, or on a small one all but the tabs. */
@@ -729,7 +741,8 @@ function draw() {
   if (navigator.userActivation?.hasBeenActive) listen();
   if (only) tab = only;
   else if (me.guide && tab !== "guide") { tab = "guide"; guide = { step: 0 }; }
-  if (tab === "webcam" && !webcam.cams.length) tab = "station"; // unplugged
+  camWindow();
+  if (tab === "webcam" && !webcam.cams.length && !only) tab = "station"; // unplugged
   if (me.desk && !DESK.includes(tab) && tab !== "guide") tab = "log";
   const pages = { station: stationPage, cw: morsePage, digital: digitalPage, js8: js8Tab, psk: pskTab, rtty: rttyTab, sstv: sstvTab, freedv: voicePage, cluster: clusterPage, log: logPage, awards: awardsTab, webcam: () => [h("main", null, rigPanel(), webcamPage({ h, t }, webcam.cams)), side()], weather: weatherPage, xota: xotaPage, winlink: mailPage, settings: settingsPage, about: aboutPage, guide: assistant };
   const status = h("span");
@@ -1064,7 +1077,7 @@ function slimRig(onBand, open) {
     note.hidden = !note.textContent;
   });
   const voice = talks() && tx.enabled && h("div.row.slimmic", null, micSwitch(), vuMeter(true));
-  return h("section.panel.tight", { "aria-label": "Transceiver" }, h("div.row.apart.slimline", null, h("div.row.slimrow", null, at, what, pick, digiPick()), meter, h("div.row.slimrow", null, level, volumeKnob("mini"), powerKnob("mini"), voice, open)), edgeNote(), note);
+  return h("section.panel.tight", { "aria-label": "Transceiver" }, h("div.row.apart.slimline", null, h("div.row.slimrow", null, at, what, pick), meter, h("div.row.slimrow", null, level, volumeKnob("mini"), powerKnob("mini"), voice, open)), edgeNote(), note);
 }
 
 function rigPanel(onBand, fold, own) {
@@ -1077,7 +1090,7 @@ function rigPanel(onBand, fold, own) {
   if (rig.status !== "online") {
     const reason = h("p");
     live.push(() => { reason.textContent = rig.status === "unset" ? t("noRigN") : t(rig.error ? "r_" + rig.error : "st_" + (rig.status || "connecting")); });
-    return h("section.panel", null, h("h1", null, t("noRig")), reason, digiPick(),
+    return h("section.panel", null, h("h1", null, t("noRig")), reason,
       me.admin && h("div", null, h("button.b.main", { type: "button", onclick: () => { tab = "settings"; setting = "rig"; draw(); } }, t("goSet"))));
   }
   fold ||= inDigi() ? "ftfold" : "fold." + tab; // each page remembers it for itself
@@ -1092,7 +1105,7 @@ function rigPanel(onBand, fold, own) {
       const b = h("button.b", { type: "button", onclick: () => (onBand ? onBand(name) : command({ cmd: "band", value: name })) }, name);
       live.push(() => press(b, rig.band === name));
       return b;
-    })), modes(), antennas(), vfos(), digiPick(), flip))),
+    })), modes(), antennas(), vfos(), flip))),
     controls(own), note);
 }
 
@@ -3114,7 +3127,7 @@ function levelPanel(listening, sending, kind) {
 }
 
 function digitalPage() {
-  if (ft.possible === false) return [h("main", null, rigPanel(), h("section.panel.grow", null, h("h1", null, "FT8/4/2"), h("p", null, t("e_ft_none")))), side()];
+  if (ft.possible === false) return [h("main", null, rigPanel(), h("section.panel.grow", null, h("div", null, digiPick()), h("h1", null, "FT8/4/2"), h("p", null, t("e_ft_none")))), side()];
   const note = h("p.error.note", { role: "status" });
   live.push(() => { note.textContent = messageOf === "ft" && message ? message : ft.note ? fail(ft.note) : Math.abs(ft.late ?? 0) >= 1 ? t("ftClock") : ""; });
 
@@ -3299,7 +3312,7 @@ function digitalPage() {
   const aside = side();
   aside.append(levelPanel(() => ft.on, () => ft.sending || ft.tune, "ft"));
   const page = h("main" + (rig.status === "online" && store.get("ftfold") === "1" ? ".compact" : ""), null, rigPanel((name) => ftDo("band", name), "ftfold"),
-    h("section.panel.tight", null, h("div.row.apart", null, h("div.row", null, roles), h("div.row.period", null, what, h("div.track", null, past), seconds)), box, h("div.scale", { "aria-hidden": true }, [200, 760, 1320, 1880, 2440, 3000].map((f) => h("span", null, f === HIGH ? f + " Hz" : f)))),
+    h("section.panel.tight", null, h("div.row.apart", null, h("div.row", null, digiPick(), roles), h("div.row.period", null, what, h("div.track", null, past), seconds)), box, h("div.scale", { "aria-hidden": true }, [200, 760, 1320, 1880, 2440, 3000].map((f) => h("span", null, f === HIGH ? f + " Hz" : f)))),
     foxPair, h("div.pair.notfox", null, h("section.panel.tight", null, h("div.row.apart", null, h("h2", null, t("ftBand")), h("label.row", null, onlyCq, t("ftCq"))), all.view), h("section.panel.tight", null, title, mine.view, wait, steps, signed)),
     h("section.panel.tight", null, h("div.keys", null, go, halt, cqKey, tune, clear, logIt),
       h("div.legend.notfox", null, legend, h("span", null, t("ftDbl"))), hound, note, alarm),
@@ -3385,7 +3398,7 @@ function askLog() {
 
 /** RTTY and PSK are built alike. */
 function talkTab(id, state, build, more) {
-  const page = build({ h, t, api, fail, store, rig, tx, [id]: state, me, press, command, powerKnob, powerText, txLeft, options, receiver, update, lang, draft: () => draft, mine: () => logNow().call || me.station.call || "", live: (f) => live.push(f),
+  const page = build({ digi: digiPick, h, t, api, fail, store, rig, tx, [id]: state, me, press, command, powerKnob, powerText, txLeft, options, receiver, update, lang, draft: () => draft, mine: () => logNow().call || me.station.call || "", live: (f) => live.push(f),
     here: () => tab === id && me.login, note: () => (messageOf === id ? message : ""), ...more });
   const aside = side();
   aside.append(levelPanel(() => state.on, () => state.sending, id === "rtty" ? "" : id));
@@ -3398,7 +3411,7 @@ const pskTab = () => talkTab("psk", psk, pskPage, { onText: (f) => { pskText = f
 
 /** Messages with JS8. */
 function js8Tab() {
-  if (js8.possible === false) return [h("main", null, rigPanel(placeBand("js8")), h("section.panel", null, h("h1", null, "JS8"), h("p", null, t("e_js8_none"))), logPanels()), side()];
+  if (js8.possible === false) return [h("main", null, rigPanel(placeBand("js8")), h("section.panel", null, h("div", null, digiPick()), h("h1", null, "JS8call"), h("p", null, t("e_js8_none"))), logPanels()), side()];
   const home = coordinates(me.station.locator || ""), miles = me.station.units === "mi", aside = side();
   if (tx.enabled) aside.append(levelPanel(() => js8.on, () => js8.sending, "js8"));
   const way = (grid) => {
@@ -3413,7 +3426,7 @@ function js8Tab() {
     }
     document.querySelector("form.log")?.scrollIntoView({ block: "center" });
   };
-  const panel = js8Page({ tick: (call) => logTick(call, rig.band, "JS8"), h, t, api, fail, rig, tx, js8, rotor, me, press, command, receiver, update, way, enter, lang: () => lang, logId: () => logNow().id, mine: () => logNow().call || me.station.call || "", live: (f) => live.push(f), onNews: (f) => { js8News = f; },
+  const panel = js8Page({ tick: (call) => logTick(call, rig.band, "JS8"), digi: digiPick, h, t, api, fail, rig, tx, js8, rotor, me, press, command, receiver, update, way, enter, lang: () => lang, logId: () => logNow().id, mine: () => logNow().call || me.station.call || "", live: (f) => live.push(f), onNews: (f) => { js8News = f; },
     here: () => tab === "js8" && me.login, note: () => (messageOf === "js8" ? message : "") });
   return [h("main", null, rigPanel(placeBand("js8")), panel, logPanels()), aside];
 }

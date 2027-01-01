@@ -92,7 +92,7 @@ def shoot(browser, lang, locale):
     form.scroll_into_view_if_needed()
     page.wait_for_timeout(500)
     form.screenshot(path=str(target / f"{lang}-log.jpg"), type="jpeg", quality=88)
-    for number, name, wait, height in ((2, "cw", 14000, 900), (3, "ft8", 32000, 1000), (4, "sstv", 30000, 1000), (1, "freedv", 16000, 480), (5, "winlink", 3000, 760), (6, "dx", 3000, 620), (7, "xota", 2500, 620), (8, "weather", 4000, 900), (9, "logbook", 3000, 620), (10, "awards", 3000, 640), (11, "webcam", 3000, 460)):
+    for number, name, wait, height in ((2, "cw", 14000, 900), (3, "ft8", 32000, 1000), (4, "sstv", 30000, 1000), (1, "freedv", 16000, 480), (5, "winlink", 3000, 760), (6, "dx", 3000, 620), (7, "xota", 2500, 620), (8, "weather", 4000, 900), (9, "logbook", 3000, 620), (10, "awards", 3000, 640)):
         tab(number, 1200)
         fold()
         page.wait_for_timeout(wait)
@@ -111,6 +111,9 @@ def shoot(browser, lang, locale):
             page.locator("main button", has_text={"de": "Karte", "en": "Map"}[lang]).first.click()
             page.wait_for_timeout(3000)
             part(name + "map", 760)
+    tab(11, 4000)  # lies over the page
+    page.locator(".camwin").screenshot(path=str(target / f"{lang}-webcam.jpg"), type="jpeg", quality=88)
+    tab(11, 500)
     aside = page.locator("aside").first.bounding_box()
     save("side", clip={"x": aside["x"] - 4, "y": aside["y"] - 4, "width": aside["width"] + 8, "height": min(860, aside["height"] + 8)})
     page.locator(".gear").click()

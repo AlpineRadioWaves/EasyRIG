@@ -131,7 +131,7 @@ When the port is opened the radio may send a short pulse in CW, so EasyRIG only 
 PSK31 and its relatives also go through the sound card, no other cable is needed. You find them mostly around 14.070, 7.040 or 3.580 MHz (dial frequency, data mode of the upper sideband).
 
 1. In the settings under **Transmit and safety** set *Highest power with PSK*, at most 50 %, better less.
-2. Open the page **DIGI-MODES** and choose **PSK** beside the band, the radio changes to DATA-U and to the PSK frequency of the band by itself. After some seconds *All signals* lists everybody who is heard; a click on a line tunes to it. PSK31 is called BPSK31 here, that is the usual one.
+2. Open the page **DIGI-MODES** and choose **PSK** on the left below the transceiver panel, the radio changes to DATA-U and to the PSK frequency of the band by itself. After some seconds *All signals* lists everybody who is heard; a click on a line tunes to it. PSK31 is called BPSK31 here, that is the usual one.
 3. With the **dummy load** connected press **F1** and let it send for a while: **Auto-Level** finds the level at which the ALC stays below 5 % and keeps it for each band. Without Auto-Level reduce the level at **Transmit** on the right until the ALC does **not move at all**. With too much level PSK gets wide and disturbs others. Switch the compressor of the radio off for data modes. Then test **Stop (ESC)** and closing the browser while transmitting.
 
 #### LoTW
@@ -162,7 +162,7 @@ With the switch *Also receive without an open browser* EasyRIG collects pictures
 EasyRIG sends RTTY as two tones through the sound card, like FT8, so it needs no other cable:
 
 1. In the settings under **Transmit and safety** set *Highest power with RTTY*. RTTY is full power all the time while it sends; 50 % is a good value for most radios. EasyRIG reduces the power before it sends and sets the old value afterwards.
-2. Open the page **DIGI-MODES** and choose **RTTY** beside the band, the radio changes to DATA-L and to the RTTY range of the band by itself. Click on a signal in the waterfall. The tuning cross shows two lines at right angles when it fits. If only nonsense appears although it fits, try **Reverse**, then another shift.
+2. Open the page **DIGI-MODES** and choose **RTTY** on the left below the transceiver panel, the radio changes to DATA-L and to the RTTY range of the band by itself. Click on a signal in the waterfall. The tuning cross shows two lines at right angles when it fits. If only nonsense appears although it fits, try **Reverse**, then another shift.
 3. With the **dummy load** connected press **F8** and set the level at **Transmit** on the right so that the ALC only just begins to move. Then test **Stop (ESC)** and closing the browser while transmitting: the radio has to switch to receive.
 
 In DATA-L the real frequency (mark) is lower than the one on the display by the value next to *Mark*, usually 2125 Hz.
@@ -179,7 +179,7 @@ The **xOTA** page fetches BOTA, POTA, TOTA and WWFF from the internet by itself.
 
 **FreeDV:** the page **FREEDV** receives digital voice (RADE V2). It sets the usual frequency and DATA; the sound has to come from the same source as for FT8. If the page says how to tune, turn slowly until the field gets green; the signal has to be right to within 30 Hz. The callsign appears after some seconds. **SSB** lets you hear the signal itself. The first installation builds the decoder, which takes some minutes. To transmit, switch **Mic** on and hold **PTT** or the up arrow key, as in SSB. At first into the dummy load: **Auto-Level** finds the level by the ALC, that takes a few transmissions. When you let go, the end with your callsign still goes out for a moment. The highest power for FreeDV is set under **Transmit and safety**.
 
-**JS8:** the page **DIGI-MODES** with the mode **JS8** exchanges typed messages with weak signals, compatible with JS8Call. All five speeds (Slow, Normal, Fast, Turbo, Ultra) are read at the same time; the buttons at the top left choose the one for sending. The clock has to be right, as for FT8.
+**JS8:** the page **DIGI-MODES** with the mode **JS8call** exchanges typed messages with weak signals, compatible with JS8Call. All five speeds (Slow, Normal, Fast, Turbo, Ultra) are read at the same time; the buttons at the top left choose the one for sending. The clock has to be right, as for FT8.
 
 1. In the settings under **Transmit and safety** set the *Highest transmit power for JS8*. A long message is full power nearly without a pause, so 50 % or less.
 2. Click on a station, write, press ENTER. Beside the field you see how long it will take. ESC stops at once. Umlauts and accents are written out (Ü becomes UE).
@@ -195,7 +195,7 @@ Ultra is called *JS8 60* in JS8Call and is not known to older versions. The firs
 ### 8. FT8, FT4, FT2
 
 1. The clock of the computer has to be right to within a second. Raspberry Pi OS and the others take the time from the internet; `timedatectl` shows whether that works.
-2. On the page **DIGI-MODES** choose the band and, beside it, the mode (FT8, FT4 or FT2; JS8, PSK and RTTY are there as well). The page opens the mode you used last. EasyRIG sets the usual frequency and DATA-U. Decoding starts by itself.
+2. On the page **DIGI-MODES** choose the band and, on the left below the transceiver panel, the mode (FT8, FT4 or FT2; JS8call, PSK and RTTY are there as well). The page opens the mode you used last. EasyRIG sets the usual frequency and DATA-U. Decoding starts by itself.
 3. At the radio the audio for DATA has to come from USB, as for WSJT-X. **Yaesu FTDX10, FTDX101:** RADIO SETTING, MODE PSK/DATA, DATA MOD SOURCE: REAR, REAR SELECT: USB.
 4. Into a dummy load press **Tune** two or three times: **Auto-Level** finds the level at which the ALC stays below 5 % and keeps it for each band. If the radio does not tell its ALC, set the level by hand so that the ALC just begins to move.
 5. A double click on a station starts the QSO. When it is complete, EasyRIG asks whether to log it.
@@ -492,7 +492,7 @@ Beim Öffnen des Anschlusses kann das Gerät in CW einen kurzen Impuls senden, d
 PSK31 und seine Verwandten gehen ebenfalls über die Soundkarte, ein weiteres Kabel ist nicht nötig. Zu finden sind sie vor allem bei 14.070, 7.040 und 3.580 MHz (Anzeige des Geräts, Data-Betrieb im oberen Seitenband).
 
 1. In den Einstellungen unter **Senden und Schutz** die *Höchste Sendeleistung bei PSK* festlegen, höchstens 50 %, besser weniger.
-2. Die Seite **DIGI-MODES** öffnen und neben dem Band **PSK** wählen, das Gerät schaltet selbst auf DATA-U und auf die PSK-Frequenz des Bandes. Nach einigen Sekunden stehen unter *Alle Signale* alle, die zu hören sind; ein Klick auf eine Zeile stellt darauf ein. PSK31 heißt hier BPSK31, das ist die übliche Art.
+2. Die Seite **DIGI-MODES** öffnen und links unter dem Transceiver-Feld **PSK** wählen, das Gerät schaltet selbst auf DATA-U und auf die PSK-Frequenz des Bandes. Nach einigen Sekunden stehen unter *Alle Signale* alle, die zu hören sind; ein Klick auf eine Zeile stellt darauf ein. PSK31 heißt hier BPSK31, das ist die übliche Art.
 3. Mit angeschlossener **Dummyload** auf **F1** drücken und eine Weile senden lassen: **Auto-Level** findet den Pegel, bei dem die ALC unter 5 % bleibt, und merkt ihn sich für jedes Band. Ohne Auto-Level rechts den Pegel bei **Senden** so weit zurücknehmen, dass sich die ALC **gar nicht bewegt**. Mit zu viel Pegel wird PSK breit und stört andere. Den Kompressor am Gerät für Data-Betrieb ausschalten. Danach **Stopp (ESC)** testen und während des Sendens den Browser schließen.
 
 #### LoTW
@@ -523,7 +523,7 @@ Mit dem Schalter *Auch ohne offenen Browser empfangen* sammelt EasyRIG Bilder, s
 EasyRIG sendet RTTY mit zwei Tönen über die Soundkarte, wie FT8. Ein weiteres Kabel ist also nicht nötig:
 
 1. In den Einstellungen unter **Senden und Schutz** die *Höchste Sendeleistung bei RTTY* festlegen. Bei RTTY sendet das Gerät ununterbrochen mit voller Leistung; 50 % passen für die meisten Geräte. EasyRIG senkt die Leistung vor dem Senden und stellt danach den alten Wert wieder ein.
-2. Die Seite **DIGI-MODES** öffnen und neben dem Band **RTTY** wählen, das Gerät schaltet selbst auf DATA-L und in den RTTY-Bereich des Bandes. Im Wasserfall auf ein Signal klicken. Passt es, zeigt das Abstimmkreuz zwei Linien im rechten Winkel. Kommt trotzdem nur Unsinn, zuerst **Reverse** und dann eine andere Shift versuchen.
+2. Die Seite **DIGI-MODES** öffnen und links unter dem Transceiver-Feld **RTTY** wählen, das Gerät schaltet selbst auf DATA-L und in den RTTY-Bereich des Bandes. Im Wasserfall auf ein Signal klicken. Passt es, zeigt das Abstimmkreuz zwei Linien im rechten Winkel. Kommt trotzdem nur Unsinn, zuerst **Reverse** und dann eine andere Shift versuchen.
 3. Mit angeschlossener **Dummyload** auf **F8** drücken und rechts den Pegel bei **Senden** so einstellen, dass die ALC gerade erst ausschlägt. Danach **Stopp (ESC)** testen und während des Sendens den Browser schließen: Das Gerät muss auf Empfang gehen.
 
 In DATA-L liegt die wirkliche Frequenz (Mark) um den Wert neben *Mark* tiefer als die Anzeige, üblich sind 2125 Hz.
@@ -540,7 +540,7 @@ Die Seite **xOTA** holt BOTA, POTA, TOTA und WWFF selbst aus dem Internet. SOTA-
 
 **FreeDV:** Die Seite **FREEDV** empfängt digitale Sprache (RADE V2). Sie stellt die übliche Frequenz und DATA ein; der Ton kommt von derselben Quelle wie bei FT8. Steht dort „höher“ oder „tiefer drehen“, langsam nachstimmen, bis das Feld grün wird; das Signal muss auf 30 Hz genau stimmen. Das Rufzeichen erscheint nach einigen Sekunden. Mit **SSB** hörst du das Signal selbst. Bei der ersten Installation wird der Decoder gebaut, das dauert ein paar Minuten. Zum Senden **Mic** einschalten und wie in SSB **PTT** oder die Pfeiltaste nach oben halten. Zuerst an der Dummyload: **Auto-Level** findet den Pegel anhand der ALC, das braucht ein paar Aussendungen. Nach dem Loslassen geht noch kurz der Schluss mit deinem Rufzeichen hinaus. Die höchste Leistung für FreeDV steht unter **Senden und Schutz**.
 
-**JS8:** Auf der Seite **DIGI-MODES** mit der Betriebsart **JS8** tauschst du getippte Nachrichten mit schwachen Signalen aus, passend zu JS8Call. Gelesen werden alle fünf Geschwindigkeiten (Slow, Normal, Fast, Turbo, Ultra) gleichzeitig; die Knöpfe links oben bestimmen, womit du sendest. Die Uhr muss stimmen wie bei FT8.
+**JS8:** Auf der Seite **DIGI-MODES** mit der Betriebsart **JS8call** tauschst du getippte Nachrichten mit schwachen Signalen aus, passend zu JS8Call. Gelesen werden alle fünf Geschwindigkeiten (Slow, Normal, Fast, Turbo, Ultra) gleichzeitig; die Knöpfe links oben bestimmen, womit du sendest. Die Uhr muss stimmen wie bei FT8.
 
 1. In den Einstellungen unter **Senden und Schutz** die *Höchste Sendeleistung bei JS8* festlegen. Eine lange Nachricht ist fast ohne Pause volle Leistung, also 50 % oder weniger.
 2. Station anklicken, schreiben, ENTER. Neben dem Feld steht, wie lange es dauert. ESC stoppt sofort. Umlaute werden ausgeschrieben (Ü wird UE).
@@ -556,7 +556,7 @@ Ultra heißt in JS8Call *JS8 60* und ist älteren Versionen nicht bekannt. Bei d
 ### 8. FT8, FT4, FT2
 
 1. Die Uhr des Computers muss auf eine Sekunde genau gehen. Raspberry Pi OS und die anderen holen sich die Zeit aus dem Internet; `timedatectl` zeigt, ob das klappt.
-2. Auf der Seite **DIGI-MODES** das Band und daneben die Betriebsart wählen (FT8, FT4 oder FT2; auch JS8, PSK und RTTY sind dort). Die Seite öffnet die zuletzt verwendete Betriebsart. EasyRIG stellt die übliche Frequenz und DATA-U ein. Das Dekodieren beginnt von selbst.
+2. Auf der Seite **DIGI-MODES** das Band und links unter dem Transceiver-Feld die Betriebsart wählen (FT8, FT4 oder FT2; auch JS8call, PSK und RTTY sind dort). Die Seite öffnet die zuletzt verwendete Betriebsart. EasyRIG stellt die übliche Frequenz und DATA-U ein. Das Dekodieren beginnt von selbst.
 3. Am Funkgerät muss der Ton für DATA von USB kommen, wie bei WSJT-X. **Yaesu FTDX10, FTDX101:** RADIO SETTING, MODE PSK/DATA, DATA MOD SOURCE: REAR, REAR SELECT: USB.
 4. An der Dummyload zwei- oder dreimal auf **Abstimmen** drücken: **Auto-Level** findet den Pegel, bei dem die ALC unter 5 % bleibt, und merkt ihn sich für jedes Band. Meldet das Gerät seine ALC nicht, den Pegel von Hand so einstellen, dass die ALC gerade erst ausschlägt.
 5. Ein Doppelklick auf eine Station startet das QSO. Ist es fertig, fragt EasyRIG, ob es ins Log soll.

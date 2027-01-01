@@ -354,7 +354,6 @@ header nav button { text-transform: uppercase; }
   .headin .edgeline:not(:has(> :not([hidden]))) { display: none; }
   .bandrow > .row { order: 4; }
   .bandrow > .flip { order: 5; }
-  .bandrow > .digimode { order: 5; margin-left: 0; }
   .bandrow > .row .b { padding: 0 10px; }
 }
 /* With the antennas in the same line everything moves together a little. */
@@ -597,6 +596,13 @@ dialog.leavebox { width: min(460px, calc(100vw - 24px)); }
 .cam canvas { display: block; width: 100%; height: auto; max-height: 78vh; object-fit: contain; }
 .cam p { position: absolute; inset: 0; display: grid; place-items: center; padding: 0 16px; text-align: center; color: #c3c9ce; background: rgba(11, 13, 15, .8); }
 .preview { width: min(100%, 360px); }
+.camwin { position: fixed; z-index: 40; padding: 8px 10px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); box-shadow: 0 12px 34px rgba(0, 0, 0, .55); overflow: auto; }
+.camwin .panel { padding: 0; background: none; border: 0; box-shadow: none; }
+.camwin .panel h2 { font-size: 14px; font-weight: 400; }
+.camwin .cams { gap: 10px; }
+.camwin .cams.two:not(:has(.large)) { grid-template-columns: 1fr 1fr; }
+.camhead { cursor: move; touch-action: none; user-select: none; -webkit-user-select: none; margin-bottom: 6px; }
+.camcorner { position: absolute; right: 0; bottom: 0; width: 22px; height: 22px; cursor: ew-resize; touch-action: none; background: linear-gradient(135deg, transparent 55%, var(--quiet) 55% 62%, transparent 62% 74%, var(--quiet) 74% 81%, transparent 81%); }
 .camset + .camset { padding-top: 16px; border-top: 1px solid var(--line); }
 .mailhead { gap: 6px; }
 .icon.info, .icon.info:hover { color: var(--blue); }
@@ -783,9 +789,7 @@ table.ft { width: 100%; min-width: 0; font: 12.5px/1.35 "DejaVu Sans Mono", Menl
 .nudges { gap: 4px; }
 .nudges .b { padding: 0 2px; font-variant-numeric: tabular-nums; }
 .flip { margin-left: auto; }
-.digimode { min-width: 96px; }
-.bandrow > .digimode { margin-left: auto; }
-.bandrow > .digimode + .flip, .bandrow > .equal:not([hidden]) ~ .digimode { margin-left: 0; }
+.digimode { width: auto; height: 34px; min-height: 34px; padding-top: 2px; padding-bottom: 2px; min-width: 104px; margin-right: 10px; }
 .slimrow { gap: 4px 16px; }
 .slimf { font-size: 24px; color: var(--accent); font-variant-numeric: tabular-nums; }
 main.compact { gap: 10px; }

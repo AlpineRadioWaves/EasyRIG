@@ -38,7 +38,7 @@ def german():
 <p>EasyRIG läuft auf einem kleinen Computer neben dem Funkgerät. Bedient wird alles im Browser, am PC, Tablet oder Handy. Das Funkgerät bleibt gleichzeitig vor Ort bedienbar: Wer am Knopf dreht, sieht es auch im Browser.</p>
 {pic("overview", "Die Seite PHONIE. Die Bilder in dieser Anleitung stammen aus der Simulation, Signale und Rufzeichen sind erfunden.")}
 {table(("Nr.", "Was es ist"), (
-    ("<b>1</b>", "<b>Tabs:</b> links vom Strich die Betriebsarten, rechts die Seiten für Spots, Wetter, Logbuch und Awards. Ein Rechtsklick auf DX-CLUSTER, XOTA, FUNKWETTER, LOGBUCH oder AWARDS öffnet die Seite in einem eigenen Fenster, zum Beispiel für einen zweiten Bildschirm."),
+    ("<b>1</b>", "<b>Tabs:</b> links vom Strich die Betriebsarten, rechts die Seiten für Spots, Wetter, Logbuch und Awards. Ein Rechtsklick auf DX-CLUSTER, XOTA, FUNKWETTER, LOGBUCH, AWARDS oder WEBCAM öffnet die Seite in einem eigenen Fenster, zum Beispiel für einen zweiten Bildschirm."),
     ("<b>2</b>", "<b>Kopfzeile:</b> Transceiver ein- und ausschalten, Zustand, dein Rufzeichen und wer sonst noch an der Station ist, Ton im Browser, heller oder dunkler Hintergrund, Sprache, Abmelden"),
     ("<b>3</b>", "<b>Einstellungen</b>"),
     ("<b>4</b>", "<b>Frequenz</b> von VFO A und VFO B, daneben das S-Meter. Beim Senden zeigt es Leistung, SWR und ALC."),
@@ -127,7 +127,7 @@ def german():
         "Mit <b>Tasten ← →</b> gibst du von Hand, als Paddle (Iambic A oder B) oder als Handtaste. Den Mithörton hörst du sofort, das Funkgerät folgt etwas später.",
         "Bei eingeschaltetem <b>Üben</b> hörst du alles, aber es wird nicht gesendet.")}"""),
         ("DIGI-MODES: FT8, FT4, FT2", f"""
-<p>Der Tab <b>DIGI-MODES</b> fasst FT8, FT4, FT2, JS8, PSK und RTTY zusammen. Die Betriebsart wählst du in der Liste neben dem Band. Frequenz und DATA stellt EasyRIG ein, der Empfang beginnt von selbst. Der Tab öffnet beim nächsten Mal die zuletzt verwendete Betriebsart. Während des Sendens ist die Auswahl gesperrt.</p>
+<p>Der Tab <b>DIGI-MODES</b> fasst FT8, FT4, FT2, JS8call, PSK und RTTY zusammen. Die Betriebsart wählst du in der Liste links unter dem Transceiver-Feld. Frequenz und DATA stellt EasyRIG ein, der Empfang beginnt von selbst. Der Tab öffnet beim nächsten Mal die zuletzt verwendete Betriebsart. Während des Sendens ist die Auswahl gesperrt.</p>
 {pic("ft8")}
 {points("An der Dummyload zwei- oder dreimal auf <b>Abstimmen</b> drücken. <b>Auto-Level</b> findet den Pegel, bei dem die ALC unter 5 % bleibt, und merkt ihn sich für jedes Band.",
         "<b>Doppelklick</b> auf eine Station startet das QSO. Der Ablauf geht von selbst weiter. Ein Klick in den Wasserfall setzt die Frequenz für Empfang und Senden, mit der Umschalttaste nur die zum Senden.",
@@ -140,8 +140,8 @@ def german():
 <h2>DXpeditionen</h2>
 {points("<b>Hound</b> ruft einen Fox, <b>SuperHound</b> einen SuperFox. Zuerst die Frequenz einstellen, die die DXpedition bekannt gibt, dann auf den Fox doppelklicken.",
         "Mit <b>Fox</b> bist du selbst die DXpedition und arbeitest bis zu fünf Stationen gleichzeitig. Fertige QSOs kommen ohne Rückfrage ins Log. Auf den üblichen FT8-Frequenzen sendet ein Fox nicht.")}"""),
-        ("DIGI-MODES: JS8, PSK, RTTY", f"""
-<h2>JS8: getippte Nachrichten mit schwachen Signalen</h2>
+        ("DIGI-MODES: JS8call, PSK, RTTY", f"""
+<h2>JS8call: getippte Nachrichten mit schwachen Signalen</h2>
 {pic("js8", "", 88)}
 {points("Station links anklicken, schreiben, ENTER. Daneben steht, wie lange die Sendung dauert. <b>ESC</b> stoppt sofort.",
         "<b>CQ rufen</b> ruft alle, <b>Wer hört mich?</b> sendet eine Bake. Mit <b>SNR?</b>, <b>GRID?</b> und den anderen Abfragen antwortet die Gegenstation von selbst.",
@@ -225,8 +225,8 @@ def german():
 <div class="box"><p>Solange sich die Elemente bewegen, sendet EasyRIG nicht.</p></div>
 </div></div>
 <h2>Webcam</h2>
-<p>Eine oder zwei USB-Kameras zeigen Funkgerät und Antenne. Bilder werden nur übertragen, solange jemand zuschaut. Anfangs sehen sie nur Admins, das lässt sich in den Einstellungen ändern.</p>
-{pic("webcam", "", 62)}"""),
+<p>Eine oder zwei USB-Kameras zeigen Funkgerät und Antenne. Ein Klick auf <b>WEBCAM</b> öffnet sie als Fenster über der aktuellen Seite, ein zweiter schließt es. So läuft eine Sendung weiter, während du zuschaust. An der Titelzeile verschiebst du das Fenster, an der Ecke rechts unten machst du es größer. Bilder werden nur übertragen, solange jemand zuschaut. Anfangs sehen sie nur Admins, das lässt sich in den Einstellungen ändern.</p>
+{pic("webcam", "", 42)}"""),
         ("Einstellungen", f"""
 <p>Das Zahnrad rechts oben öffnet sie. Normale Benutzer sehen nur <b>Mein Account</b>, alles andere ist Sache der Admins.</p>
 {table(("Punkt", "Wofür"), (
@@ -271,7 +271,7 @@ def english():
 <p>EasyRIG runs on a small computer beside the radio. Everything is operated in the browser, on a PC, tablet or phone. The radio can still be used locally at the same time: whoever turns the knob sees it in the browser as well.</p>
 {pic("overview", "The page PHONE. The pictures in this manual come from the simulation, signals and callsigns are invented.")}
 {table(("No.", "What it is"), (
-    ("<b>1</b>", "<b>Tabs:</b> the modes on the left of the line, on the right the pages for spots, propagation, logbook and awards. A right-click on DX-CLUSTER, XOTA, PROPAGATION, LOGBOOK or AWARDS opens the page in a window of its own, for example for a second screen."),
+    ("<b>1</b>", "<b>Tabs:</b> the modes on the left of the line, on the right the pages for spots, propagation, logbook and awards. A right-click on DX-CLUSTER, XOTA, PROPAGATION, LOGBOOK, AWARDS or WEBCAM opens the page in a window of its own, for example for a second screen."),
     ("<b>2</b>", "<b>Top line:</b> switching the transceiver on and off, its state, your callsign and who else is at the station, sound in the browser, light or dark background, language, signing out"),
     ("<b>3</b>", "<b>Settings</b>"),
     ("<b>4</b>", "<b>Frequency</b> of VFO A and VFO B, beside them the S-meter. While transmitting it shows power, SWR and ALC."),
@@ -360,7 +360,7 @@ def english():
         "With <b>Keys ← →</b> you send by hand, as a paddle (iambic A or B) or a straight key. You hear the sidetone at once, the radio follows a little later.",
         "With <b>Practice</b> switched on you hear everything, but nothing is transmitted.")}"""),
         ("DIGI-MODES: FT8, FT4, FT2", f"""
-<p>The tab <b>DIGI-MODES</b> holds FT8, FT4, FT2, JS8, PSK and RTTY. Choose the mode in the list beside the band. EasyRIG sets the frequency and DATA, and receiving begins by itself. Next time the tab opens the mode you used last. The list is locked while transmitting.</p>
+<p>The tab <b>DIGI-MODES</b> holds FT8, FT4, FT2, JS8call, PSK and RTTY. Choose the mode in the list on the left below the transceiver panel. EasyRIG sets the frequency and DATA, and receiving begins by itself. Next time the tab opens the mode you used last. The list is locked while transmitting.</p>
 {pic("ft8")}
 {points("With a dummy load press <b>Tune</b> two or three times. <b>Auto-Level</b> finds the level that keeps the ALC below 5 % and remembers it for each band.",
         "A <b>double click</b> on a station starts the QSO. The sequence goes on by itself. A click in the waterfall sets the frequency for receiving and transmitting, with the Shift key only the one for transmitting.",
@@ -373,8 +373,8 @@ def english():
 <h2>DXpeditions</h2>
 {points("<b>Hound</b> calls a Fox, <b>SuperHound</b> a SuperFox. First set the frequency the DXpedition has announced, then double-click the Fox.",
         "With <b>Fox</b> you are the DXpedition yourself and work up to five stations at the same time. Finished QSOs go into the log without asking. A Fox does not transmit on the usual FT8 frequencies.")}"""),
-        ("DIGI-MODES: JS8, PSK, RTTY", f"""
-<h2>JS8: typed messages with weak signals</h2>
+        ("DIGI-MODES: JS8call, PSK, RTTY", f"""
+<h2>JS8call: typed messages with weak signals</h2>
 {pic("js8", "", 88)}
 {points("Click a station on the left, write, ENTER. Beside it you see how long the transmission takes. <b>ESC</b> stops at once.",
         "<b>Call CQ</b> calls everybody, <b>Who hears me?</b> sends a beacon. To <b>SNR?</b>, <b>GRID?</b> and the other questions the other station answers by itself.",
@@ -458,8 +458,8 @@ def english():
 <div class="box"><p>While the elements are moving, EasyRIG does not transmit.</p></div>
 </div></div>
 <h2>Webcam</h2>
-<p>One or two USB cameras show the radio and the antenna. Pictures are only transmitted while somebody is looking. At first only administrators see them, this can be changed in the settings.</p>
-{pic("webcam", "", 62)}"""),
+<p>One or two USB cameras show the radio and the antenna. A click on <b>WEBCAM</b> opens them as a window over the current page, a second one closes it. So a transmission goes on while you are watching. Move the window by its headline and make it larger at its bottom right corner. Pictures are only transmitted while somebody is looking. At first only administrators see them, this can be changed in the settings.</p>
+{pic("webcam", "", 42)}"""),
         ("Settings", f"""
 <p>The gear at the top right opens them. Ordinary users only see <b>My account</b>, everything else is up to the administrators.</p>
 {table(("Item", "What for"), (
