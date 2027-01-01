@@ -3550,7 +3550,7 @@ function settingsPage() {
   const side = h("nav.panel.side", { "aria-label": t("settings") }), body = h("div.body");
   Promise.all([api("GET", "settings"), me.admin ? api("GET", "models") : null]).then(([s, models]) => {
     const kit = { lang: () => lang, h, t, api, card, field, visible, live, me, options, fail, portPicker };
-    const accounts = () => Object.keys(SERVICES).filter((k) => (k in { qrz: 1, hamqth: 1 } ? s.services[k].stored : s.services[k].ready)).map((k) => SERVICES[k]).join(", ") || t("st_unset");
+    const accounts = () => Object.keys(SERVICES).filter((k) => [s.services, s.club?.own?.club && s.club_services].some((x) => x && (k in { qrz: 1, hamqth: 1 } ? x[k].stored : x[k].ready))).map((k) => SERVICES[k]).join(", ") || t("st_unset");
     // Three groups for an administrator: himself, the station and the computer. Everybody else only has what is his own.
     const secret = (...more) => ["pw", t("pw"), () => called(me, me.user), h("div.stack", null, passwordCard(), ...more)];
     const groups = !me.admin ? [
@@ -3571,7 +3571,7 @@ function settingsPage() {
         ["snd", t("tSnd"), () => [me.sim ? t("sim") : (s.sounds.find((d) => d.id === s.audio.device) || {}).name || t("st_unset"), sdr.enabled && (sdr.source === "dx" ? "DX-Cluster" : sdr.name)].filter(Boolean).join(", "), h("div.stack", null, soundCard(s), sdrCard(s))],
         ["modems", "Modems", () => [s.modems.telnet.enabled && "Telnet", s.modems.pactor.enabled && "PACTOR", s.modems.varahf.enabled && "VARA HF", s.modems.varafm.enabled && "VARA FM", s.modems.packet.enabled && "Packet"].filter(Boolean).join(", ") || t("none"), h("div.stack", null, modemCards(kit, s), formsCard(kit))],
         ["dx", "DX-Cluster", () => (s.cluster.enabled ? s.cluster.host : cluster.enabled ? t("sim") : t("none")), clusterCard(s)],
-        ["club", t("users"), () => (s.club.on ? String(s.club.users.length) : t("none")), clubCards(s)]]],
+        ["club", t("users"), () => (s.club.on ? String(s.club.users.length + 1 + loneClub(s.club).length) : t("none")), clubCards(s)]]],
       [["sys", "SYSTEM", () => s.system.name, systemCards(s)], [
         ["sys_mail", t("mailT"), () => s.mail.host || t("st_unset"), mailCard(s)],
         ["sys_backup", "Backup", () => t("bkT"), h("div.stack", null, backupCard(), setsCard(), h("div.cols", null, exportCard(), importCard()))],
@@ -3736,13 +3736,17 @@ function operatorCard(s) {
 }
 
 const ALL_BANDS = BANDS.map(([name]) => name);
+/** Somebody with a key: the owner of the station. */
+const ownerSign = () => g("svg", { viewBox: "0 0 24 24", width: 34, height: 34, fill: "none", stroke: "currentColor", "stroke-width": 1.8, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" },
+  g("circle", { cx: 9, cy: 7, r: 4 }), g("path", { d: "M2.500 20.500v-1a5.500 5.500 0 0 1 5.500-5.500h1" }), g("circle", { cx: 14, cy: 17.500, r: 2.700 }), g("path", { d: "M16.700 17.500H22.500M19.500 17.500v2.700M22.500 17.500v2.200" }));
+/** Older installations only have the callsign of the club. It becomes a user as soon as somebody saves it in the list. */
+const loneClub = (club) => (club.call && !club.own?.club && !club.users.some((user) => user.club || user.name === club.call) ? [{ name: club.call, club: true, word: false, log: "club", access: "both", bands: null, last: 0, made: true }] : []);
 function clubCards(s) {
   const c = s.club, on = h("input", { type: "checkbox", checked: c.on, onchange: () => { rest.hidden = !on.checked; } });
   const number = (value) => h("input.i", { type: "number", value, min: 0, max: 1440, step: 1, required: true }), limit = number(c.minutes), pause = number(c.pause);
   const text = (value, attrs) => h("input.i", { value: value || "", maxlength: 200, autocomplete: "off", autocapitalize: "none", spellcheck: "false", ...attrs });
-  const call = text(c.call, { maxlength: 20, autocapitalize: "characters" });
-  const rest = h("div.stack.close", { hidden: !c.on }, h("p", null, t("clubN").replace("admin", c.own?.name || "admin")), h("div.fields", null, field(t("clubCall"), call), field(t("maxT"), limit), field(t("pause"), pause)),
-    h("p", null, t("clubCallN")), h("p", null, t("maxN")));
+  const rest = h("div.stack.close", { hidden: !c.on }, h("p", null, t("clubN").replace("admin", c.own?.name || "admin")), h("div.fields", null, field(t("maxT"), limit), field(t("pause"), pause)),
+    h("p", null, t("maxN")));
 
   // The list, and one form for new users and for changes. It is only there while somebody is being added or changed.
   const places = { local: "acLocal", remote: "acRemote", both: "acBoth" }, can = rig.caps?.bands || [], names = ALL_BANDS;
@@ -3750,7 +3754,7 @@ function clubCards(s) {
   const tick = (more) => h("input", { type: "checkbox", ...more }), line = (input, label, more) => h("label.row", null, input, h("span", null, label, more && h("small", null, more)));
   /** At least one of the two stays on. */
   const pair = () => { const two = [0, 1].map((n) => tick({ onchange: () => { if (!two[n].checked && !two[1 - n].checked) two[1 - n].checked = true; } })); return two; };
-  const [ownLog, clubLog] = pair(), [local, remote] = pair(), boss = tick({ onchange: () => limits() }), keeper = tick({ onchange: () => limits() }), sends = names.map((band) => tick({ "aria-label": band, onchange: () => limits() }));
+  const [ownLog, clubLog] = pair(), [local, remote] = pair(), clubbed = tick({ onchange: () => { ownLog.checked = !clubbed.checked; if (!clubbed.checked) clubLog.checked = false; limits(); } }), boss = tick({ onchange: () => limits() }), keeper = tick({ onchange: () => limits() }), sends = names.map((band) => tick({ "aria-label": band, onchange: () => limits() }));
   const word = () => h("input.i", { type: "password", autocomplete: "new-password" }), one = word(), two = word();
   const grid = h("div.bandgrid", null, names.map((band, i) => h("label" + (can.length && !can.includes(band) ? ".gone" : ""), null, h("b", null, band), sends[i]))), desk = h("p.warn", { hidden: true }, t("usDesk"));
   const all = (which) => h("button.b.small", { type: "button", onclick: () => { sends.forEach((s, i) => { s.checked = which(names[i]); }); people.dirty = true; limits(); } }, t(which("2 m") ? "all" : which("20 m") ? "txHf" : "txNone"));
@@ -3761,12 +3765,46 @@ function clubCards(s) {
     grid.classList.toggle("off", boss.checked);
     desk.hidden = boss.checked || !keeper.checked || sends.some((s) => s.checked);
     allLogs.hidden = !keeper.checked;
+    clubNote.hidden = !clubbed.checked;
+    for (const box of [ownLog, clubLog]) box.disabled = clubbed.checked; // it has the common one
+    if (clubbed.checked) { clubLog.checked = true; ownLog.checked = !!shown?.club && shown.log === "both"; }
+    name.readOnly = !!shown && !shown.club;
+    for (const input of [one, two]) input.required = !shown && !clubbed.checked;
   };
+  let shown = null; // the user in the form
+  const clubNote = h("p.quiet", { hidden: true }, `${t("clubCallN")} ${t("usClubN")}`);
   const allLogs = h("p.quiet", { hidden: true }, t("qslMN"));
+  // The built-in account: only its name can be changed here, and only by himself.
+  const myCall = text("", { required: true, maxlength: 20, autocapitalize: "characters" }), myName = text("", { maxlength: 60, autocapitalize: "words" }), myHead = h("h2");
+  const myClub = tick({ onchange: () => { myNote.hidden = !myClub.checked; } }), myNote = h("p.quiet", { hidden: true }, t("clubCallN"));
+  const self = card(myHead, t("save"), async () => {
+    await api("PUT", "owner", { name: myCall.value, person: myName.value, club: myClub.checked });
+    self.dirty = false;
+    me = await api("GET", "me");
+    draw();
+  }, h("div.fields", null, field(t("callsign"), myCall), field(t("name"), myName)), h("p.quiet", null, t("usOwnN")), line(myClub, `${t("usClub")}: ${t("usClub1")}`), myNote);
+  self.querySelector("[type=submit]").after(h("button.b", { type: "button", onclick: () => rename(false) }, t("cancel")));
+  const rename = (open) => {
+    self.hidden = !open;
+    if (!open) return;
+    edit(null, false);
+    const own = s.club.own;
+    myHead.textContent = `${t("edit")}: ${own.name}`;
+    myCall.value = own.name === "admin" ? "" : own.name;
+    myName.value = own.person || "";
+    myClub.checked = !!own.club;
+    myNote.hidden = !own.club;
+    self.dirty = false;
+    self.scrollIntoView({ block: "nearest" });
+    myCall.focus();
+  };
+  self.hidden = true;
   const edit = (user, open = true) => {
+    if (open) self.hidden = true;
     people.hidden = !open || !s.club.on;
     name.value = user?.name || "";
-    name.readOnly = !!user;
+    shown = user || null;
+    clubbed.checked = !!user?.club;
     person.value = user?.person || "";
     head.textContent = user ? `${t("edit")}: ${user.name}` : t("usNew");
     email.value = user?.email || "";
@@ -3777,7 +3815,7 @@ function clubCards(s) {
     local.checked = (user?.access || "both") !== "remote";
     remote.checked = (user?.access || "both") !== "local";
     sends.forEach((box, i) => { box.checked = !user?.bands || user.bands.includes(names[i]); });
-    for (const input of [one, two]) { input.value = ""; input.required = !user; input.placeholder = user ? t("tpKept") : ""; }
+    for (const input of [one, two]) { input.value = ""; input.placeholder = user && user.word ? t("tpKept") : ""; }
     limits();
     people.dirty = false;
     for (const row of list.children) row.classList.toggle("now", open && !!user && row.dataset.user === user.name);
@@ -3785,33 +3823,43 @@ function clubCards(s) {
   };
   const bandsOf = (user) => (user.admin || !user.bands ? h("span.mini", null, h("i", null, t("txAny"))) : !user.bands.length ? h("span.quiet", null, t("txNot")) : h("span.mini", null, user.bands.map((band) => h("i", null, band.replace(/ m$/, "")))));
   const wasHere = (last) => (last === null ? t("vsNow") : last ? new Date(last * 1000).toLocaleString(lang, { dateStyle: "short", timeStyle: "short" }) : "–");
-  const row = (user, ...buttons) => h("tr", { "data-user": user.name }, h("th", { scope: "row" }, user.name, user.person && h("div.quiet", null, user.person)),
-    h("td", null, h("div.row", null, user.admin && h("span.tag.boss", null, "Admin"), user.qsl && h("span.tag.qsl", null, t("qslM")), !user.admin && (!user.qsl || !user.bands || user.bands.length > 0) && h("span.tag.usr", null, t("usOne")))),
-    h("td", null, user.qsl ? t("lgAll") : t({ own: "lOwn", both: "lBoth", club: "lClub" }[user.log])), h("td", null, user.access === "both" ? `${t("acLocal")}, ${t("acRemote")}` : t(places[user.access])), h("td", null, bandsOf(user)), h("td.quiet", null, wasHere(user.last)), h("td", null, h("div.userkeys", null, buttons)));
+  const row = (user, ...buttons) => h("tr", { "data-user": user.name }, h("th", { scope: "row" }, h("div.owner", { title: user.first ? t("usOwner") : null }, h("div", null, user.name, (user.person || user.first) && h("div.quiet", null, [user.person, user.first && t("usOwner")].filter(Boolean).join(", "))), user.first && ownerSign())),
+    h("td", null, h("div.row", null, user.club && h("span.tag.club", null, t("lClub1")), user.admin && h("span.tag.boss", null, "Admin"), user.qsl && h("span.tag.qsl", null, t("qslM")), !user.admin && !user.club && (!user.qsl || !user.bands || user.bands.length > 0) && h("span.tag.usr", null, t("usOne")))),
+    h("td", null, user.qsl ? t("lgAll") : t({ own: "lOwn", both: "lBoth", club: "lClub" }[user.log])), h("td", null, user.word === false ? "–" : user.access === "both" ? `${t("acLocal")}, ${t("acRemote")}` : t(places[user.access])), h("td", null, user.word === false ? "–" : bandsOf(user)), h("td.quiet", null, wasHere(user.last)), h("td", null, h("div.userkeys", null, buttons)));
   const show = (club) => {
     s.club = club;
     known.hidden = now.hidden = !club.on;
     if (!club.on) people.hidden = true;
-    many.textContent = `${t("usList")} (${club.users.length + 1})`;
-    list.replaceChildren(row({ ...club.own, admin: true, log: club.call ? "both" : "own", access: "both", bands: null }), ...club.users.map((user) => row(user,
+    const alone = loneClub(club);
+    many.textContent = `${t("usList")} (${club.users.length + 1 + alone.length})`;
+    list.replaceChildren(row({ ...club.own, first: true, admin: true, qsl: true, log: club.call ? "both" : "own", access: "both", bands: null },
+      me.user === "admin" && h("button.b.small", { type: "button", "aria-label": `${t("edit")}: ${club.own.name}`, onclick: () => rename(true) }, t("edit"))), ...[...alone, ...club.users].map((user) => row(user,
       h("button.b.small", { type: "button", "aria-label": `${t("edit")}: ${user.name}`, onclick: () => edit(user) }, t("edit")),
       h("button.b.small", { type: "button", "aria-label": `${t("del")}: ${user.name}`, onclick: async () => {
-        if (confirm(`${user.name}\n${t("usrDelQ")}`)) { show(await api("DELETE", "users?name=" + encodeURIComponent(user.name))); edit(null, false); }
+        if (!confirm(`${user.name}\n${t(user.club ? "usClubQ" : "usrDelQ")}`)) return;
+        try { await again(await api("DELETE", "users?name=" + encodeURIComponent(user.name))); edit(null, false); } catch (err) { alert(fail(err.message)); }
       } }, t("del")))));
     update();
+  };
+  /** Other pages depend on the callsign of the club, so build everything anew if it has changed. */
+  const again = async (club) => {
+    const before = s.club;
+    show(club);
+    if (club.on !== before.on || club.call !== before.call) { me = await api("GET", "me"); draw(); }
   };
   const head = h("h2"), many = h("h2"), plus = h("button.b.main", { type: "button", onclick: () => edit() }, "+ " + t("usNew"));
   const known = h("section.panel.known", null, h("div.row.apart", null, many, plus), h("div.scroll", null, h("table.ulist", null, h("thead", null, h("tr", null, [t("usOne"), t("usRole"), t("logbook"), t("acT"), t("txMay"), t("usLast"), ""].map((x) => h("th", { scope: "col" }, x)))), list)));
   const people = card(head, t("usrAdd"), async () => {
     if (one.value !== two.value) throw new Error("same");
-    const club = await api("POST", "users", { name: name.value, person: person.value, email: email.value, log: ownLog.checked ? (clubLog.checked ? "both" : "own") : "club", access: local.checked ? (remote.checked ? "both" : "local") : "remote",
+    const club = await api("POST", "users", { name: name.value, was: shown && !shown.made ? shown.name : "", club: clubbed.checked, person: person.value, email: email.value, log: ownLog.checked ? (clubLog.checked ? "both" : "own") : "club", access: local.checked ? (remote.checked ? "both" : "local") : "remote",
       admin: boss.checked, qsl: keeper.checked, bands: sends.every((box) => box.checked) ? null : names.filter((_, i) => sends[i].checked), password: one.value });
-    show(club);
+    people.dirty = false;
     edit(null, false);
-  }, h("div.fields", null, field(t("tpUser"), name), field(t("name"), person), field(t("tpMail"), email)), h("p.quiet", null, t("usrN")),
+    await again(club);
+  }, h("div.fields", null, field(t("tpUser"), name), field(t("name"), person), field(t("tpMail"), email)), h("p.quiet", null, t("usrN")), clubNote,
   h("div.rights", null, h("div", null, h("strong", null, t("logbook")), line(ownLog, t("lOwn")), line(clubLog, `${t("lClub1")}${c.call ? ` (${c.call})` : ""}`), allLogs),
     h("div", null, h("strong", null, t("acT")), line(local, t("acLocal"), t("acLocN")), line(remote, t("acRemote"), t("acRemN"))),
-    h("div", null, h("strong", null, t("usRole")), line(boss, "Admin", t("usBossN")), line(keeper, t("qslM"), t("qslMN")))),
+    h("div", null, h("strong", null, t("usRole")), line(clubbed, t("usClub"), t("usClub1")), line(boss, "Admin", t("usBossN")), line(keeper, t("qslM"), t("qslMN")))),
   h("div.row.apart", null, h("strong", null, t("txMay")), quick), h("div.scroll", null, grid), desk, h("p.quiet", null, t("txMayN")),
   h("div.fields.slim", null, field(t("pwNew"), visible(one)), field(t("pwAgain"), visible(two))), h("p.quiet", null, t("usrKeep")), h("p.quiet", null, t("mailW")));
   people.querySelector("[type=submit]").after(h("button.b", { type: "button", onclick: () => edit(null, false) }, t("cancel")));
@@ -3820,20 +3868,18 @@ function clubCards(s) {
   const who = h("p"), stop = h("button.b", { type: "button", onclick: () => api("POST", "club/end").catch(() => {}) }, t("endS"));
   live.push(() => {
     const left = secondsLeft();
-    who.textContent = turn?.user ? [turn.user, left === null ? "" : `${t("left")} ${minutes(left)}`].filter(Boolean).join(", ") : t("nobody");
+    const all = (turn?.admins || []).map((name) => `${name} (Admin)`);
+    if (turn?.user) all.push([turn.user, left === null ? "" : `${t("left")} ${minutes(left)}`].filter(Boolean).join(", "));
+    who.textContent = all.join("; ") || t("nobody");
     stop.hidden = !turn?.user;
   });
   const now = h("section.panel", null, h("h2", null, t("nowOn")), who, h("div", null, stop));
 
   const main = card(t("users"), t("save"), async () => {
-    const before = s.club, club = await api("PUT", "club", { on: on.checked, minutes: limit.value, pause: pause.value, call: call.value });
-    call.value = club.call;
-    show(club);
-    // Other pages depend on these two, so build everything anew.
-    if (club.on !== before.on || club.call !== before.call) { me = await api("GET", "me"); draw(); }
+    await again(await api("PUT", "club", { on: on.checked, minutes: limit.value, pause: pause.value }));
   }, h("label.row", null, on, t("clubOn")), rest);
   show(c);
-  return h("div.stack", null, known, people, now, main);
+  return h("div.stack", null, main, now, known, self, people);
 }
 
 /** What GMX and Gmail want before they accept a login; most who try them fail with this. */
@@ -4223,6 +4269,8 @@ function thirdPages(kit, s) {
   const own = h("div.stack", null, thirdPartyCards(s, "own"), lotwCard(kit, s, "own"));
   if (!s.club_services || !s.club.call) return own;
   const club = h("div.stack", null, h("p.quiet", null, t("tpClub")), thirdPartyCards(s, "club"), lotwCard(kit, s, "club"));
+  const mine = s.services;
+  if (s.club.own?.club && !me.logs.some((l) => l.id === "own") && !(mine.qrz.stored || mine.hamqth.stored || mine.wavelog.ready || mine.clublog.ready || mine.qrzlog.ready || mine.lotw.stored || mine.lotw.ready)) return club; // the owner is the club, and there is nothing else
   const show = (common) => { own.hidden = common; club.hidden = !common; press(one, !common); press(two, common); };
   const one = h("button.b.small", { type: "button", onclick: () => show(false) }, `${t("lOwn")} (${(s.operator || s.station).call || called(me, me.user)})`);
   const two = h("button.b.small", { type: "button", onclick: () => show(true) }, `${t("lClub1")} (${s.club.call})`);
@@ -4230,7 +4278,7 @@ function thirdPages(kit, s) {
   // Of no use while everybody has only an own logbook, unless something is entered there.
   live.push(() => {
     const c = s.club_services;
-    swap.hidden = !(s.club.users.some((u) => u.log !== "own") || c.qrz.stored || c.hamqth.stored || c.wavelog.ready || c.clublog.ready || c.qrzlog.ready || c.lotw.stored || c.lotw.ready);
+    swap.hidden = !(s.club.own?.club || s.club.users.some((u) => u.log !== "own") || c.qrz.stored || c.hamqth.stored || c.wavelog.ready || c.clublog.ready || c.qrzlog.ready || c.lotw.stored || c.lotw.ready);
     if (swap.hidden) show(false);
   });
   show(false);
