@@ -174,7 +174,7 @@ class Digital:
             log.info("ft command: %s", msg)
             return "invalid"
 
-    async def _do_mode(self, value, user):
+    async def _do_mode(self, value, user, stay=False):
         if value not in ftx.MODES:
             return "invalid"
         if value != self.state["mode"]:
@@ -188,7 +188,11 @@ class Digital:
                 self._tasks[0] = asyncio.ensure_future(self._periods())
             if on:
                 await self.receive(True)
-        return await self._go(self.rig.state["band"])
+        return "" if stay else await self._go(self.rig.state["band"])
+
+    async def _do_kind(self, value, user):
+        """Only the mode: the frequency comes with the page, or from a spot that may be somewhere else, for example that of a DXpedition."""
+        return await self._do_mode(value, user, True)
 
     async def _do_role(self, value, user):
         """normal, or somebody who works a DXpedition: hound, and super for one that sends SuperFox. fox: being the DXpedition."""

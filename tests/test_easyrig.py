@@ -858,6 +858,12 @@ Simple mixer control 'Mic',0
             hear("OE4JHW 3Y0QQ -09", hz=750)
             await transmit()
             self.assertEqual(sent, [s["tx_hz"]])
+            # Only the mode, for a spot beside the usual frequency or a page that tunes the radio itself.
+            before = dict(one.rig.state)
+            self.assertEqual(await one.do("kind", "FT2"), "")
+            self.assertEqual((one.state["mode"], one.rig.state["freq"]), ("FT2", before["freq"]))
+            self.assertEqual(await one.do("kind", "FT9"), "invalid")
+            await one.do("kind", "FT8")
             await one.do("mode", "FT4")
             self.assertEqual(s["role"], "normal")
             self.assertEqual(await one.do("role", "hound"), "invalid")
