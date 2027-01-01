@@ -141,6 +141,7 @@ export class Receiver {
   mute(on) {
     if (this.muted === on) return;
     this.muted = on;
+    if (!on) this.node?.port.postMessage("now"); // what the radio hears now, not what has waited meanwhile
     this.setVolume(this.volume);
   }
 

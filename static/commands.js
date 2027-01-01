@@ -21,8 +21,8 @@ export function read(text, bands, bandOf) {
 }
 
 /** For the list of all commands: what to type and what it does. */
-export const LIST = (t, admin) => [["160, 80, 40 … 144, 432", t("cmdBand")], ["14234.4, 1843, 144300", t("cmdFreq")], ["CW, SSB, USB, LSB, AM, FM", t("cmdMode")], ["MIC", t("cmdMic")], ["NOMIC", t("cmdNomic")], ["SYNCALL", t("cmdSync")],
-  ["GETCONF", t("cmdConf")], ["TEXT", t("cmdText")], ["ABOUT", t("cmdAbout")], ["SET", t("settings")], ["EASYRIG", t("cmdTest")], ...(admin ? [["KONAMI", t("cmdKonami")]] : [])];
+export const LIST = (t) => [["160, 80, 40 … 144, 432", t("cmdBand")], ["14234.4, 1843, 144300", t("cmdFreq")], ["CW, SSB, USB, LSB, AM, FM", t("cmdMode")], ["MIC", t("cmdMic")], ["NOMIC", t("cmdNomic")], ["SYNCALL", t("cmdSync")],
+  ["GETCONF", t("cmdConf")], ["TEXT", t("cmdText")], ["ABOUT", t("cmdAbout")], ["SET", t("settings")], ["EASYRIG", t("cmdTest")]];
 
 const NAMES = { lotw: "LoTW", clublog: "Club Log", wavelog: "Wavelog" };
 
@@ -36,7 +36,7 @@ function windowOf({ h, t }, title) {
 
 export function showList(kit) {
   const { body } = windowOf(kit, kit.t("cmdT"));
-  body.append(kit.h("p", null, kit.t("cmdN")), kit.h("table.cmds", null, kit.h("tbody", null, LIST(kit.t, kit.admin).map(([what, does]) => kit.h("tr", null, kit.h("th", { scope: "row" }, what), kit.h("td", null, does))))));
+  body.append(kit.h("p", null, kit.t("cmdN")), kit.h("table.cmds", null, kit.h("tbody", null, LIST(kit.t).map(([what, does]) => kit.h("tr", null, kit.h("th", { scope: "row" }, what), kit.h("td", null, does))))));
 }
 
 /** Untested versions on or off, for the whole station. Installing is another click. */
