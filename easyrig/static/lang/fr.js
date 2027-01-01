@@ -394,7 +394,7 @@ export default {
   usClub1: "journal commun sous cet indicatif",
   usClubN: "Le mot de passe peut rester vide ; personne ne peut alors se connecter avec cet indicatif.",
   e_clubtwice: "Il existe déjà une station de club. Vous pouvez la modifier dans la liste.",
-  e_clubused: "D’autres utilisateurs se servent encore du journal de la station de club. Modifiez cela d’abord.",
+  usClubQ: "Supprimer la station de club ? Le journal commun et ses comptes restent sur l’ordinateur EasyRIG. Ils reviennent dès qu’il y a de nouveau une station de club, même avec un autre indicatif. D’ici là, chacun travaille dans son propre journal.",
   usOwnN: "Désormais, vous vous connectez avec cet indicatif ; l’ancien nom n’est plus valable. Le mot de passe, le journal et les réglages restent les mêmes.",
   e_usertaken: "Un autre utilisateur porte déjà ce nom.",
   usrAdd: "Enregistrer l’utilisateur",

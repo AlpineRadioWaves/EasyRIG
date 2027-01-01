@@ -394,7 +394,7 @@ export default {
   usClub1: "fælles logbog under dette kaldesignal",
   usClubN: "Adgangskoden må være tom, så kan ingen logge ind med dette kaldesignal.",
   e_clubtwice: "Der findes allerede en klubstation. Du kan rette den på listen.",
-  e_clubused: "Andre brugere bruger stadig klubstationens logbog. Ret det først.",
+  usClubQ: "Slet klubstationen? Den fælles logbog og dens konti bliver på EasyRIG-computeren. De er tilbage, så snart der igen er en klubstation, også med et andet kaldesignal. Indtil da bruger alle deres egen logbog.",
   usOwnN: "Fra nu af logger du ind med dette kaldesignal, det gamle navn gælder ikke mere. Adgangskode, logbog og indstillinger forbliver de samme.",
   e_usertaken: "En anden bruger har allerede dette navn.",
   usrAdd: "Gem bruger",

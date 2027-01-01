@@ -394,7 +394,7 @@ export default {
   usClub1: "log comune con questo nominativo",
   usClubN: "La password può restare vuota, allora nessuno può accedere con questo nominativo.",
   e_clubtwice: "Esiste già una stazione di club. Puoi modificarla nell’elenco.",
-  e_clubused: "Altri utenti usano ancora il log della stazione di club. Cambia prima questo.",
+  usClubQ: "Eliminare la stazione di club? Il log comune e i suoi account restano sul computer EasyRIG. Tornano appena c’è di nuovo una stazione di club, anche con un altro nominativo. Fino ad allora ognuno lavora nel proprio log.",
   usOwnN: "D’ora in poi accedi con questo nominativo, il vecchio nome non vale più. Password, log e impostazioni restano uguali.",
   e_usertaken: "Un altro utente ha già questo nome.",
   usrAdd: "Salva utente",

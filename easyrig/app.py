@@ -739,14 +739,17 @@ class Server:
         """The logbooks this user may use, the first one is the usual one."""
         if not self.club_book or not self.config["club"]["call"]:
             return ["own"]
-        return ["own", "club"] if user == auth.ADMIN else club.logs_of(club.find_user(self.config, user) or {})
+        if user == auth.ADMIN:
+            return ["own", "club"] if not self.config["club"]["owner"] else ["club"] if self.log.empty() else ["club", "own"]
+        return club.logs_of(club.find_user(self.config, user) or {})
 
     def _others(self, user):
         """The logbooks that only a QSL manager sees besides: "u:" and whose it is."""
         if not club.is_keeper(self.config, user):
             return []
         mine = self._logs(user)
-        return [b for b in ("own", "club") if b not in mine and (b == "own" or self.club_book and self.config["club"]["call"])] + ["u:" + n for n in (auth.ADMIN, *sorted(self.members, key=str.casefold)) if n != user and (n == auth.ADMIN or "own" in club.logs_of(club.find_user(self.config, n) or {}) or not (club.find_user(self.config, n) or {}).get("club"))]
+        quiet = {auth.ADMIN} if "own" not in self._logs(auth.ADMIN) else set()  # he is the club, and there is nothing in a logbook of his own
+        return [b for b in ("own", "club") if b not in mine and user != auth.ADMIN and (b == "own" or self.club_book and self.config["club"]["call"])] + ["u:" + n for n in (auth.ADMIN, *sorted(self.members, key=str.casefold)) if n != user and n not in quiet and (n == auth.ADMIN or "own" in club.logs_of(club.find_user(self.config, n) or {}) or not (club.find_user(self.config, n) or {}).get("club"))]
 
     def _foreign(self, request):
         """Has the page chosen the logbook of somebody else?"""
@@ -777,9 +780,9 @@ class Server:
         except (ValueError, TypeError) as err:
             return problem("call" if str(err) == "call" else "invalid")
         old = self.config["club"]
-        if club.station(self.config):
+        if club.station(self.config) or old["owner"]:
             new["call"] = old["call"]  # comes from the list of users
-        if new["on"] and not new["call"] and any("club" in club.logs_of(u) for u in old["users"]):
+        if new["on"] and old["call"] and not new["call"] and any("club" in club.logs_of(u) for u in old["users"]):
             return problem("clubcall")
         before = self.cluster.login()
         self.config["club"] = {**old, **new}
@@ -801,7 +804,7 @@ class Server:
         person = lambda name: self.members[name].config["station"].get("name", "") if name in self.members else ""
         return {**self.config["club"], "users": [{"name": u["name"], "person": person(u["name"]), "email": u.get("email", ""), "log": u.get("log", "own"), "access": u.get("access", "both"), "admin": bool(u.get("admin")),
                                                  "qsl": bool(u.get("qsl")), "bands": u.get("bands"), "club": bool(u.get("club")), "word": bool(u.get("hash")), "last": last.get(u["name"], 0)} for u in self.config["club"]["users"]],
-                "own": {"name": club.owner(self.config), "person": self.config["station"]["name"], "last": last.get(club.owner(self.config), 0)}}
+                "own": {"name": club.owner(self.config), "club": bool(self.config["club"]["owner"]), "person": self.config["station"]["name"], "last": last.get(club.owner(self.config), 0)}}
 
     async def end_turn(self, request):
         user = self.turns.holder
@@ -828,13 +831,11 @@ class Server:
         if common:
             if not club.is_call(name):
                 return problem("call")
-            if station and was_name != station["name"].casefold() and old is not station:
+            if self.config["club"]["owner"] or station and was_name != station["name"].casefold() and old is not station:
                 return problem("clubtwice")
             if old and old is not station and was_name != old["name"].casefold():
                 return problem("usertaken")
             old = station or old
-        elif old and old is station and self._club_used():
-            return problem("clubused")
         password, email, books = str(data.get("password") or ""), str(data.get("email") or "").strip(), data.get("log", "own")
         if email and not mail.is_address(email):
             return problem("email")
@@ -849,7 +850,7 @@ class Server:
             return problem("invalid")
         if name == request["user"] and access == ("local" if self._where(request) != "local" else "remote"):
             return problem("rem_self")
-        if books != "own" and not common and (not self.config["club"]["call"] or old and old is station):
+        if books != "own" and not common and not (old and old is not station and old.get("log", "own") == books) and (not self.config["club"]["call"] or old and old is station):
             return problem("clubcall")
         if len(password) < auth.MIN_LENGTH and (password or not old and not common):
             return problem("short")
@@ -883,10 +884,6 @@ class Server:
             mine.save()
         return web.json_response(self._club())
 
-    def _club_used(self):
-        """Does anybody else work in the common logbook?"""
-        return any("club" in club.logs_of(u) for u in self.config["club"]["users"] if not u.get("club"))
-
     async def _move_user(self, old, new):
         """Another name for the same user: his folder goes along."""
         self.turns.forget(old)
@@ -913,20 +910,30 @@ class Server:
             return problem("call")
         if club.find_user(self.config, name):
             return problem("usertaken")
-        station = {**self.config["station"], "call": self.config["station"]["call"] or name}
+        common, call = bool(data.get("club", self.config["club"]["owner"])), self.config["club"]["call"]
+        if common and not self.config["club"]["owner"] and (club.station(self.config) or call and call != name):
+            return problem("clubtwice")
+        login, station = self.cluster.login(), {**self.config["station"], "call": self.config["station"]["call"] or name}
+        if common or self.config["club"]["owner"]:
+            self.config["club"] = {**self.config["club"], "owner": common, "call": name if common else ""}
         if "person" in data:
             station["name"] = station_details({"name": data["person"]})["name"]
         self.config["station"], self.config["owner"] = station, name
         self.config.save()
         self.logins.rename(old, name)
+        if self.cluster.login() != login:
+            await self.cluster.restart()
         log.info("%s goes by the name %s now", old, name)
         await self._tell()
         return web.json_response(self._club())
 
     async def del_user(self, request):
         old, login = club.find_user(self.config, request.query.get("name", "")), self.cluster.login()
-        if old and old.get("club") and self._club_used():
-            return problem("clubused")
+        if not old and not self.config["club"]["owner"] and not club.station(self.config) and request.query.get("name", "") == self.config["club"]["call"]:
+            self.config["club"]["call"] = ""  # entered before the club station was one of the users
+            self.config.save()
+            if self.cluster.login() != login:
+                await self.cluster.restart()
         if old:
             if old.get("club"):
                 self.config["club"]["call"] = ""  # the common logbook stays on the computer
@@ -2644,7 +2651,7 @@ class Server:
     async def get_lookup(self, request):
         """The same from QRZ.com and HamQTH; slower, so the page asks separately."""
         mine = self._mine(request)
-        if mine is not self and self.club_book and not mine.lookup.configured():
+        if (mine is not self or self.config["club"]["owner"]) and self.club_book and not mine.lookup.configured():
             mine = self.club_book  # no accounts of his own: those of the club
         call = request.query.get("call", "").upper()
         if not re.fullmatch(r"[A-Z0-9/]{3,20}", call):
@@ -2735,7 +2742,7 @@ class Server:
         request = {"user": user}
         mine, found = self._mine(request), self._book_of(request, book).log.known(call)
         if not (found["name"] and found["locator"]) or "/" in call:
-            if mine is not self and self.club_book and not mine.lookup.configured():
+            if (mine is not self or self.config["club"]["owner"]) and self.club_book and not mine.lookup.configured():
                 mine = self.club_book
             more = (await mine.lookup.find(call))["found"]
             found = {k: found.get(k) or more.get(k, "") for k in ("name", "locator")}

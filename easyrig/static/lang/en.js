@@ -394,7 +394,7 @@ export default {
   usClub1: "common logbook under this callsign",
   usClubN: "The password may stay empty, then nobody can sign in with this callsign.",
   e_clubtwice: "There is a club station already. You can edit it in the list.",
-  e_clubused: "Other users still use the logbook of the club station. Change that first.",
+  usClubQ: "Delete the club station? The common logbook and its accounts stay on the EasyRIG computer. They are back as soon as there is a club station again, even with another callsign. Until then everybody works in a logbook of his own.",
   usOwnN: "From now on you sign in with this callsign, the old name is no longer valid. Password, logbook and settings stay the same.",
   e_usertaken: "Another user already has this name.",
   usrAdd: "Save user",

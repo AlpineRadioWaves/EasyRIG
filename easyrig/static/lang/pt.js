@@ -394,7 +394,7 @@ export default {
   usClub1: "livro comum com este indicativo",
   usClubN: "A senha pode ficar vazia; assim ninguém consegue entrar com este indicativo.",
   e_clubtwice: "Já existe uma estação de clube. Pode editá-la na lista.",
-  e_clubused: "Outros utilizadores ainda usam o livro da estação de clube. Altere isso primeiro.",
+  usClubQ: "Eliminar a estação de clube? O livro comum e as suas contas ficam no computador EasyRIG. Voltam assim que houver de novo uma estação de clube, mesmo com outro indicativo. Até lá, cada um trabalha no seu próprio livro.",
   usOwnN: "A partir de agora, você entra com este indicativo; o nome antigo deixa de valer. A senha, o log e as configurações continuam iguais.",
   e_usertaken: "Outro usuário já tem este nome.",
   usrAdd: "Guardar utilizador",

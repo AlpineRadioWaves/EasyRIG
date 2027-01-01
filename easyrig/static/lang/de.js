@@ -394,7 +394,7 @@ export default {
   usClub1: "gemeinsames Logbuch unter diesem Rufzeichen",
   usClubN: "Das Passwort darf leer bleiben, dann kann sich niemand mit diesem Rufzeichen anmelden.",
   e_clubtwice: "Es gibt schon eine Klubstation. Du kannst sie in der Liste bearbeiten.",
-  e_clubused: "Andere Benutzer verwenden noch das Logbuch der Klubstation. Ändere das zuerst.",
+  usClubQ: "Klubstation löschen? Das gemeinsame Logbuch und seine Zugänge bleiben auf dem EasyRIG-Rechner. Sie sind wieder da, sobald es wieder eine Klubstation gibt, auch mit einem anderen Rufzeichen. Bis dahin arbeitet jeder in seinem eigenen Logbuch.",
   usOwnN: "Mit diesem Rufzeichen meldest du dich ab jetzt an, der bisherige Name gilt nicht mehr. Passwort, Logbuch und Einstellungen bleiben gleich.",
   e_usertaken: "Diesen Namen hat schon ein anderer Benutzer.",
   usrAdd: "Benutzer speichern",

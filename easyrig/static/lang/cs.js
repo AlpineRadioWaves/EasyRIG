@@ -394,7 +394,7 @@ export default {
   usClub1: "společný deník pod touto značkou",
   usClubN: "Heslo může zůstat prázdné, pak se touto značkou nikdo nemůže přihlásit.",
   e_clubtwice: "Klubová stanice už existuje. Můžete ji upravit v seznamu.",
-  e_clubused: "Deník klubové stanice ještě používají jiní uživatelé. Nejprve to změňte.",
+  usClubQ: "Smazat klubovou stanici? Společný deník a jeho účty zůstanou v počítači EasyRIG. Budou zpět, jakmile bude opět nějaká klubová stanice, i s jinou značkou. Do té doby každý pracuje ve vlastním deníku.",
   usOwnN: "Od této chvíle se přihlašujete touto volací značkou, dosavadní jméno už neplatí. Heslo, deník a nastavení zůstávají.",
   e_usertaken: "Toto jméno už má jiný uživatel.",
   usrAdd: "Uložit uživatele",

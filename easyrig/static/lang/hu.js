@@ -394,7 +394,7 @@ export default {
   usClub1: "közös napló ezen a hívójelen",
   usClubN: "A jelszó üresen maradhat, ekkor ezzel a hívójellel senki sem tud bejelentkezni.",
   e_clubtwice: "Már van klubállomás. A listában szerkesztheti.",
-  e_clubused: "Más felhasználók még használják a klubállomás naplóját. Előbb azt módosítsa.",
+  usClubQ: "Törli a klubállomást? A közös napló és fiókjai az EasyRIG számítógépen maradnak. Visszatérnek, amint ismét van klubállomás, más hívójellel is. Addig mindenki a saját naplójában dolgozik.",
   usOwnN: "Mostantól ezzel a hívójellel jelentkezik be, a régi név már nem érvényes. A jelszó, a napló és a beállítások változatlanok.",
   e_usertaken: "Ez a név már egy másik felhasználóé.",
   usrAdd: "Felhasználó mentése",

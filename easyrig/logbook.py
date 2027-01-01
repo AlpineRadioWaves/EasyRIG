@@ -276,6 +276,9 @@ class Logbook:
                 by_id[up["qso"]][up["service"]] = [up["state"], up["detail"]]
         return total, rows
 
+    def empty(self):
+        return self.db.execute("SELECT 1 FROM qso LIMIT 1").fetchone() is None
+
     def turn(self):
         """Another one after every change, also by an import, which has a connection of its own."""
         return "%d.%d" % (self.db.total_changes, self.db.execute("PRAGMA data_version").fetchone()[0])

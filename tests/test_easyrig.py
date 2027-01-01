@@ -1973,10 +1973,19 @@ class RestoreTest(Folder):
                                   ([s, "station", "call"], "<b>", "me"), ([s, "station", "timezone"], "../x y", "me"), ([s, "services", "wavelog", "url"], "ftp://x y", "third"), ([s, "winlink", "folders"], [{"id": "../../x", "name": "a"}], "wl"),
                                   ([s, "winlink", "contacts"], [{"name": "a", "address": "a b\nc"}], "wl"), ([s, "winlink", "stations"], {"varahf": {"call": "OE3XYZ", "khz": 1e99}}, "wl"), ([s, "modems", "pactor"], {"model": "x"}, "modems"),
                                   ([s, "club", "users", 0, "name"], "../x", "club"), ([s, "club", "users", 0, "salt"], "x", "club"), ([s, "club", "users", 0, "iterations"], 10**12, "club"), ([s, "club", "users", 0, "log"], "all", "club"),
-                                  ([s, "club", "call"], "", "club"), ([s, "targets"], [{"name": "a", "to": "x"}], "rotor"), ([s, "band_memory"], {"20 m": 5}, "rig"), ([s, "ft", "gain"], "x", "ft"), ([s, "cw"], [], "cw"), ([s, "rtty", "low"], 9000, "rtty"), ([s, "psk", "mode"], "PSK1000", "psk"), ([s, "psk_texts"], {"texts": [{"text": "日本"}]}, "psk"), ([s, "rtty_texts"], {"texts": [{"text": "a_b"}]}, "rtty")):
+                                  ([s, "club", "call"], "<b>", "club"), ([s, "targets"], [{"name": "a", "to": "x"}], "rotor"), ([s, "band_memory"], {"20 m": 5}, "rig"), ([s, "ft", "gain"], "x", "ft"), ([s, "cw"], [], "cw"), ([s, "rtty", "low"], 9000, "rtty"), ([s, "psk", "mode"], "PSK1000", "psk"), ([s, "psk_texts"], {"texts": [{"text": "日本"}]}, "psk"), ([s, "rtty_texts"], {"texts": [{"text": "a_b"}]}, "rtty")):
             with self.subTest(path=path):
                 found, report, _ = self.look(change(path, value), new)
                 self.assertEqual(report["skipped"], [{"part": part, "user": ""}])
+        # Without a club station, and with the owner himself as the club.
+        found, report, _ = self.look(change([s, "club", "call"], ""), new)
+        self.assertEqual((report["skipped"], found[s]["club"]["call"], found[s]["club"]["owner"]), ([], "", False))
+        new["owner"] = "OE4XBA"
+        raw = change([s, "club", "call"], "OE4XBA")
+        for who, owner in (("OE4XBA", True), ("OE4XYZ", False)):
+            new["owner"], raw[s]["club"]["owner"] = who, True
+            self.assertEqual(self.look(raw, new)[0][s]["club"]["owner"], owner)
+        new["owner"] = ""
         # Users without an entry in the list, and things nobody knows, do not get in.
         found, report, _ = self.look({**good, "users": {**good["users"], "../../x": good["users"]["Eva"], "Bob": {}}, s: {**good[s], "auth": {"hash": "x"}, "remembered": {"x": 1}, "setup_code": "1", "nonsense": 1}}, new)
         self.assertEqual((set(found["users"]), set(found[s]) & {"auth", "remembered", "setup_code", "remote", "nonsense"}), ({"Eva"}, set()))
@@ -7611,12 +7620,35 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([(b["id"], b["call"]) for b in (await self.call(admin, "GET", "/api/me"))[1]["logs"]], [("own", self.server.config["station"]["call"]), ("club", "OE4XBA"), ("u:OE1ABC", "OE1ABC")])
         self.assertEqual((await self.call(admin, "PUT", "/api/club", {"on": True, "minutes": 5, "pause": 1}))[1]["call"], "OE4XBA")
 
-        # As long as others use the common logbook, the club stays.
-        self.assertEqual((await post(name="OE1ABC", log="both", password=""))[0], 200)
-        self.assertEqual((await self.call(admin, "DELETE", "/api/users?name=OE4XBA"))[1], {"error": "clubused"})
-        self.assertEqual((await post(name="OE4XBA", was="OE4XBA", club=False))[1], {"error": "clubused"})
-        await post(name="OE1ABC", log="own", password="")
+        # It can go at any time. What the others had set stays, until then they work in their own logbook.
+        self.assertEqual((await post(name="OE1ABC", log="club", password=""))[0], 200)
+        await self.call(admin, "POST", "/api/log?log=club", {"call": "K5ABC", "mode": "CW", "freq": 14010000})
         self.assertEqual((await self.call(admin, "DELETE", "/api/users?name=OE4XBA"))[1]["call"], "")
+        self.assertEqual(self.server._logs("OE1ABC"), ["own"])
+        self.assertEqual((await post(name="OE1ABC", log="club", password=""))[0], 200)
+        self.assertEqual((await self.call(admin, "PUT", "/api/club", {"on": True, "minutes": 5, "pause": 1}))[0], 200)
+
+        # The owner himself as the club: the common logbook is there again, and he has no second one.
+        owner = lambda **data: self.call(admin, "PUT", "/api/owner", {"name": "OE4JHW", **data})
+        status, answer = await owner(name="OE4XBA", club=True)
+        self.assertEqual((status, answer["call"], answer["own"]["club"]), (200, "OE4XBA", True))
+        logs = lambda me: [(b["id"], b["call"]) for b in me[1]["logs"] if not b.get("other")]
+        self.assertEqual(logs(await self.call(admin, "GET", "/api/me")), [("club", "OE4XBA")])
+        self.assertEqual([q["call"] for q in (await self.call(admin, "GET", "/api/log"))[1]["rows"]], ["K5ABC"])
+        self.assertEqual(self.server._logs("OE1ABC"), ["club"])
+        self.assertEqual((await post(name="OE4XYZ", club=True))[1], {"error": "clubtwice"})
+        self.assertEqual((await self.call(admin, "PUT", "/api/club", {"on": True, "minutes": 5, "pause": 1, "call": ""}))[1]["call"], "OE4XBA")
+        self.assertEqual((await owner(name="OE4XBC"))[1]["call"], "OE4XBC")  # the name goes along
+        # Somebody who has QSOs of his own keeps both.
+        self.server.log.add({"call": "K6ABC", "mode": "CW", "freq": 14010000, "time": "2026-12-01 10:00:00"})
+        self.assertEqual([b for b, _ in logs(await self.call(admin, "GET", "/api/me"))], ["club", "own"])
+        self.assertEqual((await owner(club=False))[1]["call"], "")
+        self.assertEqual(logs(await self.call(admin, "GET", "/api/me")), [("own", self.server.config["station"]["call"])])
+        # Only the callsign, as in older installations: it can go, too, and as long as it is there nobody else is the club.
+        await self.call(admin, "PUT", "/api/club", {"on": True, "minutes": 5, "pause": 1, "call": "OE4OLD"})
+        self.assertEqual((await owner(club=True))[1], {"error": "clubtwice"})
+        self.assertEqual((await self.call(admin, "DELETE", "/api/users?name=OE4OLD"))[1]["call"], "")
+        await post(name="OE1ABC", log="own", password="")
 
         # A user that existed before becomes the club and keeps what it has logged.
         await post(name="OE4XBA")

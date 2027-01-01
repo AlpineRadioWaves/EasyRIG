@@ -394,7 +394,7 @@ export default {
   usClub1: "wspólny dziennik pod tym znakiem",
   usClubN: "Hasło może pozostać puste, wtedy nikt nie zaloguje się tym znakiem.",
   e_clubtwice: "Stacja klubowa już istnieje. Możesz ją edytować na liście.",
-  e_clubused: "Inni użytkownicy nadal korzystają z dziennika stacji klubowej. Najpierw to zmień.",
+  usClubQ: "Usunąć stację klubową? Wspólny dziennik i jego konta zostają na komputerze EasyRIG. Wrócą, gdy znów będzie stacja klubowa, także z innym znakiem. Do tego czasu każdy pracuje we własnym dzienniku.",
   usOwnN: "Od teraz logujesz się tym znakiem, dotychczasowa nazwa już nie działa. Hasło, dziennik i ustawienia pozostają bez zmian.",
   e_usertaken: "Inny użytkownik ma już tę nazwę.",
   usrAdd: "Zapisz użytkownika",

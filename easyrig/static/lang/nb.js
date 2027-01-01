@@ -394,7 +394,7 @@ export default {
   usClub1: "felles loggbok under dette kallesignalet",
   usClubN: "Passordet kan stå tomt, da kan ingen logge inn med dette kallesignalet.",
   e_clubtwice: "Det finnes allerede en klubbstasjon. Du kan redigere den i listen.",
-  e_clubused: "Andre brukere bruker fortsatt klubbstasjonens loggbok. Endre det først.",
+  usClubQ: "Slette klubbstasjonen? Den felles loggboken og kontoene blir værende på EasyRIG-datamaskinen. De er tilbake så snart det finnes en klubbstasjon igjen, også med et annet kallesignal. Inntil da bruker alle sin egen loggbok.",
   usOwnN: "Fra nå av logger du inn med dette kallesignalet, det gamle navnet gjelder ikke lenger. Passord, logg og innstillinger er uendret.",
   e_usertaken: "En annen bruker har allerede dette navnet.",
   usrAdd: "Lagre bruker",

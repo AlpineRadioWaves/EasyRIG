@@ -394,7 +394,7 @@ export default {
   usClub1: "gezamenlijk logboek onder deze roepnaam",
   usClubN: "Het wachtwoord mag leeg blijven, dan kan niemand zich met deze roepnaam aanmelden.",
   e_clubtwice: "Er is al een clubstation. Je kunt het in de lijst bewerken.",
-  e_clubused: "Andere gebruikers gebruiken het logboek van het clubstation nog. Wijzig dat eerst.",
+  usClubQ: "Clubstation verwijderen? Het gezamenlijke logboek en de accounts blijven op de EasyRIG-computer. Ze zijn terug zodra er weer een clubstation is, ook met een andere roepnaam. Tot dan werkt iedereen in zijn eigen logboek.",
   usOwnN: "Vanaf nu log je in met deze roepnaam, de oude naam geldt niet meer. Wachtwoord, logboek en instellingen blijven gelijk.",
   e_usertaken: "Een andere gebruiker heeft deze naam al.",
   usrAdd: "Gebruiker opslaan",

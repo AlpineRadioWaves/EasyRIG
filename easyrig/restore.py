@@ -200,8 +200,7 @@ def plan(raw, main, me, *, sim, models, rotors, sounds, details, stored):
             u["club"] = False
         if flagged:
             new["call"] = flagged[0]["name"]
-        if new["on"] and not new["call"] and any("club" in club.logs_of(u) for u in users):
-            raise ValueError("clubcall")
+        new["owner"] = bool(not flagged and new["call"] and new["call"] == club.owner(main) and (v.get("owner") is True or main["club"]["owner"]))
         missing.extend(need)
         return new
 

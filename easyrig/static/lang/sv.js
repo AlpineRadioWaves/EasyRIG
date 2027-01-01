@@ -394,7 +394,7 @@ export default {
   usClub1: "gemensam loggbok under denna anropssignal",
   usClubN: "Lösenordet får vara tomt, då kan ingen logga in med denna anropssignal.",
   e_clubtwice: "Det finns redan en klubbstation. Du kan redigera den i listan.",
-  e_clubused: "Andra användare använder fortfarande klubbstationens loggbok. Ändra det först.",
+  usClubQ: "Ta bort klubbstationen? Den gemensamma loggboken och dess konton finns kvar på EasyRIG-datorn. De är tillbaka så snart det finns en klubbstation igen, även med en annan anropssignal. Till dess arbetar alla i sin egen logg.",
   usOwnN: "Från och med nu loggar du in med den här anropssignalen, det gamla namnet gäller inte längre. Lösenord, logg och inställningar är oförändrade.",
   e_usertaken: "En annan användare har redan det namnet.",
   usrAdd: "Spara användare",

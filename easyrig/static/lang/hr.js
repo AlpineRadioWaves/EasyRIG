@@ -394,7 +394,7 @@ export default {
   usClub1: "zajednički dnevnik pod ovom oznakom",
   usClubN: "Lozinka može ostati prazna, tada se nitko ne može prijaviti ovom oznakom.",
   e_clubtwice: "Klupska postaja već postoji. Možete je urediti na popisu.",
-  e_clubused: "Drugi korisnici još koriste dnevnik klupske postaje. Najprije to promijenite.",
+  usClubQ: "Izbrisati klupsku postaju? Zajednički dnevnik i njegovi računi ostaju na EasyRIG računalu. Vraćaju se čim opet postoji klupska postaja, i s drugom pozivnom oznakom. Do tada svatko radi u vlastitom dnevniku.",
   usOwnN: "Od sada se prijavljuješ ovom pozivnom oznakom, dosadašnje ime više ne vrijedi. Lozinka, dnevnik i postavke ostaju isti.",
   e_usertaken: "Drugi korisnik već ima to ime.",
   usrAdd: "Spremi korisnika",
