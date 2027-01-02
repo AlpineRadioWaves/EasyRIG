@@ -1,4 +1,4 @@
-"""Operating FT8, FT4 and FT2: the periods, the course of a QSO and what the page shows.
+"""Operating FT8, FT4, FT2, JT9, JT65, FST4 and Q65: the periods, the course of a QSO and what the page shows.
 
 The course follows WSJT-X. Every transmission goes through tx.py, so all protections apply here, too.
 On top of that sending ends when nobody has a page open or nobody has touched anything for a while.
@@ -14,6 +14,7 @@ import re
 import shutil
 import tempfile
 import time
+from pathlib import Path
 
 import aiohttp
 import yarl
@@ -28,7 +29,6 @@ log = logging.getLogger("easyrig.ft")
 CALL = re.compile(r"(?:[A-Z0-9]{1,4}/)?(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{3,8}(?:/[A-Z0-9]{1,4})?")
 GRID = re.compile(r"[A-R]{2}\d\d")
 REPORT = re.compile(r"(R?)([+-]\d\d)")
-WATCH = 360  # seconds after which somebody has to touch something again
 CHUNK = 640
 KEEP = 400  # lines
 CALLS = 4  # so often the automatic operation sends the same to somebody who does not answer
@@ -72,7 +72,7 @@ def understand(text):
     if not extra or GRID.fullmatch(extra):
         return {**found, "kind": "grid", "grid": extra}
     return nothing
-WIDTH = {"FT8": 50, "FT4": 83, "FT2": 167}  # Hz on the air
+WIDTH = {"FT8": 50, "FT4": 83}  # Hz on the air, where it is not what the tones take
 
 
 class Digital:
@@ -84,12 +84,12 @@ class Digital:
         self._asking, self._same, self._avoid = None, ("", 0, 0), {}
         self.fox, self._book, self._unkept = fox.Fox(), None, []
         self.lines, self.fresh, self._number = [], [], 0
-        self._tasks, self._decoding, self._sending = [], None, None
+        self._tasks, self._decoding, self._wider, self._sending = [], None, None, None
         self._buffer, self._end, self._idle = array.array("h"), 0.0, 0
         self._tones, self._took, self._touched, self._closing, self._cut = {}, {}, 0.0, False, False
         self._band, self._asked, self._began, self._texts, self._folder = "", False, 0.0, {}, None
         self.world = World() if sim else None
-        self.state = {"possible": sim or ftx.available(), "on": False, "mode": "FT8", "call": "", "grid": "", "enabled": False, "sending": "", "tune": False,
+        self.state = {"possible": sim or ftx.available(), "on": False, "mode": "FT8", "kind": "", "kinds": [], "slot": 15.0, "wide": 50, "watch": 360, "call": "", "grid": "", "enabled": False, "sending": "", "tune": False,
                       "next": 6, "texts": [""] * 6, "his": "", "his_grid": "", "his_name": "", "robot": "off", "autolog": False, "report": "", "got": "", "tx_hz": 1500, "rx_hz": 1500, "even": True,
                       "hold": False, "auto": True, "first": False, "gain": 0.2, "capture": None, "ask": None, "note": "", "user": "", "late": None,
                       "role": "normal", "super": sim or bool(ftx.fox_decoder()), "sign": None, "fox": None,
@@ -113,11 +113,19 @@ class Digital:
         """Lowest frequency and width of what we send, for the limits of the band."""
         if self.is_fox():
             return fox.LOW, fox.APART * (self.state["fox_set"]["slots"] - 1) + WIDTH["FT8"]
-        return self.state["tx_hz"], WIDTH[self.state["mode"]]
+        return self.state["tx_hz"], self._wide()
 
     @property
     def mode(self):
-        return ftx.MODES[self.state["mode"]]
+        return ftx.mode_of(self.state["mode"], self.state["kind"])
+
+    def _wide(self):
+        return WIDTH.get(self.state["mode"], self.mode.wide)
+
+    def _shape(self):
+        """What the page has to know about the mode."""
+        name = self.state["mode"]
+        self._put(slot=self.mode.slot, wide=self._wide(), watch=self.mode.watch, kinds=list(ftx.KINDS.get(name, ())))
 
     def _put(self, **values):
         self.state.update(values)
@@ -175,20 +183,35 @@ class Digital:
             return "invalid"
 
     async def _do_mode(self, value, user, stay=False):
-        if value not in ftx.MODES:
+        if value not in ftx.NAMES:
             return "invalid"
-        if value != self.state["mode"]:
+        await self._change(value, str(self.config["ft"].get("kinds", {}).get(value) or ftx.USUAL.get(value, "")))
+        return "" if stay else await self._go(self.rig.state["band"])
+
+    async def _do_length(self, value, user):
+        """One of the kinds of FST4 and Q65: the length of the period, and for Q65 how far apart the tones are."""
+        name = self.state["mode"]
+        if value not in ftx.KINDS.get(name, ()):
+            return "invalid"
+        await self._change(name, value)
+        self.config["ft"] = {**self.config["ft"], "kinds": {**self.config["ft"].get("kinds", {}), name: value}}
+        self.config.save()
+
+    async def _change(self, name, kind):
+        if (name, kind) != (self.state["mode"], self.state["kind"]):
             await self._halt()
             on = self.state["on"]
             await self.receive(False)
             self._took = {}
-            self._put(mode=value, role="normal", sign=None)
+            self._put(mode=name, kind=kind, role="normal", sign=None)
+            self._shape()
+            self._put(tx_hz=self._fit(self.state["tx_hz"]))
+            self._write()
             if self._tasks:  # it would first wait for the end of a period of the old mode
                 await end(self._tasks[0])
                 self._tasks[0] = asyncio.ensure_future(self._periods())
             if on:
                 await self.receive(True)
-        return "" if stay else await self._go(self.rig.state["band"])
 
     async def _do_kind(self, value, user):
         """Only the mode: the frequency comes with the page, or from a spot that may be somewhere else, for example that of a DXpedition."""
@@ -368,6 +391,9 @@ class Digital:
                 return "ft_fox_place"
         elif not s["texts"][s["next"] - 1]:
             return "ft_his"
+        limit = self.config["tx"]["seconds"]
+        if limit and self.mode.length >= limit:
+            return "ft_long"
         self._band, self._closing = self.rig.state["band"], False
         self._put(enabled=True, user=user, note="")
         return ""
@@ -473,7 +499,11 @@ class Digital:
         self._write()
 
     async def _do_tx_hz(self, value, user):
-        self._put(tx_hz=max(200, min(2900, int(value))))
+        self._put(tx_hz=self._fit(int(value)))
+
+    def _fit(self, hertz):
+        """Inside the sound, also with its highest tone."""
+        return max(200, min(2900, 3000 - self._wide(), hertz)) if self.mode.slow else max(200, min(2900, hertz))
 
     async def _do_rx_hz(self, value, user):
         self._put(rx_hz=max(200, min(2900, int(value))))
@@ -563,6 +593,7 @@ class Digital:
             if self.sim:
                 self.sound.scene = self.world.scene
                 self.world.mode = self.mode
+                self.world.sounds.clear()
                 self._put(capture=self.state["capture"] if self.state["capture"] is not None else 60)
             else:
                 self._put(capture=await capture_level(self.sound.device))
@@ -571,8 +602,8 @@ class Digital:
         else:
             self._put(on=False, enabled=False, robot="off")
             task = self._tasks.pop() if len(self._tasks) > 1 else None
-            await end(*filter(None, [task, self._decoding]))
-            self._decoding = None
+            await end(*filter(None, [task, self._decoding, self._wider]))
+            self._decoding = self._wider = None
             if self.world and self.sound.scene == self.world.scene:
                 self.sound.scene = None
             shutil.rmtree(self._folder, True)
@@ -598,7 +629,7 @@ class Digital:
         """As thorough as this computer manages in time; while transmitting the answer has to be ready."""
         mode = self.mode
         room = mode.slot - mode.listen + 1.0 if self.state["enabled"] else mode.slot * 0.75
-        return next((d for d in (3, 2) if self._took.get(d, 0) <= room), 1)
+        return next((d for d in ((3,) if mode.name == "FST4" else (3, 2)) if self._took.get(d, 0) <= room), 1)
 
     async def _decode(self, start):
         s, mode = self.state, self.mode
@@ -616,11 +647,13 @@ class Digital:
                 piece = array.array("h", bytes(-2 * first)) + piece
             piece = piece[:int(mode.slot * per_second)]
             progress = {1: 1, 2: 1, 3: 3, 4: 4, 5: 5}.get(s["next"], 0) if s["his"] else 0
+            # FST4 takes long over the whole band: while transmitting first the own place, so that the answer is ready in time, then the rest.
+            near, where = mode.name == "FST4" and s["enabled"], s["rx_hz"] if s["his"] else s["tx_hz"]
             signed = None
             try:
                 fox = asyncio.ensure_future(ftx.decode_fox(self._folder, piece, start)) if s["role"] == "super" else None
                 try:
-                    found = await ftx.decode(self._folder, piece, mode, early, depth, s["rx_hz"], s["call"], s["grid"], s["his"], s["his_grid"], progress)
+                    found = await ftx.decode(self._folder, piece, mode, early, (3 if mode.slot >= 60 and self._took.get("near", 0) < 7.5 else 1) if near else depth, where if near else s["rx_hz"], s["call"], s["grid"], s["his"], s["his_grid"], progress, near)
                 finally:
                     more, signed = [], None
                     if fox:
@@ -631,11 +664,14 @@ class Digital:
                             more, signed = got
                 found = more + found
             except (asyncio.TimeoutError, OSError) as err:
-                log.warning("decoder: %s", err or "too slow")
+                log.warning("decoder: %s", str(err) or "too slow")
                 self._took[depth] = 99
                 return
             took = time.time() - begun
-            self._took[depth] = took if depth not in self._took else 0.6 * self._took[depth] + 0.4 * took
+            if near:
+                self._took["near"] = max(took, self._took.get("near", 0))
+            else:
+                self._took[depth] = took if depth not in self._took else 0.6 * self._took[depth] + 0.4 * took
         band = band_of(self.rig.state["freq"])
         if signed:
             self._check(*signed, start)
@@ -647,6 +683,21 @@ class Digital:
             self._put(late=late)  # many stations far off: our own clock is wrong
         self._show(new)
         self._follow(new)
+        if not self.sim and near:
+            self._wider = asyncio.ensure_future(self._rest(start, mode, piece, early, band, {line["text"] for line in new}))
+
+    async def _rest(self, start, mode, piece, early, band, known):
+        """What else there was on the band."""
+        folder = Path(self._folder) / "rest"
+        folder.mkdir(exist_ok=True)
+        try:
+            found = await ftx.decode(folder, piece, mode, early, 1, 1600, self.state["call"], self.state["grid"])
+        except (asyncio.TimeoutError, OSError) as err:
+            log.warning("decoder: %s", str(err) or "too slow")
+            return
+        new = [self._line(start, g["text"], band, db=g["db"], dt=g["dt"], hz=g["hz"]) for g in found if g["text"] not in known]
+        self._show(new)
+        self._follow([line for line in new if line["me"]])
 
     def _check(self, call, code, start):
         """Is this SuperFox genuine? The Northern California DX Foundation gives out the signatures, its server knows them."""
@@ -691,8 +742,11 @@ class Digital:
         """The six messages."""
         s = self.state
         me, his, report = s["call"], s["his"], s["report"] or "-10"
-        texts = ["%s %s %s" % (his, me, s["grid"]), "%s %s %s" % (his, me, report), "%s %s R%s" % (his, me, report), "%s %s RR73" % (his, me), "%s %s 73" % (his, me)]
-        texts = [" ".join(t.split()) if his and me else "" for t in texts] + [("CQ %s %s" % (me, s["grid"])).strip() if me else ""]
+        first, grid = me, s["grid"]
+        if s["mode"] in ("JT9", "JT65"):  # a call like OE4JHW/P only fits where nothing else is said, otherwise the plain one is sent
+            his, me, grid = base(his), base(me), "" if "/" in me else grid
+        texts = ["%s %s %s" % (his, first, grid), "%s %s %s" % (his, me, report), "%s %s R%s" % (his, me, report), "%s %s %s" % (his, me, "RRR" if s["mode"] in ("JT9", "JT65") else "RR73"), "%s %s 73" % (his, me)]
+        texts = [" ".join(t.split()) if his and me else "" for t in texts] + [("CQ %s %s" % (first, grid)).strip() if first else ""]
         for number, text in self._texts.items():
             if text and (number == 6 or his):
                 texts[number - 1] = text
@@ -700,13 +754,13 @@ class Digital:
 
     def _free(self, *but):
         """A place where nobody else has been heard calling in the last minutes, for a Hound above the Fox. but: not there either."""
-        low, since, taken = 1000 if self.state["role"] == "hound" else 300, time.time() - 90, list(but)
+        low, since, taken = 1000 if self.state["role"] == "hound" else 300, time.time() - max(90, 3 * self.mode.slot), list(but)
         for line in self.lines:
             if not line["tx"] and line["time"] / 1000 > since and (int(line["time"] / 1000 / self.mode.slot + 0.01) % 2 == 0) == self.state["even"]:
                 taken.append(line["hz"])
-        places = [hz for hz in range(low, 2701, 10)]
+        places, apart = [hz for hz in range(low, max(low + 10, min(2701, 2950 - self._wide())), 10)], max(60, self._wide() + 10)
         random.shuffle(places)
-        return max(places, key=lambda hz: min([60, *(abs(hz - t) for t in taken)]))
+        return max(places, key=lambda hz: min([apart, *(abs(hz - t) for t in taken)]))
 
     def _take(self, line):
         """Work the station of this line."""
@@ -715,7 +769,7 @@ class Digital:
             self._forget()
         number = int(line["time"] / 1000 / self.mode.slot + 0.01)
         self._put(his=line["de"], his_grid=line["grid"] or s["his_grid"] or self._heard_grid(line["de"]), report="%+03d" % max(-30, min(30, line["db"] or 0)), rx_hz=line["hz"], even=number % 2 == 1,
-                  tx_hz=s["tx_hz"] if s["hold"] or self.hunting() else line["hz"], note="")
+                  tx_hz=s["tx_hz"] if s["hold"] or self.hunting() else self._fit(line["hz"]), note="")
         if self.hunting() and not (s["hold"] and s["tx_hz"] >= 1000):
             self._put(tx_hz=self._free())
         self._closing = False
@@ -782,7 +836,7 @@ class Digital:
                 self._put(enabled=False, note="")  # works somebody else: there are others to call
             elif line and line["to"]:
                 # Go on calling, he may be next. But not where the one he works just now may be transmitting.
-                aside = not s["hold"] and abs(s["tx_hz"] - line["hz"]) < 60
+                aside = not s["hold"] and abs(s["tx_hz"] - line["hz"]) < max(60, self._wide())
                 self._put(note="ft_busy", tx_hz=self._free(line["hz"]) if aside else s["tx_hz"])
             elif line and s["note"] == "ft_busy":
                 self._put(note="")  # he is free again
@@ -838,7 +892,7 @@ class Digital:
             await asyncio.wait({self._sending}, timeout=3)
 
     async def _tones_for(self, text):
-        key = (self.mode.name == "FT8", text)
+        key = (self.mode.name if self.mode.slow or self.mode.name == "FT8" else "FT4", text)
         if key not in self._tones:
             tones = None
             if self.sim:
@@ -846,7 +900,8 @@ class Digital:
             else:
                 mine = self.state["call"]
                 # A call with a prefix does not fit into every message; in brackets it is sent as a short code.
-                for form in (text, text.replace(mine, "<%s>" % mine) if "/" in mine else text):
+                forms = [text] + ([text.replace(mine, "<%s>" % mine)] if "/" in mine else []) + ([text.rsplit(" ", 1)[0]] if "/" in mine and text.startswith("CQ ") else [])
+                for form in forms:
                     tones = tones or await ftx.tones_of(form, self.mode)
             if len(self._tones) > 60:
                 self._tones.clear()
@@ -858,7 +913,7 @@ class Digital:
         s = self.state
         if self.rig.state["band"] != self._band:
             return "ft_moved"
-        if time.time() - self._touched > WATCH:
+        if time.time() - self._touched > self.mode.watch:
             return "ft_watch"
         if not self.present(s["user"]):
             return "ft_alone"
@@ -903,7 +958,7 @@ class Digital:
 
     def _latest(self):
         mode = self.mode
-        return min(2.0, mode.slot - mode.length - 0.15)
+        return min(4.0 if mode.slot >= 60 else 2.0, mode.slot - mode.length - 0.15)
 
     async def _transmit(self, start):
         if self.is_fox():
@@ -919,7 +974,7 @@ class Digital:
         if s["role"] == "hound" and which == 3:  # on the frequency of the Fox; from the third time on beside it, others may be there, too
             hertz = self._fox_hz if self._tries < 2 else self._fox_hz + (300 if self._fox_hz <= 600 else -300)
             self._tries += 1
-        samples = ftx.sound(tones, mode, hertz)
+        samples = await asyncio.get_running_loop().run_in_executor(None, ftx.sound, tones, mode, hertz) if mode.slow else ftx.sound(tones, mode, hertz)
         word = await self.sender.press(self, s["user"], data=True)
         if word:
             self._put(enabled=False, robot="off", note=word)
@@ -1114,6 +1169,9 @@ def find_capture(text):
 def fake_tones(text, mode):
     """Looks like the real thing in the waterfall, but means nothing."""
     rnd = random.Random(text)
+    if mode.slow:
+        data = [rnd.randrange(mode.kinds) for _ in range(mode.count)]
+        return [0 if c == "1" else tone for c, tone in zip(ftx.SYNC65, data)] if mode.name == "JT65" else [0 if i % 8 == 0 else tone for i, tone in enumerate(data)]
     if mode.name == "FT8":
         sync, data = [3, 1, 4, 0, 6, 5, 2], [rnd.randrange(8) for _ in range(58)]
         return sync + data[:29] + sync + data[29:] + sync
@@ -1238,7 +1296,7 @@ class World:
         total, at = int(mode.slot * ftx.RATE), int(mode.start * ftx.RATE)
         rnd = random.Random(number)
         noise = [rnd.gauss(0, 260) for _ in range(4001)]
-        parts = [(10 ** (s["db"] / 20) * 0.05, ftx.sound(fake_tones(text, mode), mode, s["hz"])) for s, text in list(self.on_air(number))[:8]]
+        parts = [(10 ** (s["db"] / 20) * 0.05, ftx.sound(fake_tones(text, mode), mode, s["hz"])) for s, text in list(self.on_air(number))[:3 if mode.slow else 8]]
         out = [noise[i * 7919 % 4001] for i in range(total)]
         for gain, sound in parts:
             stop = min(total, at + len(sound))

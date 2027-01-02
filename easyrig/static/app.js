@@ -688,7 +688,7 @@ function camWindow(flip) {
   if (webcam.cams.length && !only && !cams && was !== !!flip) open();
   if (flip) app.querySelector("header nav")?.replaceChildren(...tabButtons());
 }
-const DIGI = { FT8: "digital", FT4: "digital", FT2: "digital", JS8: "js8", PSK: "psk", RTTY: "rtty" }, inDigi = () => Object.values(DIGI).includes(tab);
+const DIGI = { FT8: "digital", FT4: "digital", FT2: "digital", JT9: "digital", JT65: "digital", FST4: "digital", Q65: "digital", JS8: "js8", PSK: "psk", RTTY: "rtty" }, inDigi = () => Object.values(DIGI).includes(tab);
 const digiTitle = (name) => (name === "JS8" ? "JS8call" : name); // in the log it is JS8, as ADIF calls it
 const digiName = () => (tab === "digital" ? ft.mode : Object.keys(DIGI).find((name) => DIGI[name] === tab));
 function openDigi(name) {
@@ -700,7 +700,7 @@ function openDigi(name) {
 const lastDigi = () => { if (spotDigi && Math.abs(rig.freq - spotAt) < 20) return spotDigi; const name = store.get("digi"); return DIGI[name] ? name : DIGI[ft.mode] ? ft.mode : "FT8"; };
 function digiPick() {
   if (!inDigi()) return null;
-  const pick = h("select.i.digimode", { "aria-label": "Mode", onchange: () => { pick.blur(); openDigi(pick.value); } }, Object.keys(DIGI).flatMap((name, i, all) => [i && DIGI[name] !== DIGI[all[i - 1]] ? h("hr") : null, h("option", { value: name }, digiTitle(name))]));
+  const pick = h("select.i.digimode", { "aria-label": "Mode", onchange: () => { pick.blur(); openDigi(pick.value); } }, Object.keys(DIGI).flatMap((name, i, all) => [i && (DIGI[name] !== DIGI[all[i - 1]] || name === "JT9") ? h("hr") : null, h("option", { value: name }, digiTitle(name))]));
   live.push(() => { pick.disabled = !!(rig.ptt || tx.on); if (document.activeElement !== pick) pick.value = digiName(); });
   return pick;
 }
@@ -2297,7 +2297,7 @@ function antennaPanel() {
   return h("section.panel.tight", { "aria-label": antenna.name }, h("div.row.apart", null, h("h2", null, antenna.name), at), off, body, panelNote("antenna"));
 }
 
-const LOG_MODES = ["LSB", "USB", "CW", "AM", "FM", "RTTY", "FT8", "FT4", "FT2", "PSK31", "PSK63", "PSK125", "QPSK31", "QPSK63", "SSTV", "JS8", "FREEDV", "DMR", "C4FM", "DSTAR"];
+const LOG_MODES = ["LSB", "USB", "CW", "AM", "FM", "RTTY", "FT8", "FT4", "FT2", "JT9", "JT65", "FST4", "Q65", "PSK31", "PSK63", "PSK125", "QPSK31", "QPSK63", "SSTV", "JS8", "FREEDV", "DMR", "C4FM", "DSTAR"];
 const REFS = ["iota", "sota", "wwff", "pota", "bota", "tota"];
 /** The radio's mode as the log knows it; DATA does not say which digital mode it is. */
 const logMode = () => ({ CWR: "CW", RTTYR: "RTTY", AMN: "AM", FMN: "FM" }[rig.mode] || (LOG_MODES.includes(rig.mode) ? rig.mode : ""));
@@ -2391,7 +2391,7 @@ function logPanels() {
     if (!draft.khz && document.activeElement !== freq) freq.value = online ? (sending().freq / 1000).toFixed(2) : "";
     if (!draft.mode) mode.value = tab === "rtty" ? "RTTY" : tab === "sstv" ? "SSTV" : tab === "freedv" ? "FREEDV" : tab === "js8" ? "JS8" : tab === "psk" && psk.mode ? psk.mode.replace(/^B/, "") : online ? logMode() : "";
     band.value = !draft.khz && online && !rig.split ? rig.band || "" : bandOf(Number(freq.value.replace(",", ".")));
-    const usual = /^(CW|RTTY|Q?PSK\d+)$/.test(mode.value) ? "599" : ["FT8", "FT4", "FT2", "JS8"].includes(mode.value) ? "" : mode.value === "SSTV" ? "595" : "59";
+    const usual = /^(CW|RTTY|Q?PSK\d+)$/.test(mode.value) ? "599" : ["FT8", "FT4", "FT2", "JT9", "JT65", "FST4", "Q65", "JS8"].includes(mode.value) ? "" : mode.value === "SSTV" ? "595" : "59";
     for (const key of Object.keys(rst)) if (draft[key] === undefined) rst[key].value = usual;
   });
 
@@ -2721,8 +2721,8 @@ function takeSpot(s, more, note) {
 }
 function tuneTo(s) {
   spotAt = Math.round(s.khz * 1000);
-  spotPage = s.mode === "CW" ? "cw" : ["PHONE", "SSB", "AM", "FM"].includes(s.mode) ? "station" : s.mode === "RTTY" ? "rtty" : /^FT/.test(s.mode) ? "digital" : s.mode === "JS8" ? "js8" : /PSK/.test(s.mode) ? "psk" : s.mode === "SSTV" ? "sstv" : "";
-  spotDigi = { digital: SLOT[s.mode] ? s.mode : "FT8", js8: "JS8", psk: "PSK", rtty: "RTTY" }[spotPage] || "";
+  spotPage = s.mode === "CW" ? "cw" : ["PHONE", "SSB", "AM", "FM"].includes(s.mode) ? "station" : s.mode === "RTTY" ? "rtty" : /^FT/.test(s.mode) || DIGI[s.mode] === "digital" ? "digital" : s.mode === "JS8" ? "js8" : /PSK/.test(s.mode) ? "psk" : s.mode === "SSTV" ? "sstv" : "";
+  spotDigi = { digital: DIGI[s.mode] ? s.mode : "FT8", js8: "JS8", psk: "PSK", rtty: "RTTY" }[spotPage] || "";
   command({ cmd: "freq", value: spotAt });
   const mode = spotMode(s);
   if (mode && mode !== rig.mode) command({ cmd: "mode", value: mode, stay: true });
@@ -2730,7 +2730,7 @@ function tuneTo(s) {
 /** Change to the page for the mode of a spot that has just been taken. */
 function goSpot(s) {
   if (only || !spotPage || rig.status !== "online" || rig.ptt) return;
-  if (spotPage === "digital" && SLOT[s.mode] && ft.mode !== s.mode) ftDo("kind", s.mode);
+  if (spotPage === "digital" && DIGI[s.mode] && ft.mode !== s.mode) ftDo("kind", s.mode);
   command({ dev: "place", cmd: PAGE_OF[spotPage], stay: true });
   tab = spotPage;
   if (inDigi()) store.set("digi", spotDigi);
@@ -3002,7 +3002,7 @@ function clusterPage() {
 
 // -- FT8, FT4, FT2 -----------------------------------------------------------
 
-const SLOT = { FT8: 15, FT4: 7.5, FT2: 3.75 }, WIDE = { FT8: 50, FT4: 83, FT2: 167 };
+const slotNow = () => ft.slot || 15; // seconds of a period
 let sstvRows = null, rttyText = null, pskText = null, pskNews = null, js8News = null;
 let ftLines = [], ftNew = null, ftFrom = 0, worked = { countries: new Set(), calls: new Set(), places: null, days: {} };
 /** Has exactly this been worked: the same callsign on the same day (UTC) and band, for a portable station also at the same reference? */
@@ -3138,6 +3138,24 @@ function digitalPage() {
     return b;
   }));
   live.push(() => { roles.hidden = ft.mode !== "FT8"; });
+  // FST4 and Q65 come with periods of different length, Q65 also with its tones more or less far apart.
+  const lengths = h("select.i.digilen", { "aria-label": t("ftPeriod"), title: t("ftPeriod"), onchange: () => { lengths.blur(); choose(); } }), spread = h("select.i.digilen", { "aria-label": t("ftSpread"), title: t("ftSpread"), onchange: () => { spread.blur(); choose(); } });
+  const parts = (kind) => [parseInt(kind, 10), kind.replace(/^\d+/, "")];
+  const choose = () => { // not every length has all the others
+    const fits = (ft.kinds || []).map(parts).filter(([n]) => n === Number(lengths.value)).map(([, sub]) => sub), sub = fits.includes(spread.value) ? spread.value : fits.at(-1) || "";
+    ftDo("length", lengths.value + sub);
+  };
+  let kindsOf = "";
+  live.push(() => {
+    const all = (ft.kinds || []).map(parts), now = parts(ft.kind || ""), key = `${ft.mode} ${ft.kind}`;
+    lengths.hidden = !all.length;
+    spread.hidden = !now[1];
+    lengths.disabled = spread.disabled = !!(rig.ptt || tx.on);
+    if (!all.length || key === kindsOf) return;
+    kindsOf = key;
+    lengths.replaceChildren(...options([...new Set(all.map(([n]) => n))].map((n) => [n, n + " s"]), now[0]));
+    spread.replaceChildren(...options(all.filter(([n]) => n === now[0]).map(([, sub]) => [sub, sub]), now[1]));
+  });
   const hunting = () => ft.mode === "FT8" && ["hound", "super"].includes(ft.role), isFox = () => ft.mode === "FT8" && ft.role === "fox";
   const zone = (name, low, high) => { const z = h("div.foxzone." + name.toLowerCase(), null, h("b", null, name)); live.push(() => { const [a, b] = ft.role === "super" ? (name === "FOX" ? [750, 2262] : [0, 0]) : [low, high]; z.hidden = !hunting() && !isFox() || a === b; z.style.left = (a - LOW) / (HIGH - LOW) * 100 + "%"; z.style.width = (b - a) / (HIGH - LOW) * 100 + "%"; }); return z; };
   const steps = h("div.steps"), signed = h("p.signed"), stepNow = () => (ft.ask && !ft.enabled ? 4 : ft.sending && ft.next === 3 ? 3 : ft.next === 3 ? 2 : ft.enabled ? 1 : 0);
@@ -3156,12 +3174,12 @@ function digitalPage() {
       const fox = isFox();
       m.hidden = fox && name === "Rx";
       m.style.left = ((fox ? 300 : ft[key]) - LOW) / (HIGH - LOW) * 100 + "%";
-      m.style.width = (fox ? 60 * (ft.fox_set.slots - 1) + 50 : WIDE[ft.mode] || 50) / (HIGH - LOW) * 100 + "%";
+      m.style.width = (fox ? 60 * (ft.fox_set.slots - 1) + 50 : ft.wide || 50) / (HIGH - LOW) * 100 + "%";
     });
     return m;
   });
   live.push(() => { hint.hidden = !!ft.on; hint.textContent = t("ftOff"); });
-  const fall = new Fall(canvas, () => SLOT[ft.mode] || 15);
+  const fall = new Fall(canvas, slotNow);
   receiver.tap = (block) => { if (ft.on) fall.feed(block); };
   const box = h("div.ftfall", { title: t("ftHz"), onclick: (e) => {
     if (isFox()) return; // his place is fixed
@@ -3171,7 +3189,7 @@ function digitalPage() {
   } }, canvas, zone("FOX", 200, 1000), zone("HOUNDS", 1000, 3000), marks, hint);
   const timer = setInterval(() => {
     if (!past.isConnected) { clearInterval(timer); return; }
-    const slot = SLOT[ft.mode] || 15, now = Date.now() / 1000 % slot;
+    const slot = slotNow(), now = Date.now() / 1000 % slot;
     past.style.width = now / slot * 100 + "%";
     past.style.background = ft.sending || ft.tune ? "var(--bad)" : ft.on ? "var(--good)" : "var(--quiet)";
     seconds.textContent = `${Math.floor(now)} / ${slot.toLocaleString(lang)} s`;
@@ -3276,22 +3294,23 @@ function digitalPage() {
   const number = (key, min, max) => input(key, { type: "number", min, max, step: 1 });
   const slotPick = h("select.i", { onchange: () => ftDo("even", slotPick.value === "1") });
   live.push(() => {
-    const s = SLOT[ft.mode] || 15, name = (n) => [n * s, n * s + 2 * s].map((x) => x.toLocaleString(lang)).join(" / ") + " s";
-    if (slotPick.dataset.mode !== ft.mode) { slotPick.dataset.mode = ft.mode; slotPick.replaceChildren(...options([["1", `1. (${name(0)})`], ["2", `2. (${name(1)})`]], "")); }
+    const s = slotNow(), by = s >= 60 ? 60 : 1, name = (n) => [n * s, n * s + 2 * s].map((x) => (x / by).toLocaleString(lang)).join(" / ") + (by > 1 ? " min" : " s");
+    if (slotPick.dataset.mode !== ft.mode + s) { slotPick.dataset.mode = ft.mode + s; slotPick.replaceChildren(...options([["1", `1. (${name(0)})`], ["2", `2. (${name(1)})`]], "")); }
     if (document.activeElement !== slotPick) slotPick.value = ft.even ? "1" : "2";
   });
   const tick = (key) => { const c = h("input", { type: "checkbox", onchange: () => ftDo(key, c.checked) }); live.push(() => { c.checked = !!ft[key]; }); return h("label.row", null, c, t("ft_" + key)); };
   // Fully automatic: to the left it answers those who call CQ, to the right it calls CQ.
   const robotAt = [["answer", t("ftRobA")], ["off", t("ntOff")], ["cq", t("ftCall")]];
   const robotKeys = robotAt.map(([value, name]) => h("button", { type: "button", onclick: () => { robotSeen = Date.now(); if (ft.robot !== value) ftDo("robot", value); } }, name));
-  const robotTrack = h("div.three", { role: "group", "aria-label": t("ftRob") }, h("i"), robotKeys), robotNote = h("span.warn", { role: "status" }), robot = h("div.knob.robot", { title: t("ftRobN") }, h("span", null, t("ftRob")), robotTrack, robotNote);
+  const robotTrack = h("div.three", { role: "group", "aria-label": t("ftRob") }, h("i"), robotKeys), robotNote = h("span.warn", { role: "status" }), robot = h("div.knob.robot", null, h("span", null, t("ftRob")), robotTrack, robotNote);
   live.push(() => {
     robot.hidden = ft.role !== "normal";
+    robot.title = t("ftRobN").replace("6", Math.round((ft.watch || 360) / 60));
     const at = Math.max(0, robotAt.findIndex(([value]) => value === (ft.robot || "off"))), on = robotAt[at][0] !== "off";
     robotTrack.style.setProperty("--at", at);
     robotTrack.classList.toggle("on", on);
     robotKeys.forEach((b, i) => press(b, i === at));
-    const left = Math.max(0, Math.ceil(360 - (Date.now() - robotSeen) / 1000)), soon = on && left <= 60;
+    const left = Math.max(0, Math.ceil((ft.watch || 360) - (Date.now() - robotSeen) / 1000)), soon = on && left <= 60;
     robotNote.textContent = soon ? t("ftRobLeft").replace("{s}", left) : "";
     robotNote.hidden = !soon;
   });
@@ -3312,7 +3331,7 @@ function digitalPage() {
   const aside = side();
   aside.append(levelPanel(() => ft.on, () => ft.sending || ft.tune, "ft"));
   const page = h("main" + (rig.status === "online" && store.get("ftfold") === "1" ? ".compact" : ""), null, rigPanel((name) => ftDo("band", name), "ftfold"),
-    h("section.panel.tight", null, h("div.row.apart", null, h("div.row", null, digiPick(), roles), h("div.row.period", null, what, h("div.track", null, past), seconds)), box, h("div.scale", { "aria-hidden": true }, [200, 760, 1320, 1880, 2440, 3000].map((f) => h("span", null, f === HIGH ? f + " Hz" : f)))),
+    h("section.panel.tight", null, h("div.row.apart", null, h("div.row", null, digiPick(), lengths, spread, roles), h("div.row.period", null, what, h("div.track", null, past), seconds)), box, h("div.scale", { "aria-hidden": true }, [200, 760, 1320, 1880, 2440, 3000].map((f) => h("span", null, f === HIGH ? f + " Hz" : f)))),
     foxPair, h("div.pair.notfox", null, h("section.panel.tight", null, h("div.row.apart", null, h("h2", null, t("ftBand")), h("label.row", null, onlyCq, t("ftCq"))), all.view), h("section.panel.tight", null, title, mine.view, wait, steps, signed)),
     h("section.panel.tight", null, h("div.keys", null, go, halt, cqKey, tune, clear, logIt),
       h("div.legend.notfox", null, legend, h("span", null, t("ftDbl"))), hound, note, alarm),
@@ -3625,7 +3644,7 @@ function logPage() {
     h("div.row.apart", null, h("div.row", null, h("h1", null, t("logbook")), h("div.row.two", { role: "group" }, list, chart), logPicker()), h("button.b", { type: "button", onclick: () => logFiles(async () => { if (body.isConnected) await load(); }) }, t("lgFiles"))),
     h("section.panel", null, h("div.fields", null, field(t("search"), h("input.i", { type: "search", value: filter.call, oninput: later("call") })),
       field(t("band"), h("select.i", { onchange: later("band") }, options([...all, ...bands.map((b) => [b, b])], filter.band))),
-      field("Mode", h("select.i", { onchange: later("mode") }, options([...all, ...["SSB", "CW", "FT8", "FT4", "FT2", "RTTY", "AM", "FM"].map((m) => [m, m])], filter.mode))),
+      field("Mode", h("select.i", { onchange: later("mode") }, options([...all, ...["SSB", "CW", "FT8", "FT4", "FT2", "JT9", "JT65", "FST4", "Q65", "RTTY", "AM", "FM"].map((m) => [m, m])], filter.mode))),
       field(t("from"), h("input.i", { type: "date", value: filter.start, onchange: later("start") })), field(t("to"), h("input.i", { type: "date", value: filter.end, onchange: later("end") }))), info, stop, note),
     h("section.panel.grow.stack", null, place)),
   side()];

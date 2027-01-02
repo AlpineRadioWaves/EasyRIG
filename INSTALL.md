@@ -195,7 +195,7 @@ Ultra is called *JS8 60* in JS8Call and is not known to older versions. The firs
 ### 8. FT8, FT4, FT2
 
 1. The clock of the computer has to be right to within a second. Raspberry Pi OS and the others take the time from the internet; `timedatectl` shows whether that works.
-2. On the page **DIGI-MODES** choose the band and, on the left below the transceiver panel, the mode (FT8, FT4 or FT2; JS8call, PSK and RTTY are there as well). The page opens the mode you used last. EasyRIG sets the usual frequency and DATA-U. Decoding starts by itself.
+2. On the page **DIGI-MODES** choose the band and, on the left below the transceiver panel, the mode (FT8, FT4, FT2, JT9, JT65, FST4 or Q65; JS8call, PSK and RTTY are there as well). The page opens the mode you used last. EasyRIG sets the usual frequency and DATA-U. Decoding starts by itself.
 3. At the radio the audio for DATA has to come from USB, as for WSJT-X. **Yaesu FTDX10, FTDX101:** RADIO SETTING, MODE PSK/DATA, DATA MOD SOURCE: REAR, REAR SELECT: USB.
 4. Into a dummy load press **Tune** two or three times: **Auto-Level** finds the level at which the ALC stays below 5 % and keeps it for each band. If the radio does not tell its ALC, set the level by hand so that the ALC just begins to move.
 5. A double click on a station starts the QSO. When it is complete, EasyRIG asks whether to log it.
@@ -205,6 +205,8 @@ A green tick beside a callsign (DIGI-MODES, DX cluster, xOTA) means that the sta
 To hear what you send, switch on **Sidetone** in Computer Audio on the pages DIGI-MODES and SSTV. EasyRIG works these tones out itself, they do not come from the radio.
 
 Transmitting ends by itself when nobody has the page open and after six minutes without any input. If the other station answers somebody else first, EasyRIG keeps calling it on a free spot nearby.
+
+**JT9, JT65, FST4 and Q65** are operated in the same way, but a period mostly lasts 60 seconds, so a QSO takes about six minutes. For FST4 and Q65 the length of a period is chosen beside the mode, for Q65 also the distance of the tones from A (narrow, for short wave) to E (wide, for the microwave bands). Both stations need the same setting. The radio transmits for up to 110 seconds at a time: reduce the power, and the longest transmission time in the settings must not be shorter. Without any input transmitting stops after ten periods, but not before six minutes.
 
 **DXpeditions:** with **Hound** you call a Fox, with **SuperHound** a SuperFox. First set the frequency the DXpedition has announced, then double-click the Fox in the window with the decoded messages. EasyRIG calls above 1000 Hz, sends the report on the frequency of the Fox (with a SuperFox it stays where it is), stops after his RR73 and asks whether the QSO shall go into the log. With a SuperFox EasyRIG shows whether his signature is genuine. This needs the internet.
 
@@ -556,7 +558,7 @@ Ultra heißt in JS8Call *JS8 60* und ist älteren Versionen nicht bekannt. Bei d
 ### 8. FT8, FT4, FT2
 
 1. Die Uhr des Computers muss auf eine Sekunde genau gehen. Raspberry Pi OS und die anderen holen sich die Zeit aus dem Internet; `timedatectl` zeigt, ob das klappt.
-2. Auf der Seite **DIGI-MODES** das Band und links unter dem Transceiver-Feld die Betriebsart wählen (FT8, FT4 oder FT2; auch JS8call, PSK und RTTY sind dort). Die Seite öffnet die zuletzt verwendete Betriebsart. EasyRIG stellt die übliche Frequenz und DATA-U ein. Das Dekodieren beginnt von selbst.
+2. Auf der Seite **DIGI-MODES** das Band und links unter dem Transceiver-Feld die Betriebsart wählen (FT8, FT4, FT2, JT9, JT65, FST4 oder Q65; auch JS8call, PSK und RTTY sind dort). Die Seite öffnet die zuletzt verwendete Betriebsart. EasyRIG stellt die übliche Frequenz und DATA-U ein. Das Dekodieren beginnt von selbst.
 3. Am Funkgerät muss der Ton für DATA von USB kommen, wie bei WSJT-X. **Yaesu FTDX10, FTDX101:** RADIO SETTING, MODE PSK/DATA, DATA MOD SOURCE: REAR, REAR SELECT: USB.
 4. An der Dummyload zwei- oder dreimal auf **Abstimmen** drücken: **Auto-Level** findet den Pegel, bei dem die ALC unter 5 % bleibt, und merkt ihn sich für jedes Band. Meldet das Gerät seine ALC nicht, den Pegel von Hand so einstellen, dass die ALC gerade erst ausschlägt.
 5. Ein Doppelklick auf eine Station startet das QSO. Ist es fertig, fragt EasyRIG, ob es ins Log soll.
@@ -566,6 +568,8 @@ Ein grüner Haken neben dem Rufzeichen (DIGI-MODES, DX-Cluster, xOTA) heißt: sc
 Wer hören will, was er sendet, schaltet auf den Seiten DIGI-MODES und SSTV bei Computer Audio den **Mithörton** ein. Die Töne errechnet EasyRIG selbst, sie kommen nicht vom Funkgerät.
 
 Das Senden endet von selbst, wenn niemand mehr die Seite offen hat und nach sechs Minuten ohne Eingabe. Nimmt die Gegenstation zuerst jemand anderen dran, ruft EasyRIG sie auf einer freien Stelle daneben weiter.
+
+**JT9, JT65, FST4 und Q65** bedienst du genauso, ein Durchgang dauert aber meist 60 Sekunden und ein QSO daher rund sechs Minuten. Bei FST4 und Q65 wählst du neben der Betriebsart die Länge eines Durchgangs, bei Q65 auch den Abstand der Töne von A (schmal, für Kurzwelle) bis E (breit, für die Mikrowellenbänder). Beide Stationen brauchen dieselbe Einstellung. Das Funkgerät sendet bis zu 110 Sekunden am Stück: Leistung verringern, und die längste Sendezeit in den Einstellungen darf nicht kürzer sein. Ohne Eingabe endet das Senden nach zehn Durchgängen, frühestens nach sechs Minuten.
 
 **DXpeditionen:** Mit **Hound** rufst du einen Fox, mit **SuperHound** einen SuperFox. Zuerst die Frequenz einstellen, die die DXpedition bekannt gibt, dann im Dekodierfenster auf den Fox doppelklicken. EasyRIG ruft über 1000 Hz, sendet den Rapport auf der Frequenz des Fox (beim SuperFox bleibt es, wo es ist), hört nach seinem RR73 auf und fragt, ob das QSO ins Log soll. Beim SuperFox zeigt EasyRIG, ob seine Signatur echt ist. Dafür ist Internet nötig.
 

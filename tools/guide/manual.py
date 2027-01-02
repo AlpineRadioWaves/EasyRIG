@@ -127,7 +127,7 @@ def german():
         "Mit <b>Tasten ← →</b> gibst du von Hand, als Paddle (Iambic A oder B) oder als Handtaste. Den Mithörton hörst du sofort, das Funkgerät folgt etwas später.",
         "Bei eingeschaltetem <b>Üben</b> hörst du alles, aber es wird nicht gesendet.")}"""),
         ("DIGI-MODES: FT8, FT4, FT2", f"""
-<p>Der Tab <b>DIGI-MODES</b> fasst FT8, FT4, FT2, JS8call, PSK und RTTY zusammen. Die Betriebsart wählst du in der Liste links unter dem Transceiver-Feld. Frequenz und DATA stellt EasyRIG ein, der Empfang beginnt von selbst. Der Tab öffnet beim nächsten Mal die zuletzt verwendete Betriebsart. Während des Sendens ist die Auswahl gesperrt.</p>
+<p>Der Tab <b>DIGI-MODES</b> fasst FT8, FT4, FT2, JT9, JT65, FST4, Q65, JS8call, PSK und RTTY zusammen. Die Betriebsart wählst du in der Liste links unter dem Transceiver-Feld. Frequenz und DATA stellt EasyRIG ein, der Empfang beginnt von selbst. Der Tab öffnet beim nächsten Mal die zuletzt verwendete Betriebsart. Während des Sendens ist die Auswahl gesperrt.</p>
 {pic("ft8")}
 {points("An der Dummyload zwei- oder dreimal auf <b>Abstimmen</b> drücken. <b>Auto-Level</b> findet den Pegel, bei dem die ALC unter 5 % bleibt, und merkt ihn sich für jedes Band.",
         "<b>Doppelklick</b> auf eine Station startet das QSO. Der Ablauf geht von selbst weiter. Ein Klick in den Wasserfall setzt die Frequenz für Empfang und Senden, mit der Umschalttaste nur die zum Senden.",
@@ -137,6 +137,8 @@ def german():
 <div class="box"><p><b>Die Uhr muss stimmen</b>, auf etwa eine Sekunde genau. Der Computer der Station holt sich die Zeit normalerweise aus dem Internet.</p></div>
 <h2>Vollautomatik</h2>
 <p><b>CQ beantworten</b> antwortet selbstständig auf CQ-Rufe, <b>CQ rufen</b> ruft selbst. Beides endet nach sechs Minuten ohne Eingabe und wenn niemand mehr die Seite offen hat. Beachte, was in deinem Land für automatische Aussendungen gilt.</p>
+<h2>Langsame Betriebsarten</h2>
+<p><b>JT9, JT65, FST4 und Q65</b> bedienst du genauso, ein Durchgang dauert aber meist 60 Sekunden und ein QSO daher rund sechs Minuten. Bei FST4 und Q65 wählst du neben der Betriebsart die Länge eines Durchgangs, bei Q65 auch den Abstand der Töne von A (schmal, für Kurzwelle) bis E (breit, für die Mikrowellenbänder). Beide Stationen brauchen dieselbe Einstellung. Das Funkgerät sendet bis zu 110 Sekunden am Stück: Leistung verringern, und die längste Sendezeit in den Einstellungen darf nicht kürzer sein. Ohne Eingabe endet das Senden nach zehn Durchgängen, frühestens nach sechs Minuten.</p>
 <h2>DXpeditionen</h2>
 {points("<b>Hound</b> ruft einen Fox, <b>SuperHound</b> einen SuperFox. Zuerst die Frequenz einstellen, die die DXpedition bekannt gibt, dann auf den Fox doppelklicken.",
         "Mit <b>Fox</b> bist du selbst die DXpedition und arbeitest bis zu fünf Stationen gleichzeitig. Fertige QSOs kommen ohne Rückfrage ins Log. Auf den üblichen FT8-Frequenzen sendet ein Fox nicht.")}"""),
@@ -360,7 +362,7 @@ def english():
         "With <b>Keys ← →</b> you send by hand, as a paddle (iambic A or B) or a straight key. You hear the sidetone at once, the radio follows a little later.",
         "With <b>Practice</b> switched on you hear everything, but nothing is transmitted.")}"""),
         ("DIGI-MODES: FT8, FT4, FT2", f"""
-<p>The tab <b>DIGI-MODES</b> holds FT8, FT4, FT2, JS8call, PSK and RTTY. Choose the mode in the list on the left below the transceiver panel. EasyRIG sets the frequency and DATA, and receiving begins by itself. Next time the tab opens the mode you used last. The list is locked while transmitting.</p>
+<p>The tab <b>DIGI-MODES</b> holds FT8, FT4, FT2, JT9, JT65, FST4, Q65, JS8call, PSK and RTTY. Choose the mode in the list on the left below the transceiver panel. EasyRIG sets the frequency and DATA, and receiving begins by itself. Next time the tab opens the mode you used last. The list is locked while transmitting.</p>
 {pic("ft8")}
 {points("With a dummy load press <b>Tune</b> two or three times. <b>Auto-Level</b> finds the level that keeps the ALC below 5 % and remembers it for each band.",
         "A <b>double click</b> on a station starts the QSO. The sequence goes on by itself. A click in the waterfall sets the frequency for receiving and transmitting, with the Shift key only the one for transmitting.",
@@ -370,6 +372,8 @@ def english():
 <div class="box"><p><b>The clock has to be right</b>, to about one second. The computer of the station normally gets the time from the internet.</p></div>
 <h2>Fully automatic</h2>
 <p><b>Answer CQ</b> answers CQ calls on its own, <b>Call CQ</b> calls itself. Both end after six minutes without input and when nobody has the page open any more. Mind the rules of your country for automatic transmissions.</p>
+<h2>Slow modes</h2>
+<p><b>JT9, JT65, FST4 and Q65</b> are operated in the same way, but a period mostly lasts 60 seconds, so a QSO takes about six minutes. For FST4 and Q65 the length of a period is chosen beside the mode, for Q65 also the distance of the tones from A (narrow, for short wave) to E (wide, for the microwave bands). Both stations need the same setting. The radio transmits for up to 110 seconds at a time: reduce the power, and the longest transmission time in the settings must not be shorter. Without any input transmitting stops after ten periods, but not before six minutes.</p>
 <h2>DXpeditions</h2>
 {points("<b>Hound</b> calls a Fox, <b>SuperHound</b> a SuperFox. First set the frequency the DXpedition has announced, then double-click the Fox.",
         "With <b>Fox</b> you are the DXpedition yourself and work up to five stations at the same time. Finished QSOs go into the log without asking. A Fox does not transmit on the usual FT8 frequencies.")}"""),

@@ -789,6 +789,8 @@ table.ft { width: 100%; min-width: 0; font: 12.5px/1.35 "DejaVu Sans Mono", Menl
 .nudges { gap: 4px; }
 .nudges .b { padding: 0 2px; font-variant-numeric: tabular-nums; }
 .flip { margin-left: auto; }
+.digilen { width: auto; height: 34px; min-height: 34px; padding-top: 2px; padding-bottom: 2px; }
+.digilen[hidden] { display: none; }
 .digimode { width: auto; height: 34px; min-height: 34px; padding-top: 2px; padding-bottom: 2px; min-width: 104px; margin-right: 10px; }
 .slimrow { gap: 4px 16px; }
 .slimf { font-size: 24px; color: var(--accent); font-variant-numeric: tabular-nums; }

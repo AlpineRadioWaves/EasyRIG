@@ -32,7 +32,7 @@ TEXT = list(FIELDS) + ["bota", "tota", "ref", "owner"] + list(MORE) + ["sig", "c
 # What an import adds to a QSO that is there already, but only where nothing stands yet.
 FILL = ["name", "qth", "locator", *REFS, *MORE, "sig"]
 ADIF_MODE = {"LSB": ("SSB", "LSB"), "USB": ("SSB", "USB"), "CWR": ("CW", ""), "RTTYR": ("RTTY", ""),
-             "AMN": ("AM", ""), "FMN": ("FM", ""), "FT4": ("MFSK", "FT4"), "FT2": ("MFSK", "FT2"), "FREEDV": ("DIGITALVOICE", "FREEDV"), "JS8": ("MFSK", "JS8"),
+             "AMN": ("AM", ""), "FMN": ("FM", ""), "FT4": ("MFSK", "FT4"), "FT2": ("MFSK", "FT2"), "FST4": ("MFSK", "FST4"), "Q65": ("MFSK", "Q65"), "FREEDV": ("DIGITALVOICE", "FREEDV"), "JS8": ("MFSK", "JS8"),
              **{m: ("PSK", m) for m in ("PSK31", "PSK63", "PSK125", "QPSK31", "QPSK63")}}
 
 
@@ -286,7 +286,7 @@ class Logbook:
     def worked(self):
         """Countries and stations in the log, for marking what is new."""
         lands = [r[0] for r in self.db.execute("SELECT DISTINCT country FROM qso WHERE country != ''")]
-        calls = [" ".join(r) for r in self.db.execute("SELECT DISTINCT call, band, CASE submode WHEN '' THEN mode ELSE submode END FROM qso WHERE mode = 'FT8' OR submode IN ('FT4', 'FT2')")]
+        calls = [" ".join(r) for r in self.db.execute("SELECT DISTINCT call, band, CASE submode WHEN '' THEN mode ELSE submode END FROM qso WHERE mode IN ('FT8', 'JT9', 'JT65') OR submode IN ('FT4', 'FT2', 'FST4', 'Q65')")]
         places = {}  # the bands of each country and whether it was worked in CW, by voice or digitally
         for land, band, kind in self.db.execute("""SELECT DISTINCT country, band, CASE WHEN mode = 'CW' THEN 'CW' WHEN mode IN ('SSB', 'FM', 'AM', 'DIGITALVOICE') THEN 'PHONE' ELSE 'DIGI' END
                                                    FROM qso WHERE country != ''"""):

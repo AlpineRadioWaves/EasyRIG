@@ -747,6 +747,55 @@ class SdrWorkerTest(unittest.IsolatedAsyncioTestCase):
 class DigitalTest(unittest.IsolatedAsyncioTestCase):
     """FT8, FT4 and FT2."""
 
+    def test_slow_modes(self):
+        """JT9, JT65, FST4 and Q65: every kind fits into its period, and the sound has the right length."""
+        for name, kinds in (("JT9", ("",)), ("JT65", ("",)), ("FST4", ftx.KINDS["FST4"]), ("Q65", ftx.KINDS["Q65"])):
+            for kind in kinds:
+                mode = ftx.mode_of(name, kind)
+                self.assertIs(mode, ftx.mode_of(name, kind))
+                self.assertLess(mode.start + mode.length, mode.slot, (name, kind))
+                self.assertLess(mode.wide, 2700)
+                self.assertGreaterEqual(mode.watch, 360)
+            mode = ftx.mode_of(name, "")
+            tones = ft.fake_tones("CQ K1ABC FN42", mode)
+            self.assertAlmostEqual(len(ftx.sound(tones, mode, 1000)), mode.length * ftx.RATE, delta=200)
+        self.assertEqual(ftx.mode_of("FST4", "nonsense"), ftx.mode_of("FST4", ftx.USUAL["FST4"]))
+        # As in WSJT-X they go into the log: JT9 and JT65 as modes, the others below MFSK.
+        for name, pair in (("JT9", ("JT9", "")), ("JT65", ("JT65", "")), ("FST4", ("MFSK", "FST4")), ("Q65", ("MFSK", "Q65"))):
+            qso = clean({"call": "K1ABC", "mode": name, "freq": 14078000})
+            self.assertEqual((qso["mode"], qso["submode"]), pair)
+            self.assertEqual(places.place("ft", "20 m", 1, name)[0], ftx.DIAL[name]["20 m"] * 1000)
+
+    async def test_slow_operation(self):
+        """Choosing them, their messages, and the protections."""
+        one = await self.station(Air(), "OE4JHW", "JN87", True)
+        s = one.state
+        try:
+            self.assertEqual(await one.do("mode", "JT9"), "")
+            self.assertEqual((s["mode"], s["slot"], s["kinds"], one.span()[1]), ("JT9", 60.0, [], s["wide"]))
+            self.assertEqual(await one.do("length", "60A"), "invalid")
+            self.assertEqual(await one.do("mode", "Q65"), "")
+            self.assertEqual((s["kind"], s["slot"]), ("60A", 60.0))
+            self.assertIn("120E", s["kinds"])
+            self.assertEqual(await one.do("length", "120E"), "")
+            self.assertEqual((s["kind"], s["slot"], s["watch"]), ("120E", 120.0, 1200))
+            await one.do("tx_hz", 2900)
+            self.assertLessEqual(s["tx_hz"] + s["wide"], 3000)
+            await one.do("mode", "FST4")
+            await one.do("mode", "Q65")
+            self.assertEqual(s["kind"], "120E")  # remembered
+            # Longer than the longest transmission of the settings: refused at once, not cut off in the middle.
+            one.config["tx"] = {**one.config["tx"], "seconds": 60}
+            one.do = lambda cmd, value=None: one.command({"cmd": cmd, "value": value}, "eva", "OE4JHW/P", "JN87")
+            self.assertEqual(await one.do("enable", True), "ft_long")
+            self.assertFalse(s["enabled"])
+            await one.do("mode", "JT65")
+            await one.do("his", "K1ABC")
+            self.assertEqual(s["texts"], ["K1ABC OE4JHW/P", "K1ABC OE4JHW -10", "K1ABC OE4JHW R-10", "K1ABC OE4JHW RRR", "K1ABC OE4JHW 73", "CQ OE4JHW/P"])
+            self.assertEqual(ft.understand("OE4JHW K1ABC RRR")["kind"], "rr73")
+        finally:
+            await one.stop()
+
     def test_understand(self):
         for text, kind, to, de, grid, report in (
                 ("CQ K1ABC FN42", "cq", "", "K1ABC", "FN42", ""), ("CQ DX JA5QFH PM74", "cq", "", "JA5QFH", "PM74", ""), ("CQ 290 K1ABC", "cq", "", "K1ABC", "", ""),
@@ -767,7 +816,7 @@ class DigitalTest(unittest.IsolatedAsyncioTestCase):
     def test_signal(self):
         for mode in ftx.MODES.values():
             sound = ftx.sound(ft.fake_tones("CQ K1ABC FN42", mode), mode, 1000)
-            self.assertEqual(len(sound), round(mode.length * ftx.RATE))
+            self.assertAlmostEqual(len(sound), mode.length * ftx.RATE, delta=200)
             self.assertGreater(max(sound), 31000)
             self.assertLess(abs(sound[0]), 500)
         # In pieces the same as at once, and as loud as before.
@@ -1127,12 +1176,12 @@ Simple mixer control 'Mic',0
             self.assertEqual(s["fox"]["count"], 2)
             # The protections: nobody there, somebody else's place.
             self.assertTrue(s["enabled"])
-            one._touched -= ft.WATCH + 1
+            one._touched -= one.mode.watch + 1
             await one.command({"cmd": "present"}, "eva", "OE4JHW", "JN87")
             await transmit()
             self.assertEqual((s["enabled"], s["note"]), (False, "ft_watch"))
             await one.do("enable", True)
-            one._touched -= ft.WATCH + 1
+            one._touched -= one.mode.watch + 1
             await one.do("awake")
             self.assertEqual(one._allowed(), "")
             one.rig.tx_freq = lambda: 14074000
@@ -1198,17 +1247,28 @@ Simple mixer control 'Mic',0
     @unittest.skipUnless(ftx.available(), "needs WSJT-X")
     async def test_two_stations(self):
         """Everything real except the radio waves: two stations work each other in FT2."""
+        await self._work("FT2", "", 60)
+
+    @unittest.skipUnless(ftx.available(), "needs WSJT-X")
+    async def test_two_slow_stations(self):
+        """The same with the shortest periods of FST4 and Q65."""
+        await self._work("FST4", "15", 200)
+        await self._work("Q65", "15A", 200)
+
+    async def _work(self, mode, kind, patience):
         air = Air()
         a, b = await self.station(air, "OE4JHW", "JN87"), await self.station(air, "EA4QZT", "IN80")
         waves = asyncio.ensure_future(air.run())
         try:
             for one in (a, b):
-                self.assertEqual(await one.do("mode", "FT2"), "")
+                self.assertEqual(await one.do("mode", mode), "")
+                if kind:
+                    self.assertEqual(await one.do("length", kind), "")
                 await one.receive(True)
             await a.do("first", True)
             await a.do("tx_hz", 1200)
             self.assertEqual(await a.do("cq"), "")
-            clicked, until = False, time.monotonic() + 60
+            clicked, until = False, time.monotonic() + patience
             while not (a.state["ask"] and b.state["ask"] and not a.state["enabled"] and not b.state["enabled"]):
                 self.assertLess(time.monotonic(), until, (a.lines, b.lines))
                 await asyncio.sleep(0.05)
@@ -1218,7 +1278,7 @@ Simple mixer control 'Mic',0
                     self.assertEqual(await b.do("pick", call["id"]), "")
             for one, other, grid in ((a, "EA4QZT", "IN80"), (b, "OE4JHW", "JN87")):
                 ask = one.state["ask"]
-                self.assertEqual((ask["call"], ask["locator"], ask["mode"], ask["band"]), (other, grid, "FT2", "20 m"))
+                self.assertEqual((ask["call"], ask["locator"], ask["mode"], ask["band"]), (other, grid, mode, "20 m"))
                 self.assertAlmostEqual(ask["freq"], 14085200, delta=5)
                 self.assertRegex(ask["rst_sent"] + ask["rst_rcvd"], r"^[+-]\d\d[+-]\d\d$")
             self.assertEqual([line["text"] for line in b.lines if line["tx"]][:3][0], "OE4JHW EA4QZT IN80")
@@ -1303,7 +1363,7 @@ Simple mixer control 'Mic',0
             self.assertEqual(one._allowed(), "")
             self.watched = False
             self.assertEqual(one._allowed(), "ft_alone")
-            one._touched -= ft.WATCH + 1
+            one._touched -= one.mode.watch + 1
             self.assertEqual(one._allowed(), "ft_watch")
             one._band = "40 m"
             self.assertEqual(one._allowed(), "ft_moved")
@@ -1857,6 +1917,7 @@ class RestoreTest(Folder):
         main["keyer"].update(port="/dev/ttyUSB3", line="rts")
         main["cw"].update(speed=27)
         main["ft"].update(gain=0.4, hold=True)
+        main["ft"]["kinds"] = {"Q65": "30B"}
         main["rtty"].update(baud=75.0, shift=850, low=1000)
         main["psk"].update(mode="QPSK63", hz=1500, afc=False)
         main["psk_texts"] = {"texts": [{"name": "Grüße", "text": "Grüße de {MYCALL}"}]}
