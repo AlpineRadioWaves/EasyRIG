@@ -606,7 +606,7 @@ function suitMode(id, again) {
 /** The server receives what the open page shows. */
 let toldPage = "";
 function tellPage() {
-  const page = PAGE_OF[tab] || "other";
+  const page = PAGE_OF[tab] || (tab === "winlink" ? tab : "other");
   if (!connected || page === toldPage) return;
   toldPage = page;
   command({ dev: "page", cmd: page });
@@ -1633,10 +1633,14 @@ function knobList() {
 /** The power in watts as at the radio, or in percent if nobody knows how much it can. part: 0 to 1. */
 const powerText = (part, top = rig.watts) => (!top ? Math.round(part * 100) + " %" : (top < 20 ? (part * top).toLocaleString(lang, { maximumFractionDigits: 1 }) : Math.round(part * top)) + " W");
 
+/** The highest power for what is done on this page, see kind_of() in tx.py. */
+const KINDS = { digital: "digi", rtty: "digi", psk: "digi", js8: "digi", wspr: "digi", sstv: "sstv", freedv: "freedv", winlink: "winlink" };
+const kindNow = () => (tx.lent ? "winlink" : KINDS[tab] || (/^CW/.test(rig.mode) ? "cw" : /^AM/.test(rig.mode) ? "am" : /^(C4)?FM/.test(rig.mode) ? "fm" : /^(PKT|RTTY)/.test(rig.mode) ? "digi" : "ssb"));
 function powerKnob(look) {
-  const limits = rig.caps?.levels.RFPOWER;
-  return limits ? knob({ name: "RFPOWER", look, label: t("pwr"), min: limits.min, max: limits.max, step: rig.watts_top > 100 ? 1 / rig.watts_top : 0.01, usable: () => true,
-    text: (v) => powerText(v), read: () => rig.levels.RFPOWER, write: (value) => ({ cmd: "level", name: "RFPOWER", value }) }) : null;
+  const limits = rig.caps?.levels.RFPOWER, most = () => Math.max(limits.min, limits.max * (tx.powers?.[kindNow()] ?? 100) / 100);
+  return limits ? knob({ name: "RFPOWER", look, label: t("pwr"), min: limits.min, max: most, step: rig.watts_top > 100 ? 1 / rig.watts_top : 0.01, usable: () => true,
+    // Somebody may have turned it up at the radio; then that is what stands here, until EasyRIG transmits.
+    text: (v) => powerText(!hold("RFPOWER").active() && rig.levels.RFPOWER > most() + 0.005 ? rig.levels.RFPOWER : v), read: () => rig.levels.RFPOWER, write: (value) => ({ cmd: "level", name: "RFPOWER", value }) }) : null;
 }
 
 /** While a modem uses the radio it changes between sending and listening every few seconds; the controls must not flicker with it. */
@@ -4290,7 +4294,7 @@ function txCard(s) {
   const c = s.tx, tick = (value) => h("input", { type: "checkbox", checked: value }), on = tick(c.enabled), limits = tick(c.limits);
   const number = (value, min, max, step = 1) => h("input.i", { type: "number", value, min, max, step, required: true }), swr = number(c.swr, 1.5, 5, 0.1), time = number(Math.round(c.seconds / 6) / 10, 0, 60, "any"), endless = h("p.warn", null, t("txEndless")), top = rig.status === "online" && rig.watts_top || 0; // stored in percent, so that it also suits another radio
   const share = (part) => number(top ? Number((part * top / 100).toFixed(top < 20 ? 1 : 0)) : part, top ? 0.1 : 1, top || 100, top ? "any" : 1), percent = (input) => (top ? Math.max(1, Math.min(100, Math.round(Number(input.value) * 100 / top))) : input.value);
-  const inWatts = (key) => (top ? t(key).replace("%", "W") : t(key)), power = share(c.power), slow = share(c.rtty ?? 50), soft = share(c.psk ?? 50), seen = share(c.sstv ?? 50), digital = share(c.freedv ?? 50), keyboard = share(c.js8 ?? 50);
+  const inWatts = (key) => (top ? t(key).replace("%", "W") : t(key)), powers = Object.entries({ ssb: "SSB", am: "AM", fm: "FM", cw: "CW", digi: "DIGI-MODES", sstv: "SSTV", freedv: "FREEDV", winlink: "WINLINK" }).map(([kind, name]) => [kind, name, share(c.powers[kind])]);
   time.addEventListener("input", () => update());
   const bands = BANDS.map(([name]) => [name, tick(c.bands.includes(name))]), region = h("p"), warn = h("p.warn");
   live.push(() => {
@@ -4301,9 +4305,10 @@ function txCard(s) {
     warn.hidden = !warn.textContent;
   });
   return card(t("tTx"), t("save"), async () => {
-    s.tx = await api("PUT", "tx", { enabled: on.checked, swr: swr.value, seconds: time.value === "" ? "" : Math.round(Number(time.value) * 60), power: percent(power), rtty: percent(slow), psk: percent(soft), sstv: percent(seen), freedv: percent(digital), js8: percent(keyboard), limits: limits.checked, bands: bands.filter(([, b]) => b.checked).map(([name]) => name) });
+    s.tx = await api("PUT", "tx", { enabled: on.checked, swr: swr.value, seconds: time.value === "" ? "" : Math.round(Number(time.value) * 60), powers: Object.fromEntries(powers.map(([kind, , input]) => [kind, percent(input)])), limits: limits.checked, bands: bands.filter(([, b]) => b.checked).map(([name]) => name) });
   }, h("label.row", null, on, t("txAllow")), h("p", null, t("txN")), warn,
-  h("div.fields", null, field(t("txSwr"), swr), field(t("txTime"), time), field(inWatts("txPower"), power), field(inWatts("txRtty"), slow), field(inWatts("txPsk"), soft), field(inWatts("txSstv"), seen), field(inWatts("txFreedv"), digital), field(inWatts("txJs8"), keyboard)), endless, h("p", null, t("txSwrN")),
+  h("div.fields", null, field(t("txSwr"), swr), field(t("txTime"), time)), endless, h("p", null, t("txSwrN")),
+  h("h2", null, inWatts("txPower")), h("div.fields", null, powers.map(([, name, input]) => field(name, input))), h("p", null, t("txMostN")),
   h("h2", null, t("txBands")), h("div.row.ticks", null, bands.map(([name, b]) => h("label.row", null, b, name))), h("p", null, t("txBandsN")),
   h("label.row", null, limits, t("txLimits")), region, h("p", null, t("txLimitsN")), h("h2", null, "Yaesu FTDX10, FTDX101"), h("p", null, t("txFtdx10")));
 }

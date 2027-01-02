@@ -333,13 +333,32 @@ class SmallTest(Folder):
             self.assertEqual((count, list(array.array("h", data))), wanted)
 
     def test_transmit_settings(self):
-        good = {"enabled": True, "swr": "2,5", "seconds": 60, "power": 50, "rtty": 40, "psk": 30, "sstv": 20, "freedv": 60, "js8": 40, "bands": ["20 m", "x"], "limits": True}
-        self.assertEqual(tx.check_settings(good), {**good, "swr": 2.5, "bands": ["20 m"]})
+        powers = {"ssb": 50, "am": 25, "fm": 40, "cw": 60, "digi": 30, "sstv": 20, "freedv": 35, "winlink": 45}
+        good = {"enabled": True, "swr": "2,5", "seconds": 60, "powers": powers, "bands": ["20 m", "x"], "limits": True}
+        # Older versions, if somebody goes back to one, still find what they know.
+        self.assertEqual(tx.check_settings(good), {**good, "swr": 2.5, "bands": ["20 m"], "power": 60, "rtty": 30, "psk": 30, "js8": 30, "sstv": 20, "freedv": 35})
         self.assertEqual(tx.check_settings({**good, "seconds": "0"})["seconds"], 0)  # no limit, but only if it is written
-        for key, value in (("swr", 1), ("swr", 9), ("seconds", 5), ("seconds", 9999), ("seconds", ""), ("seconds", None), ("seconds", -1), ("power", 0), ("power", 200), ("rtty", 0), ("rtty", 101), ("psk", 0)):
+        for key, value in (("swr", 1), ("swr", 9), ("seconds", 5), ("seconds", 9999), ("seconds", ""), ("seconds", None), ("seconds", -1)):
             with self.assertRaises(ValueError) as caught:
                 tx.check_settings({**good, key: value})
             self.assertEqual(str(caught.exception), "tx_" + key)
+        for kind in tx.KINDS:
+            for value in (0, 101, None):
+                with self.assertRaises(ValueError) as caught:
+                    tx.check_settings({**good, "powers": {**powers, kind: value}})
+                self.assertEqual(str(caught.exception), "tx_power")
+        # From before 0.87.0: nothing may become more than it was.
+        old = {"enabled": True, "swr": 3, "seconds": 60, "power": 80, "rtty": 40, "psk": 30, "sstv": 90, "js8": 70, "bands": [], "limits": True}
+        wanted = {"ssb": 80, "am": 80, "fm": 80, "cw": 80, "digi": 30, "sstv": 80, "freedv": 50, "winlink": 80}
+        self.assertEqual(tx.check_settings(old)["powers"], wanted)
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder)
+        (folder / "config.json").write_text(json.dumps({"auth": {"salt": "x"}, "tx": old}))
+        self.assertEqual(Config(folder)["tx"]["powers"], wanted)
+        self.assertEqual(Config(Path(tempfile.mkdtemp()))["tx"]["powers"]["digi"], 50)
+        for page, mode, kind in (("phone", "USB", "ssb"), ("phone", "AMN", "am"), ("phone", "FM", "fm"), ("phone", "C4FM", "fm"), ("cw", "CWR", "cw"), ("ft", "USB", "digi"), ("wspr", "PKTUSB", "digi"), ("rtty", "PKTLSB", "digi"),
+                                 ("sstv", "PKTUSB", "sstv"), ("freedv", "PKTUSB", "freedv"), ("winlink", "FM", "winlink"), ("cluster", "CW", "cw"), (None, None, "ssb"), ("logbook", "PKTUSB", "digi")):
+            self.assertEqual(tx.kind_of(page, mode), kind, (page, mode))
 
 
 class EditTest(unittest.TestCase):
@@ -1913,7 +1932,7 @@ class RestoreTest(Folder):
         main["antenna"].update(enabled=True, port="/dev/ttyUSB2", offset=-50, offset_on=True, variant=2)
         main["audio"]["device"] = "plughw:CARD=CODEC"
         main["sdr"].update(enabled=True, source="sdr", device="driver=rtlsdr,serial=1", name="RTL", span=200_000, fixed=True)
-        main["tx"].update(enabled=True, swr=2.5, power=50)
+        main["tx"].update(enabled=True, swr=2.5, powers=dict.fromkeys(tx.KINDS, 50))
         main["keyer"].update(port="/dev/ttyUSB3", line="rts")
         main["cw"].update(speed=27)
         main["ft"].update(gain=0.4, hold=True)
@@ -1968,7 +1987,8 @@ class RestoreTest(Folder):
             if key in ("auth", "remote", "remembered", "setup_code"):
                 self.assertEqual(again.data[key], before[key], key)
             elif key == "tx":
-                self.assertEqual(again["tx"], {**old["tx"], "enabled": False})
+                # What only older versions read may be added.
+                self.assertEqual({k: again["tx"][k] for k in old["tx"]}, {**old["tx"], "enabled": False})
             else:
                 self.assertEqual(again.data[key], old.data[key], key)
         for name in ("Eva", None):
@@ -2266,8 +2286,8 @@ class FreeDVSendTest(unittest.IsolatedAsyncioTestCase):
         class Sender:
             state, asked, word = self.on, [], ""
 
-            async def press(self, who, user, data=False, power=100, heard=True):
-                self.asked.append((who, user, data, power))
+            async def press(self, who, user, data=False, kind="", heard=True):
+                self.asked.append((who, user, data, kind))
                 self.state["on"] = not self.word
                 return self.word
 
@@ -2275,7 +2295,7 @@ class FreeDVSendTest(unittest.IsolatedAsyncioTestCase):
                 self.state["on"] = False
         self.sender = Sender()
         self.sender.audio = lambda who, data: self.air.append((who, data))
-        self.voice = freedv.FreeDV(False, self.rig, sound, self.sender, asyncio.Event(), None, lambda: 0.5, lambda: 40)
+        self.voice = freedv.FreeDV(False, self.rig, sound, self.sender, asyncio.Event(), None, lambda: 0.5)
         self.assertEqual(await self.voice.press("page", "me", "OE4JHW"), "fdv_none")  # no decoder, no encoder
         await self.voice.receive(True)
         while not self.voice._proc:
@@ -2288,7 +2308,7 @@ class FreeDVSendTest(unittest.IsolatedAsyncioTestCase):
         speech = audio.sim_loop()
         self.assertEqual(await self.voice.press("page", "me", ""), "call")
         self.assertEqual(await self.voice.press("page", "me", "oe4jhw"), "")
-        self.assertEqual(self.sender.asked, [("page", "me", freedv.MODES, 40)])
+        self.assertEqual(self.sender.asked, [("page", "me", freedv.MODES, "freedv")])
         self.assertEqual(await self.voice.press("other", "you", "OE1AAA"), "transmitting")
         self.assertFalse(self.voice.speech("other", speech[:1280]))
         for i in range(0, len(speech), 1280):
@@ -2769,8 +2789,8 @@ class Js8Test(unittest.IsolatedAsyncioTestCase):
             def refusal(self, data=False):
                 return test.word
 
-            async def press(self, who, user, data=False, power=100, least=15, heard=True):
-                test.asked.append((user, data, power, least))
+            async def press(self, who, user, data=False, kind="", least=15, heard=True):
+                test.asked.append((user, data, kind, least))
                 test.on["on"] = not test.word
                 return test.word
 
@@ -2820,7 +2840,7 @@ class Js8Test(unittest.IsolatedAsyncioTestCase):
         await self.until(lambda: not self.js8.state["sending"])
         m = self.js8.reader.messages[-1]
         self.assertEqual((m["de"], m["to"], m["text"], m["sent"], m["done"], m["lost"]), ("OE4JHW", "DL1QUV", "GRUESSE AUS DEM BURGENLAND", True, True, False))
-        self.assertEqual(self.asked, [("me", True, 40, 3)] * 3)  # one press for each period, with the power for JS8
+        self.assertEqual(self.asked, [("me", True, "", 3)] * 3)  # one press for each period
         self.assertFalse(self.on["on"])
         loud = max(abs(v) for d in self.air for v in array.array("h", d))
         self.assertTrue(15000 < loud < 16500)
@@ -3018,6 +3038,9 @@ class BeaconTest(unittest.IsolatedAsyncioTestCase):
             def refusal(self, data):
                 return test.word
 
+            def turn_to(self, page):
+                test.assertEqual(page, "wspr")
+
             async def press(self, who, user, data, least):
                 test.on["on"], test.least = True, least
                 return test.word
@@ -3035,7 +3058,7 @@ class BeaconTest(unittest.IsolatedAsyncioTestCase):
         patch = mock.patch.object(beacon, "MODES", quick)
         patch.start()
         self.addCleanup(patch.stop)
-        self.config = Config(wspr={}, tx={"seconds": 180, "power": 100})
+        self.config = Config(wspr={}, tx={"seconds": 180, "powers": {"digi": 100}})
         self.b = beacon.Beacon(self.config, True, self.rig, Sound(), Sender(), asyncio.Event(), lambda user: self.seen, lambda: 0.5, mock.AsyncMock())
         await self.b.receive(True)
 
@@ -3628,7 +3651,7 @@ class LevelsTest(unittest.IsolatedAsyncioTestCase):
         self.rig.state["freq"] = 14103500
         self.modem.key = lambda on: self.rig.state.update(ptt=on)
         self.config = Config(self.dir)
-        self.config["tx"].update(enabled=True, power=50)
+        self.config["tx"].update(enabled=True, powers=dict.fromkeys(tx.KINDS, 50))
         self.config["station"]["iaru"] = 1
         self.tx = tx.Transmitter(self.config, False, self.rig, mock.Mock(state={"enabled": False, "moving": False}), mock.Mock(device="none"), asyncio.Event())
         conf = pactor.check_settings({"model": "dr9400", "port": self.modem.port, "baud": 57600})
@@ -3968,7 +3991,7 @@ class WinlinkTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_pactor(self):
         self.assertEqual(await self.by_radio("good"), ("failed", "tx_off"))
-        self.config["tx"].update(enabled=True, power=50)
+        self.config["tx"].update(enabled=True, powers=dict.fromkeys(tx.KINDS, 50))
         self.wl.write({"to": "DL1XYZ", "subject": "Hi", "text": "x"}, [])
         self.assertEqual(await self.by_radio("good"), ("done", ""))
         self.assertIn({"cmd": "freq", "value": 3607000}, self.rig.log)
@@ -3990,7 +4013,7 @@ class WinlinkTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_modem_in_the_network(self):
         """A connection over the network, with and without telnet in between, and one that breaks."""
-        self.config["tx"].update(enabled=True, power=50)
+        self.config["tx"].update(enabled=True, powers=dict.fromkeys(tx.KINDS, 50))
         for telnet in (False, True):
             modem = FakeModem()
             far = Network(modem, telnet)
@@ -4058,7 +4081,7 @@ class WinlinkTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_connected_only_with_an_answer(self):
         """A modem that says "connected" while it is still calling is not believed."""
-        self.config["tx"].update(enabled=True, power=50)
+        self.config["tx"].update(enabled=True, powers=dict.fromkeys(tx.KINDS, 50))
         seen, lent = [], []
         real, put = self.wl.touch, self.tx._put
         self.wl.touch = lambda **new: (seen.append(new.get("phase")), real(**new))[1]
@@ -4141,7 +4164,7 @@ class WinlinkTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_packet(self):
         self.assertEqual((await self.over_sound())[:2], ("failed", "tx_off"))
-        self.config["tx"].update(enabled=True, power=50)
+        self.config["tx"].update(enabled=True, powers=dict.fromkeys(tx.KINDS, 50))
         self.assertEqual((await self.over_sound({"call": "OE1XIK", "khz": 145999}))[:2], ("failed", "tx_band"))
         self.wl.write({"to": "DL1XYZ", "subject": "Hi", "text": "x"}, [])
         phase, error, played = await self.over_sound()
@@ -4876,7 +4899,8 @@ class RttyTest(unittest.IsolatedAsyncioTestCase):
         sound.leave = mock.AsyncMock()
         sender = mock.Mock(state={"on": False}, sound=[], power=None)
 
-        async def press(who, user, data=False, cw=None, power=100, heard=True):
+        async def press(who, user, data=False, cw=None, kind="", heard=True):
+            power = config["tx"]["powers"][kind]
             if radio.state["mode"] not in data:
                 return "ft_mode"
             sender.power, sender.state["on"] = power, True
@@ -9764,12 +9788,45 @@ class HamlibTest(unittest.IsolatedAsyncioTestCase):
             os.close(slave)
             os.close(master)
 
+    async def test_highest_power(self):
+        """Each kind of operation has its own, and the power never stands above it."""
+        config, set_to = Config(Path(tempfile.mkdtemp())), []
+        config["tx"].update(enabled=True, powers={**dict.fromkeys(tx.KINDS, 100), "digi": 30, "cw": 60})
+        radio = mock.Mock(state={"status": "online", "mode": "USB", "ptt": False, "levels": {"RFPOWER": 0.9}}, caps={"levels": {"RFPOWER": {"min": 0.05, "max": 1.0}}})
+
+        async def command(msg):
+            radio.state["levels"]["RFPOWER"] = min(msg["value"], radio.max_power())
+            set_to.append(round(radio.state["levels"]["RFPOWER"], 2))
+            return ""
+        radio.command = command
+        sender = tx.Transmitter(config, False, radio, None, None, asyncio.Event())
+
+        async def go(page, mode):
+            radio.state["mode"] = mode
+            sender.turn_to(page)
+            await sender.fit()
+            return radio.state["levels"]["RFPOWER"]
+        self.assertEqual((await go("phone", "USB"), set_to), (0.9, []))
+        self.assertEqual(await go("ft", "PKTUSB"), 0.3)
+        self.assertEqual(await go("cw", "CW"), 0.6)  # up again, as far as it may
+        self.assertEqual(await go("phone", "USB"), 0.9)
+        self.assertEqual(set_to, [0.3, 0.6, 0.9])
+        await go("ft", "PKTUSB")
+        radio.state["levels"]["RFPOWER"] = 0.1  # chosen there: then it stays
+        self.assertEqual(await go("phone", "USB"), 0.1)
+        radio.state["levels"]["RFPOWER"] = 0.9
+        sender.state["on"] = True  # not while it transmits
+        self.assertEqual((await go("ft", "PKTUSB"), sender.kind), (0.9, "ssb"))
+        sender.state["on"] = False
+        config["tx"]["enabled"] = False  # whoever only listens with EasyRIG keeps his power
+        self.assertEqual(await go("ft", "PKTUSB"), 0.9)
+
     async def test_ftdx10_transmits(self):
         """Everything that ends a transmission, with the real rigctld and a radio in software."""
         folder, fake = tempfile.mkdtemp(), FakeRadio()
         config = Config(folder)
         config["rig"] = {**config["rig"], "model": 1042, "maker": "Yaesu", "name": "FTDX10", "port": fake.port, "baud": 38400}
-        config["tx"] = {**config["tx"], "enabled": True, "power": 40}
+        config["tx"] = {**config["tx"], "enabled": True, "powers": dict.fromkeys(tx.KINDS, 40)}
         config["station"]["iaru"] = 1
         radio = rig.Rig(config)
         beam = mock.Mock(state={"enabled": False, "status": "unset", "moving": False, "khz": 14200, "range": (13900, 54000)})

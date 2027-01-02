@@ -34,10 +34,10 @@ AGAIN = 5  # seconds until a worker that has ended begins again
 
 
 class FreeDV:
-    def __init__(self, sim, rig, audio, sender, changed, level=None, gain=lambda: 0.1, power=lambda: 100):
+    def __init__(self, sim, rig, audio, sender, changed, level=None, gain=lambda: 0.1):
         """level: Auto-Level; gain: the level set by hand; power: at most so many percent"""
         self.sim, self.rig, self.audio, self.sender, self.changed = sim, rig, audio, sender, changed
-        self.level, self.gain, self.power = level, gain, power
+        self.level, self.gain = level, gain
         possible = freedv_worker.available()
         self.state = {"on": False, "possible": possible, "sending": False, "heard": [], **NOTHING}
         self._listeners, self._task = set(), None
@@ -85,7 +85,7 @@ class FreeDV:
         if self._who:
             return "transmitting"
         self._before = self.rig.state["levels"].get("RFPOWER")
-        word = await self.sender.press(who, user, data=MODES, power=self.power(), heard=False)  # he would hear himself
+        word = await self.sender.press(who, user, data=MODES, kind="freedv", heard=False)  # he would hear himself
         if word:
             return "fdv_mode" if word == "ft_mode" else word
         self._who, self._over, self._begun, self._sent, self._last = who, asyncio.Event(), time.monotonic(), 0, None

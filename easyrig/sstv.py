@@ -163,7 +163,7 @@ class Sstv(TextMode):
             return "sstv_long"
         before = self.rig.state["levels"].get("RFPOWER")
         self._put(note="")
-        word = await self.sender.press(self, user, data=MODES, power=self.config["tx"].get(self.key, 50))
+        word = await self.sender.press(self, user, data=MODES, kind="sstv")
         if word:
             return "sstv_mode" if word == "ft_mode" else word
         self._picture, self._cut, self._who, self._beat = (mode, rgb, msg["call"]), False, who, time.monotonic()

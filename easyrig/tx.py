@@ -13,6 +13,7 @@ import time
 
 from .audio import Echo, Output, Voice
 from .bands import BY_NAME, band_of, edge, tx_band, tx_width
+from .config import DEFAULTS, powers_of
 from .hamlib import RigError
 from .tasks import end
 
@@ -29,6 +30,16 @@ RESTS = 4.0  # telegraphy: seconds of keying in which the radio always says that
 LONGEST = 12  # seconds that a PACTOR modem transmits without a break
 
 
+KINDS = tuple(DEFAULTS["tx"]["powers"])  # each has a highest power of its own
+PAGES = {**dict.fromkeys(("ft", "rtty", "psk", "js8", "wspr"), "digi"), "sstv": "sstv", "freedv": "freedv", "winlink": "winlink"}
+
+
+def kind_of(page, mode):
+    """What somebody does on this page, in this mode of the radio."""
+    mode = mode or ""
+    return PAGES.get(page) or ("cw" if mode in MORSE else "am" if mode.startswith("AM") else "fm" if mode.startswith(("FM", "C4FM")) else "digi" if mode.startswith(("PKT", "RTTY")) else "ssb")
+
+
 def check_settings(raw):
     def number(key, low, high):
         value = float(str(raw.get(key) or 0).replace(",", "."))
@@ -40,8 +51,14 @@ def check_settings(raw):
     # 0: no limit. Only when somebody has written it, an empty field is a mistake.
     if raw.get("seconds") in (None, "") or number("seconds", 0, 3600) and number("seconds", 0, 3600) < 10:
         raise ValueError("tx_seconds")
+    wanted = powers_of(raw)
+    powers = {k: float(str(wanted.get(k) or 0).replace(",", ".")) for k in KINDS}
+    if not all(1 <= v <= 100 for v in powers.values()):
+        raise ValueError("tx_power")
+    powers = {k: int(v) for k, v in powers.items()}
     return {"enabled": bool(raw.get("enabled")), "swr": round(number("swr", 1.5, 5), 1), "seconds": int(number("seconds", 0, 3600)),
-            "power": int(number("power", 1, 100)), **{k: int(number(k, 1, 100)) if raw.get(k) not in (None, "") else 50 for k in ("rtty", "psk", "sstv", "freedv", "js8")}, "bands": bands, "limits": bool(raw.get("limits"))}
+            "powers": powers, "power": max(powers.values()), **{k: powers["digi"] for k in ("rtty", "psk", "js8")}, "sstv": powers["sstv"], "freedv": powers["freedv"],  # as older versions know it
+            "bands": bands, "limits": bool(raw.get("limits"))}
 
 
 def self_keys(output):
@@ -65,7 +82,8 @@ class Transmitter:
         self.echo, self._echo = None, None  # gets the sidetone for the one who sends, see audio.Echo
         self._lock = asyncio.Lock()
         self.state = {}
-        rig.max_power = lambda: self.config["tx"]["power"] / 100
+        self.kind, self._wished = "ssb", None  # what is done just now; the power that was lowered for it: (before, now)
+        rig.max_power = lambda: self.config["tx"]["powers"][self.kind] / 100
         self._lent = self._guard = None
         rig.locked = self.lent
         self.reset()
@@ -73,7 +91,7 @@ class Transmitter:
     def reset(self):
         """After a change of the settings."""
         c = self.config["tx"]
-        self.state.update({"enabled": c["enabled"], "swr": c["swr"], "seconds": c["seconds"], "power": c["power"], "rtty": c.get("rtty", 50), "psk": c.get("psk", 50), "sstv": c.get("sstv", 50), "freedv": c.get("freedv", 50), "js8": c.get("js8", 50)})
+        self.state.update({"enabled": c["enabled"], "swr": c["swr"], "seconds": c["seconds"], "powers": c["powers"]})
         for key, value in (("on", False), ("test", False), ("user", ""), ("left", 0), ("stop", None), ("lent", False)):
             self.state.setdefault(key, value)
         self.changed.set()
@@ -81,6 +99,27 @@ class Transmitter:
     def _put(self, **values):
         self.state.update(values)
         self.changed.set()
+
+    # -- the highest power -------------------------------------------------
+
+    def turn_to(self, page):
+        """Somebody goes on with something else. Not while the radio transmits: then the limit of that counts."""
+        if not self.state["on"] and not self._lent:
+            self.kind = kind_of(page, self.rig.state.get("mode"))
+
+    async def fit(self):
+        """The power never stands higher than it may be here. Back where more is allowed it is as it was before, unless somebody has changed it."""
+        r, limits = self.rig.state, ((self.rig.caps or {}).get("levels") or {}).get("RFPOWER")
+        now = (r.get("levels") or {}).get("RFPOWER")
+        if not limits or now is None or r["status"] != "online" or r["ptt"] or self.state["on"] or self._lent or not self.config["tx"]["enabled"]:
+            return
+        most, (before, lowered) = max(limits["min"], limits["max"] * self.rig.max_power()), self._wished or (now, None)
+        if lowered is not None and abs(now - lowered) > 0.01:
+            before = now  # somebody has chosen another one meanwhile
+        value = min(before, most)
+        self._wished = (before, value) if value < before - 0.005 else None
+        if abs(value - now) > 0.005:
+            await self.rig.command({"cmd": "level", "name": "RFPOWER", "value": value})
 
     # -- may we? ----------------------------------------------------------
 
@@ -145,8 +184,8 @@ class Transmitter:
 
     # -- on and off -------------------------------------------------------
 
-    async def press(self, who, user, data=False, cw=None, power=100, least=15, heard=True):
-        """Returns an error word or ''. data: tones from this computer instead of a microphone (or the modes that suit them), cw: what keys (see cw.py), power: not more than this, least: seconds one piece of data takes, heard: with a sidetone for the one who sends."""
+    async def press(self, who, user, data=False, cw=None, kind="", least=15, heard=True):
+        """Returns an error word or ''. data: tones from this computer instead of a microphone (or the modes that suit them), cw: what keys (see cw.py), kind: whose highest power counts, see KINDS, least: seconds one piece of data takes, heard: with a sidetone for the one who sends."""
         test = user in self.testing
         if self.state["on"] and self.state["test"] and not test:
             await self.release()  # somebody who only tries something out does not keep others from transmitting
@@ -173,7 +212,8 @@ class Transmitter:
             if test:
                 return self._pretend(who, user, output, cw, max(self.config["tx"]["seconds"], least if data else 0) if self.config["tx"]["seconds"] else math.inf)
             try:
-                limit = min(self.config["tx"]["power"], power) / 100
+                self.kind = "cw" if cw else kind or ("digi" if data else kind_of("", self.rig.state["mode"]))
+                limit = self.rig.max_power()
                 levels = self.rig.caps["levels"].get("RFPOWER")
                 if levels and self.rig.state["levels"].get("RFPOWER", 1) > levels["max"] * limit + 0.005:
                     await self.rig.command({"cmd": "level", "name": "RFPOWER", "value": levels["max"] * limit})
@@ -337,7 +377,8 @@ class Transmitter:
             if not word:
                 try:
                     await self.rig.refresh()
-                    limit = self.config["tx"]["power"] / 100
+                    self.kind = "winlink"
+                    limit = self.rig.max_power()
                     levels = self.rig.caps["levels"].get("RFPOWER")
                     if levels and self.rig.state["levels"].get("RFPOWER", 1) > levels["max"] * limit + 0.005:
                         await self.rig.command({"cmd": "level", "name": "RFPOWER", "value": levels["max"] * limit})

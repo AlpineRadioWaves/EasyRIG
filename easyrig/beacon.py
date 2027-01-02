@@ -337,7 +337,7 @@ class Beacon:
         levels, top = ((self.rig.caps or {}).get("levels") or {}).get("RFPOWER"), self.rig.state.get("watts")
         if not levels or not top:
             return None, self.state["watts"]
-        most = levels["max"] * self.config["tx"]["power"] / 100
+        most = levels["max"] * self.config["tx"]["powers"]["digi"] / 100
         value = min(most, max(levels.get("min") or 0, self.state["watts"] / top))
         return value, value * top
 
@@ -389,6 +389,7 @@ class Beacon:
             if self.sender.state["on"] or self.rig.state["ptt"]:
                 return  # somebody talks just now; the next one comes
             now = (self.rig.state["levels"] or {}).get("RFPOWER")
+            self.sender.turn_to("wspr")
             if setting is not None and now is not None and abs(now - setting) > 0.005:
                 note = await self.rig.command({"cmd": "level", "name": "RFPOWER", "value": setting})
                 if note:

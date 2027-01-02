@@ -352,7 +352,7 @@ class Js8:
                 if self._cut or word:
                     note = word
                     break
-                word = await self.sender.press(self, user, data=True, power=self.config["tx"].get("js8", 50), least=math.ceil(speed.length) + 2)
+                word = await self.sender.press(self, user, data=True, least=math.ceil(speed.length) + 2)
                 if word:
                     note = word
                     break

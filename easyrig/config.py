@@ -23,7 +23,7 @@ DEFAULTS = {
                  "clublog": {"call": "", "token": "", "email": "", "password": "", "key": "", "auto": True, "stopped": ""},
                  "qrzlog": {"call": "", "key": "", "auto": True, "stopped": ""},  # the logbook of QRZ.com; "qrz" are the addresses there
                  "lotw": {"user": "", "password": "", "auto": False, "state": "", "since": "", "since_call": "", "synced": 0, "stopped": ""}},  # auto: off, Wavelog may do that already
-    "tx": {"enabled": False, "swr": 3.0, "seconds": 180, "power": 100, "rtty": 50, "psk": 50, "sstv": 50, "freedv": 50, "js8": 50, "bands": [b[0] for b in BANDS], "limits": True},
+    "tx": {"enabled": False, "swr": 3.0, "seconds": 180, "powers": {"ssb": 100, "am": 100, "fm": 100, "cw": 100, "digi": 50, "sstv": 50, "freedv": 50, "winlink": 100}, "bands": [b[0] for b in BANDS], "limits": True},
     "keyer": {"port": "", "line": "dtr"},  # for telegraphy
     "cwread": {"auto": False, "lower": {}},  # for a model of radio: is a higher tone a lower frequency?
     "cw": {"texts": [], "speed": 20, "hang": 300},  # each user has his own
@@ -61,6 +61,16 @@ DEFAULTS = {
 }
 
 
+def powers_of(tx):
+    """The highest power for each kind of operation, in percent. Before 0.87.0 there was one for everything and some lower ones:
+    nothing may become more than it was, so the digital modes together get the lowest of theirs."""
+    if "powers" in tx or "power" not in tx:
+        return tx.get("powers") or {}
+    most = float(tx["power"])
+    low = lambda *keys: min([most, *(float(tx[k]) if tx.get(k) not in (None, "") else 50 for k in keys)])
+    return {"ssb": most, "am": most, "fm": most, "cw": most, "winlink": most, "sstv": low("sstv"), "freedv": low("freedv"), "digi": low("rtty", "psk", "js8")}
+
+
 class Config:
     def __init__(self, data_dir, setup=True):
         self.dir = Path(data_dir)
@@ -75,6 +85,8 @@ class Config:
                     raise ValueError("settings")
             except ValueError:
                 stored, self.rescued = backup.rescue_settings(self.path)
+            if isinstance(stored.get("tx"), dict):
+                stored["tx"] = {**stored["tx"], "powers": powers_of(stored["tx"])}
             for key, value in stored.items():
                 if isinstance(self.data.get(key), dict) and isinstance(value, dict):
                     # Older settings do not know everything yet, one level further down neither.

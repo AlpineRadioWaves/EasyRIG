@@ -367,7 +367,7 @@ class Server:
         self.wspr = beacon.Beacon(*shared[:6], lambda user: any(who == user and ws.get("page") == "wspr" for ws, (_, who) in self.people.items()), *shared[7:])
         self.wspr.level = self.ft.level
         self.cwread = cwread.CwReader(self.config, self.sim, self.rig, self.audio, self.tx, self.rig.changed)
-        self.freedv = freedv.FreeDV(self.sim, self.rig, self.audio, self.tx, self.rig.changed, self.ft.level, lambda: self.ft.state["gain"], lambda: self.config["tx"].get("freedv", 50))
+        self.freedv = freedv.FreeDV(self.sim, self.rig, self.audio, self.tx, self.rig.changed, self.ft.level, lambda: self.ft.state["gain"])
         self._receiving = asyncio.Lock()
         self.cluster = cluster.Cluster(self.config, self.sim, self.rig.changed)
         self.cluster.start()
@@ -1722,6 +1722,7 @@ class Server:
         self.config["tx"] = conf
         self.config.save()
         self.tx.reset()
+        await self.tx.fit()
         return web.json_response(conf)
 
     async def put_keyer(self, request):
@@ -2565,7 +2566,7 @@ class Server:
         """The same stations with the probability to reach them at this hour, where the ionosphere matters."""
         if modem not in reach.NEED:
             return {"rows": rows, "rated": "no"}
-        now, watts = time.gmtime(), self.config["tx"]["power"]  # a hundred watts are the usual full power
+        now, watts = time.gmtime(), self.config["tx"]["powers"]["winlink"]  # a hundred watts are the usual full power
         width = lambda r: r["station"].get("width") if "station" in r else vara.width_of(r["modes"]) if modem == "varahf" else ardop.width_of(r["modes"]) if modem == "ardop" else None
         found = await self.reach.rate(place(self.config["station"]["locator"]), [(place(r["grid"][:6]) or place(r["grid"][:4]), r["khz"], reach.need(modem, width(r))) for r in rows], watts, now)
         if found is None:
@@ -3300,9 +3301,14 @@ class Server:
             elif data.get("dev") == "sdr" and data["cmd"] == "gain" and not club.is_admin(self.config, request["user"]):
                 error = "admin"
             else:
+                if not data.get("dev"):
+                    self.tx.turn_to(ws.get("page"))
                 if data["cmd"] == "power" and not data.get("dev"):
                     log.info("%s switches the radio %s", called(self.config, request["user"]), "on" if data.get("value") else "off")
                 error = await {"rotor": self.rotor, "antenna": self.antenna, "sdr": self.sdr, "tx": self.tx}.get(str(data.get("dev")), self.rig).command(data)
+            if data.get("dev") in (None, "", "page", "place") and not club.at_desk(self.config, request["user"]):
+                self.tx.turn_to(ws.get("page"))
+                await self.tx.fit()
             if error and not ws.closed:
                 last.clear()  # show the real state again
                 self._say(ws, {"error": error, "dev": str(data.get("dev") or "rig")[:10]})

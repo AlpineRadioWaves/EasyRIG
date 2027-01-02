@@ -90,7 +90,7 @@ Transmitting is locked at first. The very first time, connect a **dummy load** a
 
 1. Under **Station** choose your IARU region.
 2. Set the time-out timer (TOT) at the radio itself. It still works if the computer fails, and it is a must if you switch off the time limit of EasyRIG (*Maximum time* 0).
-3. Under **Station > Transmit and safety** allow transmitting, set *Maximum power* to 10 % and switch on only the bands you have an antenna for.
+3. Under **Station > Transmit and safety** allow transmitting, set *Maximum power* to 10 % for each mode and switch on only the bands you have an antenna for.
 4. On the page **PHONE** switch **Mic** on at **Computer audio**, talk and set **Mic gain** so that the level meter beside it stays green, hold **PTT** or the up arrow key and watch power, ALC and SWR.
 5. Pull the network cable of your PC while transmitting: the radio has to switch to receive after about one second.
 
@@ -132,7 +132,7 @@ When the port is opened the radio may send a short pulse in CW, so EasyRIG only 
 
 PSK31 and its relatives also go through the sound card, no other cable is needed. You find them mostly around 14.070, 7.040 or 3.580 MHz (dial frequency, data mode of the upper sideband).
 
-1. In the settings under **Transmit and safety** set *Highest power with PSK*, at most 50 %, better less.
+1. In the settings under **Transmit and safety** set *Maximum power* for **DIGI-MODES**, at most 50 %, better less.
 2. Open the page **DIGI-MODES** and choose **PSK** on the left below the transceiver panel, the radio changes to DATA-U and to the PSK frequency of the band by itself. After some seconds *All signals* lists everybody who is heard; a click on a line tunes to it. PSK31 is called BPSK31 here, that is the usual one.
 3. With the **dummy load** connected press **F1** and let it send for a while: **Auto-Level** finds the level at which the ALC stays below 5 % and keeps it for each band. Without Auto-Level reduce the level at **Transmit** on the right until the ALC does **not move at all**. With too much level PSK gets wide and disturbs others. Switch the compressor of the radio off for data modes. Then test **Stop (ESC)** and closing the browser while transmitting.
 
@@ -153,7 +153,7 @@ The page **AWARDS** counts from your logbook. For confirmations, states, zones a
 
 #### SSTV
 
-1. In the settings under **Transmit and safety** set *Highest transmit power for SSTV*. A picture is full power for up to two minutes, 50 % is a good value for most radios.
+1. In the settings under **Transmit and safety** set *Maximum power* for **SSTV**. A picture is full power for up to two minutes, 50 % is a good value for most radios.
 2. Open the page **SSTV**. The radio changes to DATA and to the picture frequency of the band, on 20 m that is 14230 kHz. Pictures begin by themselves. The line **Tuning** shows how far beside the frequency you are, **Tune in** corrects it, also in the middle of a picture. Mode and offset are recognised without the beginning as well; for very weak signals choose the mode and press **Begin now**.
 3. With the **dummy load** connected send a picture in Robot 36 and test **Stop (ESC)**.
 
@@ -163,7 +163,7 @@ With the switch *Also receive without an open browser* EasyRIG collects pictures
 
 EasyRIG sends RTTY as two tones through the sound card, like FT8, so it needs no other cable:
 
-1. In the settings under **Transmit and safety** set *Highest power with RTTY*. RTTY is full power all the time while it sends; 50 % is a good value for most radios. EasyRIG reduces the power before it sends and sets the old value afterwards.
+1. In the settings under **Transmit and safety** set *Maximum power* for **DIGI-MODES**. RTTY is full power all the time while it sends; 50 % is a good value for most radios. In DIGI-MODES the power control goes only up to there; on another page your earlier setting is back.
 2. Open the page **DIGI-MODES** and choose **RTTY** on the left below the transceiver panel, the radio changes to DATA-L and to the RTTY range of the band by itself. Click on a signal in the waterfall. The tuning cross shows two lines at right angles when it fits. If only nonsense appears although it fits, try **Reverse**, then another shift.
 3. With the **dummy load** connected press **F8** and set the level at **Transmit** on the right so that the ALC only just begins to move. Then test **Stop (ESC)** and closing the browser while transmitting: the radio has to switch to receive.
 
@@ -183,7 +183,7 @@ The **xOTA** page fetches BOTA, POTA, TOTA and WWFF from the internet by itself.
 
 **JS8:** the page **DIGI-MODES** with the mode **JS8call** exchanges typed messages with weak signals, compatible with JS8Call. All five speeds (Slow, Normal, Fast, Turbo, Ultra) are read at the same time; the buttons at the top left choose the one for sending. The clock has to be right, as for FT8.
 
-1. In the settings under **Transmit and safety** set the *Highest transmit power for JS8*. A long message is full power nearly without a pause, so 50 % or less.
+1. In the settings under **Transmit and safety** set *Maximum power* for **DIGI-MODES**. A long message is full power nearly without a pause, so 50 % or less.
 2. Click on a station, write, press ENTER. Beside the field you see how long it will take. ESC stops at once. Umlauts and accents are written out (Ü becomes UE).
 3. **Call CQ** calls everybody, **Who hears me?** sends one beacon. The buttons below ask the station for your report, its locator and so on.
 4. **Answer automatically** and **Beacon** are off at first. They only work while you are logged in and have the page open, and switch off after an hour without input, when the band changes and with STOP. Mind the rules of your country for transmissions without an operator.
@@ -472,7 +472,7 @@ Senden ist zunächst gesperrt. Beim allerersten Mal eine **Dummyload** anschlie�
 
 1. Unter **Station** die IARU-Region wählen.
 2. Am Funkgerät selbst die Sendezeitbegrenzung (TOT) einstellen. Sie wirkt auch, wenn der Computer ausfällt, und ist Pflicht, wenn du die Begrenzung in EasyRIG abschaltest (*Längste Sendezeit* 0).
-3. Unter **Station > Senden und Schutz** das Senden erlauben, *Höchste Sendeleistung* auf 10 % stellen und nur Bänder einschalten, für die eine Antenne da ist.
+3. Unter **Station > Senden und Schutz** das Senden erlauben, *Höchste Sendeleistung* bei jeder Betriebsart auf 10 % stellen und nur Bänder einschalten, für die eine Antenne da ist.
 4. Auf der Seite **PHONIE** bei **Computer Audio** den Schalter **Mic** einschalten, sprechen und **Mic-Gain** so einstellen, dass die Aussteuerungsanzeige daneben grün bleibt, dann **PTT** oder die Pfeiltaste nach oben gedrückt halten und Leistung, ALC und SWR beobachten.
 5. Während des Sendens das Netzwerkkabel am PC ziehen: Das Gerät muss nach etwa einer Sekunde auf Empfang gehen.
 
@@ -514,7 +514,7 @@ Beim Öffnen des Anschlusses kann das Gerät in CW einen kurzen Impuls senden, d
 
 PSK31 und seine Verwandten gehen ebenfalls über die Soundkarte, ein weiteres Kabel ist nicht nötig. Zu finden sind sie vor allem bei 14.070, 7.040 und 3.580 MHz (Anzeige des Geräts, Data-Betrieb im oberen Seitenband).
 
-1. In den Einstellungen unter **Senden und Schutz** die *Höchste Sendeleistung bei PSK* festlegen, höchstens 50 %, besser weniger.
+1. In den Einstellungen unter **Senden und Schutz** die *Höchste Sendeleistung* für **DIGI-MODES** festlegen, höchstens 50 %, besser weniger.
 2. Die Seite **DIGI-MODES** öffnen und links unter dem Transceiver-Feld **PSK** wählen, das Gerät schaltet selbst auf DATA-U und auf die PSK-Frequenz des Bandes. Nach einigen Sekunden stehen unter *Alle Signale* alle, die zu hören sind; ein Klick auf eine Zeile stellt darauf ein. PSK31 heißt hier BPSK31, das ist die übliche Art.
 3. Mit angeschlossener **Dummyload** auf **F1** drücken und eine Weile senden lassen: **Auto-Level** findet den Pegel, bei dem die ALC unter 5 % bleibt, und merkt ihn sich für jedes Band. Ohne Auto-Level rechts den Pegel bei **Senden** so weit zurücknehmen, dass sich die ALC **gar nicht bewegt**. Mit zu viel Pegel wird PSK breit und stört andere. Den Kompressor am Gerät für Data-Betrieb ausschalten. Danach **Stopp (ESC)** testen und während des Sendens den Browser schließen.
 
@@ -535,7 +535,7 @@ Der Tab **AWARDS** rechnet aus deinem Logbuch. Für Bestätigungen, Staaten, Zon
 
 #### SSTV
 
-1. In den Einstellungen unter **Senden und Schutz** die *Höchste Sendeleistung bei SSTV* festlegen. Ein Bild ist bis zu zwei Minuten lang volle Leistung, 50 % passen für die meisten Geräte.
+1. In den Einstellungen unter **Senden und Schutz** die *Höchste Sendeleistung* für **SSTV** festlegen. Ein Bild ist bis zu zwei Minuten lang volle Leistung, 50 % passen für die meisten Geräte.
 2. Die Seite **SSTV** öffnen. Das Gerät schaltet auf DATA und auf die Bildfrequenz des Bandes, auf 20 m ist das 14230 kHz. Bilder beginnen von selbst. Die Zeile **Abstimmung** zeigt, wie weit man neben der Frequenz ist, **Einstellen** korrigiert es, auch mitten im Bild. Betriebsart und Ablage werden auch ohne den Anfang erkannt; bei sehr schwachen Signalen die Betriebsart wählen und auf **Jetzt beginnen** drücken.
 3. Mit angeschlossener **Dummyload** ein Bild in Robot 36 senden und **Stopp (ESC)** testen.
 
@@ -545,7 +545,7 @@ Mit dem Schalter *Auch ohne offenen Browser empfangen* sammelt EasyRIG Bilder, s
 
 EasyRIG sendet RTTY mit zwei Tönen über die Soundkarte, wie FT8. Ein weiteres Kabel ist also nicht nötig:
 
-1. In den Einstellungen unter **Senden und Schutz** die *Höchste Sendeleistung bei RTTY* festlegen. Bei RTTY sendet das Gerät ununterbrochen mit voller Leistung; 50 % passen für die meisten Geräte. EasyRIG senkt die Leistung vor dem Senden und stellt danach den alten Wert wieder ein.
+1. In den Einstellungen unter **Senden und Schutz** die *Höchste Sendeleistung* für **DIGI-MODES** festlegen. Bei RTTY sendet das Gerät ununterbrochen mit voller Leistung; 50 % passen für die meisten Geräte. Der Leistungsregler geht in DIGI-MODES nur bis dorthin; auf einer anderen Seite gilt wieder deine vorige Einstellung.
 2. Die Seite **DIGI-MODES** öffnen und links unter dem Transceiver-Feld **RTTY** wählen, das Gerät schaltet selbst auf DATA-L und in den RTTY-Bereich des Bandes. Im Wasserfall auf ein Signal klicken. Passt es, zeigt das Abstimmkreuz zwei Linien im rechten Winkel. Kommt trotzdem nur Unsinn, zuerst **Reverse** und dann eine andere Shift versuchen.
 3. Mit angeschlossener **Dummyload** auf **F8** drücken und rechts den Pegel bei **Senden** so einstellen, dass die ALC gerade erst ausschlägt. Danach **Stopp (ESC)** testen und während des Sendens den Browser schließen: Das Gerät muss auf Empfang gehen.
 
@@ -565,7 +565,7 @@ Die Seite **xOTA** holt BOTA, POTA, TOTA und WWFF selbst aus dem Internet. SOTA-
 
 **JS8:** Auf der Seite **DIGI-MODES** mit der Betriebsart **JS8call** tauschst du getippte Nachrichten mit schwachen Signalen aus, passend zu JS8Call. Gelesen werden alle fünf Geschwindigkeiten (Slow, Normal, Fast, Turbo, Ultra) gleichzeitig; die Knöpfe links oben bestimmen, womit du sendest. Die Uhr muss stimmen wie bei FT8.
 
-1. In den Einstellungen unter **Senden und Schutz** die *Höchste Sendeleistung bei JS8* festlegen. Eine lange Nachricht ist fast ohne Pause volle Leistung, also 50 % oder weniger.
+1. In den Einstellungen unter **Senden und Schutz** die *Höchste Sendeleistung* für **DIGI-MODES** festlegen. Eine lange Nachricht ist fast ohne Pause volle Leistung, also 50 % oder weniger.
 2. Station anklicken, schreiben, ENTER. Neben dem Feld steht, wie lange es dauert. ESC stoppt sofort. Umlaute werden ausgeschrieben (Ü wird UE).
 3. **CQ rufen** ruft alle, **Wer hört mich?** sendet eine Bake. Die Knöpfe darunter fragen die Station nach deinem Rapport, ihrem Locator und so weiter.
 4. **Automatisch antworten** und **Bake** sind anfangs aus. Sie arbeiten nur, solange du angemeldet bist und die Seite offen hast, und schalten sich nach einer Stunde ohne Eingabe, beim Bandwechsel und mit STOP ab. Beachte die Vorschriften deines Landes für Aussendungen ohne Funker am Gerät.

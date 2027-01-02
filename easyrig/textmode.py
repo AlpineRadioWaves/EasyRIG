@@ -127,7 +127,7 @@ class TextMode:
             return "transmitting"
         before = self.rig.state["levels"].get("RFPOWER")
         self._put(note="")
-        word = await self.sender.press(self, user, data=MODES, power=self.config["tx"].get(self.key, 50))
+        word = await self.sender.press(self, user, data=MODES, kind="digi")
         if word:
             return self.key + "_mode" if word == "ft_mode" else word
         self._queue, self._cut, self._live, self._who = collections.deque(text), False, live, who
