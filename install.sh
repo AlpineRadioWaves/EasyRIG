@@ -248,6 +248,19 @@ install_ardop() {
   mv $BASE/ardop.new $BASE/ardop
 }
 
+# The library of FTDI for the spectrum of the Yaesu FT-710 over USB. Everybody gets it, the radio may come later.
+install_ft4222() {
+  step packages "Spektrum des Yaesu FT-710 über USB vorbereiten" "Preparing the spectrum of the Yaesu FT-710 over USB"
+  if ! { apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends libstdc++6 </dev/null &&
+    (cd "$HERE" && /usr/bin/python3 -B -m easyrig.scopeusb --install $BASE/ft4222); } >"$TMP/output" 2>&1; then
+    tail -n 3 "$TMP/output"
+    say "Das Spektrum des FT-710 über USB ließ sich nicht vorbereiten. Alles andere funktioniert trotzdem." "The spectrum of the FT-710 over USB could not be prepared. Everything else works anyway."
+    return 0
+  fi
+  chown -R root:root $BASE/ft4222
+  chmod -R u=rwX,go=rX $BASE/ft4222
+}
+
 # The modem for VARA HF and VARA FM. It wants the library of PulseAudio, but not the service.
 install_xara() {
   step packages "Programm für VARA HF und VARA FM installieren" "Installing the program for VARA HF and VARA FM"
@@ -430,6 +443,8 @@ SUBSYSTEM=="usb", ATTR{idVendor}=="0bda", ATTR{idProduct}=="283[28]", GROUP="plu
 SUBSYSTEM=="usb", ATTR{idVendor}=="1d50", ATTR{idProduct}=="60a1|6089|604b|cc15|6108", GROUP="plugdev", MODE="0660"
 SUBSYSTEM=="usb", ATTR{idVendor}=="03eb", ATTR{idProduct}=="800c", GROUP="plugdev", MODE="0660"
 SUBSYSTEM=="usb", ATTR{idVendor}=="0403", ATTR{idProduct}=="601f", GROUP="plugdev", MODE="0660"
+# The spectrum of the Yaesu FT-710
+SUBSYSTEM=="usb", ATTR{idVendor}=="0403", ATTR{idProduct}=="601c", GROUP="plugdev", MODE="0660"
 SUBSYSTEM=="usb", ATTR{idVendor}=="2cf0", GROUP="plugdev", MODE="0660"
 SUBSYSTEM=="usb", ATTR{idVendor}=="0456", ATTR{idProduct}=="b673", GROUP="plugdev", MODE="0660"
 SUBSYSTEM=="usb", ATTR{idVendor}=="1df7", GROUP="plugdev", MODE="0660"
@@ -455,6 +470,7 @@ Environment=EASYRIG_NETWORK=$NETSTATE
 Environment=EASYRIG_PAT=$BASE/pat
 Environment=EASYRIG_XARA=$BASE/xara
 Environment=EASYRIG_ARDOP=$BASE/ardop
+Environment=EASYRIG_FT4222=$BASE/ft4222
 Environment=EASYRIG_VOACAP=$BASE/voacap
 RuntimeDirectory=easyrig
 WorkingDirectory=$BASE/app
@@ -869,6 +885,7 @@ main() {
   mkdir -p $BASE
   at 25 35
   install_sdr
+  install_ft4222
   if [ -f $BASE/soapy/sdrplay ]; then free_sdrplay; fi
   at 35 45
   install_wsjtx

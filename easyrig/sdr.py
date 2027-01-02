@@ -22,7 +22,8 @@ from .tasks import end, gone, over
 log = logging.getLogger("easyrig.sdr")
 SPANS = [10_000, 20_000, 50_000, 100_000, 200_000, 500_000, 1_000_000, 2_000_000]
 USABLE = 0.43  # of the sample rate, to each side; the edges are damped by filters
-SOURCES = ("audio", "sdr", "lan", "rig", "dx")
+SOURCES = ("audio", "sdr", "lan", "usb", "rig", "dx")
+RADIO = ("lan", "usb")  # the picture of the radio as it is: span and mode are set at the radio
 WAIT = 10  # seconds without a viewer until the receiver is switched off
 SIMULATED = [{"id": "driver=sdrplay,serial=SIM1", "name": "SDRplay RSP1A (Simulation)"}, {"id": "driver=rtlsdr,serial=SIM2", "name": "RTL-SDR Blog V4 (Simulation)"},
              {"id": "driver=airspyhf,serial=SIM3", "name": "Airspy HF+ Discovery (Simulation)"}]
@@ -111,8 +112,8 @@ class Sdr:
     def _reset(self, status, error=""):
         c = self.config["sdr"]
         self.state = {"enabled": c["enabled"], "scope": c["scope"], "source": c["source"], "status": status if c["enabled"] else "unset", "error": error,
-                      "name": {"sdr": c["name"], "rig": self.rig.state.get("name", ""), "lan": "SCU-LAN10"}.get(c["source"], ""), "span": c["span"],
-                      "fixed": c["fixed"], "spans": SPANS[:-1] if c["source"] == "rig" else sculan.SPANS if c["source"] == "lan" else SPANS, "antennas": self.state.get("antennas", []) if status == "connecting" else [], "level": None}
+                      "name": {"sdr": c["name"], "rig": self.rig.state.get("name", ""), "lan": "SCU-LAN10", "usb": "FT-710"}.get(c["source"], ""), "span": c["span"],
+                      "fixed": c["fixed"], "spans": SPANS[:-1] if c["source"] == "rig" else sculan.SPANS if c["source"] in RADIO else SPANS, "antennas": self.state.get("antennas", []) if status == "connecting" else [], "level": None}
         self.changed.set()
 
     def _put(self, **values):
@@ -197,7 +198,7 @@ class Sdr:
                 if source == "dx":  # the page draws it
                     self._put(status="online")
                     return
-                await (self._simulate() if self.sim else self._from_radio() if source == "rig" else self._from_unit() if source == "lan" else self._receive())
+                await (self._simulate() if self.sim else self._from_radio() if source == "rig" else self._from_unit() if source == "lan" else self._from_usb() if source == "usb" else self._receive())
             except asyncio.CancelledError:
                 raise
             except Exception as err:  # whatever happens to the receiver, the server keeps running
@@ -282,10 +283,7 @@ class Sdr:
             found = sculan.picture(body, model[0][which], modes[which])
             if not found:
                 return
-            start, span, points, mode = found
-            if self.state["status"] != "online" or (span, mode != "center") != (self.state["span"], self.state["fixed"]):
-                self._put(span=span, fixed=mode != "center")
-            self._take(start, span, points)
+            self._as_radio(*found)
 
         unit = sculan.Unit(show)
         try:
@@ -309,6 +307,31 @@ class Sdr:
                 await asyncio.sleep(0.2)
         finally:
             unit.close()
+
+    def _as_radio(self, start, span, points, mode):
+        if self.state["status"] != "online" or (span, mode != "center") != (self.state["span"], self.state["fixed"]):
+            self._put(span=span, fixed=mode != "center")
+        self._take(start, span, points)
+
+    async def _from_usb(self):
+        """The scope of a FT-710 through its USB cable. It shows what the radio shows; span and mode are those of the radio."""
+        self._proc = proc = await asyncio.create_subprocess_exec(
+            sys.executable, "-m", "easyrig.scopeusb", cwd=str(Path(__file__).parent.parent),
+            stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+        drain, steady = asyncio.ensure_future(self._drain(proc.stderr)), sculan.Steady()
+        try:
+            while True:
+                size = struct.unpack(">I", await asyncio.wait_for(proc.stdout.readexactly(4), 30))[0]
+                data = await proc.stdout.readexactly(size)
+                if data[:1] == b"J":
+                    raise RuntimeError(json.loads(data[1:])["error"])
+                found = steady.picture(data[1:])
+                if found:
+                    self._as_radio(*found)
+        except (asyncio.IncompleteReadError, asyncio.TimeoutError):
+            raise RuntimeError("sdr_crashed") from None
+        finally:
+            await end(drain)
 
     def _take(self, start, span, points):
         if time.monotonic() - self._last < 0.8 / PER_SECOND:
@@ -371,7 +394,7 @@ class Sdr:
     async def command(self, msg):
         if not self.config["sdr"]["enabled"]:
             return "invalid"
-        if self.config["sdr"]["source"] == "lan" and not self.sim:  # the radio has to do it, and the picture tells when it has
+        if self.config["sdr"]["source"] in RADIO and not self.sim:  # the radio has to do it, and the picture tells when it has
             which = 1 if self.rig.state.get("vfo") == "B" else 0
             if msg.get("cmd") == "span" and msg.get("value") in sculan.SPANS:
                 return await self.rig.set_scope(which, "5", str(sculan.SPANS.index(msg["value"])))

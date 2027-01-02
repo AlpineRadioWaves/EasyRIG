@@ -68,11 +68,31 @@ def picture(body, layout, mode=""):
     wide = SPANS[body[span] & 15]
     if not mode:  # the FTDX101 says 4 in the middle where the FTDX10 says 0
         high = body[span] >> 4
-        mode = MODES[min(2, high // 4)] if layout[1] == 0xBD6 else "center" if high in (0, 3, 4, 5) else "fix" if high >= 8 else "cursor"
+        mode = MODES[min(2, high // 4)] if layout[1] in (0xBD6, 2932) else "center" if high in (0, 3, 4, 5) else "fix" if high >= 8 else "cursor"
     start = hz(middle) - wide // 2 if mode == "center" else hz(left)
     if not 30_000 <= start + wide // 2 <= 75_000_000:
         return None
     return start, wide, bytes(255 - v for v in body[at + EDGE:at + ROW - EDGE]), mode
+
+
+class Steady:
+    """The pictures of a FT-710. It writes span and mode while the picture is on its way, so a new place counts when two in a
+    row say the same, and while it transmits it says nothing useful about them."""
+
+    def __init__(self):
+        self.place = self._next = None
+
+    def picture(self, body):
+        found = picture(body, LAYOUTS["0800"][0])
+        if not found:
+            return None
+        start, span, points, mode = found
+        place, before, sends = (start, span, mode), self._next, body[2922] & 0x80
+        if not sends or not self.place:
+            self._next = place
+            if place == before:
+                self.place = place
+        return self.place and (*self.place[:2], points, self.place[2])
 
 
 class Unit:

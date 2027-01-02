@@ -4345,12 +4345,12 @@ function clusterCard(s) {
 function sdrCard(s) {
   const c = s.sdr, tick = (value) => h("input", { type: "checkbox", checked: value }), on = tick(c.scope !== false), preview = h("div");
   // Where the picture comes from. The radio itself is only offered if it can do it.
-  const from = [["audio", t("scAudio"), t("scAudioN")], ["sdr", t("sdrT")], ["lan", "SCU-LAN10", t("gScu")], ["rig", t("scRig"), t("scRigN")], ["dx", "DX-Cluster", t("scDxN")]].map(([id, name, text]) => {
+  const from = [["audio", t("scAudio"), t("scAudioN")], ["sdr", t("sdrT")], ["usb", "FT-710 (USB)", t("gUsb")], ["lan", "SCU-LAN10", t("gScu")], ["rig", t("scRig"), t("scRigN")], ["dx", "DX-Cluster", t("scDxN")]].map(([id, name, text]) => {
     const pick = h("input", { type: "radio", name: "source", value: id, checked: c.source === id, onchange: () => sort() });
     return { id, pick, box: h("label.source", null, pick, h("span", null, h("strong", null, name), text && h("span.quiet", null, text))) };
   });
   const source = () => from.find((x) => x.pick.checked)?.id || "audio", sources = h("fieldset.sources", null, h("legend", null, t("scFrom")), from.map((x) => x.box));
-  live.push(() => { from.find((x) => x.id === "rig").box.hidden = !rig.caps?.scope && c.source !== "rig"; });
+  live.push(() => { from.find((x) => x.id === "rig").box.hidden = !rig.caps?.scope && c.source !== "rig"; from.find((x) => x.id === "usb").box.hidden = s.rig.model !== 1049 && c.source !== "usb"; });
   const remote = c.device.startsWith("rtl_tcp="), number = (value) => h("input.i", { type: "number", value, step: "any" });
   const pick = h("select.i", { onchange: () => sort() }), address = h("input.i", { value: remote ? c.device.slice(8) : "", placeholder: "192.168.1.30:1234", autocomplete: "off" }), addressBox = field(t("addr1"), address);
   const fill = (list) => {
@@ -4378,12 +4378,14 @@ function sdrCard(s) {
   const unit = s.sculan, plain = (value, attrs) => h("input.i", { value: value ?? "", maxlength: 200, autocomplete: "off", autocapitalize: "none", spellcheck: "false", ...attrs });
   const lanHost = plain(unit.host, { placeholder: "192.168.1.40" }), lanPort = number(unit.port), lanUser = plain(unit.user, { maxlength: 32 }), lanWord = plain("", { type: "password", autocomplete: "new-password", maxlength: 32, placeholder: unit.stored ? t("tpKept") : "" });
   const lanBox = h("div.stack.close", null, h("p", null, t("lanWire")), h("div.fields", null, field("SCU-LAN10 (IP)", lanHost), field("Port", lanPort), field(t("tpUser"), lanUser), field(t("pw"), visible(lanWord))), h("p", null, t("lanNote")));
+  const usbBox = h("p", null, t("usbWire"));
   const flipBox = h("label.row", null, flip, t("sdrFlip")), directBox = h("label.row", null, direct, t("sdrDirect"));
   const gainText = h("strong"), gainBox = h("div.knob", null, h("div", null, h("label", null, auto, t("sdrAuto")), gainText), gain);
   const sort = () => {
     sources.hidden = !on.checked;
     rest.hidden = !on.checked || source() !== "sdr";
     lanBox.hidden = !on.checked || source() !== "lan";
+    usbBox.hidden = !on.checked || source() !== "usb";
     addressBox.hidden = pick.value !== "rtl_tcp";
     offsetBox.hidden = tap.value === "if";
     middleBox.hidden = flipBox.hidden = tap.value !== "if";
@@ -4414,7 +4416,7 @@ function sdrCard(s) {
     port.replaceChildren(...options((sdr.antennas || []).map((a) => [a, a]), c.antenna));
   });
   const status = h("p");
-  live.push(() => { status.textContent = !sdr.enabled || sdr.source === "dx" ? "" : sdr.error ? t("e_" + sdr.error) : sdr.status === "online" ? (sdr.source === "sdr" ? t("sdrOk") : sdr.source === "lan" ? "SCU-LAN10: OK" : "") : t("st_connecting"); status.className = sdr.status === "online" ? "good" : ""; });
+  live.push(() => { status.textContent = !sdr.enabled || sdr.source === "dx" ? "" : sdr.error ? t("e_" + sdr.error) : sdr.status === "online" ? (sdr.source === "sdr" ? t("sdrOk") : sdr.source === "lan" ? "SCU-LAN10: OK" : sdr.source === "usb" ? "FT-710 (USB): OK" : "") : t("st_connecting"); status.className = sdr.status === "online" ? "good" : ""; });
   const rest = h("div.stack.close", null, h("div.fields", null, field(t("sdrDev"), pick), addressBox), h("div.row", null, search, found), directBox,
     h("div.fields", null, field(t("sdrTap"), tap), offsetBox, middleBox, portBox), flipBox, h("p", null, t("sdrTapN")), h("p.warn", null, t("sdrWarn")), gainBox, full);
   fill([]);
@@ -4427,7 +4429,7 @@ function sdrCard(s) {
     lanWord.value = "";
     lanWord.placeholder = unit.stored ? t("tpKept") : "";
     show();
-  }, h("label.row", null, on, t("scT")), sources, rest, lanBox, status, preview);
+  }, h("label.row", null, on, t("scT")), sources, rest, usbBox, lanBox, status, preview);
   // A small picture right here shows whether everything is right.
   const show = () => {
     preview.replaceChildren();

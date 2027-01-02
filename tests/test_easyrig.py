@@ -46,7 +46,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import ardop, audio, auth, backup, bands, beacon, bluetooth, camera, camera_worker, diary, civ, club, cluster, cw, device, drafts, export, files, filters, finder, cwread, forms, fox, closing, freedv, freedv_worker, ft, ftx, hamlib, js8, js8_worker, js8box, js8text, network, keyer, level, localweather, logins, lookup, morse, mail, mailbox, origin, packet, pactor, pat, places, power, prefs, ptlevel, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
+from easyrig import ardop, audio, auth, backup, bands, beacon, bluetooth, camera, camera_worker, diary, civ, club, cluster, cw, device, drafts, export, files, filters, finder, cwread, forms, fox, closing, freedv, freedv_worker, ft, ftx, hamlib, js8, js8_worker, js8box, js8text, network, keyer, level, localweather, logins, lookup, morse, mail, mailbox, origin, packet, pactor, pat, places, power, prefs, ptlevel, reach, scopeusb, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import awards, lotw, tqsl_worker
 from easyrig import app as server
 from easyrig.app import Server, called
@@ -1693,6 +1693,108 @@ class ScuLanSpectrumTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(str(caught.exception), "sdr_lan")
         await unit.stop()
         shutil.rmtree(folder)
+
+
+FAKE_CHIP = r"""
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+static unsigned char body[4096];
+static long at = 1000; /* in the middle of a picture */
+static void note(const char *what) { FILE *f = fopen(getenv("FAKE_LOG"), "a"); fprintf(f, "%s\n", what); fclose(f); }
+int FT_OpenEx(const char *name, unsigned how, void **h) { note(name); *h = body; return getenv("FAKE_BUSY") ? 3 : how != 2; }
+int FT_SetTimeouts(void *h, unsigned a, unsigned b) { return 0; }
+int FT_SetLatencyTimer(void *h, unsigned char a) { return 0; }
+int FT4222_SPIMaster_Init(void *h, int a, int b, int c, int d, unsigned char e) { return !(a == 1 && b == 6 && c == 1 && d == 0 && e == 1); }
+int FT4222_SetClock(void *h, int a) { return a != 1; }
+int FT4222_SPIMaster_SingleRead(void *h, char *out, unsigned short n, unsigned short *got, int end) {
+  static int loaded;
+  if (!loaded) { FILE *f = fopen(getenv("FAKE_BODY"), "rb"); loaded = fread(body, 1, 4096, f); fclose(f); }
+  usleep(n * 5);
+  for (int i = 0; i < n; i++) out[i] = body[at++ % 4096];
+  *got = n;
+  return 0;
+}
+int FT4222_UnInitialize(void *h) { return 0; }
+int FT_Close(void *h) { note("closed"); return 0; }
+"""
+
+
+class ScopeUsbTest(Folder, unittest.IsolatedAsyncioTestCase):
+    """The spectrum of a FT-710 through its USB cable."""
+
+    @staticmethod
+    def body(code, family, dial, left, peak=425, sends=False):
+        """As a real FT-710 sends it, see the recordings of n1mm-scope-bridge."""
+        out = bytearray(b"\xc8" * 850 + bytes(4096 - 850 - 16) + scopeusb.TAIL)
+        out[0], out[peak] = 130, 20
+        out[2900 + 22] = 0x80 if sends else 0
+        out[2932], out[2952] = code, family
+        for where, hz in ((3032, dial), (3040, dial), (3044, left)):
+            out[where:where + 4] = hz.to_bytes(4, "big")
+        return bytes(out)
+
+    def test_pictures(self):
+        one, two = self.body(6, 0, 7074000, 7074000), self.body(7, 0, 7074000, 7074000)
+        for cut in (0, 1, 1000, 4085, 4095):
+            stream = io.BytesIO((one + two + one + two)[cut:] + b"\xff" * 5 + one + two)
+            got = list(scopeusb.pictures(stream.read, lambda: stream.tell() >= len(stream.getvalue())))
+            self.assertEqual(got[-1], two, cut)  # the one with the break in it is lost, the next one is there
+            self.assertGreaterEqual(len(got), 3)
+            self.assertFalse(set(got) - {one, two})
+        now = itertools.count()
+        with self.assertRaises(scopeusb.ScopeError) as caught:  # a radio that is silent
+            list(scopeusb.pictures(lambda n: b"\xff" * n, lambda: False, lambda: next(now)))
+        self.assertEqual(str(caught.exception), "sdr_usb_none")
+
+    def test_place(self):
+        steady = lan.Steady()
+        self.assertIsNone(steady.picture(self.body(6, 0, 7074000, 1)))  # two have to say the same
+        start, span, points, mode = steady.picture(self.body(6, 0, 7074000, 1))
+        self.assertEqual((start, span, mode, points.index(max(points)), len(points)), (7024000, 100000, "center", 396, 792))
+        self.assertEqual(steady.picture(self.body(0x84, 2, 7074000, 7000000))[:2], (7024000, 100000))
+        self.assertEqual(steady.picture(self.body(0x84, 2, 7074000, 7000000))[::3], (7000000, "fix"))
+        for _ in range(3):  # while it transmits it says something else
+            self.assertEqual(steady.picture(self.body(4, 0, 7074000, 7000000, sends=True))[::3], (7000000, "fix"))
+        steady.picture(self.body(0x44, 1, 7074000, 7074000))
+        self.assertEqual(steady.picture(self.body(0x44, 1, 7074000, 7074000))[::3], (7074000, "cursor"))
+
+    @unittest.skipUnless(shutil.which("gcc"), "needs gcc")
+    async def test_whole_way(self):
+        folder = self.dir
+        (folder / "chip.c").write_text(FAKE_CHIP)
+        subprocess.run(["gcc", "-shared", "-fPIC", "-w", "-o", str(folder / "libft4222.so"), str(folder / "chip.c")], check=True)
+        (folder / "body").write_bytes(self.body(6, 0, 14074000, 14074000))
+        config, radio = Config(folder / "data"), mock.Mock(state={"freq": 14074000, "vfo": "A", "status": "online"})
+        radio.set_scope = mock.AsyncMock(return_value="")
+        config["sdr"] = {**config["sdr"], **sdr.check_settings({"scope": True, "source": "usb"}, config["sdr"])}
+        spectrum = sdr.Sdr(config, False, radio, asyncio.Event())
+        log = lambda: (folder / "log").read_text().split("\n")[:-1]
+        with mock.patch.dict(os.environ, {"EASYRIG_FT4222": str(folder), "FAKE_BODY": str(folder / "body"), "FAKE_LOG": str(folder / "log")}):
+            lines = spectrum.listen()
+            try:
+                data = await asyncio.wait_for(lines.get(), 10)
+                self.assertEqual((struct.unpack("<dd", data[:16]), len(data)), ((14024000.0, 100000.0), 16 + 1024))
+                self.assertAlmostEqual(data[16:].index(max(data[16:])), 512, delta=6)
+                self.assertEqual([spectrum.state[k] for k in ("status", "name", "span", "fixed")], ["online", "FT-710", 100000, False])
+                await spectrum.command({"cmd": "span", "value": 50000})
+                await spectrum.command({"cmd": "fixed", "value": True})
+                self.assertEqual([c.args for c in radio.set_scope.await_args_list], [(0, "5", "5"), (0, "6", "cursor")])
+            finally:
+                spectrum.leave(lines)
+                await spectrum.stop()
+            self.assertEqual(log(), ["FT4222 A", "closed"])  # else the next one finds it in use
+            for change, word in (({"EASYRIG_FT4222": "/nowhere"}, "sdr_usb_lib"), ({"FAKE_BUSY": "1"}, scopeusb.why())):
+                with mock.patch.dict(os.environ, change):
+                    lines = spectrum.listen()
+                    for _ in range(100):
+                        await asyncio.sleep(0.05)
+                        if spectrum.state["error"]:
+                            break
+                    self.assertEqual((spectrum.state["status"], spectrum.state["error"]), ("offline", word))
+                    spectrum.leave(lines)
+                    await spectrum.stop()
 
 
 class SendMailTest(Folder):

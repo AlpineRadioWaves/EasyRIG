@@ -15,7 +15,7 @@ fetch rade_c rade $RADE
 fetch freedv-backend backend $BACKEND
 cmake -S "$work/rade" -B "$work/build" -DCMAKE_BUILD_TYPE=Release ${EASYRIG_OPUS:+-DOPUS_URL="$EASYRIG_OPUS"}
 # The files with the network need half a gigabyte each while they are compiled.
-jobs=$(awk -v most="$(nproc)" '/^MemAvailable/ { n = int($2 / 700000); print n < 1 ? 1 : n > most ? most : n }' /proc/meminfo)
+jobs=$(awk -v most="$(nproc)" '/^MemAvailable/ { n = int($2 / 700000); print (n < 1 ? 1 : (n > most ? most : n)) }' /proc/meminfo)
 make -C "$work/build" -j"$jobs" rade
 cp -L "$work/build/src/librade.so" "$out/librade.so"
 # The part that carries the callsign, with small stand-ins for the two headers of the program around it.

@@ -12,6 +12,8 @@ export const PROGRAMS = [
   ["Dire Wolf", "Packet Radio", "John Langner WB2OSZ", "GPL 2", "https://github.com/wb2osz/direwolf"],
   ["Fldigi", "PSK (QPSK)", "Dave Freese W1HKJ", "GPL 3", "http://www.w1hkj.com/"],
   ["UltraBeam-SteppIR-App", "Ultrabeam, SteppIR", "OE4JHW", "GPL 3", "https://github.com/AlpineRadioWaves/UltraBeam-SteppIR-App"],
+  ["wfview, n1mm-scope-bridge", "FT-710 (USB)", "Elliott H. Liggett W6EL, Phil Taylor M0VSE, Reid Crowe N0RC", "GPL 3", "https://github.com/Reid-n0rc/n1mm-scope-bridge"],
+  ["LibFT4222", "FT-710 (USB)", "FTDI", "FTDI", "https://ftdichip.com/"],
   ["SoapySDR", "SDR", "Josh Blum, Pothosware", "Boost 1.0", "https://github.com/pothosware/SoapySDR"],
   ["SoapySDRPlay3", "SDRplay", "Charles J. Cliffe, Franco Venturi", "MIT", "https://github.com/pothosware/SoapySDRPlay3"],
   ["SoapyAirspyHF", "Airspy HF+", "Charles J. Cliffe, Corey Stotts", "MIT", "https://github.com/pothosware/SoapyAirspyHF"],
