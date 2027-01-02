@@ -797,6 +797,7 @@ export default {
   dxSim: "La simulazione mostra spot inventati. Attivando il cluster appaiono quelli reali.",
   e_dx_host: "Controlla indirizzo e porta del cluster.",
   e_dx_call: "Manca il nominativo per l’accesso.",
+  e_dx_twice: "Il cluster chiude la connessione subito dopo l’accesso. Probabilmente questo nominativo è già collegato lì, in un’altra stazione o in un altro programma. Inserire una variante nelle impostazioni del DX-Cluster, ad esempio con -2 alla fine.",
   e_dx_offline: "Nessuna connessione, nuovo tentativo.",
   splitN: "In split il VFO A riceve e il VFO B trasmette.",
   stereo: "Stereo: VFO A a sinistra, VFO B a destra.",

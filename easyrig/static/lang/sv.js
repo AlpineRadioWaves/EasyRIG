@@ -797,6 +797,7 @@ export default {
   dxSim: "Simuleringen visar påhittade spottar. Slår du på klustret kommer riktiga.",
   e_dx_host: "Kontrollera klustrets adress och port.",
   e_dx_call: "Anropssignalen för inloggning saknas.",
+  e_dx_twice: "Klustret bryter förbindelsen strax efter inloggningen. Anropssignalen är troligen redan inloggad där, på en annan station eller i ett annat program. Ange en variant i inställningarna för DX-klustret, till exempel med -2 på slutet.",
   e_dx_offline: "Ingen förbindelse, nytt försök följer.",
   splitN: "I split tar VFO A emot och VFO B sänder.",
   stereo: "Stereo: VFO A till vänster, VFO B till höger.",

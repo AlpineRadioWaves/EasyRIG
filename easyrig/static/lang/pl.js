@@ -797,6 +797,7 @@ export default {
   dxSim: "Symulacja pokazuje zmyślone spoty. Po włączeniu clustera pojawią się prawdziwe.",
   e_dx_host: "Sprawdź adres i port clustera.",
   e_dx_call: "Brak znaku do logowania.",
+  e_dx_twice: "Klaster rozłącza zaraz po zalogowaniu. Ten znak jest tam prawdopodobnie już zalogowany, na innej stacji lub w innym programie. W ustawieniach DX-Clustera wpisz wariant, na przykład z -2 na końcu.",
   e_dx_offline: "Brak połączenia, ponawianie.",
   splitN: "W trybie split VFO A odbiera, a VFO B nadaje.",
   stereo: "Stereo: VFO A po lewej, VFO B po prawej.",

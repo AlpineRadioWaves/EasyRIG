@@ -797,6 +797,7 @@ export default {
   dxSim: "The simulation shows invented spots. If you switch on the cluster, real ones appear.",
   e_dx_host: "Please check the address and port of the cluster.",
   e_dx_call: "The callsign for the login is missing.",
+  e_dx_twice: "The cluster ends the connection soon after the login. Probably this callsign is logged in there already, at another station or in another program. Enter a variant in the settings under DX cluster, for example with -2 at the end.",
   e_dx_offline: "No connection, trying again.",
   splitN: "In split VFO A receives and VFO B transmits.",
   stereo: "Stereo: VFO A left, VFO B right.",

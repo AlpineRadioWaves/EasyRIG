@@ -797,6 +797,7 @@ export default {
   dxSim: "Simuleringen viser oppdiktede spotter. Slår du på clusteret, kommer ekte.",
   e_dx_host: "Kontroller adresse og port for clusteret.",
   e_dx_call: "Kallesignalet for innlogging mangler.",
+  e_dx_twice: "Clusteret bryter forbindelsen rett etter innlogging. Kallesignalet er trolig allerede logget inn der, på en annen stasjon eller i et annet program. Skriv inn en variant i innstillingene for DX-clusteret, for eksempel med -2 til slutt.",
   e_dx_offline: "Ingen forbindelse, nytt forsøk følger.",
   splitN: "I split mottar VFO A og VFO B sender.",
   stereo: "Stereo: VFO A til venstre, VFO B til høyre.",

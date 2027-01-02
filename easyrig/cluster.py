@@ -18,6 +18,8 @@ log = logging.getLogger("easyrig.cluster")
 KEEP = 1000
 RETRY = (10, 30, 60, 300)  # seconds; nodes throw out whoever comes back too often
 PAUSE = 5  # seconds between two own spots
+TWICE = 2  # so often in a row the node has ended it soon after the login: somebody else is there with this callsign
+TAKEN = re.compile(r"already (connected|logged)|bumped|another (instance|connection|session)|duplicate (login|connection)", re.I)  # or it says so
 QUIET = 900  # seconds without a word: the connection is dead
 CALL = r"[A-Z0-9/]{3,15}"
 LIVE = re.compile(r"DX de\s+(%s)(?:-\d+)?(?:-#)?:?\s+(\d+(?:\.\d+)?)\s+(%s)\s+(.*?)\s*(\d{4})Z" % (CALL, CALL), re.I)
@@ -148,6 +150,7 @@ class Cluster:
         self.spots, self.fresh, self._number = collections.deque(maxlen=KEEP), [], 0
         self._task, self._seen = None, collections.deque(maxlen=300)
         self.state = {}
+        self._taken = False  # the node has said that this callsign is there already
         self._as, self._send, self._last = "", None, -PAUSE  # logged in with this callsign
         self._reset()
 
@@ -225,8 +228,9 @@ class Cluster:
     # -- the node ---------------------------------------------------------
 
     async def _run(self):
-        tries = 0
+        tries = thrown = 0  # thrown: how often the node has ended it soon after the login
         while True:
+            self._taken, closed = False, False
             begun, writer = time.monotonic(), None
             try:
                 c = self.config["cluster"]
@@ -240,12 +244,15 @@ class Cluster:
                 raise
             except Exception as err:  # whatever the other side does, the station keeps running
                 log.warning("cluster: %s", err or type(err).__name__)
+                closed = bool(self._as) and isinstance(err, ConnectionError) and str(err) != "silence"
             finally:
                 self._as, self._send = "", None
                 if writer:
                     writer.close()
-            self._reset("offline", "dx_offline")
-            tries = 0 if time.monotonic() - begun > 600 else tries + 1
+            lasted = time.monotonic() - begun > 600
+            thrown = 0 if lasted else thrown + closed
+            self._reset("offline", "dx_twice" if thrown >= TWICE or closed and self._taken else "dx_offline")
+            tries = 0 if lasted else tries + 1
             await asyncio.sleep(RETRY[min(tries, len(RETRY)) - 1] if tries else RETRY[0])
 
     async def _talk(self, reader, writer, call, password):
@@ -275,6 +282,8 @@ class Cluster:
                         self.add(spot)
                         if self.state["status"] != "online":
                             self._reset("online")
+                    elif logged_in and TAKEN.search(line):
+                        self._taken = True
                 rest = rest[-500:]
             if not logged_in and (raw is None or re.search(r"(login|call(sign)?|enter your call.*)\s*[:>]?\s*$", rest, re.I)):
                 send(call)

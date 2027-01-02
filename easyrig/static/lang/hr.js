@@ -797,6 +797,7 @@ export default {
   dxSim: "Simulacija prikazuje izmišljene spotove. Kad uključite cluster, pojavljuju se pravi.",
   e_dx_host: "Provjerite adresu i port clustera.",
   e_dx_call: "Nedostaje pozivna oznaka za prijavu.",
+  e_dx_twice: "Klaster prekida vezu odmah nakon prijave. Ova je pozivna oznaka vjerojatno ondje već prijavljena, na drugoj postaji ili u drugom programu. U postavkama DX klastera upišite inačicu, na primjer s -2 na kraju.",
   e_dx_offline: "Nema veze, novi pokušaj.",
   splitN: "U splitu VFO A prima, a VFO B odašilje.",
   stereo: "Stereo: VFO A lijevo, VFO B desno.",

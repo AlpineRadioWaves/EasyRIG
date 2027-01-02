@@ -797,6 +797,7 @@ export default {
   dxSim: "La simulation montre des spots inventés. Si vous activez le cluster, de vrais spots arrivent.",
   e_dx_host: "Vérifiez l’adresse et le port du cluster.",
   e_dx_call: "L’indicatif de connexion manque.",
+  e_dx_twice: "Le cluster coupe la connexion juste après l’identification. Cet indicatif y est sans doute déjà connecté, à une autre station ou dans un autre programme. Indiquer une variante dans les réglages du DX-Cluster, par exemple avec -2 à la fin.",
   e_dx_offline: "Pas de connexion, nouvel essai en cours.",
   splitN: "En split, le VFO A reçoit et le VFO B émet.",
   stereo: "Stéréo : VFO A à gauche, VFO B à droite.",

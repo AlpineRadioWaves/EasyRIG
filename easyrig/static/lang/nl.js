@@ -797,6 +797,7 @@ export default {
   dxSim: "De simulatie toont verzonnen spots. Schakel je het cluster in, dan komen er echte.",
   e_dx_host: "Controleer adres en poort van het cluster.",
   e_dx_call: "De roepletters voor de aanmelding ontbreken.",
+  e_dx_twice: "De cluster verbreekt de verbinding kort na het aanmelden. Waarschijnlijk is deze roepnaam daar al aangemeld, op een ander station of in een ander programma. Vul bij de instellingen van de DX-cluster een variant in, bijvoorbeeld met -2 aan het eind.",
   e_dx_offline: "Geen verbinding, nieuwe poging volgt.",
   splitN: "In split ontvangt VFO A en zendt VFO B.",
   stereo: "Stereo: VFO A links, VFO B rechts.",

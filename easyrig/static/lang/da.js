@@ -797,6 +797,7 @@ export default {
   dxSim: "Simuleringen viser opdigtede spots. Slår du clusteret til, kommer der ægte.",
   e_dx_host: "Kontrollér clusterets adresse og port.",
   e_dx_call: "Kaldesignalet til login mangler.",
+  e_dx_twice: "Clusteret afbryder forbindelsen lige efter login. Kaldesignalet er sandsynligvis allerede logget ind dér, på en anden station eller i et andet program. Angiv en variant i indstillingerne for DX-clusteret, for eksempel med -2 til sidst.",
   e_dx_offline: "Ingen forbindelse, nyt forsøg følger.",
   splitN: "I split modtager VFO A, og VFO B sender.",
   stereo: "Stereo: VFO A til venstre, VFO B til højre.",

@@ -797,6 +797,7 @@ export default {
   dxSim: "A szimuláció kitalált spotokat mutat. A cluster bekapcsolása után valódiak jelennek meg.",
   e_dx_host: "Ellenőrizze a cluster címét és portját.",
   e_dx_call: "Hiányzik a bejelentkezéshez a hívójel.",
+  e_dx_twice: "A cluster a bejelentkezés után hamar bontja a kapcsolatot. Ez a hívójel ott valószínűleg már be van jelentkezve, másik állomáson vagy másik programban. Adjon meg egy változatot a DX-cluster beállításainál, például -2 végződéssel.",
   e_dx_offline: "Nincs kapcsolat, újrapróbálás.",
   splitN: "Splitben a VFO A vesz, a VFO B ad.",
   stereo: "Sztereó: VFO A balra, VFO B jobbra.",

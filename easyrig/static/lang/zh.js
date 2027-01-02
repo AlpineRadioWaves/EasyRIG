@@ -797,6 +797,7 @@ export default {
   dxSim: "模拟模式显示虚构的 Spot。启用集群后会显示真实数据。",
   e_dx_host: "请检查集群的地址和端口。",
   e_dx_call: "缺少登录用的呼号。",
+  e_dx_twice: "登录后不久集群就断开了连接。该呼号可能已在另一个电台或另一个程序中登录。请在 DX 集群设置中填写一个变体，例如在末尾加 -2。",
   e_dx_offline: "未连接，将再次尝试。",
   splitN: "异频时 VFO A 接收，VFO B 发射。",
   stereo: "立体声：左侧 VFO A，右侧 VFO B。",

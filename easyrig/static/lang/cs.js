@@ -797,6 +797,7 @@ export default {
   dxSim: "Simulace ukazuje vymyšlené spoty. Po zapnutí clusteru se objeví skutečné.",
   e_dx_host: "Zkontrolujte adresu a port clusteru.",
   e_dx_call: "Chybí značka pro přihlášení.",
+  e_dx_twice: "Cluster ukončí spojení hned po přihlášení. Tato značka je tam nejspíš už přihlášená, na jiné stanici nebo v jiném programu. V nastavení DX clusteru zadejte variantu, například s -2 na konci.",
   e_dx_offline: "Žádné spojení, další pokus.",
   splitN: "Ve splitu VFO A přijímá a VFO B vysílá.",
   stereo: "Stereo: VFO A vlevo, VFO B vpravo.",

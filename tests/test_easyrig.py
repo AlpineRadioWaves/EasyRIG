@@ -6860,7 +6860,7 @@ class DeviceTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await antenna.command({"cmd": "retract"}), "")
         await self.until(lambda: antenna._away["done"])
         self.assertEqual(antenna.state["khz"], 0)
-        fake.since = time.monotonic()
+        fake.since = time.monotonic() + 2  # real motors take longer than the half second between two questions
         await self.until(lambda: antenna.state["khz"] == 21200)
         self.assertEqual(self.config["antenna"]["retracted"], 0)
 
@@ -7270,6 +7270,45 @@ class OwnSpotTest(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(cluster.SpotError) as caught:
                 await self.cluster.spot(khz, call, "")
             self.assertEqual(str(caught.exception), word)
+
+    async def test_logged_in_twice(self):
+        """A node has each callsign only once and throws the other one out. The page says so, but not for any other trouble."""
+        says, seen = [], []
+
+        async def node(reader, writer):
+            writer.write(b"login: ")
+            await reader.readline()
+            writer.write(b"Hello\r\n%sOE1ABC de NODE>\r\n" % (says.pop(0) if says else b""))
+            await asyncio.sleep(0.2)
+            writer.close()
+
+        self.server.close()
+        self.server = await asyncio.start_server(node, "127.0.0.1", 0)
+        self.config["cluster"]["port"] = self.server.sockets[0].getsockname()[1]
+
+        async def errors(count):
+            seen.clear()
+            reset = self.cluster._reset
+
+            def note(status="connecting", error=""):
+                reset(status, error)
+                seen.extend([error] if status == "offline" else [])
+
+            with mock.patch.object(self.cluster, "_reset", note), mock.patch.object(cluster, "RETRY", (0.1,)):
+                self.cluster.start()
+                for _ in range(200):
+                    if len(seen) >= count:
+                        break
+                    await asyncio.sleep(0.05)
+                await self.cluster.stop()
+            return seen[:count]
+
+        self.assertEqual(await errors(3), ["dx_offline", "dx_twice", "dx_twice"])
+        says.append(b"Sorry, OE1ABC is already connected\r\n")
+        self.assertEqual(await errors(1), ["dx_twice"])  # the node has said it itself
+        self.server.close()
+        await asyncio.sleep(0.1)
+        self.assertEqual(await errors(3), ["dx_offline"] * 3)  # nobody there
 
     async def test_callsign_of_the_club(self):
         """Never with a callsign that is not that of the club."""

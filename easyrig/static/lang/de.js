@@ -797,6 +797,7 @@ export default {
   dxSim: "In der Simulation erscheinen erfundene Spots. Schaltest du den Cluster ein, kommen echte.",
   e_dx_host: "Bitte Adresse und Port des Clusters prüfen.",
   e_dx_call: "Es fehlt das Rufzeichen für die Anmeldung.",
+  e_dx_twice: "Der Cluster trennt die Verbindung gleich nach der Anmeldung. Vermutlich ist dieses Rufzeichen dort schon angemeldet, an einer anderen Station oder in einem anderen Programm. Trage in den Einstellungen unter DX-Cluster eine Variante ein, zum Beispiel mit -2 am Ende.",
   e_dx_offline: "Keine Verbindung, neuer Versuch folgt.",
   splitN: "In Split empfängt VFO A und VFO B sendet.",
   stereo: "Stereo: VFO A links, VFO B rechts.",
