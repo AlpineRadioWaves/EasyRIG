@@ -6,7 +6,7 @@ settings page. What does not pass, or does not fit to this computer, stays as it
 
 import re
 
-from . import __version__, auth, camera, club, cluster, cw, eq, filters, fox, ftx, mail, prefs, psk, rig, rotor, rtty, sculan, sdr, sstv, tx, ultrabeam, winlink
+from . import __version__, auth, camera, club, cluster, cw, eq, export, filters, fox, ftx, mail, prefs, psk, rig, rotor, rtty, sculan, sdr, sstv, tx, ultrabeam, winlink
 from .bands import BY_NAME
 from .mailbox import CALL, MailError
 from .steppir import BAUDS
@@ -193,6 +193,12 @@ def plan(raw, main, me, *, sim, models, rotors, sounds, details, stored):
 
     def of_club(v):
         users, need = _users(v, main["club"]["users"], me)
+        for u in users:  # the second step is not in the file: whoever has one keeps it
+            old = club.find_user(main, u["name"]) or {}
+            for key in export.HERE:
+                u.pop(key, None)
+                if key in old:
+                    u[key] = old[key]
         new = {**main["club"], **club.check_settings(v), "users": users}
         listed = [line(u.get("name"), 20).casefold() for u in v.get("users") or [] if u.get("club")]
         flagged = sorted((u for u in users if u.get("club")), key=lambda u: u["name"].casefold() not in listed)  # the one of the file first

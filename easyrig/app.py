@@ -34,7 +34,7 @@ from .origin import Origins
 from .localweather import LocalWeather
 from .logbook import Logbook, LogError
 from .mailbox import MailError
-from . import ardop, atlas, awards, backup, beacon, bluetooth, camera, closing, diary, club, cluster, cw, cwread, drafts, eq, export, files, filters, finder, forms, freedv, js8, js8text, logins, net, network, places, prefs, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, ptlevel, rotor, sculan, sdr, sets, tx, ultrabeam, vara, winlink
+from . import ardop, atlas, awards, backup, beacon, bluetooth, camera, closing, diary, club, cluster, cw, cwread, drafts, eq, export, files, filters, finder, forms, freedv, js8, js8text, logins, mfa, net, network, places, prefs, qr, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, ptlevel, rotor, sculan, sdr, sets, tx, ultrabeam, vara, winlink
 from .rig import FTDX10, Rig, check_connectors, check_settings
 from .tasks import end, gone, within
 from .system import System, characters, memory, size
@@ -49,7 +49,7 @@ STATIC = Path(__file__).parent / "static"
 OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset", "/api/busy"}
 # All that the users of a club station may do, everything else is for the administrator.
 FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/camera|/ws/mic|/api/(spots|lines|worked(/(grids|calls))?|weather|local(/rain(/\d)?)?|sun/\w+(/film)?|xota|settings|js8(/box)?|wspr|rtty|psk|sstv|sstv/picture/\d+|album(/\d+)?|lotw|awards(/\w+(/qsos)?)?|log|log/atlas|log/mail|log/sync|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|prefs|draft|net|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
-                       r"|POST /api/(guided|album|lotw/\w+|spot|test|js8/length|psk/sound|sstv/picture|log|log/import|log/mail|log/send|log/sync|log/\d+/send|net/\w+|password|winlink/\w+)|PUT /api/(operator|services|lotw|cw|eq|prefs|filters/(dx|ota)|draft/(qso|mail)|rtty|psk|sstv/picture/\d+|log/\d+)|DELETE /api/(log|album)/\d+")
+                       r"|POST /api/(guided|album|lotw/\w+|spot|test|js8/length|psk/sound|sstv/picture|log|log/import|log/mail|log/send|log/sync|log/\d+/send|net/\w+|password|mfa/(begin|confirm|off|spare)|winlink/\w+)|PUT /api/(operator|services|lotw|cw|eq|prefs|filters/(dx|ota)|draft/(qso|mail)|rtty|psk|sstv/picture/\d+|log/\d+)|DELETE /api/(log|album)/\d+")
 # The station itself is not for a QSL manager who may not transmit; what comes over the live connection is refused there.
 NOT_AT_DESK = re.compile(r"GET /ws/(mic|audio|spectrum)|POST /api/(js8/length|psk/sound|sstv/picture|net/\w+|test|winlink/connect)")
 # The test mode: what would go out to others or change the real logbook. The radio itself is guarded in tx.py.
@@ -139,6 +139,7 @@ class Server:
         self.audio.device = self.config["audio"]["device"]
         self.audio.ears = self.rig.ears
         self.sessions, self.throttle, self.logins = auth.Sessions(self.config), auth.Throttle(), logins.Logins(self.config.dir)
+        self.guesses, self.fresh_keys = auth.Throttle(), {}  # of the second step, by user; and keys that no app has confirmed yet
         self.touched, self.warned = {}, set()  # when somebody did something the last time, by login; who has been asked whether he is still there
         self.seats, self.put_out = {True: club.Seat(), False: club.Seat()}, {}  # administrators, users; put_out: whose login ended because somebody else took the seat
         self._noted, self._lost = {}, {}  # when it was written down that two have the same address; address -> [(user, time)]: connections that broke off without a word
@@ -201,6 +202,12 @@ class Server:
         r.add_post("/api/reset", self.reset)
         r.add_put("/api/mail", self.put_mail)
         r.add_post("/api/password", self.password)
+        r.add_post("/api/mfa/begin", self.mfa_begin)
+        r.add_post("/api/mfa/confirm", self.mfa_confirm)
+        r.add_post("/api/mfa/off", self.mfa_off)
+        r.add_post("/api/mfa/spare", self.mfa_spare)
+        r.add_post("/api/mfa/user", self.mfa_user)
+        r.add_put("/api/mfa", self.put_mfa)
         r.add_get("/api/settings", self.settings)
         r.add_put("/api/club", self.put_club)
         r.add_post("/api/club/end", self.end_turn)
@@ -439,6 +446,27 @@ class Server:
             return "rem_user"
         return "loc_user" if access == "remote" and where == "local" else ""
 
+    def _login_of(self, user):
+        """Where the password of this user lies, and his second step."""
+        return self.config["auth"] if user == auth.ADMIN else club.find_user(self.config, user)
+
+    def _second(self, user, where):
+        """What a login from there needs besides the password: "code", "setup" (he has none yet, but has to) or ''."""
+        rule = self.config["mfa"]
+        if where == "local" or where == "vpn" and not rule["vpn"]:
+            return ""
+        return "code" if (self._login_of(user) or {}).get("mfa") else "setup" if rule["on"] else ""
+
+    def _unproved(self, token, user, where):
+        """Logged in at home without the second step, and now from the internet: once more, please."""
+        return "mfa_again" if user and self._second(user, where) and not self.sessions.proved(token) else ""
+
+    async def _only_proved(self):
+        """After the rule has changed: whoever is there without the second step has to go."""
+        for ws, (token, user) in list(self.people.items()):
+            if self._unproved(token, user, ws["where"]):
+                await self._hang_up(lambda other, who, gone=token: other == gone, "mfa_again")
+
     def _arrive(self, ws, request):
         ws["where"], ws["address"], ws["came"] = self._where(request), request.remote, time.monotonic()
         if request["user"] not in {user for _, user in self.people.values()}:
@@ -505,7 +533,7 @@ class Server:
 
     def _remote(self, request):
         people = {(user, ws["where"], ws["address"]) for ws, (_, user) in self.people.items()}
-        return {**self.config["remote"], "you": self._where(request), "people": [{"user": u, "from": f, "address": a} for u, f, a in sorted(people)]}
+        return {**self.config["remote"], "mfa": self._rule(), "you": self._where(request), "people": [{"user": u, "from": f, "address": a} for u, f, a in sorted(people)]}
 
     async def put_remote(self, request):
         data = await request.json()
@@ -911,8 +939,8 @@ class Server:
         last = self.logins.latest()
         person = lambda name: self.members[name].config["station"].get("name", "") if name in self.members else ""
         return {**self.config["club"], "users": [{"name": u["name"], "person": person(u["name"]), "email": u.get("email", ""), "log": u.get("log", "own"), "access": u.get("access", "both"), "admin": bool(u.get("admin")),
-                                                 "qsl": bool(u.get("qsl")), "bands": u.get("bands"), "club": bool(u.get("club")), "word": bool(u.get("hash")), "last": last.get(u["name"], 0)} for u in self.config["club"]["users"]],
-                "own": {"name": club.owner(self.config), "club": bool(self.config["club"]["owner"]), "person": self.config["station"]["name"], "last": last.get(club.owner(self.config), 0)}}
+                                                 "qsl": bool(u.get("qsl")), "bands": u.get("bands"), "club": bool(u.get("club")), "word": bool(u.get("hash")), "mfa": bool(u.get("mfa")), "last": last.get(u["name"], 0)} for u in self.config["club"]["users"]],
+                "own": {"name": club.owner(self.config), "club": bool(self.config["club"]["owner"]), "person": self.config["station"]["name"], "mfa": bool(self.config["auth"].get("mfa")), "last": last.get(club.owner(self.config), 0)}}
 
     async def end_turn(self, request):
         user = self.turns.holder
@@ -1174,7 +1202,7 @@ class Server:
             user = self.sessions.user(token)
             if not user or (user != auth.ADMIN and user not in self.members):
                 return problem("login", 401)
-            barred = self._barred(user, self._where(request))
+            barred = self._barred(user, self._where(request)) or self._unproved(token, user, self._where(request))
             if barred:
                 return problem(barred, 401)
             if not club.is_admin(self.config, user):
@@ -1219,7 +1247,7 @@ class Server:
         gone = not user and token and auth.Sessions._key(token) in self.put_out
         if user != auth.ADMIN and user not in self.members:
             user = None
-        barred = self._barred(user, self._where(request))
+        barred = self._barred(user, self._where(request)) or self._unproved(token, user, self._where(request))
         user = None if barred else user
         admin = club.is_admin(self.config, user)
         desk = bool(user) and club.at_desk(self.config, user)
@@ -1251,15 +1279,16 @@ class Server:
                 whose = b[2:] if b.startswith("u:") else ""
                 book = self._book_for(whose, "own") if whose else self._book_for(user, b)
                 answer["logs"].append({"id": b, "other": True, "call": book.config["station"]["call"] or called(self.config, whose), "name": book.config["station"]["name"] if whose else ""})
+            answer["mfa"] = {**mfa.info(self._login_of(user)), "must": self.config["mfa"]["on"], "ask": bool(self._second(user, self._where(request)))}
             answer.update(desk=desk, keeper=club.is_keeper(self.config, user))
         return web.json_response(answer)
 
-    def _let_in(self, user, remember):
-        """Without "remember" the browser forgets the cookie when it is closed."""
-        response = web.json_response({"ok": True})
-        token = self.sessions.create(user, remember)
+    def _let_in(self, user, remember, proved=False):
+        """Without "remember" the browser forgets the cookie when it is closed. With the second step it is asked again after a month."""
+        response, seconds = web.json_response({"ok": True}), mfa.REMEMBER if proved else auth.REMEMBER_SECONDS
+        token = self.sessions.create(user, remember, proved, seconds)
         self._seat_of(user).take(token, user)
-        response.set_cookie(auth.COOKIE, token, max_age=auth.REMEMBER_SECONDS if remember else None, path="/",
+        response.set_cookie(auth.COOKIE, token, max_age=seconds if remember else None, path="/",
                             httponly=True, secure=True, samesite="Strict")
         return response
 
@@ -1356,12 +1385,17 @@ class Server:
             self.throttle.failed(who)
             self.logins.failed(called(self.config, known[0][0]) if known else "", self._where(request), who)
             return problem("password", 403)
-        self.throttle.ok(who)
         if name != auth.ADMIN and name not in self.members:
             return problem("password", 403)  # removed in the meantime
         barred = self._barred(name, self._where(request))
         if barred:
             return problem(barred, 403)
+        step = self._second(name, self._where(request))
+        if step:
+            refused = self._second_step(name, step, data.get("second"), request)
+            if refused:
+                return refused
+        self.throttle.ok(who)
         occupied = self._occupied(request.cookies.get(auth.COOKIE), name)
         if occupied:
             if not club.is_admin(self.config, name) or data.get("take") is not True:
@@ -1380,7 +1414,133 @@ class Server:
         await self._put_out(seat.token)
         if mine:
             await self._put_out(mine)  # the same browser may have been here under another name
-        return self._let_in(name, data.get("remember") is True)
+        if step:
+            if not mfa.right(self._login_of(name) or {}, data.get("second")):
+                return problem("mfa_code", 403)  # the same code twice at the same moment
+            self.config.save()
+        return self._let_in(name, data.get("remember") is True, bool(step))
+
+    def _second_step(self, name, step, code, request):
+        """The password was right. None if the code is, too; otherwise the answer."""
+        who = request.remote
+        if self.guesses.wait(name):  # also for guesses from many addresses
+            return web.json_response({"error": "wait", "seconds": self.guesses.wait(name)}, status=429)
+        if not mfa.clean(code):
+            return problem("mfa" if step == "code" else "mfa_setup", 403)
+        stored = self._login_of(name)
+        if mfa.right(copy.deepcopy(stored), code):  # used up only when he really gets in: before that he may be asked whether to log somebody out
+            self.guesses.ok(name)
+            return None
+        self.throttle.failed(who)
+        self.guesses.failed(name)
+        self.logins.failed(called(self.config, name), self._where(request), who, "code")
+        return problem("mfa_code", 403)
+
+    # -- the second step ----------------------------------------------------
+
+    async def _confirmed(self, request, data, code=False):
+        """Changing it needs the password once more, and a code if somebody comes from outside. Returns the answer if something is wrong."""
+        user, stored = request["user"], self._login_of(request["user"])
+        if self.guesses.wait(user):
+            return web.json_response({"error": "wait", "seconds": self.guesses.wait(user)}, status=429)
+        if not stored or not await self._hash(auth.check_password, str(data.get("password") or ""), stored):
+            self.guesses.failed(user)
+            return problem("password", 403)
+        if code and stored.get("mfa") and self._where(request) != "local":
+            right = mfa.right(stored, data.get("code"))
+            self.config.save()
+            if not right:
+                self.guesses.failed(user)
+                return problem("mfa_code", 403)
+        self.guesses.ok(user)
+        return None
+
+    async def mfa_begin(self, request):
+        data, user = await request.json(), request["user"]
+        wrong = await self._confirmed(request, data, True)
+        if wrong:
+            return wrong
+        key = mfa.secret()
+        self.fresh_keys[user] = (key, time.monotonic() + 900)
+        name, station = called(self.config, user), self.config["club"]["call"] or self.config["station"]["call"]
+        return web.json_response({"secret": key, "qr": qr.encode(mfa.address(key, name[:20], station[:20]))})
+
+    async def mfa_confirm(self, request):
+        """The app has the key: its first code proves that. Nothing is switched on before."""
+        data, user = await request.json(), request["user"]
+        key, until = self.fresh_keys.get(user, ("", 0))
+        if until < time.monotonic():
+            return problem("mfa_late")
+        if self.guesses.wait(user):
+            return web.json_response({"error": "wait", "seconds": self.guesses.wait(user)}, status=429)
+        step = mfa.match(key, mfa.clean(data.get("code")))
+        if not step:
+            self.guesses.failed(user)
+            return problem("mfa_code", 403)
+        self.guesses.ok(user)
+        del self.fresh_keys[user]
+        codes = mfa.begin(self._login_of(user), key, step)
+        self.sessions.prove(request["token"])
+        self.config.save()
+        log.info("%s has set up the second step", called(self.config, user))
+        return web.json_response({"codes": codes})
+
+    async def mfa_off(self, request):
+        data, user = await request.json(), request["user"]
+        if self.config["mfa"]["on"] and self._second(user, self._where(request)):
+            return problem("mfa_self")
+        wrong = await self._confirmed(request, data, True)
+        if wrong:
+            return wrong
+        self._login_of(user).pop("mfa", None)
+        self.config.save()
+        log.info("%s has switched off the second step", called(self.config, user))
+        return web.json_response({"ok": True})
+
+    async def mfa_spare(self, request):
+        wrong = await self._confirmed(request, await request.json(), True)
+        if wrong:
+            return wrong
+        stored = self._login_of(request["user"])
+        if not stored.get("mfa"):
+            return problem("invalid")
+        codes = mfa.spares(stored)
+        self.config.save()
+        return web.json_response({"codes": codes})
+
+    async def put_mfa(self, request):
+        """The rule for everybody. Nobody can shut himself out with it."""
+        data = await request.json()
+        before, self.config["mfa"] = self.config["mfa"], {"on": data.get("on") is True, "vpn": data.get("vpn") is True}
+        if self._unproved(request["token"], request["user"], self._where(request)):
+            self.config["mfa"] = before
+            return problem("mfa_self")
+        self.config.save()
+        await self._only_proved()
+        return web.json_response(self._rule())
+
+    def _rule(self):
+        names = [(club.owner(self.config), self.config["auth"]), *((u["name"], u) for u in self.config["club"]["users"] if self.config["club"]["on"] and u.get("hash") and u.get("access", "both") != "local")]
+        return {**self.config["mfa"], "without": [name for name, stored in names if not stored.get("mfa")]}
+
+    async def mfa_user(self, request):
+        """The administrator helps: a code for the first time, or the phone is lost."""
+        data = await request.json()
+        user = club.find_user(self.config, data.get("name") or "")
+        if not user:
+            return problem("invalid")
+        if data.get("what") == "ticket":
+            code = mfa.ticket(user)
+            self.config.save()
+            return web.json_response({"code": code})
+        if data.get("what") != "reset":
+            return problem("invalid")
+        user.pop("mfa", None)
+        user.pop("ticket", None)
+        self.config.save()
+        log.info("%s has reset the second step of %s", called(self.config, request["user"]), user["name"])
+        await self._send_away(user["name"])
+        return web.json_response(self._club())
 
     async def logout(self, request):
         token = request.cookies.get(auth.COOKIE)
@@ -1416,9 +1576,9 @@ class Server:
             return problem("short")
         stored.update(await self._hash(auth.hash_password, str(data["new"])))
         self.config.save()
-        remember = auth.Sessions._key(request["token"]) in self.config["remembered"]
+        remember, proved = auth.Sessions._key(request["token"]) in self.config["remembered"], self.sessions.proved(request["token"])
         await self._send_away(user)
-        return self._let_in(user, remember)
+        return self._let_in(user, remember, proved)
 
     # -- settings ---------------------------------------------------------
 

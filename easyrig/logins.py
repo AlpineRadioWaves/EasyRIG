@@ -92,11 +92,11 @@ class Logins:
             if visit[3] == old:
                 visit[3] = new
 
-    def failed(self, user, place, address):
+    def failed(self, user, place, address, why="password"):
         """user: '' if there is nobody of that name. What was typed is not kept, it may be a password in the wrong field."""
         now = int(time.time())
         self._prune(now)
-        self._add("", user, now, now, 0, place, address or "", "password")
+        self._add("", user, now, now, 0, place, address or "", why)
 
     def list(self, user="", failed=False, most=300):
         """The latest first. now: is still there."""

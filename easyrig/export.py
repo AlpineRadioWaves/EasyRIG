@@ -6,8 +6,9 @@ import time
 from . import __version__
 from .club import UserConfig, folder
 
-NEVER = ("guided", "remembered", "setup_code", "owner", "set", "rescued", "samevpn")  # who has them could log in
+NEVER = ("guided", "remembered", "setup_code", "owner", "set", "rescued", "samevpn", "mfa")  # who has them could log in
 ACCOUNT = ("salt", "iterations", "hash")
+HERE = ("mfa", "ticket")  # the second step of a login never leaves this computer
 SECRET = ("password", "key", "token")
 
 
@@ -20,10 +21,17 @@ def without_secrets(value):
     return value
 
 
+def without_steps(data):
+    for account in (data.get("auth") or {}, *((data.get("club") or {}).get("users") or [])):
+        for key in HERE:
+            account.pop(key, None)
+    return data
+
+
 def collect(main, secrets=False):
     """A user who never logged in and a club that was never used have no settings of their own yet."""
     def data(config):
-        kept = {k: copy.deepcopy(v) for k, v in config.data.items() if k not in NEVER}
+        kept = without_steps({k: copy.deepcopy(v) for k, v in config.data.items() if k not in NEVER})
         return kept if secrets else without_secrets(kept)
 
     names = [u["name"] for u in main["club"]["users"] if (folder(main, u["name"]) / "config.json").exists()]

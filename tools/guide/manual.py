@@ -251,7 +251,7 @@ def german():
     ("Klubstation", "steht für das gemeinsame Logbuch. Ohne Passwort kann sich niemand damit anmelden.")))}
 <p>Unter <b>Zugriff</b> legst du für jeden fest, ob er sich lokal, von außen (remote) oder von beiden Seiten anmelden darf.</p>
 <h2>Von unterwegs</h2>
-<p>Der Zugriff von außen ist anfangs ausgeschaltet. Ein Admin schaltet ihn unter <b>SYSTEM &gt; Netzwerk und Remotebetrieb</b> ein. Verwende dafür ein <b>VPN</b> wie WireGuard oder Tailscale, keine Portfreigabe am Router.</p>
+<p>Der Zugriff von außen ist anfangs ausgeschaltet. Ein Admin schaltet ihn unter <b>SYSTEM &gt; Netzwerk und Remotebetrieb</b> ein. Verwende dafür ein <b>VPN</b> wie WireGuard oder Tailscale. Muss es eine Portfreigabe am Router sein, dann nur mit dem <b>zweiten Schritt (2FA)</b>: Jeder richtet ihn unter <b>Passwort</b> mit einer App am Handy ein, und ein Admin schaltet <b>Aus dem Internet nur mit Bestätigungscode anmelden</b> ein.</p>
 <div class="box"><p><b>Bei WireGuard braucht jedes Gerät einen eigenen Zugang</b>, auch PC und Handy derselben Person. Verwenden zwei Geräte dieselbe Konfiguration, hängt EasyRIG bei beiden.</p></div>
 <h2>Updates und Sicherung</h2>
 <p>Admins sehen nach dem Anmelden, wenn es etwas Neues gibt. <b>SYSTEM &gt; Update installieren</b> genügt, Einstellungen und Logbuch bleiben. Einmal am Tag sichert EasyRIG alles am Gerät, mit einem USB-Stick zusätzlich auf diesen.</p>"""),
@@ -492,7 +492,7 @@ def english():
     ("Club station", "stands for the common logbook. Without a password nobody can log in with it.")))}
 <p>For each user you decide whether he may log in locally, from outside (remote) or both.</p>
 <h2>From outside</h2>
-<p>Access from outside is switched off at first. An administrator switches it on under <b>SYSTEM &gt; Network and remote operation</b>. Use a <b>VPN</b> such as WireGuard or Tailscale for it, no port forwarding at the router.</p>
+<p>Access from outside is switched off at first. An administrator switches it on under <b>SYSTEM &gt; Network and remote operation</b>. Use a <b>VPN</b> such as WireGuard or Tailscale for it. If it has to be port forwarding at the router, then only with the <b>second step (2FA)</b>: everybody sets it up under <b>Password</b> with an app on the phone, and an administrator switches on <b>Log in from the internet only with a verification code</b>.</p>
 <div class="box"><p><b>With WireGuard every device needs access of its own</b>, also the PC and the phone of the same person. If two devices use the same configuration, EasyRIG stands still on both.</p></div>
 <h2>Updates and backup</h2>
 <p>Administrators are told after logging in when there is something new. <b>SYSTEM &gt; Install update</b> is enough, settings and logbook stay. Once a day EasyRIG backs up everything on the device, and also on a USB stick if there is one.</p>"""),

@@ -343,6 +343,16 @@ Access from outside the local network is switched off at first. An administrator
 
 **Use a VPN** such as WireGuard or Tailscale. **Port forwarding is potentially unsafe:** it puts the station openly on the internet.
 
+**If it has to be port forwarding**, for example at a club station, then like this:
+
+1. Everybody sets up the **second step** in the local network or over a VPN: SETTINGS > **Password**, scan the QR code with an app such as Google Authenticator, Microsoft Authenticator, 2FAS or Aegis, enter the code and keep the spare codes in a safe place.
+2. An administrator switches on **Log in from the internet only with a verification code** under **SYSTEM > Network and remote operation**. Below that you see who has no second step yet. He gets a **Setup code** under **Users > Edit**, which counts once. Do not send it together with the password.
+3. Only forward **one port** to the HTTPS port of EasyRIG (443 by itself), never SSH (22). A high number outside, such as 48443, keeps away many automatic attempts, but is no protection by itself.
+4. Try it with a phone in the mobile network, not in the WLAN of the station: a code has to be asked for. If not, the router hides where somebody comes from. Then switch the port forwarding off again.
+5. Long passwords, a user for everybody, and install the updates.
+
+In the local network no code is ever asked for, so nobody can lock himself out for good. If a phone is lost, an administrator resets the second step under **Users > Edit**; the owner does it for himself in the local network. The codes depend on the time: the clocks of the phone and of the computer have to be right. The second step is not in an exported file of settings.
+
 **With WireGuard every device needs an access of its own**, with its own key and its own address, also the computer and the phone of the same person. If two devices use the same configuration, they take the connection away from each other, and EasyRIG stands still on both. EasyRIG tells the administrator if two users have the same VPN address at the same time.
 
 A VPN counts as remote, too. If the router gives VPN devices addresses of the home network, they look local to EasyRIG.
@@ -725,6 +735,16 @@ Unter **EINSTELLUNGEN > SYSTEM > Netzwerk und Remotebetrieb** siehst du die aktu
 Der Zugriff von außerhalb des lokalen Netzwerks ist zunächst ausgeschaltet. Ein Admin schaltet ihn in den Einstellungen unter **SYSTEM > Netzwerk und Remotebetrieb** ein und wählt unter **Benutzer** für jeden *lokal*, *remote* oder *beides*. Dort lässt sich auch die **Adresse von außen** eintragen, etwa von DynDNS oder aus dem VPN. **ABOUT** zeigt, ob der Remotebetrieb eingeschaltet ist und unter welchen Adressen EasyRIG erreichbar ist.
 
 **Verwende ein VPN** wie WireGuard oder Tailscale. **Port-Forwarding ist potentiell unsicher:** Damit steht die Station offen im Internet.
+
+**Wenn es Port-Forwarding sein muss**, zum Beispiel an einer Klubstation, dann so:
+
+1. Jeder richtet im lokalen Netzwerk oder über VPN den **zweiten Schritt** ein: EINSTELLUNGEN > **Passwort**, den QR-Code mit einer App wie Google Authenticator, Microsoft Authenticator, 2FAS oder Aegis scannen, den Code eingeben und die Ersatzcodes sicher aufbewahren.
+2. Ein Admin schaltet unter **SYSTEM > Netzwerk und Remotebetrieb** ein: **Aus dem Internet nur mit Bestätigungscode anmelden**. Darunter steht, wer noch keinen zweiten Schritt hat. Der bekommt unter **Benutzer > Bearbeiten** einen **Einrichtungscode**, der einmal gilt. Nicht gemeinsam mit dem Passwort verschicken.
+3. Nur **einen Port** auf den HTTPS-Port von EasyRIG weiterleiten (von selbst 443), nie SSH (22). Eine hohe Nummer außen, etwa 48443, hält viele automatische Versuche ab, ist aber allein kein Schutz.
+4. Mit einem Handy im Mobilfunknetz probieren, nicht im WLAN der Station: Es muss nach einem Code gefragt werden. Wenn nicht, verbirgt der Router, woher jemand kommt. Dann die Weiterleitung wieder abschalten.
+5. Lange Passwörter, für jeden einen eigenen Benutzer, und die Updates einspielen.
+
+Im lokalen Netzwerk wird nie ein Code verlangt, daher kann sich niemand endgültig aussperren. Ist ein Handy verloren, setzt ein Admin den zweiten Schritt unter **Benutzer > Bearbeiten** zurück; der Besitzer macht es bei sich selbst im lokalen Netzwerk. Die Codes hängen von der Uhrzeit ab: Die Uhren am Handy und am Computer müssen stimmen. In einer exportierten Datei mit Einstellungen ist der zweite Schritt nicht enthalten.
 
 **Bei WireGuard braucht jedes Gerät einen eigenen Zugang** mit eigenem Schlüssel und eigener Adresse, auch Computer und Handy derselben Person. Verwenden zwei Geräte dieselbe Konfiguration, nehmen sie sich gegenseitig die Verbindung weg, und EasyRIG bleibt bei beiden hängen. Haben zwei Benutzer gleichzeitig dieselbe VPN-Adresse, meldet EasyRIG das dem Admin.
 

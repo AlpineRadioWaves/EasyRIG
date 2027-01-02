@@ -46,7 +46,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import ardop, audio, auth, backup, bands, beacon, bluetooth, camera, camera_worker, diary, civ, club, cluster, cw, device, drafts, export, files, filters, finder, cwread, forms, fox, closing, freedv, freedv_worker, ft, ftx, hamlib, js8, js8_worker, js8box, js8text, network, keyer, level, localweather, logins, lookup, morse, mail, mailbox, origin, packet, pactor, pat, places, power, prefs, ptlevel, reach, scopeusb, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
+from easyrig import ardop, audio, auth, backup, bands, beacon, bluetooth, camera, camera_worker, diary, civ, club, cluster, cw, device, drafts, export, files, filters, finder, cwread, forms, fox, closing, freedv, freedv_worker, ft, ftx, hamlib, js8, js8_worker, js8box, js8text, network, keyer, level, localweather, logins, lookup, mfa, morse, mail, mailbox, origin, packet, pactor, pat, places, power, prefs, ptlevel, reach, scopeusb, restore, psk, psk_worker, qr, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import awards, lotw, tqsl_worker
 from easyrig import app as server
 from easyrig.app import Server, called
@@ -8905,6 +8905,146 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
                 while not page.closed:
                     self.assertLess(time.monotonic(), until)
                     await page.receive(timeout=5)
+
+    async def test_second_step(self):
+        """From the internet only with a code from the app, if the administrator wants it; at home never."""
+        await self.login()
+        where, now = ["local"], [1_800_000_000.0]
+        config = self.server.config
+        config["remote"]["enabled"] = True
+        code = lambda key: mfa.at(key, int(now[0] // mfa.STEP))
+        with mock.patch.object(self.server.origins, "where", lambda *_: where[0]), mock.patch.object(mfa, "time", types.SimpleNamespace(time=lambda: now[0])):
+            async def ask(client, method, path, data=None):
+                async with client.request(method, self.base + path, json=data, headers=self.own) as r:
+                    return r.status, await r.json()
+
+            def browser():
+                client = aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=self.tls), cookie_jar=aiohttp.CookieJar(unsafe=True))
+                self.addAsyncCleanup(client.close)
+                return client
+
+            async def login(name, **more):
+                self.server.throttle, self.server.guesses = auth.Throttle(), auth.Throttle()
+                client = browser()
+                status, answer = await ask(client, "POST", "/api/login", {"user": name, "password": PASSWORD, "take": True, **more})
+                return client, status, answer.get("error", "")
+
+            admin = self.http
+            await ask(admin, "PUT", "/api/club", {"on": True, "minutes": 0, "pause": 0, "call": ""})
+            self.assertEqual((await ask(admin, "POST", "/api/users", {"name": "OE2REM", "password": PASSWORD}))[0], 200)
+
+            # Set up: the password once more, and nothing counts before the app has shown its first code.
+            self.assertEqual(await ask(admin, "POST", "/api/mfa/begin", {"password": "wrong password"}), (403, {"error": "password"}))
+            key = (await ask(admin, "POST", "/api/mfa/begin", {"password": PASSWORD}))[1]["secret"]
+            self.assertEqual((await ask(admin, "POST", "/api/mfa/confirm", {"code": "000000"}))[1]["error"], "mfa_code")
+            self.assertNotIn("mfa", config["auth"])
+            spare = (await ask(admin, "POST", "/api/mfa/confirm", {"code": code(key)}))[1]["codes"]
+            self.assertEqual((len(spare), (await ask(admin, "GET", "/api/me"))[1]["mfa"]), (10, {"set": True, "spare": 10, "must": False, "ask": False}))
+            text = json.dumps((await ask(admin, "GET", "/api/settings"))[1])
+            self.assertFalse(key in text or config["auth"]["mfa"]["spare"][0] in text)  # never shown again
+            for secrets in (True, False):
+                text = json.dumps(export.collect(config, secrets))
+                self.assertFalse(key in text or '"mfa"' in text)
+
+            # Whoever has it is asked from outside, with or without the rule. At home nobody is.
+            self.assertEqual((await login("OE4JHW"))[1:], (200, ""))
+            where[0] = "net"
+            self.assertEqual((await login("OE4JHW"))[1:], (403, "mfa"))
+            self.assertEqual((await login("OE4JHW", password="wrong password", second=code(key)))[1:], (403, "password"))
+            self.assertEqual((await login("OE4JHW", second=code(key)))[1:], (403, "mfa_code"))  # has been used
+            now[0] += 30
+            client, status, _ = await login("OE4JHW", second=code(key)[:3] + " " + code(key)[3:])
+            self.assertEqual((status, (await ask(client, "GET", "/api/settings"))[0]), (200, 200))
+            self.assertEqual((await login("OE4JHW", second=code(key)))[1:], (403, "mfa_code"))  # once only
+            self.assertEqual((await login("OE4JHW", second=spare[0].upper()))[1:], (200, ""))
+            self.assertEqual((await login("OE4JHW", second=spare[0]))[1:], (403, "mfa_code"))
+            self.assertEqual((await ask(admin, "GET", "/api/logins?user=&failed=1"))[0], 401)
+            where[0] = "vpn"
+            admin = (await login("OE4JHW"))[0]
+            self.assertEqual((await ask(admin, "GET", "/api/logins?user=&failed=1"))[1]["rows"][0]["failed"], "code")
+
+            # Another administrator is there: the question comes between, and the code still counts afterwards.
+            await ask(admin, "POST", "/api/users", {"name": "OE5ADM", "password": PASSWORD, "admin": True})
+            await login("OE5ADM")
+            where[0], now[0] = "net", now[0] + 30
+            self.assertEqual((await login("OE4JHW", second=code(key), take=False))[1:], (409, "admin_here"))
+            self.assertEqual((await login("OE4JHW", second=code(key)))[1:], (200, ""))
+            where[0] = "vpn"
+            admin = (await login("OE4JHW"))[0]
+            await ask(admin, "DELETE", "/api/users?name=OE5ADM")
+
+            # Logged in at home or over the VPN without it, and then with the same browser from the internet.
+            where[0] = "net"
+            self.assertEqual(await ask(admin, "GET", "/api/settings"), (401, {"error": "mfa_again"}))
+            self.assertEqual((await ask(admin, "GET", "/api/me"))[1]["why"], {"error": "mfa_again"})
+            with self.assertRaises(aiohttp.WSServerHandshakeError):
+                await admin.ws_connect(self.base + "/ws", headers=self.own)
+
+            # The rule: who has none yet needs the code of the administrator, and that counts once.
+            user = (await login("OE2REM"))[0]
+            self.assertEqual((await ask(user, "GET", "/api/settings"))[0], 200)
+            self.assertEqual((await ask(user, "PUT", "/api/mfa", {"on": False}))[0], 403)
+            self.assertEqual((await ask(user, "POST", "/api/mfa/user", {"name": "OE2REM", "what": "ticket"}))[0], 403)
+            async with user.ws_connect(self.base + "/ws", headers=self.own) as page:
+                await page.receive(timeout=5)
+                where[0] = "local"
+                admin = (await login("OE4JHW"))[0]
+                rule = (await ask(admin, "PUT", "/api/mfa", {"on": True}))[1]
+                self.assertEqual((rule["on"], rule["without"]), (True, ["OE2REM"]))
+                until = time.monotonic() + 5
+                while not page.closed:  # he is out at once
+                    self.assertLess(time.monotonic(), until)
+                    await page.receive(timeout=5)
+            ticket = (await ask(admin, "POST", "/api/mfa/user", {"name": "oe2rem", "what": "ticket"}))[1]["code"]
+            where[0] = "net"
+            self.assertEqual(await ask(user, "GET", "/api/settings"), (401, {"error": "mfa_again"}))
+            self.assertEqual((await login("OE2REM"))[1:], (403, "mfa_setup"))
+            user, status, _ = await login("OE2REM", second=ticket)
+            self.assertEqual((status, (await ask(user, "GET", "/api/me"))[1]["mfa"]), (200, {"set": False, "spare": 0, "must": True, "ask": True}))
+            self.assertEqual((await login("OE2REM", second=ticket))[1:], (403, "mfa_code"))
+            where[0] = "local"
+            user = (await login("OE2REM"))[0]
+            key2 = (await ask(user, "POST", "/api/mfa/begin", {"password": PASSWORD}))[1]["secret"]
+            self.assertEqual((await ask(user, "POST", "/api/mfa/confirm", {"code": code(key2)}))[0], 200)
+            where[0] = "net"
+            self.assertEqual((await ask(user, "GET", "/api/settings"))[0], 200)  # the first code of the app was his second step
+            self.assertEqual((await ask(user, "POST", "/api/mfa/off", {"password": PASSWORD, "code": ""}))[1]["error"], "mfa_self")
+            # An old ticket is worth nothing.
+            where[0] = "local"
+            admin = (await login("OE4JHW"))[0]
+            self.assertEqual((await ask(admin, "POST", "/api/mfa/user", {"name": "OE2REM", "what": "reset"}))[1]["users"][0]["mfa"], False)
+            ticket = (await ask(admin, "POST", "/api/mfa/user", {"name": "OE2REM", "what": "ticket"}))[1]["code"]
+            now[0] += mfa.TICKET + 1
+            where[0] = "net"
+            self.assertEqual((await login("OE2REM", second=ticket))[1:], (403, "mfa_code"))
+            # Over a VPN only if that is wanted, too. Nobody can shut himself out.
+            where[0] = "vpn"
+            other = (await login("OE2REM"))[0]
+            self.assertEqual((await ask(other, "GET", "/api/me"))[1]["login"], True)
+            admin = (await login("OE4JHW"))[0]
+            self.assertEqual(await ask(admin, "PUT", "/api/mfa", {"on": True, "vpn": True}), (400, {"error": "mfa_self"}))
+            self.assertFalse(config["mfa"]["vpn"])
+            # Guessing: after some wrong codes this user has to wait, from whatever address.
+            where[0] = "net"
+            self.server.guesses = auth.Throttle()
+            for _ in range(5):
+                self.server.throttle = auth.Throttle()
+                await ask(browser(), "POST", "/api/login", {"user": "OE4JHW", "password": PASSWORD, "second": "123456"})
+            self.server.throttle = auth.Throttle()
+            self.assertEqual((await ask(browser(), "POST", "/api/login", {"user": "OE4JHW", "password": PASSWORD, "second": code(key)}))[0], 429)
+
+    def test_codes(self):
+        key = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"  # the examples of RFC 6238
+        self.assertEqual([mfa.at(key, t // 30) for t in (59, 1111111109, 1234567890, 20000000000)], ["287082", "081804", "005924", "353130"])
+        self.assertEqual([mfa.match(key, "287082", 0, t) for t in (29, 30, 59, 89, 90)], [0 if t == 90 else 1 for t in (29, 30, 59, 89, 90)])
+        self.assertEqual(mfa.match(key, "287082", 1, 59), 0)
+        self.assertEqual(mfa.address("ABC", "OE4/X", "OE4XBA"), "otpauth://totp/EasyRIG%20OE4XBA:OE4%2FX?secret=ABC&issuer=EasyRIG%20OE4XBA")
+        # Compared with the package "qrcode", dot by dot.
+        for text, size, digest in (("HELLO", 21, "32fbc389880456d5"), ("x" * 102, 41, "53056f55f78409b5"), ("y" * 200, 57, "313551c2c424adc1")):
+            rows = qr.encode(text)
+            self.assertEqual((len(rows), hashlib.sha256("".join(rows).encode()).hexdigest()[:16]), (size, digest))
+        with self.assertRaises(ValueError):
+            qr.encode("z" * 214)
 
     async def test_edge_and_busy(self):
         await self.login()

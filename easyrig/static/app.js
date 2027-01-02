@@ -192,6 +192,8 @@ async function adopt() {
   const wish = store.get("lang");
   if (wish && wish !== lang && LANGS[wish]) await speak(wish).catch(() => { /* no connection: the language stays */ });
 }
+/** Came in with the code of the administrator: now he has to set up the second step himself. */
+const mfaDue = () => me.login && me.mfa?.must && me.mfa.ask && !me.mfa.set;
 /** Who is logged in here? Then with his own settings. */
 async function whoAmI() {
   me = await api("GET", "me");
@@ -487,7 +489,7 @@ function connect() {
   ws.onopen = () => { connected = true; tellHere(); toldPage = ""; tellPage(); update(); };
   ws.onmessage = (e) => {
     const data = JSON.parse(e.data);
-    if (data.over) { stillThere(null); goodbye({ error: data.over === "idle" ? "idle" : "over" }); return; }
+    if (data.over) { stillThere(null); goodbye({ error: ["idle", "mfa_again"].includes(data.over) ? data.over : "over" }); return; }
     if ("idle" in data) { stillThere(data.idle); return; }
     if (data.error) { say(fail(data.error), data.dev); return; }
     if (data.samevpn && !only) { sameWaySoon(data.samevpn); return; }
@@ -1029,6 +1031,9 @@ function gate() {
   const two = input({ type: "password", autocomplete: "new-password" });
   const call = me.ask && input({ type: "text", name: "username", autocomplete: "username", autocapitalize: "characters", spellcheck: "false", minlength: 3, maxlength: 20 });
   const button = h("button.b.main", { type: "submit" }, t(first ? "start" : "login"));
+  // The second step: the field only appears when the password was right and a code is needed.
+  const second = h("input.i", { type: "text", autocomplete: "one-time-code", autocapitalize: "none", spellcheck: "false", maxlength: 14 }), secondBox = field(t("mfaAsk"), second);
+  secondBox.hidden = true;
   let over = false; // never two administrators: the other one is logged out, but only after this was asked
   const take = h("button.b", { type: "button", hidden: true, onclick: () => { over = true; form.requestSubmit(); } }, t("admTake"));
   const user = input({ type: "text", name: "username", autocomplete: "username", autocapitalize: "none", spellcheck: "false" }), stay = h("input", { type: "checkbox" });
@@ -1058,14 +1063,21 @@ function gate() {
       if (first && one.value !== two.value) { note.textContent = t("e_same"); return; }
       button.disabled = true;
       try {
-        await api("POST", first ? "setup" : "login", { password: one.value, remember: stay.checked, ...(first ? { code: code.value, call: call?.value } : me.club ? { user: user.value } : {}), ...(over ? { take: true } : {}) });
+        await api("POST", first ? "setup" : "login", { password: one.value, remember: stay.checked, ...(first ? { code: code.value, call: call?.value } : me.club ? { user: user.value } : {}), ...(over ? { take: true } : {}), ...(second.value ? { second: second.value } : {}) });
         await whoAmI();
+        if (mfaDue()) { tab = "settings"; setting = "pw"; } // came in with the code of the administrator: now for good
         draw();
         connect();
       } catch (err) {
         note.textContent = refusal(err);
         note.className = "error note";
         button.disabled = over = false;
+        if (["mfa", "mfa_setup", "mfa_code"].includes(err.message)) {
+          secondBox.hidden = false;
+          second.value = "";
+          second.focus();
+          if (err.message === "mfa") note.className = "note";
+        }
         take.hidden = !["admin_here", "user_here"].includes(err.message);
       }
     },
@@ -1073,7 +1085,7 @@ function gate() {
     h("div.row.apart", null, h("div.brand", null, "Easy", h("span", null, "RIG")), h("div.row", null, themeButton(), languagePicker())),
     busy, first && h("h1", null, t("firstT")), first && h("p", null, t("firstN")),
     me.ask ? [field(t("firstCall"), call), h("p.quiet", null, t("firstCallN"))] : me.club ? field(t("tpUser"), user) : h("input", { type: "text", name: "username", value: "easyrig", autocomplete: "username", hidden: true }),
-    first && field(t("code"), code), field(t(first ? "pwNew" : "pw"), visible(one)), first && field(t("pwAgain"), visible(two)), h("label.row", null, stay, t("stay")), note, take, button,
+    first && field(t("code"), code), field(t(first ? "pwNew" : "pw"), visible(one)), first && field(t("pwAgain"), visible(two)), secondBox, h("label.row", null, stay, t("stay")), note, take, button,
     !first && me.reset && h("button.link", { type: "button", onclick: () => { forgotten = "ask"; draw(); } }, t("forgot")));
   if (me.club && !first) watch();
   return [h("div.gate", null, gateKeys(form))];
@@ -3723,7 +3735,7 @@ function settingsPage() {
     const kit = { lang: () => lang, h, t, api, card, field, visible, live, me, options, fail, portPicker };
     const accounts = () => Object.keys(SERVICES).filter((k) => [s.services, s.club?.own?.club && s.club_services].some((x) => x && (k in { qrz: 1, hamqth: 1 } ? x[k].stored : x[k].ready))).map((k) => SERVICES[k]).join(", ") || t("st_unset");
     // Three groups for an administrator: himself, the station and the computer. Everybody else only has what is his own.
-    const secret = (...more) => ["pw", t("pw"), () => called(me, me.user), h("div.stack", null, passwordCard(), ...more)];
+    const secret = (...more) => ["pw", t("pw"), () => called(me, me.user), h("div.stack", null, passwordCard(), secondCard(), ...more)];
     const groups = !me.admin ? [
       [["me", t("sMe"), () => s.operator.call, h("div.stack", null, operatorCard(s), wheelCard(), againCard())], [
         ["third", "Third Party Integration", accounts, h("div.stack", null, thirdPartyCards(s, me.logs.some((l) => l.id === "own") ? "own" : "ask"), me.logs.some((l) => l.id === "own") && lotwCard(kit, s, "own"))],
@@ -3746,7 +3758,7 @@ function settingsPage() {
       [["sys", "SYSTEM", () => s.system.name, systemCards(s)], [
         ["sys_mail", t("mailT"), () => s.mail.host || t("st_unset"), mailCard(s)],
         ["sys_backup", "Backup", () => t("bkT"), h("div.stack", null, backupCard(), setsCard(), h("div.cols", null, exportCard(), importCard()))],
-        ["sys_net", t("nwRem"), () => [s.system.address, t(s.remote.enabled ? "remYes" : "remNo")].filter(Boolean).join(", "), h("div.stack", null, networkCard(s), remoteCard(s))],
+        ["sys_net", t("nwRem"), () => [s.system.address, t(s.remote.enabled ? "remYes" : "remNo")].filter(Boolean).join(", "), h("div.stack", null, networkCard(s), remoteCard(s), secondRule(s))],
         ["cam", "Webcam", () => webcam.cams.map((c) => c.name).join(", ") || t("none"), webcamCard({ h, t, api, fail, options, field, card, club: me.club })],
         ["sys_log", t("vsT"), () => "", loginsCard()],
         ["acc", t("access"), () => location.hostname, accessCard(s)]]],
@@ -3792,6 +3804,7 @@ function assistant() {
     try { await api("POST", "guided", { done: true }); } catch { /* it comes again next time */ }
     spectrum.close();
     me.guide = false;
+    if (!where && mfaDue()) where = "pw";
     tab = where ? "settings" : "station";
     setting = where || "me";
     draw();
@@ -3991,6 +4004,9 @@ function clubCards(s) {
     sends.forEach((box, i) => { box.checked = !user?.bands || user.bands.includes(names[i]); });
     for (const input of [one, two]) { input.value = ""; input.placeholder = user && user.word ? t("tpKept") : ""; }
     limits();
+    helpNote.textContent = "";
+    help.hidden = !user || !user.word;
+    lost.hidden = !user?.mfa;
     people.dirty = false;
     for (const row of list.children) row.classList.toggle("now", open && !!user && row.dataset.user === user.name);
     if (open) { people.scrollIntoView({ block: "nearest" }); (user ? person : name).focus(); }
@@ -3998,7 +4014,7 @@ function clubCards(s) {
   const bandsOf = (user) => (user.admin || !user.bands ? h("span.mini", null, h("i", null, t("txAny"))) : !user.bands.length ? h("span.quiet", null, t("txNot")) : h("span.mini", null, user.bands.map((band) => h("i", null, band.replace(/ m$/, "")))));
   const wasHere = (last) => (last === null ? t("vsNow") : last ? new Date(last * 1000).toLocaleString(lang, { dateStyle: "short", timeStyle: "short" }) : "–");
   const row = (user, ...buttons) => h("tr", { "data-user": user.name }, h("th", { scope: "row" }, h("div.owner", { title: user.first ? t("usOwner") : null }, h("div", null, user.name, (user.person || user.first) && h("div.quiet", null, [user.person, user.first && t("usOwner")].filter(Boolean).join(", "))), user.first && ownerSign())),
-    h("td", null, h("div.row", null, user.club && h("span.tag.club", null, t("lClub1")), user.admin && h("span.tag.boss", null, "Admin"), user.qsl && h("span.tag.qsl", null, t("qslM")), !user.admin && !user.club && (!user.qsl || !user.bands || user.bands.length > 0) && h("span.tag.usr", null, t("usOne")))),
+    h("td", null, h("div.row", null, user.club && h("span.tag.club", null, t("lClub1")), user.admin && h("span.tag.boss", null, "Admin"), user.mfa && h("span.tag.usr", { title: t("mfaT") }, "2FA"), user.qsl && h("span.tag.qsl", null, t("qslM")), !user.admin && !user.club && (!user.qsl || !user.bands || user.bands.length > 0) && h("span.tag.usr", null, t("usOne")))),
     h("td", null, user.qsl ? t("lgAll") : t({ own: "lOwn", both: "lBoth", club: "lClub" }[user.log])), h("td", null, user.word === false ? "–" : user.access === "both" ? `${t("acLocal")}, ${t("acRemote")}` : t(places[user.access])), h("td", null, user.word === false ? "–" : bandsOf(user)), h("td.quiet", null, wasHere(user.last)), h("td", null, h("div.userkeys", null, buttons)));
   const show = (club) => {
     s.club = club;
@@ -4036,6 +4052,11 @@ function clubCards(s) {
     h("div", null, h("strong", null, t("usRole")), line(clubbed, t("usClub"), t("usClub1")), line(boss, "Admin", t("usBossN")), line(keeper, t("qslM"), t("qslMN")))),
   h("div.row.apart", null, h("strong", null, t("txMay")), quick), h("div.scroll", null, grid), desk, h("p.quiet", null, t("txMayN")),
   h("div.fields.slim", null, field(t("pwNew"), visible(one)), field(t("pwAgain"), visible(two))), h("p.quiet", null, t("usrKeep")), h("p.quiet", null, t("mailW")));
+  // The second step of somebody else: a code for the first time, or the phone is lost.
+  const helpNote = h("p.warn", { role: "status" }), assist = async (work) => { try { await work(); } catch (err) { helpNote.textContent = fail(err.message); } };
+  const lost = h("button.b.small", { type: "button", onclick: () => confirm(`${shown.name}\n${t("mfaResetQ")}`) && assist(async () => { await again(await api("POST", "mfa/user", { name: shown.name, what: "reset" })); edit(null, false); }) }, t("mfaReset"));
+  const help = h("div.stack.close", null, h("strong", null, "2FA"), h("div.row", null, h("button.b.small", { type: "button", onclick: () => assist(async () => { const { code } = await api("POST", "mfa/user", { name: shown.name, what: "ticket" }); helpNote.textContent = t("mfaTickN").replace("{user}", shown.name).replace("{code}", code); }) }, t("mfaTick")), lost), helpNote);
+  people.querySelector("[type=submit]").parentElement.before(help);
   people.querySelector("[type=submit]").after(h("button.b", { type: "button", onclick: () => edit(null, false) }, t("cancel")));
   edit(null, false);
 
@@ -4207,7 +4228,7 @@ function loginsCard() {
       none.hidden = got.rows.length > 0;
       frame.hidden = !got.rows.length;
       rows.replaceChildren(...got.rows.map((r) => h("tr", null, h("th", { scope: "row" }, r.user || t("vsWho")), h("td", null, when(r.begun, true)),
-        r.failed ? h("td.error", { colspan: 2 }, t("vsPw")) : h("td" + (r.now ? ".good" : ""), null, r.now ? t("vsNow") : when(r.last, !sameDay(r.begun, r.last))), !r.failed && h("td", null, long(r.last - r.begun)),
+        r.failed ? h("td.error", { colspan: 2 }, t(r.failed === "code" ? "vsCode" : "vsPw")) : h("td" + (r.now ? ".good" : ""), null, r.now ? t("vsNow") : when(r.last, !sameDay(r.begun, r.last))), !r.failed && h("td", null, long(r.last - r.begun)),
         h("td", null, t("rem_" + r.place)), h("td", null, r.address))));
     } catch (err) { note.textContent = fail(err.message); }
   };
@@ -4601,6 +4622,24 @@ function remoteCard(s) {
   h("p", null, t("remUsr")), h("h2", null, t("remNow")), you, people, h("p", null, t("remHow")));
 }
 
+/** Who wants in from the internet has to do the second step. */
+function secondRule(s) {
+  const on = h("input", { type: "checkbox", checked: s.remote.mfa.on }), vpn = h("input", { type: "checkbox", checked: s.remote.mfa.vpn }), without = h("p");
+  const show = () => {
+    const names = s.remote.mfa.without;
+    on.checked = s.remote.mfa.on;
+    vpn.checked = s.remote.mfa.vpn;
+    without.hidden = !names.length;
+    without.className = s.remote.mfa.on ? "warn" : "quiet";
+    without.textContent = `${t("mfaNone")} ${names.join(", ")}`;
+  };
+  show();
+  return card(h("h1", null, t("mfaT")), t("save"), async () => {
+    try { s.remote.mfa = await api("PUT", "mfa", { on: on.checked, vpn: vpn.checked }); } finally { show(); }
+    me.mfa = { ...me.mfa, must: s.remote.mfa.on };
+  }, h("p", null, t("mfaN")), h("label.row", null, on, t("mfaMust")), h("label.row", null, vpn, t("mfaVpn")), h("p", null, t("mfaMustN")), without);
+}
+
 /** For a user: only what he needs so that his browser trusts EasyRIG. */
 const certificateCard = () => h("section.panel", null, h("h2", null, t("access")), h("p", null, t("tlsNote")), h("div", null, h("a.b", { href: "/api/easyrig-ca.crt", download: "easyrig-ca.crt" }, t("tlsGet"))));
 
@@ -4919,6 +4958,37 @@ function passwordCard() {
     old.value = one.value = two.value = "";
     return t("pwDone");
   }, field(t("pwOld"), visible(old)), field(t("pwNew"), visible(one)), field(t("pwAgain"), visible(two)));
+  return box;
+}
+
+/** The second step of the login. In the app first, then here: nothing is switched on before the first code was right. */
+function secondCard() {
+  const box = h("section.panel"), note = h("p.error.note", { role: "alert" });
+  const word = h("input.i", { type: "password", autocomplete: "current-password" }), code = h("input.i", { type: "text", autocomplete: "one-time-code", autocapitalize: "none", spellcheck: "false", maxlength: 14 });
+  const run = async (button, work) => { button.disabled = true; note.textContent = ""; try { await work(); } catch (err) { note.textContent = refusal(err); } button.disabled = false; };
+  const key = (name, work, kind = ".b") => { const b = h("button" + kind, { type: "button", onclick: () => run(b, work) }, t(name)); return b; };
+  const top = () => [h("h2", null, t("mfaT")), h("p", null, t("mfaN"))];
+  const spare = (codes) => box.replaceChildren(...top(), h("p.warn", null, t("mfaKeep")), h("div.spare", null, codes.map((c) => h("code", null, c))),
+    h("div.row", null, h("button.b.main", { type: "button", onclick: show }, t("eqClose"))), note);
+  const began = ({ secret, qr }) => {
+    const size = qr.length + 8, path = qr.flatMap((row, y) => [...row].map((dot, x) => (dot === "1" ? `M${x + 4} ${y + 4}h1v1h-1z` : ""))).join("");
+    code.value = "";
+    const form = h("form.stack.close", { onsubmit: (e) => { e.preventDefault(); run(go, async () => { const { codes } = await api("POST", "mfa/confirm", { code: code.value }); me.mfa = { ...me.mfa, set: true, spare: codes.length }; spare(codes); }); } });
+    const go = h("button.b.main", { type: "submit" }, t("mfaOk"));
+    form.append(h("p", null, t("mfaScan")), h("div.qr", null, g("svg", { viewBox: `0 0 ${size} ${size}`, role: "img", "aria-label": "QR" }, g("rect", { width: size, height: size, fill: "#fff" }), g("path", { d: path, fill: "#000" }))),
+      h("code.secret", null, secret.replace(/(.{4})/g, "$1 ").trim()), field(t("mfaEnter"), code), note, h("div.row", null, go, h("button.b", { type: "button", onclick: show }, t("cancel"))));
+    box.replaceChildren(...top(), form);
+    code.focus();
+  };
+  function show() {
+    note.textContent = word.value = code.value = "";
+    const mine = me.mfa || {};
+    box.replaceChildren(...top(), mine.set ? h("p.good", null, t("mfaSet").replace("{n}", mine.spare)) : h("p", null, t("mfaApp")), h("div.fields", null, field(t("pwOld"), visible(word)), mine.set && mine.ask && field(t("mfaAsk"), code)), note,
+      h("div.row", null, mine.set ? [key("mfaNew", async () => { const { codes } = await api("POST", "mfa/spare", { password: word.value, code: code.value }); me.mfa.spare = codes.length; spare(codes); }),
+        key("mfaOff", async () => { await api("POST", "mfa/off", { password: word.value, code: code.value }); me.mfa = { ...me.mfa, set: false, spare: 0 }; show(); })]
+        : key("mfaGo", async () => began(await api("POST", "mfa/begin", { password: word.value })), ".b.main")));
+  }
+  show();
   return box;
 }
 

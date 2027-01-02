@@ -40,17 +40,31 @@ class Sessions:
     def _key(token):
         return hashlib.sha256(token.encode()).hexdigest()
 
-    def create(self, user, remember=False):
+    def create(self, user, remember=False, proved=False, seconds=REMEMBER_SECONDS):
+        """proved: with the second step"""
         now, token = time.time(), secrets.token_urlsafe(32)
         self._live = {k: v for k, v in self._live.items() if v[1] > now}
         if remember:
             kept = {k: v for k, v in self.config["remembered"].items() if v["until"] > now}
-            kept[self._key(token)] = {"user": user, "until": int(now + REMEMBER_SECONDS)}
+            kept[self._key(token)] = {"user": user, "until": int(now + seconds), **({"proved": True} if proved else {})}
             self.config["remembered"] = kept
             self.config.save()
         else:
-            self._live[self._key(token)] = [user, now + SESSION_SECONDS]
+            self._live[self._key(token)] = [user, now + SESSION_SECONDS, proved]
         return token
+
+    def proved(self, token):
+        """Has the second step been done for it?"""
+        key = self._key(token or "")
+        kept, live = self.config["remembered"].get(key), self._live.get(key)
+        return bool(kept.get("proved") if kept else live and live[2])
+
+    def prove(self, token):
+        key = self._key(token)
+        if key in self.config["remembered"]:
+            self.config["remembered"][key]["proved"] = True
+        elif key in self._live:
+            self._live[key][2] = True
 
     def user(self, token):
         """The user of this token or None; using it keeps it alive."""
