@@ -225,6 +225,29 @@ install_pat() {
   chmod -R u=rwX,go=rX $BASE/pat
 }
 
+# The modem for ARDOP, see ardop/README.md.
+install_ardop() {
+  local source=$HERE/ardop mark
+  [ -f "$source/build.sh" ] || return 0
+  mark=$(cat "$source"/* | sha256sum | cut -d' ' -f1)
+  [ "$(cat $BASE/ardop/.version 2>/dev/null || true)" = "$mark" ] && return
+  step packages "Modem für ARDOP bauen" "Building the modem for ARDOP"
+  rm -rf $BASE/ardop.new
+  if ! { apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends gcc make libc6-dev xz-utils libasound2-dev </dev/null &&
+    bash "$source/build.sh" $BASE/ardop.new; } >"$TMP/output" 2>&1; then
+    tail -n 3 "$TMP/output"
+    rm -rf $BASE/ardop.new
+    say "Das Modem für ARDOP ließ sich nicht bauen, in WINLINK fehlt ARDOP daher. Alles andere funktioniert trotzdem." \
+      "The modem for ARDOP could not be built, so ARDOP is missing in WINLINK. Everything else works anyway."
+    return 0
+  fi
+  chown -R root:root $BASE/ardop.new
+  chmod -R u=rwX,go=rX $BASE/ardop.new
+  echo "$mark" >$BASE/ardop.new/.version
+  rm -rf $BASE/ardop
+  mv $BASE/ardop.new $BASE/ardop
+}
+
 # The modem for VARA HF and VARA FM. It wants the library of PulseAudio, but not the service.
 install_xara() {
   step packages "Programm für VARA HF und VARA FM installieren" "Installing the program for VARA HF and VARA FM"
@@ -382,6 +405,7 @@ Environment=EASYRIG_SYSTEM=/run/easyrig
 Environment=EASYRIG_NETWORK=$NETSTATE
 Environment=EASYRIG_PAT=$BASE/pat
 Environment=EASYRIG_XARA=$BASE/xara
+Environment=EASYRIG_ARDOP=$BASE/ardop
 Environment=EASYRIG_VOACAP=$BASE/voacap
 RuntimeDirectory=easyrig
 WorkingDirectory=$BASE/app
@@ -801,6 +825,7 @@ main() {
   install_pat
   at 55 60
   install_xara
+  install_ardop
   at 60 64
   install_voacap
   install_superfox

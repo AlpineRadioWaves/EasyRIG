@@ -112,7 +112,7 @@ def main(recorded, folder):
     a["me"]["version"] = a["update"]["version"] = __version__
     a["about"]["local"] = ["https://easyrig.local"]
     a["album"] = {"pictures": [{"id": "1", "time": 1798500000}, {"id": "2", "time": 1798400000}]}
-    for kind in ("pactor", "packet", "varahf", "varafm"):
+    for kind in ("pactor", "packet", "varahf", "varafm", "ardop"):
         a["gateways/" + kind]["rows"] = stations(a["gateways/" + kind]["rows"], kind)
     with tempfile.TemporaryDirectory() as place:
         book = Logbook(place)

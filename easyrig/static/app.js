@@ -3700,7 +3700,7 @@ function settingsPage() {
         ["rotor", "Rotor", () => (rotor.enabled ? rotor.name || t("st_unset") : t("none")), h("div.stack", null, rotorCard(s), targetsCard())],
         ["ant", t("antenna"), () => (antenna.enabled ? antenna.name : t("none")), antennaCard(s)],
         ["snd", t("tSnd"), () => [me.sim ? t("sim") : (s.sounds.find((d) => d.id === s.audio.device) || {}).name || t("st_unset"), sdr.enabled && (sdr.source === "dx" ? "DX-Cluster" : sdr.name)].filter(Boolean).join(", "), h("div.stack", null, soundCard(s), sdrCard(s))],
-        ["modems", "Modems", () => [s.modems.telnet.enabled && "Telnet", s.modems.pactor.enabled && "PACTOR", s.modems.varahf.enabled && "VARA HF", s.modems.varafm.enabled && "VARA FM", s.modems.packet.enabled && "Packet"].filter(Boolean).join(", ") || t("none"), h("div.stack", null, modemCards(kit, s), formsCard(kit))],
+        ["modems", "Modems", () => [s.modems.telnet.enabled && "Telnet", s.modems.pactor.enabled && "PACTOR", s.modems.varahf.enabled && "VARA HF", s.modems.varafm.enabled && "VARA FM", s.modems.ardop.enabled && "ARDOP", s.modems.packet.enabled && "Packet"].filter(Boolean).join(", ") || t("none"), h("div.stack", null, modemCards(kit, s), formsCard(kit))],
         ["dx", "DX-Cluster", () => (s.cluster.enabled ? s.cluster.host : cluster.enabled ? t("sim") : t("none")), clusterCard(s)],
         ["club", t("users"), () => (s.club.on ? String(s.club.users.length + 1 + loneClub(s.club).length) : t("none")), clubCards(s)]]],
       [["sys", "SYSTEM", () => s.system.name, systemCards(s)], [

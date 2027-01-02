@@ -233,7 +233,7 @@ If nobody moves the mouse on the page for six minutes, transmitting stops. EasyR
 2. In the settings under **Winlink** enter callsign and Winlink password. Each user has his own mailbox. The **service codes** decide which stations are listed: `PUBLIC` is amateur radio, `SKKM` for example emergency radio in Austria. The locator of the station needs 6 characters.
 3. On the page **WINLINK** write messages; they wait in the outbox. **Connect** sends them and fetches new ones.
 
-The connection goes over the internet (Telnet) or over radio with VARA, a PACTOR modem or packet radio, see below. Administrators switch the modems on and off under **Modems**. The installer also downloads the program Pat for this, checked with its checksum.
+The connection goes over the internet (Telnet) or over radio with VARA, ARDOP, a PACTOR modem or packet radio, see below. Administrators switch the modems on and off under **Modems**. The installer also downloads the program Pat for this, checked with its checksum.
 
 **Several callsigns:** in the settings under **Winlink** choose **New profile** and enter callsign and password, for example of a relief organisation. Each profile has its own mailbox with inbox, outbox, drafts, folders, address book and own frequencies. At the top of the page **WINLINK** you switch between them; the number shows unread messages. The profile in use is also the callsign on the air. During a connection it cannot be changed.
 
@@ -260,6 +260,15 @@ The modem is the free program xara, which the installer downloads and checks. It
 5. Set the transmit level so that the ALC only just begins to move.
 
 During the connection the modem has the sound card for itself, so the web page receives no sound. It shows the speed and how well the station is received (S/N).
+
+#### ARDOP
+
+The modem is the free program [ardopcf](https://github.com/pflarue/ardop). ARDOP is open and needs no licence, but it is slower than VARA, and fewer stations offer it. The installer builds the modem from the source that comes with EasyRIG, which takes a few seconds. *So far complete messages have been transferred between two of these modems without a radio, so begin with a dummy load and low power.*
+
+1. As for VARA the sound card has to be chosen under **Audio and spectrum**, CAT has to work, and transmitting has to be allowed under **Transmit and safety**.
+2. In the settings under **Modems** switch ARDOP on.
+3. On the page **WINLINK** choose ARDOP and the station to call. 500 Hz is usual on short wave, 200 Hz helps with weak signals, 1000 and 2000 Hz are faster if the station offers them.
+4. Set the transmit level so that the ALC only just begins to move.
 
 #### PACTOR
 
@@ -604,7 +613,7 @@ Bewegt sechs Minuten lang niemand auf der Seite die Maus, hört das Senden auf. 
 2. In den Einstellungen unter **Winlink** Rufzeichen und Winlink-Passwort eintragen. Jeder Benutzer hat sein eigenes Postfach. Die **Service Codes** bestimmen, welche Stationen in der Liste stehen: `PUBLIC` ist Amateurfunk, `SKKM` zum Beispiel der Notfunk in Österreich. Der Locator der Station braucht 6 Stellen.
 3. Auf der Seite **WINLINK** Nachrichten schreiben, sie warten im Postausgang. **Verbinden** sendet sie und holt neue.
 
-Die Verbindung geht über das Internet (Telnet) oder über Funk mit VARA, einem PACTOR-Modem oder Packet Radio, siehe unten. Admins schalten die Modems unter **Modems** ein und aus. Das dafür nötige Programm Pat lädt die Installation mit und prüft es anhand der Prüfsumme.
+Die Verbindung geht über das Internet (Telnet) oder über Funk mit VARA, ARDOP, einem PACTOR-Modem oder Packet Radio, siehe unten. Admins schalten die Modems unter **Modems** ein und aus. Das dafür nötige Programm Pat lädt die Installation mit und prüft es anhand der Prüfsumme.
 
 **Mehrere Rufzeichen:** In den Einstellungen unter **Winlink** bei **Profil** auf **Neues Profil** stellen und Rufzeichen und Passwort eintragen, etwa das einer Hilfsorganisation. Jedes Profil hat sein eigenes Postfach mit Eingang, Ausgang, Entwürfen, Ordnern, Adressbuch und eigenen Frequenzen. Umgeschaltet wird oben auf der Seite **WINLINK**, die Zahl zeigt ungelesene Nachrichten. Das gewählte Profil ist auch das Rufzeichen auf dem Band. Während einer Verbindung lässt es sich nicht wechseln.
 
@@ -631,6 +640,15 @@ Das Modem ist das freie Programm xara, die Installation lädt und prüft es. Es 
 5. Den Sendepegel so einstellen, dass die ALC gerade erst anfängt auszuschlagen.
 
 Während der Verbindung hat das Modem die Soundkarte für sich, die Webseite bekommt dann keinen Ton. Sie zeigt die Geschwindigkeit und wie gut die Station ankommt (S/N).
+
+#### ARDOP
+
+Das Modem ist das freie Programm [ardopcf](https://github.com/pflarue/ardop). ARDOP ist offen und braucht keine Lizenz, ist aber langsamer als VARA, und weniger Stationen bieten es an. Die Installation baut das Modem aus dem Quelltext, der mit EasyRIG kommt, das dauert ein paar Sekunden. *Bisher wurden ganze Nachrichten zwischen zwei solchen Modems ohne Funkgerät übertragen, also bitte mit Dummyload und kleiner Leistung beginnen.*
+
+1. Wie bei VARA muss unter **Audio und Spektrum** die Soundkarte gewählt sein, CAT muss funktionieren, und unter **Senden und Schutz** muss das Senden erlaubt sein.
+2. In den Einstellungen unter **Modems** ARDOP einschalten.
+3. Auf der Seite **WINLINK** ARDOP und die Gegenstation wählen. Auf Kurzwelle sind 500 Hz üblich, 200 Hz helfen bei schwachen Signalen, 1000 und 2000 Hz sind schneller, wenn die Station sie anbietet.
+4. Den Sendepegel so einstellen, dass die ALC gerade erst anfängt auszuschlagen.
 
 #### PACTOR
 

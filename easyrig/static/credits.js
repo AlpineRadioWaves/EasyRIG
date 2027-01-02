@@ -8,6 +8,7 @@ export const PROGRAMS = [
   ["rade_c, freedv-backend", "FreeDV, RADE V2", "David Rowe VK5DGR, Mooneer Salem K6AQ, Peter B Marks VK3TPM, FreeDV", "BSD", "https://freedv.org/"],
   ["JS8Call", "JS8", "Jordan Sherer KN4CRD, JS8Call-improved, WSJT Development Group", "GPL 3", "https://github.com/JS8Call-improved/JS8Call-improved"],
   ["Opus", "FreeDV", "Xiph.Org Foundation, Skype, Amazon", "BSD", "https://opus-codec.org/"],
+  ["ardopcf", "ARDOP", "Rick Muething KN6KB, John Wiseman G8BPQ, Peter LaRue AI7YN", "MIT", "https://github.com/pflarue/ardop"],
   ["Dire Wolf", "Packet Radio", "John Langner WB2OSZ", "GPL 2", "https://github.com/wb2osz/direwolf"],
   ["Fldigi", "PSK (QPSK)", "Dave Freese W1HKJ", "GPL 3", "http://www.w1hkj.com/"],
   ["UltraBeam-SteppIR-App", "Ultrabeam, SteppIR", "OE4JHW", "GPL 3", "https://github.com/AlpineRadioWaves/UltraBeam-SteppIR-App"],

@@ -182,14 +182,14 @@ def german():
 <p>Dafür brauchst du ein kostenloses Konto auf <a href="https://www.winlink.org/user">winlink.org</a>. Rufzeichen und Passwort trägst du unter <b>Einstellungen &gt; Winlink</b> ein. Jeder Benutzer hat sein eigenes Postfach.</p>
 {pic("winlink", "", 74)}
 {points("<b>Neue Nachricht</b> schreiben. Sie wartet danach im <b>Postausgang</b>.",
-        "Rechts oben den Weg wählen: <b>Telnet</b> geht über das Internet, VARA, PACTOR und Packet Radio gehen über Funk. Zu sehen ist nur, was ein Admin unter <b>Modems</b> eingeschaltet hat.",
+        "Rechts oben den Weg wählen: <b>Telnet</b> geht über das Internet, VARA, ARDOP, PACTOR und Packet Radio gehen über Funk. Zu sehen ist nur, was ein Admin unter <b>Modems</b> eingeschaltet hat.",
         "Bei Funk die Gegenstation wählen. Die Taste neben <b>Verbinden</b> zeigt die Stationen als Liste oder Karte. <b>Chance</b> ist die geschätzte Wahrscheinlichkeit, sie zu dieser Stunde zu erreichen.",
         "Zuerst hören, ob der Kanal frei ist, dann <b>Verbinden</b>. EasyRIG sendet, was wartet, und holt neue Nachrichten.", kind="ol")}
 <h2>Formulare und Position</h2>
 <p><b>Formulare</b> öffnet die Vorlagen von Winlink. Ausfüllen und darin auf <b>Submit</b> klicken. EasyRIG zeigt die fertige Nachricht, bevor sie in den Postausgang kommt. Daneben gibt es Tasten für den Positionsbericht und das Adressbuch.</p>
 <h2>Mehrere Rufzeichen</h2>
 <p>Mit <b>+</b> legst du weitere Profile an, etwa für eine Hilfsorganisation. Jedes hat ein eigenes Postfach. Das gewählte Profil ist auch das Rufzeichen auf dem Band.</p>
-<div class="box"><p>VARA und Packet Radio sind bisher nur ohne echtes Funkgerät getestet. Bitte mit Dummyload und kleiner Leistung beginnen.</p></div>"""),
+<div class="box"><p>VARA, ARDOP und Packet Radio sind bisher nur ohne echtes Funkgerät getestet. Bitte mit Dummyload und kleiner Leistung beginnen.</p></div>"""),
         ("DX-Cluster, xOTA und Funkwetter", f"""
 <h2>DX-Cluster</h2>
 {pic("dx", "", 92)}
@@ -423,14 +423,14 @@ def english():
 <p>You need a free account at <a href="https://www.winlink.org/user">winlink.org</a>. Enter callsign and password under <b>Settings &gt; Winlink</b>. Every user has a mailbox of his own.</p>
 {pic("winlink", "", 74)}
 {points("Write a <b>New message</b>. It then waits in the <b>Outbox</b>.",
-        "Choose the way at the top right: <b>Telnet</b> uses the internet, VARA, PACTOR and packet radio go by radio. You only see what an administrator has switched on under <b>Modems</b>.",
+        "Choose the way at the top right: <b>Telnet</b> uses the internet, VARA, ARDOP, PACTOR and packet radio go by radio. You only see what an administrator has switched on under <b>Modems</b>.",
         "For radio, choose the station to call. The button beside <b>Connect</b> shows the stations as a list or map. <b>Chance</b> is the estimated probability to reach them at this hour.",
         "First listen whether the channel is free, then <b>Connect</b>. EasyRIG sends what is waiting and fetches new messages.", kind="ol")}
 <h2>Forms and position</h2>
 <p><b>Forms</b> opens the templates of Winlink. Fill one in and click <b>Submit</b> in it. EasyRIG shows the finished message before it goes to the outbox. Beside it are buttons for the position report and the address book.</p>
 <h2>Several callsigns</h2>
 <p>With <b>+</b> you add more profiles, for example for a relief organisation. Each has a mailbox of its own. The chosen profile is also the callsign on the air.</p>
-<div class="box"><p>VARA and packet radio have only been tested without a real radio so far. Please start with a dummy load and low power.</p></div>"""),
+<div class="box"><p>VARA, ARDOP and packet radio have only been tested without a real radio so far. Please start with a dummy load and low power.</p></div>"""),
         ("DX cluster, xOTA and propagation", f"""
 <h2>DX cluster</h2>
 {pic("dx", "", 92)}

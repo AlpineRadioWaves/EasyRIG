@@ -24,8 +24,9 @@ log = logging.getLogger("easyrig.reach")
 CYCLE = "https://services.swpc.noaa.gov/json/solar-cycle/predicted-solar-cycle.json"
 # Smoothed sunspot numbers as NOAA forecast them in December 2026, for stations without the internet.
 SPOTS = ((2026.96, 80.9), (2027.04, 81.4), (2027.46, 76.8), (2028.04, 57.8), (2029.04, 32.9), (2030.04, 16.6))
-NEED = {"pactor": 36, "varahf": 38, "packet": 40}  # signal to noise in 1 Hz that mail needs to flow, in dB
+NEED = {"pactor": 36, "varahf": 38, "packet": 40, "ardop": 41}  # signal to noise in 1 Hz that mail needs to flow, in dB
 NARROW = 32  # the same for VARA with 500 Hz
+SLOWER = 36  # and for ARDOP with up to 500 Hz
 NEAR = 30  # km, below that the ionosphere does not matter
 MOST = 11  # frequencies on one card
 
@@ -47,7 +48,7 @@ def way(a, b):
 
 
 def need(modem, width=None):
-    return NARROW if modem == "varahf" and width == 500 else NEED[modem]
+    return NARROW if modem == "varahf" and width == 500 else SLOWER if modem == "ardop" and width in (200, 500) else NEED[modem]
 
 
 def spots_then(moment):

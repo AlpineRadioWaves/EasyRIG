@@ -122,7 +122,7 @@ def port_pair():
         with socket.socket() as a, socket.socket() as b:
             a.bind(("127.0.0.1", 0))
             port = a.getsockname()[1]
-            if port < 65000:
+            if port < 65000 and port % 10 != 9:  # for ARDOP Pat finds the second one by adding one to the last digit
                 try:
                     b.bind(("127.0.0.1", port + 1))
                     return port
@@ -133,6 +133,7 @@ def port_pair():
 
 class Modem:
     """The modem for one connection."""
+    name = "xara"
 
     def __init__(self, kind, conf, width, call, folder, audio, tx, rig, status, fail):
         """status(**news): what the page shows about the connection. fail(why): it cannot go on."""
@@ -160,6 +161,9 @@ class Modem:
     def sound(self):
         return ["--audio", "alsa", "--capture", self.audio.device, "--playback", self.audio.device]
 
+    def program(self):
+        return find(self.folder)
+
     def arguments(self):
         return ["--call", self.call, *(["--fm", self.channel] if self.fm else ["--hf", str(self.channel)]), *self.sound(), "--radio", "--drive-db", str(self.conf["drive"]),
                 "--ptt", "rigctld:127.0.0.1:%d" % self.keying.port, "--ptt-lead-ms", "50", "--ptt-max-s", "20", "--addr", "127.0.0.1", "--port", str(self._modem), "--kiss-port", "off",
@@ -172,24 +176,29 @@ class Modem:
         self._modem, self.port = port_pair(), 0
         env = {k: v for k, v in os.environ.items() if not k.startswith("EASYRIG")}
         try:
-            self._process = await asyncio.create_subprocess_exec(str(find(self.folder)), *self.arguments(), cwd="/", env={**env, "LC_ALL": "C", "XDG_CONFIG_HOME": "/nonexistent"},  # no settings but ours
+            self._process = await asyncio.create_subprocess_exec(str(self.program()), *self.arguments(), cwd="/", env={**env, "LC_ALL": "C", "XDG_CONFIG_HOME": "/nonexistent"},  # no settings but ours
                                                                  stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
         except OSError as err:
-            log.error("xara: %s", err)
-            raise NoDevice("xara")
+            log.error("%s: %s", self.name, err)
+            raise NoDevice(self.name)
         self._tasks = [asyncio.ensure_future(self._read())]
         for _ in range(100):
             if self._process.returncode is not None:
                 break
-            try:
-                _, writer = await asyncio.open_connection("127.0.0.1", self._modem)
-                writer.close()
+            if await self._ready():
                 break
-            except OSError:
-                await asyncio.sleep(0.1)
+            await asyncio.sleep(0.1)
         if self._process.returncode is not None or not await self._between():
-            log.error("xara: %s", self._last)
-            raise NoDevice("sound" if re.search(r"snd_|ALSA|audio|playback|capture", self._last) else "xara")
+            log.error("%s: %s", self.name, self._last)
+            raise NoDevice("sound" if re.search(r"snd_|ALSA|audio|playback|capture", self._last) else self.name)
+
+    async def _ready(self):
+        try:
+            _, writer = await asyncio.open_connection("127.0.0.1", self._modem)
+            writer.close()
+            return True
+        except OSError:
+            return False
 
     async def _read(self):
         while True:
@@ -197,12 +206,16 @@ class Modem:
             if not line:
                 break
             self._last = line.decode("utf-8", "replace").strip() or self._last
-            log.debug("xara: %s", self._last)
+            log.debug("%s: %s", self.name, self._last)
+            self._said(self._last)
         if not self._over:
             await self.tx.modem_key(False)
             if self.port:
-                log.error("xara: %s", self._last)
-                self.fail("md_xara")
+                log.error("%s: %s", self.name, self._last)
+                self.fail("md_" + self.name)
+
+    def _said(self, line):
+        """A line of its output."""
 
     # -- between Pat and the modem ------------------------------------------
 

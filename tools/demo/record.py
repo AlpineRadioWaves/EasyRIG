@@ -176,7 +176,7 @@ async def main(folder):
             r.answers["places"] = {page: {b[0]: places.place(page, b[0], 1, mode) for b in bands.BANDS} for page, mode in (("phone", ""), ("cw", ""), ("ft", "FT8"), ("psk", "BPSK31"), ("rtty", ""), ("sstv", ""), ("freedv", ""), ("js8", ""), ("wspr", "WSPR"))}
             for path in ("me settings models about spots xota weather busy leave draft filters eq cw rtty psk system update sets backup webcam sdr winlink?since=0 album forms worked lotw lines".split()):
                 await r.keep(path)
-            for kind in ("pactor", "packet", "varahf", "varafm"):
+            for kind in ("pactor", "packet", "varahf", "varafm", "ardop"):
                 await r.keep("gateways/%s/own" % kind)
                 await r.keep("gateways/%s" % kind)
             r.answers["awards"], book = {}, awards.Awards(next(Path(data).rglob("logbook.sqlite3")))

@@ -46,7 +46,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, backup, bands, beacon, bluetooth, camera, camera_worker, diary, civ, club, cluster, cw, device, drafts, export, files, filters, finder, cwread, forms, fox, freedv, freedv_worker, ft, ftx, hamlib, js8, js8_worker, js8box, js8text, network, keyer, level, localweather, logins, lookup, morse, mail, mailbox, origin, packet, pactor, pat, places, power, prefs, ptlevel, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
+from easyrig import ardop, audio, auth, backup, bands, beacon, bluetooth, camera, camera_worker, diary, civ, club, cluster, cw, device, drafts, export, files, filters, finder, cwread, forms, fox, freedv, freedv_worker, ft, ftx, hamlib, js8, js8_worker, js8box, js8text, network, keyer, level, localweather, logins, lookup, morse, mail, mailbox, origin, packet, pactor, pat, places, power, prefs, ptlevel, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import awards, lotw, tqsl_worker
 from easyrig import app as server
 from easyrig.app import Server, called
@@ -4156,6 +4156,69 @@ class WinlinkTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(str(caught.exception), word)
         self.assertEqual(await self.with_vara(FAKE_XARA="nosound"), ("failed", "md_sound"))
         self.assertEqual(await self.with_vara(FAKE_XARA="crash", FAKE_PAT="silent"), ("failed", "md_xara"))
+
+    async def with_ardop(self, then=None, station=None, **more):
+        folder = self.dir / "ardop"
+        folder.mkdir(exist_ok=True)
+        program = folder / "ardopcf"
+        program.write_text("#!%s\n%s" % (sys.executable, (Path(__file__).parent / "fake_ardop.py").read_text()))
+        program.chmod(0o755)
+        self.desk.audio.device = "plughw:CARD=CODEC,DEV=0"
+        self.config["modems"]["ardop"].update(enabled=True)
+        self.config["station"]["iaru"] = 1
+        with mock.patch.dict("os.environ", {"FAKE_SLOW": "4", **more}), mock.patch.object(winlink, "ALONE", 1):
+            self.wl.connect("ardop", "de", station or {"call": "s57mk", "khz": 7054.5, "width": 500})
+            if then:
+                place = self.dir / "winlink" / "mail" / "seen.json"
+                while not place.exists() and self.wl.busy():
+                    await asyncio.sleep(0.02)
+                await then(json.loads(place.read_text()))
+            await asyncio.wait_for(asyncio.shield(self.wl._task), 40)
+        self.assertFalse(self.rig.keyed or self.tx.lent())
+        return self.wl.state["phase"], self.wl.state["error"]
+
+    async def test_ardop(self):
+        self.assertEqual(await self.with_ardop(), ("failed", "tx_off"))
+        self.config["tx"].update(enabled=True)
+        keyed = []
+
+        async def call(seen, cut=False):
+            """Speak with the modem as Pat does: it finds the second port by adding one to the last digit of the first one."""
+            self.assertEqual((seen["url"], seen["config"]["ardop"]["arq_bandwidth"], seen["config"]["ardop"]["ptt_ctrl"]), ("ardop:///S57MK?bw=500MAX", {"Forced": False, "Max": 500}, False))
+            port = int(seen["config"]["ardop"]["addr"].split(":")[1])
+            self.assertNotEqual(port % 10, 9)
+            reader, writer = await asyncio.open_connection("127.0.0.1", port)
+            far, out = await asyncio.open_connection("127.0.0.1", port + 1)
+            out.write(b"abc")
+            self.assertEqual(await far.readexactly(3), b"cba")
+            writer.write(b"ARQCALL S57MK 10\r")
+            self.assertEqual(await reader.readuntil(b"PTT TRUE\r"), b"ARQCALL S57MK 10\rBUSY FALSE\rNEWSTATE ISS \rPTT TRUE\r")
+            await asyncio.sleep(0.2)
+            keyed.append(self.rig.keyed)
+            if cut:
+                self.wl.cut("stopped")
+                return
+            await reader.readuntil(b"PTT FALSE\r")
+            await asyncio.sleep(0.15)
+            keyed.append(self.rig.keyed)
+            self.assertEqual(self.wl.state["link"], {"busy": False, "way": "tx"})
+            await reader.readuntil(b"PTT FALSE\r")
+        self.assertEqual(await self.with_ardop(call), ("done", ""))
+        self.assertEqual(keyed, [True, False])
+        self.assertIn({"cmd": "freq", "value": 7053000}, self.rig.log)
+        (self.dir / "winlink" / "mail" / "seen.json").unlink()
+        # Somebody stops it in the middle of a frame: the radio receives again although the modem has said nothing.
+        self.assertEqual(await self.with_ardop(lambda seen: call(seen, True), FAKE_ARDOP="stuck", FAKE_PAT="silent"), ("failed", "stopped"))
+        self.assertEqual(await self.with_ardop(FAKE_ARDOP="nosound"), ("failed", "md_sound"))
+        self.assertEqual(await self.with_ardop(FAKE_ARDOP="crash", FAKE_PAT="silent"), ("failed", "md_ardop"))
+        (self.dir / "ardop" / "ardopcf").unlink()
+        with self.assertRaises(NoDevice) as caught:
+            await ardop.Modem({"drive": -8}, 500, "OE1ABC", self.dir, self.desk.audio, self.tx, self.rig, None, None).check()
+        self.assertEqual(str(caught.exception), "noardop")
+        with self.assertRaises(mailbox.MailError):
+            self.wl.connect("ardop", "de", {"call": "S57MK", "khz": 7054.5, "width": 2300})
+        self.assertEqual([ardop.width_of(m) for m in ("ARDOP 200", "ARDOP 2000", "ARDOP", "ARDOP 2000 FM", "VARA 500")], [200, 2000, 500, None, None])
+        self.assertIn("DRIVELEVEL 32;", " ".join(ardop.Modem({"drive": -10}, 500, "OE1ABC", self.dir, self.desk.audio, self.tx, self.rig, None, None).arguments()))
 
     async def test_vara_licence(self):
         """The fast levels only for those who say that they have a licence."""

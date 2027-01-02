@@ -34,7 +34,7 @@ from .origin import Origins
 from .localweather import LocalWeather
 from .logbook import Logbook, LogError
 from .mailbox import MailError
-from . import atlas, awards, backup, beacon, bluetooth, camera, diary, club, cluster, cw, cwread, drafts, eq, export, files, filters, finder, forms, freedv, js8, js8text, logins, net, network, places, prefs, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, ptlevel, rotor, sculan, sdr, sets, tx, ultrabeam, vara, winlink
+from . import ardop, atlas, awards, backup, beacon, bluetooth, camera, diary, club, cluster, cw, cwread, drafts, eq, export, files, filters, finder, forms, freedv, js8, js8text, logins, net, network, places, prefs, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, ptlevel, rotor, sculan, sdr, sets, tx, ultrabeam, vara, winlink
 from .rig import FTDX10, Rig, check_connectors, check_settings
 from .tasks import end, gone, within
 from .system import System, characters, memory, size
@@ -1432,7 +1432,7 @@ class Server:
         info = await self._hash(self.certs.info)
         return web.json_response({
             "operator": None if mine is self else self._operator(mine, request), "station": self.config["station"], "rig": self.config["rig"], "rotor": self.config["rotor"], "antenna": self.config["antenna"], "rotors": self.rotors, "audio": self.config["audio"], "sdr": self.config["sdr"], "sculan": self._sculan_info(), "tx": self.config["tx"], "keyer": self.config["keyer"], "cluster": self._cluster_info(), "system": self.system.info(), "remote": self._remote(request), "services": services,
-            "ports": serial_ports(self.sim), "sounds": await audio.list_devices(self.sim), "tls": info, "club": self._club(), "mail": self._mail(), "modems": self.config["modems"], "pactor_models": [{"id": k, "name": n, "level": l, "baud": b} for k, (n, l, b) in pactor.MODELS.items()], "winlink": self._account(mine), "direwolf": bool(packet.program()),
+            "ports": serial_ports(self.sim), "sounds": await audio.list_devices(self.sim), "tls": info, "club": self._club(), "mail": self._mail(), "modems": self.config["modems"], "pactor_models": [{"id": k, "name": n, "level": l, "baud": b} for k, (n, l, b) in pactor.MODELS.items()], "winlink": self._account(mine), "direwolf": bool(packet.program()), "ardop": bool(ardop.find(Path(self.config.dir) / "ardop")),
             "club_services": {**self.club_book.lookup.info(), **self.club_book.uploader.info()} if self.club_book else None})
 
     async def put_operator(self, request):
@@ -2549,7 +2549,7 @@ class Server:
         if modem not in reach.NEED:
             return {"rows": rows, "rated": "no"}
         now, watts = time.gmtime(), self.config["tx"]["power"]  # a hundred watts are the usual full power
-        width = lambda r: r["station"].get("width") if "station" in r else vara.width_of(r["modes"]) if modem == "varahf" else None
+        width = lambda r: r["station"].get("width") if "station" in r else vara.width_of(r["modes"]) if modem == "varahf" else ardop.width_of(r["modes"]) if modem == "ardop" else None
         found = await self.reach.rate(place(self.config["station"]["locator"]), [(place(r["grid"][:6]) or place(r["grid"][:4]), r["khz"], reach.need(modem, width(r))) for r in rows], watts, now)
         if found is None:
             return {"rows": rows, "rated": "missing"}

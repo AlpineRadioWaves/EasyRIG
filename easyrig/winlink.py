@@ -21,7 +21,7 @@ from urllib.parse import quote
 
 import aiohttp
 
-from . import mailbox, packet, pactor, pat, reach, vara
+from . import ardop, mailbox, packet, pactor, pat, reach, vara
 from .device import NoDevice
 from .mailbox import MailError, Mailbox, Message, compose
 from .tasks import end, gone
@@ -34,17 +34,17 @@ CALLING = 240  # by radio: seconds of calling until the other side must have sai
 SILENCE = 180  # seconds without a sign of life, then the connection is ended
 MOST_FILES = 5_000_000  # bytes, far more than Winlink takes
 IDLE = {"phase": "idle", "link": {}, "modem": "", "since": 0, "now": None, "sent": 0, "received": 0, "ask": None, "log": [], "error": "", "detail": "", "station": "", "seq": 0}
-MODEMS = ("telnet", "varahf", "varafm", "pactor", "packet")
-RADIO = {"pactor": (1800, 30_000), "packet": (1800, 1_300_000), "varahf": (1800, 54_000), "varafm": (28_000, 1_300_000)}  # these transmit; kHz
+MODEMS = ("telnet", "varahf", "varafm", "ardop", "pactor", "packet")
+RADIO = {"pactor": (1800, 30_000), "packet": (1800, 1_300_000), "varahf": (1800, 54_000), "varafm": (28_000, 1_300_000), "ardop": (1800, 54_000)}  # these transmit; kHz
 PUBLIC = "PUBLIC"
 PROFILES, SAVED = 20, 200  # at most so many for one user, and own frequencies in one profile
 ALONE = 60  # seconds without an open page of this user, then a connection by radio ends
-GOODBYE = {"telnet": 8, "pactor": 90, "packet": 60, "varahf": 60, "varafm": 60}  # seconds that a polite end may take
+GOODBYE = {"telnet": 8, "pactor": 90, "packet": 60, "varahf": 60, "varafm": 60, "ardop": 60}  # seconds that a polite end may take
 
 
 def check_modems(raw):
     return {"telnet": {"enabled": bool((raw.get("telnet") or {}).get("enabled"))}, "pactor": pactor.check_settings(raw.get("pactor") or {}), "packet": packet.check_settings(raw.get("packet") or {}),
-            **{k: vara.check_settings(raw.get(k) or {}) for k in ("varahf", "varafm")}}
+            **{k: vara.check_settings(raw.get(k) or {}) for k in ("varahf", "varafm")}, "ardop": ardop.check_settings(raw.get("ardop") or {})}
 
 
 def base_call(call):
@@ -67,9 +67,9 @@ def check_station(modem, raw):
     if not low <= khz <= high:
         raise MailError("wl_channel")
     station = {"call": call, "khz": round(khz, 3)}
-    if modem in ("varahf", "varafm"):
-        kinds = vara.HF if modem == "varahf" else vara.FM
-        width = raw.get("width") or (2300 if modem == "varahf" else "narrow")
+    if modem in ("varahf", "varafm", "ardop"):
+        kinds, usual = {"varahf": (vara.HF, 2300), "varafm": (vara.FM, "narrow"), "ardop": (ardop.WIDTHS, 500)}[modem]
+        width = raw.get("width") or usual
         if not isinstance(width, (int, str)) or width not in kinds:
             raise MailError("invalid")
         station["width"] = width
@@ -464,6 +464,8 @@ class Winlink:
         conf, desk = self.main["modems"][modem], self.desk
         if modem in ("varahf", "varafm"):
             return vara.Modem(modem, conf, station["width"], self.call, Path(self.main.dir) / "xara", desk.audio, desk.tx, desk.rig, self._status, self.cut)
+        if modem == "ardop":
+            return ardop.Modem(conf, station["width"], self.call, Path(self.main.dir) / "ardop", desk.audio, desk.tx, desk.rig, self._status, self.cut)
         if modem == "pactor":
             return pactor.FarModem(conf, Path(self.main.dir), self.cut) if pactor.remote(conf["port"]) else pactor.Modem(conf, Path(self.main.dir))
         return packet.Modem(conf, self.call, self.home / "direwolf", desk.audio, desk.tx, desk.rig, lambda call, level: self._note("l_heard", "%s, %d" % (call, level)), self.cut)
@@ -491,7 +493,7 @@ class Winlink:
         word = desk.tx.may_lend(low, high)
         if word:
             raise MailError(word)
-        self._note("l_check", pactor.MODELS[link.conf["model"]][0] if modem == "pactor" else "Direwolf, %d Bd" % link.conf["speed"] if modem == "packet" else "xara " + vara.VERSION)
+        self._note("l_check", pactor.MODELS[link.conf["model"]][0] if modem == "pactor" else "Direwolf, %d Bd" % link.conf["speed"] if modem == "packet" else "ardopcf " + ardop.VERSION if modem == "ardop" else "xara " + vara.VERSION)
         await link.check()
         await rig.hush(False)  # it answers again
         alone, calm = None, False
@@ -594,7 +596,7 @@ class Winlink:
         found = []
         speed = "Packet %d" % self.main["modems"]["packet"]["speed"]
         for r in rows or []:
-            if modem == "packet" and r["modes"] != speed or modem in ("varahf", "varafm") and not vara.width_of(str(r["modes"])):
+            if modem == "packet" and r["modes"] != speed or modem in ("varahf", "varafm") and not vara.width_of(str(r["modes"])) or modem == "ardop" and not ardop.width_of(str(r["modes"])):
                 continue
             found.append({"call": str(r["callsign"])[:15], "khz": round(float(r["freq"]["khz"]), 3), "grid": str(r["gridsquare"])[:8], "modes": str(r["modes"])[:40],
                           "km": round(r["distance"]) if r.get("distance") is not None else None, "deg": round(r["azimuth"]) % 360 if r.get("azimuth") is not None else None})
@@ -701,6 +703,8 @@ class Winlink:
         name = "%s, %.1f kHz" % (station["call"], station["khz"])
         if modem == "varahf":
             return "%s, %d Hz" % (name, station["width"]), "varahf:///%s?bw=%d" % (station["call"], station["width"])
+        if modem == "ardop":
+            return "%s, %d Hz" % (name, station["width"]), "ardop:///%s?bw=%dMAX" % (station["call"], station["width"])
         return name, "%s:///%s" % (modem, station["call"])
 
     async def _session(self, modem, station=None, link=None):
@@ -745,7 +749,7 @@ class Winlink:
         if re.search(r"secure login failed", whole, re.I):
             return "wl_login", ""
         for line in reversed(lines):
-            failed = re.match(r"(?:pactor|AGWPE TNC|vara) initialization failed: (.*)", line)
+            failed = re.match(r"(?:pactor|AGWPE TNC|vara|ARDOP TNC) initialization failed: (.*)", line)
             if failed:
                 return "md_silent" if self.state["modem"] == "pactor" else "wl_lost", failed.group(1)
             for start, error in (("Unable to establish connection to remote: ", "wl_noanswer" if self.state["modem"] in RADIO else "wl_net"), ("Exchange failed: ", "wl_lost" if self.state["modem"] not in RADIO or self._link == "real" else "wl_noanswer")):
