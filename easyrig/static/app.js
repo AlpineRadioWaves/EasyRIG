@@ -274,24 +274,53 @@ function offWindow() {
   box.showModal();
 }
 
+const farewell = async () => {
+  await logout();
+  app.replaceChildren(h("section.panel.farewell", null, h("div.brand", null, "Easy", h("span", null, "RIG")), h("p", null, t("sysOffOk")), h("p.quiet", null, t("sysOffN"))));
+};
+const closing = {}; // what happens before the computer goes off, see closing.py
+/** How far it is. Whoever loads the page again meanwhile sees it, too. */
+function closingWindow() {
+  let box = document.querySelector(".closingbox");
+  if (!closing.word || !me.leave || only) { box?.close(); return; }
+  if (closing.word === "off") { box?.close(); farewell(); return; }
+  if (!box) {
+    box = h("dialog.panel.leavebox.closingbox", { "aria-label": t("sysOff"), oncancel: (e) => e.preventDefault(), onclose: () => box.remove() });
+    document.body.append(box);
+    box.showModal();
+  }
+  const names = { antenna: t("ofAnt").replace("{name}", antenna.name || ""), rotor: t("ofPark"), radio: t("pwOff") }, marks = { wait: "○", run: "●", done: "✓", failed: "✕" };
+  const note = h("p.error.note", { role: "alert" }), act = (path, body) => async () => { try { await api("POST", "system/" + path, body); } catch (err) { note.textContent = fail(err.message); } }, stuck = closing.word === "stuck";
+  box.replaceChildren(h("h2", null, t("sysOff")), h("div.closingsteps", { role: "status" }, [...Object.entries(closing.steps), ["", "wait"]].map(([step, word]) => h("div." + word, null, h("span", { "aria-hidden": "true" }, marks[word]), step ? names[step] : t("sysOff")))),
+    h("p" + (stuck ? ".error" : ".quiet"), null, t(stuck ? "ofStuck" : "ofRun")),
+    h("div.leaving", null, stuck && h("button.b.halt", { type: "button", onclick: act("poweroff", { before: [] }) }, t("ofNow")), h("button.b", { type: "button", onclick: act("stay") }, t("ofStay"))), note);
+}
+
 /** An administrator can switch off the computer when he leaves. */
 async function leaveWindow(sure = false) { // sure: he has asked for switching off, otherwise he is only leaving
   if (document.querySelector(".leavebox")) return;
-  const error = h("p.error.note", { role: "alert" }), warn = h("div.stack.close"), buttons = h("div.leaving");
+  const error = h("p.error.note", { role: "alert" }), warn = h("div.stack.close"), buttons = h("div.leaving"), first = h("div.stack.close", { hidden: true }), before = {};
   const off = h("button.b.halt", { type: "button", onclick: async () => {
     off.disabled = true;
     error.textContent = "";
-    try { await api("POST", "system/poweroff"); } catch (err) { error.textContent = fail(err.message); off.disabled = false; return; }
+    const wanted = Object.keys(before).filter((step) => before[step].checked);
+    if (Object.keys(before).length) store.set("before", JSON.stringify(Object.fromEntries(Object.entries(before).map(([step, on]) => [step, on.checked]))));
+    try { await api("POST", "system/poweroff", { before: wanted }); } catch (err) { error.textContent = fail(err.message); off.disabled = false; return; }
     box.close();
-    await logout();
-    app.replaceChildren(h("section.panel.farewell", null, h("div.brand", null, "Easy", h("span", null, "RIG")), h("p", null, t("sysOffOk")), h("p.quiet", null, t("sysOffN"))));
+    if (!wanted.length) await farewell(); // otherwise closingWindow() shows how far it is
   } }, t("lvOff"));
-  const box = h("dialog.panel.leavebox", { "aria-label": t(sure ? "sysOff" : "logout"), onclose: () => box.remove() }, h("h2", null, t(sure ? "sysOff" : "logout")), buttons, warn, h("p.quiet", null, t("sysOffN")), error);
+  const box = h("dialog.panel.leavebox", { "aria-label": t(sure ? "sysOff" : "logout"), onclose: () => box.remove() }, h("h2", null, t(sure ? "sysOff" : "logout")), first, buttons, warn, h("p.quiet", null, t("sysOffN")), error);
   if (!sure) buttons.append(h("button.b.main", { type: "button", onclick: () => { box.close(); logout(); } }, t("lvOnly")));
   buttons.append(off, h("button.b", { type: "button", onclick: () => box.close() }, t("cancel")));
   document.body.append(box);
   box.showModal();
-  const { others, local } = await api("GET", "leave").catch(() => ({ others: [], local: true }));
+  const { others, local, before: can = {} } = await api("GET", "leave").catch(() => ({ others: [], local: true }));
+  const last = (() => { try { return JSON.parse(store.get("before", "{}")) || {}; } catch { return {}; } })();
+  const row = (step, text) => { before[step] = h("input", { type: "checkbox", checked: !!last[step] }); return h("label.row", null, before[step], text); };
+  const hintRig = can.radio && !can.proven && h("p.warn", { hidden: true }, t("pwTry"));
+  const rows = [can.antenna && row("antenna", t("ofAnt").replace("{name}", can.antenna)), can.rotor && (typeof can.park === "number" ? row("rotor", `${t("ofPark")} (${can.park}°)`) : h("p.quiet", null, t("ofNoPark"))), can.radio && row("radio", t("pwOff")), hintRig].filter(Boolean);
+  if (hintRig) { const show = () => { hintRig.hidden = !before.radio.checked; }; before.radio.addEventListener("change", show); show(); }
+  if (rows.length) { first.append(h("p", null, t("ofAsk")), ...rows); first.hidden = false; }
   warn.append(...(others.length ? [h("p.warn", null, `${t("lvOthers")} ${others.map((user) => called(me, user)).join(", ")}`)] : []), ...(local ? [] : [h("p.warn", null, t("lvFar"))]));
 }
 // What somebody is writing goes to the server once a second, so that a power failure takes nothing away.
@@ -482,6 +511,7 @@ function connect() {
     Object.assign(sstv, data.sstv);
     Object.assign(freedv, data.freedv);
     Object.assign(cwread, data.cwread);
+    if (data.closing) { Object.assign(closing, data.closing); closingWindow(); }
     if (data.sstv_rows) sstvRows?.(data.sstv_rows);
     if (data.rtty_text) rttyText?.(data.rtty_text);
     if (data.psk_text) pskText?.(data.psk_text);
@@ -3017,14 +3047,15 @@ const loadWorked = async () => {
   try { const got = await api("GET", inLog("worked")); worked = { countries: new Set(got.countries), calls: new Set(got.calls), places: got.places, days: got.days || {} }; } catch { /* only the marks are missing */ }
 };
 
-// A tick beside every callsign that is in the log: full for this band and mode, pale for only one of them.
+// A tick beside every callsign that is in the log: full for this band and mode, pale for only one of them. In the digital modes
+// only the mode counts (strict): who was worked by voice or in CW is new there, and pale means another band.
 const inLogBefore = new Map();
 let askNext = new Set(), askTimer = 0;
 const family = (mode) => (["SSB", "USB", "LSB", "AM", "FM", "PHONE"].includes(mode) ? "PHONE" : mode);
 function fillTicks() {
   for (const el of document.querySelectorAll(".wtick")) {
     const have = inLogBefore.get(el.dataset.call) || [], mode = family(el.dataset.mode), like = (kind) => mode === family(kind) || mode === "DIGI" && !["CW", "PHONE"].includes(family(kind));
-    const both = have.some(([band, kind]) => band === el.dataset.band && like(kind)), one = have.some(([band, kind]) => band === el.dataset.band || like(kind));
+    const both = have.some(([band, kind]) => band === el.dataset.band && like(kind)), one = have.some(([band, kind]) => band === el.dataset.band && !el.dataset.strict || like(kind));
     el.textContent = one ? "✓" : "";
     el.classList.toggle("pale", !both);
     el.title = one ? `${t("wkd")}: ${have.map((x) => x.join(" ")).join(", ")}` : "";
@@ -3041,11 +3072,11 @@ const askTicks = async () => {
   if (askNext.size) askTimer = setTimeout(askTicks); else fillTicks();
 };
 const tickSoon = () => { askTimer ||= setTimeout(askTicks, 30); };
-function logTick(call, band, mode) {
+function logTick(call, band, mode, strict = false) {
   if (!call) return null;
   if (!inLogBefore.has(call)) askNext.add(call);
   tickSoon();
-  return h("span.wtick", { "data-call": call, "data-band": band || "", "data-mode": mode || "" });
+  return h("span.wtick", { "data-call": call, "data-band": band || "", "data-mode": mode || "", "data-strict": strict && "1" });
 }
 /** Something has changed in the log, or it is another one. */
 function ticksAgain() {
@@ -3215,7 +3246,7 @@ function digitalPage() {
       h("td", null, digits(l.time)), h("td.n", null, l.tx ? "TX" : (l.db > 0 ? "+" : "") + l.db), h("td.n", null, l.dt === null ? "" : l.dt.toFixed(1)), h("td.n", null, l.hz), h("td", null, withTick(l)),
       land && h("td.land", null, fresh && [h("span.badge", null, t("ftNew")), " "], l.code ? countryName(l) : l.country));
   };
-  const withTick = (l) => { const i = l.tx || !l.de ? -1 : l.text.indexOf(l.de); return i < 0 ? l.text : [l.text.slice(0, i + l.de.length), logTick(l.de, l.band, l.mode), l.text.slice(i + l.de.length)]; };
+  const withTick = (l) => { const i = l.tx || !l.de ? -1 : l.text.indexOf(l.de); return i < 0 ? l.text : [l.text.slice(0, i + l.de.length), logTick(l.de, l.band, l.mode, true), l.text.slice(i + l.de.length)]; };
   const ours = (l) => l.tx || l.me || Math.abs(l.hz - ft.rx_hz) <= 10 || (ft.his && (l.de === ft.his || l.to === ft.his));
   const add = (lines) => {
     for (const [win, wanted, land] of [[all, (l) => !l.tx && (!onlyCq.checked || l.kind === "cq" || l.me), true], [mine, ours, false]]) {
@@ -3466,7 +3497,7 @@ function js8Tab() {
     }
     document.querySelector("form.log")?.scrollIntoView({ block: "center" });
   };
-  const panel = js8Page({ tick: (call) => logTick(call, rig.band, "JS8"), digi: digiPick, h, t, api, fail, rig, tx, js8, rotor, me, press, command, receiver, update, way, enter, lang: () => lang, logId: () => logNow().id, mine: () => logNow().call || me.station.call || "", live: (f) => live.push(f), onNews: (f) => { js8News = f; },
+  const panel = js8Page({ tick: (call) => logTick(call, rig.band, "JS8", true), digi: digiPick, h, t, api, fail, rig, tx, js8, rotor, me, press, command, receiver, update, way, enter, lang: () => lang, logId: () => logNow().id, mine: () => logNow().call || me.station.call || "", live: (f) => live.push(f), onNews: (f) => { js8News = f; },
     here: () => tab === "js8" && me.login, note: () => (messageOf === "js8" ? message : "") });
   return [h("main", null, rigPanel(placeBand("js8")), panel, logPanels()), aside];
 }
@@ -4721,7 +4752,7 @@ function systemCards(s) {
   if (!system.installed) return h("div.stack", null, head, updateCard()); // the rest needs what install.sh sets up
   const packages = packageCard();
   return h("div.stack", null, head, loadCard(packages.show), h("div.cols", null, updateCard(), packages.box),
-    h("section.panel", null, h("h2", null, t("sysPower")), h("div.row", null, ask("reboot", "sysBoot"), ask("poweroff", "sysOff")), h("p", null, t("sysOffN")), note, me.leave && leaveSwitch()),
+    h("section.panel", null, h("h2", null, t("sysPower")), h("div.row", null, ask("reboot", "sysBoot"), me.leave ? h("button.b", { type: "button", onclick: () => leaveWindow(true) }, t("sysOff")) : ask("poweroff", "sysOff")), h("p", null, t("sysOffN")), note, me.leave && leaveSwitch()),
     diaryCard(),
     h("section.panel", null, h("h2", null, "Terminal"), h("p", null, t("sysTermN")), system.terminal ? null : h("p.warn", null, t("e_sys_no")),
       h("div", null, h("a.b" + (system.terminal ? ".main" : ""), { href: "/terminal#" + lang, target: "_blank", rel: "noopener" }, t("sysTerm")))));

@@ -202,7 +202,7 @@ Ultra is called *JS8 60* in JS8Call and is not known to older versions. The firs
 4. Into a dummy load press **Tune** two or three times: **Auto-Level** finds the level at which the ALC stays below 5 % and keeps it for each band. If the radio does not tell its ALC, set the level by hand so that the ALC just begins to move.
 5. A double click on a station starts the QSO. When it is complete, EasyRIG asks whether to log it.
 
-A green tick beside a callsign (DIGI-MODES, DX cluster, xOTA) means that the station is in the log already: bright on this band and in this mode, pale only one of them. On the page **Logbook**, **Map** shows the QSO atlas.
+A green tick beside a callsign (DIGI-MODES, DX cluster, xOTA) means that the station is in the log already: bright on this band and in this mode, pale only one of them. In DIGI-MODES only the mode counts: a station worked in SSB, CW or another digital mode gets no tick there, and pale means this mode on another band. On the page **Logbook**, **Map** shows the QSO atlas.
 
 To hear what you send, switch on **Sidetone** in Computer Audio on the pages DIGI-MODES and SSTV. EasyRIG works these tones out itself, they do not come from the radio.
 
@@ -300,7 +300,7 @@ While a connection is running, Direwolf can also be reached from your network, o
 
 ### 10. SYSTEM: load, updates, restart, terminal
 
-Administrators find all of this in the settings under **SYSTEM**. The updates of the operating system also work without the browser: `sudo bash /opt/easyrig/install.sh --system-refresh` looks for them, `--system-upgrade` installs them. After powering off, the computer can only be switched on again on site.
+Administrators find all of this in the settings under **SYSTEM**. The updates of the operating system also work without the browser: `sudo bash /opt/easyrig/install.sh --system-refresh` looks for them, `--system-upgrade` installs them. After powering off, the computer can only be switched on again on site. Before that EasyRIG asks whether to retract the antenna (Ultrabeam, SteppIR), turn the rotator to its parking position and switch the radio off. The computer waits until all of it is done, and stays on if something does not work.
 
 **Save settings on this device** keeps the current settings under a name, for example “Home” and “At a friend’s”, and loads them again later. EasyRIG starts again then. Users, logbooks and Winlink messages stay unchanged.
 
@@ -584,7 +584,7 @@ Ultra heißt in JS8Call *JS8 60* und ist älteren Versionen nicht bekannt. Bei d
 4. An der Dummyload zwei- oder dreimal auf **Abstimmen** drücken: **Auto-Level** findet den Pegel, bei dem die ALC unter 5 % bleibt, und merkt ihn sich für jedes Band. Meldet das Gerät seine ALC nicht, den Pegel von Hand so einstellen, dass die ALC gerade erst ausschlägt.
 5. Ein Doppelklick auf eine Station startet das QSO. Ist es fertig, fragt EasyRIG, ob es ins Log soll.
 
-Ein grüner Haken neben dem Rufzeichen (DIGI-MODES, DX-Cluster, xOTA) heißt: schon im Log. Kräftig gilt für dieses Band und diese Betriebsart, blass nur für eines von beiden. Im **Logbuch** zeigt **Karte** den QSO-Atlas.
+Ein grüner Haken neben dem Rufzeichen (DIGI-MODES, DX-Cluster, xOTA) heißt: schon im Log. Kräftig gilt für dieses Band und diese Betriebsart, blass nur für eines von beiden. In DIGI-MODES zählt nur die Betriebsart: Wer nur in SSB, CW oder einer anderen digitalen Betriebsart im Log steht, bekommt dort keinen Haken, und blass heißt: diese Betriebsart auf einem anderen Band. Im **Logbuch** zeigt **Karte** den QSO-Atlas.
 
 Wer hören will, was er sendet, schaltet auf den Seiten DIGI-MODES und SSTV bei Computer Audio den **Mithörton** ein. Die Töne errechnet EasyRIG selbst, sie kommen nicht vom Funkgerät.
 
@@ -682,7 +682,7 @@ Solange eine Verbindung läuft, ist Direwolf auch aus deinem Netzwerk erreichbar
 
 ### 10. SYSTEM: Auslastung, Updates, Neustart, Terminal
 
-Admins finden das alles in den Einstellungen unter **SYSTEM**. Die Updates des Betriebssystems gehen auch ohne Browser: `sudo bash /opt/easyrig/install.sh --system-refresh` sucht danach, `--system-upgrade` installiert sie. Nach dem Herunterfahren lässt sich der Computer nur vor Ort wieder einschalten.
+Admins finden das alles in den Einstellungen unter **SYSTEM**. Die Updates des Betriebssystems gehen auch ohne Browser: `sudo bash /opt/easyrig/install.sh --system-refresh` sucht danach, `--system-upgrade` installiert sie. Nach dem Herunterfahren lässt sich der Computer nur vor Ort wieder einschalten. Vorher fragt EasyRIG, ob es die Antenne einfahren (Ultrabeam, SteppIR), den Rotor in die Parkposition drehen und den Transceiver ausschalten soll. Der Computer wartet, bis alles erledigt ist, und bleibt an, wenn etwas nicht klappt.
 
 **Einstellungen auf diesem Gerät speichern** hält die aktuellen Einstellungen unter einem Namen fest, zum Beispiel „Zu Hause“ und „Bei einem Freund“, und lädt sie später wieder. Dabei startet EasyRIG neu. Benutzer, Logbücher und Winlink-Nachrichten bleiben unverändert.
 

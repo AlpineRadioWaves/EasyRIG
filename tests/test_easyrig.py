@@ -46,7 +46,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import ardop, audio, auth, backup, bands, beacon, bluetooth, camera, camera_worker, diary, civ, club, cluster, cw, device, drafts, export, files, filters, finder, cwread, forms, fox, freedv, freedv_worker, ft, ftx, hamlib, js8, js8_worker, js8box, js8text, network, keyer, level, localweather, logins, lookup, morse, mail, mailbox, origin, packet, pactor, pat, places, power, prefs, ptlevel, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
+from easyrig import ardop, audio, auth, backup, bands, beacon, bluetooth, camera, camera_worker, diary, civ, club, cluster, cw, device, drafts, export, files, filters, finder, cwread, forms, fox, closing, freedv, freedv_worker, ft, ftx, hamlib, js8, js8_worker, js8box, js8text, network, keyer, level, localweather, logins, lookup, morse, mail, mailbox, origin, packet, pactor, pat, places, power, prefs, ptlevel, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import awards, lotw, tqsl_worker
 from easyrig import app as server
 from easyrig.app import Server, called
@@ -6711,6 +6711,8 @@ class DeviceTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(tx.Transmitter._antenna(guard), "")
         self.assertEqual(await antenna.command({"cmd": "retract"}), "")
         await self.until(lambda: not antenna.state["moving"])
+        self.assertFalse(antenna.resting())  # it may only be a short break
+        await self.until(antenna.resting)
         self.assertEqual((fake.khz, antenna.state["khz"], self.config["antenna"]["retracted"]), (14200, 0, 14200))
         self.assertEqual(tx.Transmitter._antenna(guard), "tx_antenna")  # no transmitting into it
         fake.heard.clear()
@@ -9281,7 +9283,8 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         for method, path in (("GET", "/api/leave"), ("PUT", "/api/leave"), ("POST", "/api/system/poweroff")):
             self.assertEqual((await self.call(user, method, path, {}))[0], 403)
         self.assertNotIn("leave", (await self.call(user, "GET", "/api/me"))[1])
-        self.assertEqual((await self.call(admin, "GET", "/api/leave"))[1], {"others": [], "local": True})
+        here = (await self.call(admin, "GET", "/api/leave"))[1]
+        self.assertEqual((here["others"], here["local"]), ([], True))
         self.server.people["page"] = ("token", "OE1ABC")
         self.assertEqual((await self.call(admin, "GET", "/api/leave"))[1]["others"], ["OE1ABC"])
         del self.server.people["page"]
@@ -9296,6 +9299,55 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         with mock.patch.object(self.server.tx, "release", release):
             self.assertEqual((await self.call(admin, "POST", "/api/system/poweroff"))[0], 200)
         self.assertEqual((released, [p.name for p in folder.iterdir()]), ([1], ["poweroff"]))
+        (folder / "poweroff").unlink()
+        # Before that the antenna goes in, the rotator to its parking position and the radio off.
+        server, gone = self.server, lambda: (folder / "poweroff").exists()
+
+        async def until(check):
+            for _ in range(400):
+                if check():
+                    return
+                await asyncio.sleep(0.05)
+            self.fail(server.closing.state)
+        server.rig.state.update(ptt=False)
+        server.antenna.state.update(enabled=True, status="online", khz=14100, moving=False, name="Ultrabeam")
+        server.rotor.state.update(enabled=True, status="online", az=100, target=None, moving=False, park=None)
+        self.assertEqual({k: v for k, v in (await self.call(admin, "GET", "/api/leave"))[1]["before"].items() if k != "radio"}, {"antenna": "Ultrabeam", "rotor": True, "park": None, "proven": True})
+        server.rotor.state["park"] = 90
+        told, refuse = [], [""]
+
+        async def antenna(msg):
+            told.append(msg["cmd"])
+            server.antenna.state.update(khz=0)
+            return ""
+
+        async def rotator(msg):
+            told.append((msg["cmd"], msg["value"]))
+            server.rotor.state.update(az=92)
+            return refuse[0]
+
+        async def radio(msg):
+            told.append((msg["cmd"], msg["value"]))
+            server.rig.state.update(status="offline")
+            return ""
+        before = {"before": ["radio", "antenna", "rotor", "nonsense"]}
+        with mock.patch.object(closing, "SETTLED", 0.3), mock.patch.object(server.antenna, "command", antenna), mock.patch.object(server.rotor, "command", rotator), mock.patch.object(server.rig, "command", radio), \
+                mock.patch.dict(server.rig.state, {"status": "online", "power": {"proven": True, "busy": ""}}):
+            self.assertEqual((await self.call(user, "POST", "/api/system/stay", {}))[0], 403)
+            refuse[0] = "rotor_refused"
+            self.assertEqual((await self.call(admin, "POST", "/api/system/poweroff", before))[0], 200)
+            self.assertEqual((await self.call(admin, "POST", "/api/system/poweroff", before))[1], {"error": "wait"})
+            await until(lambda: server.closing.state["word"] == "stuck")
+            self.assertEqual((server.closing.state["steps"], gone()), ({"antenna": "done", "rotor": "failed", "radio": "wait"}, False))
+            self.assertNotIn(("power", False), told)  # the radio stays on as long as it is not clear what happens
+            self.assertEqual((await self.call(admin, "POST", "/api/system/stay", {}))[0], 200)
+            self.assertEqual(server.closing.state, {"word": "", "steps": {}})
+            refuse[0] = ""
+            told.clear()
+            server.antenna.state.update(khz=14100)
+            self.assertEqual((await self.call(admin, "POST", "/api/system/poweroff", before))[0], 200)
+            await until(gone)
+            self.assertEqual((sorted(told[:2], key=str), told[2:], server.closing.state["word"]), ([("turn", 90), "retract"], [("power", False)], "off"))
         shutil.rmtree(folder)
 
     async def test_forgotten_password(self):

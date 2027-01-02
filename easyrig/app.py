@@ -34,7 +34,7 @@ from .origin import Origins
 from .localweather import LocalWeather
 from .logbook import Logbook, LogError
 from .mailbox import MailError
-from . import ardop, atlas, awards, backup, beacon, bluetooth, camera, diary, club, cluster, cw, cwread, drafts, eq, export, files, filters, finder, forms, freedv, js8, js8text, logins, net, network, places, prefs, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, ptlevel, rotor, sculan, sdr, sets, tx, ultrabeam, vara, winlink
+from . import ardop, atlas, awards, backup, beacon, bluetooth, camera, closing, diary, club, cluster, cw, cwread, drafts, eq, export, files, filters, finder, forms, freedv, js8, js8text, logins, net, network, places, prefs, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, ptlevel, rotor, sculan, sdr, sets, tx, ultrabeam, vara, winlink
 from .rig import FTDX10, Rig, check_connectors, check_settings
 from .tasks import end, gone, within
 from .system import System, characters, memory, size
@@ -376,6 +376,7 @@ class Server:
         for device in (self.rig, self.rotor, self.antenna):
             device.start()
         self.uploader = Uploader(self.config, self.log, self.sim)
+        self.closing = closing.Closing(self.rig, self.rotor, self.antenna, lambda: self.system.ask("poweroff"), self.rig.changed)
         self._leveling = None  # whoever sets the levels of the PACTOR modem just now
         self.winlink = winlink.Winlink(self.config, self.config, self.sim, self, auth.ADMIN)
         self._members_lock = asyncio.Lock()
@@ -398,7 +399,7 @@ class Server:
             await self.cw.close()
             await self.winlink.close()
             await self.bluetooth.close()
-            await end(*self._tasks)
+            await end(*self._tasks, self.closing._task)
             for ws in list(self.people):
                 await ws.close(code=1001)
             for member in [*self.members.values(), *filter(None, [self.club_book])]:
@@ -641,7 +642,7 @@ class Server:
             radio = types.SimpleNamespace(state={**self.rig.state, "ptt": True, "meters": self.tx.meters}) if mine else self.rig
             sender = self.tx if mine else types.SimpleNamespace(state={**self.tx.state, "on": False, "user": ""})
         mine = self.winlink if user == auth.ADMIN else getattr(self.members.get(user), "winlink", None)
-        for name, device in (("book", types.SimpleNamespace(state=self.books.get(user, {}))), *([("winlink", types.SimpleNamespace(state={**mine.state, "drives": mine.levels()}))] if mine else []), *([("webcam", self.cameras)] if self._may_look(user) else []), ("rig", radio), ("test", types.SimpleNamespace(state={"on": user in self.tests})), ("rotor", self.rotor), ("antenna", self.antenna), ("sdr", self.sdr), ("tx", sender), ("cluster", self.cluster), ("ft", self.ft), ("rtty", self.rtty), ("psk", self.psk), ("js8", self.js8), ("wspr", self.wspr), ("sstv", self.sstv), ("freedv", self.freedv), ("cwread", self.cwread), ("cw", self.cw)):
+        for name, device in (("book", types.SimpleNamespace(state=self.books.get(user, {}))), *([("winlink", types.SimpleNamespace(state={**mine.state, "drives": mine.levels()}))] if mine else []), *([("webcam", self.cameras)] if self._may_look(user) else []), ("rig", radio), ("test", types.SimpleNamespace(state={"on": user in self.tests})), ("rotor", self.rotor), ("antenna", self.antenna), ("sdr", self.sdr), ("tx", sender), ("cluster", self.cluster), ("ft", self.ft), ("rtty", self.rtty), ("psk", self.psk), ("js8", self.js8), ("wspr", self.wspr), ("sstv", self.sstv), ("freedv", self.freedv), ("cwread", self.cwread), ("cw", self.cw), *([("closing", self.closing)] if club.is_admin(self.config, user) else [])):
             seen = last.setdefault(name, {})
             changed = {k: v for k, v in device.state.items() if k not in seen or seen[k] != v}
             if changed:
@@ -1877,7 +1878,7 @@ class Server:
     async def get_leave(self, request):
         """What somebody should know who wants to switch off the computer: who else is there, and does he sit beside it?"""
         others = sorted({user for token, user in self.people.values() if user != request["user"]}, key=str.casefold)
-        return web.json_response({"others": others, "local": self._where(request) == "local"})
+        return web.json_response({"others": others, "local": self._where(request) == "local", "before": self.closing.possible()})
 
     async def put_leave(self, request):
         self.config["leave"] = {"ask": (await request.json()).get("ask") is True}
@@ -2268,7 +2269,18 @@ class Server:
         self.pretend["state"] = {"word": "kept", "address": want["address"], "device": row["device"]}
 
     async def power(self, request):
-        action = request.match_info["action"]
+        """poweroff: with "before" the antenna, the rotator or the radio first, see closing.py. stay: no, the computer stays on."""
+        action, before = request.match_info["action"], []
+        if action == "stay":
+            await self.closing.stop()
+            return web.json_response({"ok": True})
+        if action in ("poweroff", "reboot") and self.closing.busy():
+            return problem("wait")
+        if action == "poweroff" and request.can_read_body:
+            try:
+                before = [s for s in (await request.json()).get("before") or [] if s in closing.STEPS]
+            except (ValueError, TypeError, AttributeError):
+                return problem("invalid")
         if action in ("poweroff", "reboot") and self.system.requests and self.tx.state["on"]:
             await self.tx.release()
             for _ in range(20):  # the radio tells a moment later that it receives
@@ -2279,8 +2291,13 @@ class Server:
             return problem("transmitting")
         if self.updater.state() in RUNNING or self.system.busy():
             return problem("sys_update")
+        if before and self.tx.lent():
+            return problem("tx_lent")
         try:
-            self.system.ask(action)
+            if before and self.system.requests:
+                self.closing.begin(before)
+            else:
+                self.system.ask(action)
         except (ValueError, OSError):
             return problem("sys_no")
         log.warning("%s requested by %s from %s", action, request["user"], request.remote)

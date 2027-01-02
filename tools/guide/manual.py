@@ -58,7 +58,7 @@ def german():
 <h2>Wenn die Station belegt ist</h2>
 <p>Die Anmeldeseite zeigt, wer die Station gerade verwendet. Je nach Einstellung dürfen ein Admin und ein Benutzer gleichzeitig angemeldet sein, oder immer nur einer. Im zweiten Fall erscheinen die Eingabefelder erst, wenn die Station frei ist. Bist du schon angemeldet, steht in der Kopfzeile, wer sonst noch da ist.</p>
 <h2>Abmelden</h2>
-{points("Das Zeichen mit der Tür rechts oben meldet dich ab. Admins können dabei auch den Computer herunterfahren. Er lässt sich danach nur vor Ort wieder einschalten.",
+{points("Das Zeichen mit der Tür rechts oben meldet dich ab. Admins können dabei auch den Computer herunterfahren. Auf Wunsch fährt vorher die Antenne ein, der Rotor dreht in die Parkposition und der Transceiver geht aus. Der Computer lässt sich danach nur vor Ort wieder einschalten.",
         "Schließt du nur die Seite, ist die Station nach 2 Minuten wieder frei.",
         "Ist <b>Bei Inaktivität abmelden</b> eingeschaltet, fragt EasyRIG eine Minute vorher „Bist du noch da?“. Ein Klick genügt, und du bleibst angemeldet.",
         "Gibt es eine <b>maximale Nutzungsdauer</b>, steht die Restzeit in der Kopfzeile. Sie gilt nur für Benutzer, die von außen kommen, nicht für Admins.")}
@@ -104,7 +104,7 @@ def german():
         "Zeit, Band, Frequenz und Betriebsart füllt EasyRIG selbst aus. Rapport ergänzen und <b>Speichern</b>.",
         "<b>Short path</b> und <b>Long path</b> drehen den Rotor zur Gegenstation.",
         "<b>Spotten</b> meldet die Station an den DX-Cluster. Gesendet wird erst, wenn du im Fenster auf <b>Spot senden</b> klickst.",
-        "Ein grüner Haken neben einem Rufzeichen heißt: schon im Log. Kräftig gilt für dieses Band und diese Betriebsart, blass nur für eines von beiden.")}
+        "Ein grüner Haken neben einem Rufzeichen heißt: schon im Log. Kräftig gilt für dieses Band und diese Betriebsart, blass für dieselbe Betriebsart auf einem anderen Band.")}
 <h2>Textbefehle</h2>
 <p>Das Feld <b>Rufzeichen</b> nimmt auch Befehle an. Sie zählen erst nach ENTER und werden nicht gespeichert:</p>
 {table(("Eingabe", "Was passiert"), (("160, 80, 40 … 144, 432", "auf dieses Band wechseln"), ("14234.4 oder 7100", "auf diese Frequenz in kHz"), ("CW, SSB, USB, LSB, AM, FM", "Betriebsart wechseln"), ("MIC, NOMIC", "Mikrofon ein oder aus"), ("SYNCALL", "fehlende QSOs an alle eingerichteten Dienste senden, nach einer Rückfrage"), ("GETLOTW", "neue Bestätigungen von LoTW holen"), ("ABOUT, SET", "ABOUT oder die Einstellungen öffnen"), ("TEXT", "diese Liste zeigen"), ("EASYRIG", "Testmodus einschalten")), "56mm")}
@@ -189,7 +189,7 @@ def german():
 <p><b>Formulare</b> öffnet die Vorlagen von Winlink. Ausfüllen und darin auf <b>Submit</b> klicken. EasyRIG zeigt die fertige Nachricht, bevor sie in den Postausgang kommt. Daneben gibt es Tasten für den Positionsbericht und das Adressbuch.</p>
 <h2>Mehrere Rufzeichen</h2>
 <p>Mit <b>+</b> legst du weitere Profile an, etwa für eine Hilfsorganisation. Jedes hat ein eigenes Postfach. Das gewählte Profil ist auch das Rufzeichen auf dem Band.</p>
-<div class="box"><p>VARA, ARDOP und Packet Radio sind bisher nur ohne echtes Funkgerät getestet. Bitte mit Dummyload und kleiner Leistung beginnen.</p></div>"""),
+<div class="box"><p>Bei PACTOR stehen während der Verbindung Level und Geschwindigkeit da. Den Sendepegel für VARA und ARDOP stellst du rechts unter <b>Pegel</b> ein. VARA und Packet Radio sind bisher nur ohne echtes Funkgerät getestet, also bitte mit kleiner Leistung beginnen.</p></div>"""),
         ("DX-Cluster, xOTA und Funkwetter", f"""
 <h2>DX-Cluster</h2>
 {pic("dx", "", 92)}
@@ -299,7 +299,7 @@ def english():
 <h2>When the station is in use</h2>
 <p>The login page shows who is using the station. Depending on the settings, an administrator and a user may be logged in at the same time, or only one person. In the second case the fields appear as soon as the station is free. Once you are logged in, the top line shows who else is there.</p>
 <h2>Logging out</h2>
-{points("The sign with the door at the top right logs you out. Administrators can also power off the computer with it. After that it can only be switched on again on site.",
+{points("The sign with the door at the top right logs you out. Administrators can also power off the computer with it. If you like, the antenna goes in, the rotator turns to its parking position and the radio goes off first. After that the computer can only be switched on again on site.",
         "If you just close the page, the station is free again after 2 minutes.",
         "If <b>Log out when inactive</b> is switched on, EasyRIG asks “Are you still there?” one minute before. One click is enough to stay logged in.",
         "If there is a <b>maximum time</b>, the top line shows what is left. It is only for users who come from outside, not for administrators.")}
@@ -345,7 +345,7 @@ def english():
         "EasyRIG fills in time, band, frequency and mode. Add the report and <b>Save</b>.",
         "<b>Short path</b> and <b>Long path</b> turn the rotator to the other station.",
         "<b>Spot</b> reports the station to the DX cluster. Nothing is sent until you click <b>Send spot</b> in the window.",
-        "A green tick beside a callsign means: already in the log. Bright is for this band and this mode, pale for only one of them.")}
+        "A green tick beside a callsign means: already in the log. Bright is for this band and this mode, pale for the same mode on another band.")}
 <h2>Text commands</h2>
 <p>The field <b>Callsign</b> also takes commands. They count only after ENTER and are not saved:</p>
 {table(("Type", "What it does"), (("160, 80, 40 … 144, 432", "change to this band"), ("14234.4 or 7100", "to this frequency in kHz"), ("CW, SSB, USB, LSB, AM, FM", "change the mode"), ("MIC, NOMIC", "microphone on or off"), ("SYNCALL", "send missing QSOs to all services that are set up, after a question"), ("GETLOTW", "fetch new confirmations from LoTW"), ("ABOUT, SET", "open ABOUT or the settings"), ("TEXT", "show this list"), ("EASYRIG", "switch on the test mode")), "56mm")}
@@ -430,7 +430,7 @@ def english():
 <p><b>Forms</b> opens the templates of Winlink. Fill one in and click <b>Submit</b> in it. EasyRIG shows the finished message before it goes to the outbox. Beside it are buttons for the position report and the address book.</p>
 <h2>Several callsigns</h2>
 <p>With <b>+</b> you add more profiles, for example for a relief organisation. Each has a mailbox of its own. The chosen profile is also the callsign on the air.</p>
-<div class="box"><p>VARA, ARDOP and packet radio have only been tested without a real radio so far. Please start with a dummy load and low power.</p></div>"""),
+<div class="box"><p>With PACTOR you see the level and the speed during the connection. The transmit level for VARA and ARDOP is on the right under <b>Levels</b>. VARA and packet radio have only been tested without a real radio so far, so please start with low power.</p></div>"""),
         ("DX cluster, xOTA and propagation", f"""
 <h2>DX cluster</h2>
 {pic("dx", "", 92)}

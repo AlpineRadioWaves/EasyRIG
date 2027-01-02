@@ -325,6 +325,10 @@ class Ultrabeam:
             away["done"] = True
         return True
 
+    def resting(self):
+        """The motors really stand still: a short break on the way in does not count."""
+        return not self.state["moving"] and (not self._away or self._away["done"])
+
     async def _read(self):
         if self._sir:
             return await self._ask_steppir()
