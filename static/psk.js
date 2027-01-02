@@ -94,7 +94,7 @@ export function pskPage(ctx) {
   live(() => { chosen(); none.hidden = rows.length > 0; none.textContent = t(psk.on ? "pkNone" : "ftOff"); });
   ctx.onNews((news) => { if (news.psk_signals) show(news.psk_signals); if (news.psk_phase) draw(clock, news.psk_phase, psk.mode[0] === "Q"); });
 
-  const top = h("section.panel.tight", { "aria-label": t("ftSlotRx") }, h("div.row.apart", null, h("div.row", null, modes, button("AFC", () => send("set", { afc: !psk.afc }), () => !!psk.afc, t("rtAfc"))),
+  const top = h("section.panel.tight", { "aria-label": t("ftSlotRx") }, h("div.row.apart", null, h("div.row", null, ctx.digi(), modes, button("AFC", () => send("set", { afc: !psk.afc }), () => !!psk.afc, t("rtAfc"))),
     where),
   h("div.rwide", null, h("div", null, box, h("div.scale", { "aria-hidden": true }, [200, 760, 1320, 1880, 2440, 3000].map((f) => h("span", null, f === HIGH ? f + " Hz" : f)))), h("div.rcross", null, clock, beside)),
   h("div.row.apart", null, h("h2", null, t("pkSig")), h("span.quiet", null, t("pkSigN"))), scroll);

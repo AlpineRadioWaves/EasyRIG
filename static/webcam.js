@@ -73,6 +73,44 @@ export function webcamPage(ctx, cams) {
   return place;
 }
 
+/** The pictures in a small window over the page that is open: looking at the antenna must not end what is being sent there. It can be moved by
+ * its headline and made larger at its corner; the browser remembers both. ctx.store is that of the page, ctx.closed is called when it goes. */
+export function webcamWindow(ctx, cams) {
+  const { h, t, store } = ctx, at = (store.get("camwin", "") || "").split(",").map(Number), known = at.length === 3 && at.every(Number.isFinite);
+  let [x, y, wide] = known ? at : [16, innerHeight, cams.length > 1 ? 620 : 380];
+  const keep = () => store.set("camwin", [x, y, wide].map(Math.round).join());
+  const head = h("div.row.apart.camhead", null, h("strong", null, "Webcam"), h("button.icon", { type: "button", title: t("wlClose"), "aria-label": t("wlClose"), onclick: () => close() }, "✕"));
+  const corner = h("div.camcorner", { "aria-hidden": "true" }), body = webcamPage(ctx, cams), box = h("section.camwin", { "aria-label": "Webcam" }, head, body, corner);
+  const place = () => { // always inside the window, whatever size that has
+    wide = Math.min(Math.max(220, wide), innerWidth - 16);
+    box.style.width = wide + "px";
+    const r = box.getBoundingClientRect();
+    box.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + "px";
+    const free = Math.max(0, document.querySelector("header")?.getBoundingClientRect().bottom || 0) + 6; // the tabs stay in sight
+    box.style.maxHeight = innerHeight - free - 8 + "px";
+    box.style.top = Math.max(free, Math.min(y, innerHeight - r.height - 8)) + "px";
+  };
+  const pull = (part, move) => part.addEventListener("pointerdown", (e) => {
+    if (e.button || e.target.closest("button")) return;
+    e.preventDefault();
+    part.setPointerCapture(e.pointerId);
+    const r = box.getBoundingClientRect(), from = { x: e.clientX, y: e.clientY, left: r.left, top: r.top, wide: r.width };
+    const go = (m) => { move(from, m.clientX - from.x, m.clientY - from.y); place(); }, done = () => { part.removeEventListener("pointermove", go); keep(); };
+    part.addEventListener("pointermove", go);
+    part.addEventListener("pointerup", done, { once: true });
+    part.addEventListener("pointercancel", done, { once: true });
+  });
+  pull(head, (from, dx, dy) => { x = from.left + dx; y = from.top + dy; });
+  pull(corner, (from, dx) => { x = from.left; y = from.top; wide = from.wide + dx; });
+  const seen = new ResizeObserver(place); // the height comes with the first picture
+  const close = () => { seen.disconnect(); removeEventListener("resize", place); box.remove(); ctx.closed(); };
+  document.body.append(box);
+  seen.observe(box);
+  addEventListener("resize", place);
+  place();
+  return { close };
+}
+
 /** Settings of the cameras, for administrators. */
 export function webcamCard(ctx) {
   const { h, t, api, fail, options, field, card } = ctx;

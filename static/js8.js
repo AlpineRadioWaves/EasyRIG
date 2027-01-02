@@ -300,7 +300,7 @@ export function js8Page(ctx) {
   let moved = 0;
   const awake = () => { if ((js8.auto || js8.beacon || js8.relay) && Date.now() - moved > 20000) { moved = Date.now(); send("awake"); } }; // somebody is here
   const typing = h("div.jsgo", null, input, long, goes, stop), asking = h("div.row", null, h("span.quiet", null, t("jsAsk")), asks);
-  const page = h("section.panel.tight.js8", { "aria-label": "JS8", onpointermove: awake, onkeydown: awake }, h("div.row.apart", null, h("div.row", null, speeds, each), h("div.row.jsself", null, turn("auto", t("jsAuto"), t("jsAutoN")), turn("relay", t("jsRelay"), t("jsRelayN")), turn("beacon", t("jsBeacon"), t("jsBeaconN")), next)),
+  const page = h("section.panel.tight.js8", { "aria-label": "JS8call", onpointermove: awake, onkeydown: awake }, h("div.row.apart", null, h("div.row", null, ctx.digi(), speeds, each), h("div.row.jsself", null, turn("auto", t("jsAuto"), t("jsAutoN")), turn("relay", t("jsRelay"), t("jsRelayN")), turn("beacon", t("jsBeacon"), t("jsBeaconN")), next)),
     h("div", null, box, h("div.scale", { "aria-hidden": true }, [200, 760, 1320, 1880, 2440, 3000].map((f) => h("span", null, f === HIGH ? f + " Hz" : f)))), late,
     h("div.jspair", null, h("div.jscol", null, h("div.row.apart", null, h("h2", null, t("jsHeard")), many), stations, h("div.row", null, cq, who, point), h("label.jsinfo", { title: t("jsInfoN") }, h("span.quiet", null, t("jsInfo")), info)),
       h("div.jscol", null, h("div.row.apart", null, picks, into), chat, bar, locked, mode, error, path, typing, asking, mail)));

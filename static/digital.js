@@ -1,4 +1,4 @@
-// The waterfall for FT8, FT4, FT2, PSK and RTTY: finer than the one for voice.
+// The waterfall for FT8 and its relatives, PSK and RTTY: finer than the one for voice.
 import { makeFFT, COLORS } from "./receiver.js";
 export const LOW = 200, HIGH = 3000;
 const RATE = 16000, SIZE = 4096, EVERY = 5; // one line every 0.2 seconds
@@ -22,6 +22,15 @@ export class Fall {
     this.last.set(block, SIZE - block.length);
     if (++this.count % EVERY || document.hidden) return;
     this.fft(this.last, this.bins);
+    const calm = Math.min(8, Math.max(1, Math.round((this.slot?.() || 0) / 15))); // long periods: fewer lines, each the mean of several
+    if (calm > 1) {
+      if (!this.sum || !this.parts) this.sum = new Float32Array(this.bins.length);
+      for (let i = 0; i < this.bins.length; i++) this.sum[i] += this.bins[i];
+      this.parts = (this.parts || 0) + 1;
+      if (this.parts < calm) return;
+      for (let i = 0; i < this.bins.length; i++) this.bins[i] = this.sum[i] / this.parts;
+    }
+    this.parts = 0;
     const g = this.canvas.getContext("2d"), w = this.canvas.width, h = this.canvas.height, first = this.low / RATE * SIZE, span = (this.high - this.low) / RATE * SIZE;
     const sorted = this.bins.slice(first).sort();
     this.floor += (sorted[sorted.length >> 1] - this.floor) * 0.1;
