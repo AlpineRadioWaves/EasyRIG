@@ -41,12 +41,13 @@ FILES = {
 HF = {500: 250, 2300: 1150, 2750: 1375}  # bandwidth -> half of it, in Hz
 FM = {"narrow": 6500, "wide": 8000}
 CENTRE = 1500
+LOWEST = -30  # dB, more is not possible with xara
 CALL = re.compile(r"(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{3,7}(-(\d{1,2}|[RTXL]))?")
 
 
 def check_settings(raw):
     drive = int(raw.get("drive") if raw.get("drive") is not None else -10)
-    if not -30 <= drive <= 0:
+    if not LOWEST <= drive <= 0:
         raise ValueError("invalid")
     return {"enabled": bool(raw.get("enabled")), "drive": drive, "licence": bool(raw.get("licence"))}
 
@@ -146,6 +147,7 @@ class Modem:
         self.keying, self.port, self._modem = Keying(rig, self._key), 0, 0
         self._process, self._servers, self._tasks, self._held, self._over, self._used = None, [], [], False, False, 0
         self._last = ""
+        self._control, self._ours = None, 0  # the way to the modem, and how many of its answers are for us
 
     async def check(self):
         if not CALL.fullmatch(self.call):
@@ -217,6 +219,19 @@ class Modem:
     def _said(self, line):
         """A line of its output."""
 
+    LOUD, ANSWER = "DRIVELEVEL %d", re.compile("OK|WRONG")
+
+    def loudness(self):
+        """The level for the sound that it sends, as this modem counts it."""
+        return self.conf["drive"]
+
+    def drive(self, level):
+        """Also in the middle of a connection. The answer is not for Pat, who has not asked."""
+        self.conf = {**self.conf, "drive": level}
+        if self._control and not self._control.is_closing():
+            self._control.write((self.LOUD % self.loudness()).encode() + b"\r")
+            self._ours += 1
+
     # -- between Pat and the modem ------------------------------------------
 
     async def _between(self):
@@ -242,6 +257,9 @@ class Modem:
             writer.close()
             return
 
+        if not offset:
+            self._control, self._ours = out, 0
+
         async def carry(source, target, look=None):
             rest = b""
             with contextlib.suppress(OSError, ConnectionError):
@@ -251,8 +269,14 @@ class Modem:
                         break
                     if look:
                         *lines, rest = (rest + data).split(b"\r")
+                        data = b""
                         for line in lines:
-                            look(line.decode("latin-1").strip())
+                            word = line.decode("latin-1").strip()
+                            if self._ours and self.ANSWER.fullmatch(word):
+                                self._ours -= 1
+                                continue
+                            look(word)
+                            data += line + b"\r"
                     target.write(data)
                     await target.drain()
             target.close()

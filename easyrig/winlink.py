@@ -39,6 +39,7 @@ RADIO = {"pactor": (1800, 30_000), "packet": (1800, 1_300_000), "varahf": (1800,
 PUBLIC = "PUBLIC"
 PROFILES, SAVED = 20, 200  # at most so many for one user, and own frequencies in one profile
 ALONE = 60  # seconds without an open page of this user, then a connection by radio ends
+DRIVEN = ("varahf", "varafm", "ardop")  # their sound comes from this computer, with a level of its own
 GOODBYE = {"telnet": 8, "pactor": 90, "packet": 60, "varahf": 60, "varafm": 60, "ardop": 60}  # seconds that a polite end may take
 
 
@@ -124,7 +125,7 @@ class Winlink:
         """desk: the server with the radio, the antenna and everybody who has the page open."""
         self.config, self.main, self.sim, self.desk, self.user, self.changed = config, main, sim, desk, user, desk.rig.changed
         self.home = Path(config.dir) / "winlink"
-        self.state = dict(IDLE)
+        self.state, self._radio = dict(IDLE), None  # _radio: the modem that is connected just now
         self._task = self._http = None
         self._boxes, self._lock = {}, threading.Lock()  # messages are written in a thread, no profile may change meanwhile
         self._base, self._answers, self._late = "", {}, None
@@ -511,11 +512,13 @@ class Winlink:
             if word:
                 raise MailError(word)
             await link.begin()
+            self._radio = link
             alone = asyncio.ensure_future(self._alone())
             result = await self._session(modem, station, link)
             calm = True
             return result
         finally:
+            self._radio = None
             back = asyncio.ensure_future(self._hand_back(link, alone, calm))
             while not back.done():  # whoever is in a hurry has to wait for this
                 try:
@@ -557,6 +560,22 @@ class Winlink:
         except MailError as err:
             return str(err)
         return ""
+
+    def drive(self, modem, level):
+        """How loud the sound of VARA and ARDOP is for the radio, in dB; works at once during a connection, too."""
+        level, modems = int(level), self.main["modems"]
+        if modem not in DRIVEN or not vara.LOWEST <= level <= 0:
+            raise MailError("invalid")
+        if self.desk.tx.barred(self.user):
+            raise MailError("tx_user")
+        self.main["modems"] = {**modems, modem: {**modems[modem], "drive": level}}
+        self.main.save()
+        if self._radio and self.state["modem"] == modem:
+            self._radio.drive(level)
+        self.changed.set()
+
+    def levels(self):
+        return {modem: self.main["modems"][modem]["drive"] for modem in DRIVEN}
 
     def _stop_modem(self, why):
         self.cut("stop_" + why if why else "stopped")

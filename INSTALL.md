@@ -265,12 +265,12 @@ During the connection the modem has the sound card for itself, so the web page r
 
 #### ARDOP
 
-The modem is the free program [ardopcf](https://github.com/pflarue/ardop). ARDOP is open and needs no licence, but it is slower than VARA, and fewer stations offer it. The installer builds the modem from the source that comes with EasyRIG, which takes a few seconds. *So far complete messages have been transferred between two of these modems without a radio, so begin with a dummy load and low power.*
+The modem is the free program [ardopcf](https://github.com/pflarue/ardop). ARDOP is open and needs no licence, but it is slower than VARA, and fewer stations offer it. The installer builds the modem from the source that comes with EasyRIG, which takes a few seconds. *A first connection over a real radio has worked. Begin with low power all the same.*
 
 1. As for VARA the sound card has to be chosen under **Audio and spectrum**, CAT has to work, and transmitting has to be allowed under **Transmit and safety**.
 2. In the settings under **Modems** switch ARDOP on.
 3. On the page **WINLINK** choose ARDOP and the station to call. 500 Hz is usual on short wave, 200 Hz helps with weak signals, 1000 and 2000 Hz are faster if the station offers them.
-4. Set the transmit level so that the ALC only just begins to move.
+4. Set the transmit level so that the ALC only just begins to move. On the page **WINLINK** it is on the right under **Levels**, for VARA as well, and works during the connection, too.
 
 #### PACTOR
 
@@ -647,12 +647,12 @@ Während der Verbindung hat das Modem die Soundkarte für sich, die Webseite bek
 
 #### ARDOP
 
-Das Modem ist das freie Programm [ardopcf](https://github.com/pflarue/ardop). ARDOP ist offen und braucht keine Lizenz, ist aber langsamer als VARA, und weniger Stationen bieten es an. Die Installation baut das Modem aus dem Quelltext, der mit EasyRIG kommt, das dauert ein paar Sekunden. *Bisher wurden ganze Nachrichten zwischen zwei solchen Modems ohne Funkgerät übertragen, also bitte mit Dummyload und kleiner Leistung beginnen.*
+Das Modem ist das freie Programm [ardopcf](https://github.com/pflarue/ardop). ARDOP ist offen und braucht keine Lizenz, ist aber langsamer als VARA, und weniger Stationen bieten es an. Die Installation baut das Modem aus dem Quelltext, der mit EasyRIG kommt, das dauert ein paar Sekunden. *Eine erste Verbindung über ein echtes Funkgerät hat geklappt. Trotzdem bitte mit kleiner Leistung beginnen.*
 
 1. Wie bei VARA muss unter **Audio und Spektrum** die Soundkarte gewählt sein, CAT muss funktionieren, und unter **Senden und Schutz** muss das Senden erlaubt sein.
 2. In den Einstellungen unter **Modems** ARDOP einschalten.
 3. Auf der Seite **WINLINK** ARDOP und die Gegenstation wählen. Auf Kurzwelle sind 500 Hz üblich, 200 Hz helfen bei schwachen Signalen, 1000 und 2000 Hz sind schneller, wenn die Station sie anbietet.
-4. Den Sendepegel so einstellen, dass die ALC gerade erst anfängt auszuschlagen.
+4. Den Sendepegel so einstellen, dass die ALC gerade erst anfängt auszuschlagen. Auf der Seite **WINLINK** steht er rechts unter **Pegel**, auch für VARA, und wirkt auch während der Verbindung.
 
 #### PACTOR
 

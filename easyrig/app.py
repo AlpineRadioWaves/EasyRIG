@@ -641,7 +641,7 @@ class Server:
             radio = types.SimpleNamespace(state={**self.rig.state, "ptt": True, "meters": self.tx.meters}) if mine else self.rig
             sender = self.tx if mine else types.SimpleNamespace(state={**self.tx.state, "on": False, "user": ""})
         mine = self.winlink if user == auth.ADMIN else getattr(self.members.get(user), "winlink", None)
-        for name, device in (("book", types.SimpleNamespace(state=self.books.get(user, {}))), *([("winlink", mine)] if mine else []), *([("webcam", self.cameras)] if self._may_look(user) else []), ("rig", radio), ("test", types.SimpleNamespace(state={"on": user in self.tests})), ("rotor", self.rotor), ("antenna", self.antenna), ("sdr", self.sdr), ("tx", sender), ("cluster", self.cluster), ("ft", self.ft), ("rtty", self.rtty), ("psk", self.psk), ("js8", self.js8), ("wspr", self.wspr), ("sstv", self.sstv), ("freedv", self.freedv), ("cwread", self.cwread), ("cw", self.cw)):
+        for name, device in (("book", types.SimpleNamespace(state=self.books.get(user, {}))), *([("winlink", types.SimpleNamespace(state={**mine.state, "drives": mine.levels()}))] if mine else []), *([("webcam", self.cameras)] if self._may_look(user) else []), ("rig", radio), ("test", types.SimpleNamespace(state={"on": user in self.tests})), ("rotor", self.rotor), ("antenna", self.antenna), ("sdr", self.sdr), ("tx", sender), ("cluster", self.cluster), ("ft", self.ft), ("rtty", self.rtty), ("psk", self.psk), ("js8", self.js8), ("wspr", self.wspr), ("sstv", self.sstv), ("freedv", self.freedv), ("cwread", self.cwread), ("cw", self.cw)):
             seen = last.setdefault(name, {})
             changed = {k: v for k, v in device.state.items() if k not in seen or seen[k] != v}
             if changed:
@@ -2690,7 +2690,7 @@ class Server:
         mine, action, data = self._mine(request).winlink, request.match_info["action"], await request.json()
         result = {}
         try:
-            if action not in ("profile", "account", "forget", "disconnect", "answer", "message"):
+            if action not in ("profile", "account", "forget", "disconnect", "answer", "message", "drive"):
                 mine.same(data.get("profile"))  # that of a message is checked while it is written
             if action == "message":
                 files = [(str(f["name"]), base64.b64decode(f["data"], validate=True)) for f in (data.get("files") or [])[:20]]
@@ -2729,6 +2729,8 @@ class Server:
                 result = {"ok": True, "tune": "wl_wait" if mine.busy() else await mine.choose(data["modem"], station)}
             elif action == "disconnect":
                 await mine.disconnect()
+            elif action == "drive":
+                mine.drive(data.get("modem"), data.get("value"))
             elif action == "answer":
                 await mine.answer(data.get("id"), data.get("value"))
             else:

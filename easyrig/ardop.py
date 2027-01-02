@@ -62,9 +62,13 @@ class Modem(vara.Modem):
     def pat(self, work):
         return {"ardop": {"addr": "127.0.0.1:%d" % self.port, "arq_bandwidth": {"Forced": False, "Max": self.channel}, "connect_requests": 10, "ptt_ctrl": False, "beacon_interval": 0, "cwid_enabled": False}}
 
+    ANSWER = re.compile(r"DRIVELEVEL now \d+")
+
+    def loudness(self):
+        return max(1, round(100 * 10 ** (self.conf["drive"] / 20)))  # percent
+
     def arguments(self):
-        loud = max(1, round(100 * 10 ** (self.conf["drive"] / 20)))
-        return ["--nologfile", "--hostcommands", "CONSOLELOG 4;LEADER %d;DRIVELEVEL %d;ARQBW %dMAX" % (LEAD, loud, self.channel), str(self._modem), self.audio.device, self.audio.device]
+        return ["--nologfile", "--hostcommands", "CONSOLELOG 4;LEADER %d;DRIVELEVEL %d;ARQBW %dMAX" % (LEAD, self.loudness(), self.channel), str(self._modem), self.audio.device, self.audio.device]
 
     async def begin(self):
         self._keyer = asyncio.ensure_future(self._work())

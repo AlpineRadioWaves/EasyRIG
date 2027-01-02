@@ -40,6 +40,10 @@ while True:
         break
     *lines, buffer = (buffer + got).split(b"\r")
     for line in lines:
+        if line.startswith(b"DRIVELEVEL "):
+            print(line.decode(), flush=True)
+            say("DRIVELEVEL now " + line.decode().split()[1])
+            continue
         say(line.decode())
         if line.startswith(b"ARQCALL"):
             say("BUSY FALSE")

@@ -4295,12 +4295,19 @@ class WinlinkTest(unittest.IsolatedAsyncioTestCase):
             if cut:
                 self.wl.cut("stopped")
                 return
-            await reader.readuntil(b"PTT FALSE\r")
+            self.wl.drive("ardop", -20)  # somebody moves the level meanwhile; the answer of the modem is not for Pat
+            self.assertEqual(await reader.readuntil(b"PTT FALSE\r"), b"PTT FALSE\r")
             await asyncio.sleep(0.15)
             keyed.append(self.rig.keyed)
             self.assertEqual(self.wl.state["link"], {"busy": False, "way": "tx"})
-            await reader.readuntil(b"PTT FALSE\r")
+            self.assertEqual(await reader.readuntil(b"PTT FALSE\r"), b"PTT TRUE\rPTT FALSE\r")
+            await asyncio.sleep(0.6)
+            self.assertEqual(self.wl._radio._last, "DRIVELEVEL 10")
         self.assertEqual(await self.with_ardop(call), ("done", ""))
+        self.assertEqual((self.config["modems"]["ardop"]["drive"], self.wl.levels()["ardop"], self.wl._radio), (-20, -20, None))
+        for modem, value in (("pactor", -5), ("ardop", 1), ("ardop", -31)):
+            with self.assertRaises(mailbox.MailError):
+                self.wl.drive(modem, value)
         self.assertEqual(keyed, [True, False])
         self.assertIn({"cmd": "freq", "value": 7053000}, self.rig.log)
         (self.dir / "winlink" / "mail" / "seen.json").unlink()
