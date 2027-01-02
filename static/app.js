@@ -21,6 +21,7 @@ import { awardsPage } from "./awards.js";
 import { lotwCard } from "./lotw.js";
 import { pskPage } from "./psk.js";
 import { js8Page } from "./js8.js";
+import { wsprPage } from "./wspr.js";
 import { PROGRAMS as USED, SOURCES as DATA } from "./credits.js";
 import { read, sideband, showList, syncAll, getConfirmations, konami } from "./commands.js";
 import { winlinkPage, winlinkCard, modemCards, formsCard } from "./winlink.js";
@@ -161,7 +162,7 @@ async function api(method, path, body) {
 // -- state -----------------------------------------------------------------
 
 const app = document.getElementById("app");
-const rig = {}, rotor = {}, antenna = {}, sdr = {}, tx = {}, cluster = {}, ft = {}, winlink = {}, webcam = { cams: [] }, cw = {}, rtty = {}, psk = {}, js8 = {}, sstv = {}, freedv = {}, cwread = {};
+const rig = {}, rotor = {}, antenna = {}, sdr = {}, tx = {}, cluster = {}, ft = {}, winlink = {}, webcam = { cams: [] }, cw = {}, rtty = {}, psk = {}, js8 = {}, wspr = {}, sstv = {}, freedv = {}, cwread = {};
 let spots = [], newest = 0; // of the DX cluster
 /** A window of its own with a single page in it, see popOut(). */
 const WINDOWS = ["cluster", "xota", "weather", "log", "awards", "webcam"], only = WINDOWS.find((id) => location.hash === "#window=" + id) || "";
@@ -476,6 +477,7 @@ function connect() {
     Object.assign(rtty, data.rtty);
     Object.assign(psk, data.psk);
     Object.assign(js8, data.js8);
+    Object.assign(wspr, data.wspr);
     Object.assign(sstv, data.sstv);
     Object.assign(freedv, data.freedv);
     Object.assign(cwread, data.cwread);
@@ -560,7 +562,7 @@ function handOver(s, more, said, alone) {
 }
 
 let spotAt = 0, spotDigi = "", spotPage = ""; // the frequency that was taken from a spot, and the page that suits it
-const PAGE_OF = { station: "phone", cw: "cw", digital: "ft", js8: "js8", psk: "psk", rtty: "rtty", sstv: "sstv", freedv: "freedv" };
+const PAGE_OF = { station: "phone", cw: "cw", digital: "ft", js8: "js8", wspr: "wspr", psk: "psk", rtty: "rtty", sstv: "sstv", freedv: "freedv" };
 /** The radio follows the page: mode and frequency. Only when somebody opens it, and never while something transmits. */
 function suitMode(id, again) {
   if (!PAGE_OF[id] || rig.status !== "online") return;
@@ -688,12 +690,13 @@ function camWindow(flip) {
   if (webcam.cams.length && !only && !cams && was !== !!flip) open();
   if (flip) app.querySelector("header nav")?.replaceChildren(...tabButtons());
 }
-const DIGI = { FT8: "digital", FT4: "digital", FT2: "digital", JT9: "digital", JT65: "digital", FST4: "digital", Q65: "digital", JS8: "js8", PSK: "psk", RTTY: "rtty" }, inDigi = () => Object.values(DIGI).includes(tab);
+const DIGI = { FT8: "digital", FT4: "digital", FT2: "digital", JT9: "digital", JT65: "digital", FST4: "digital", Q65: "digital", JS8: "js8", PSK: "psk", RTTY: "rtty", WSPR: "wspr", FST4W: "wspr" }, inDigi = () => Object.values(DIGI).includes(tab);
 const digiTitle = (name) => (name === "JS8" ? "JS8call" : name); // in the log it is JS8, as ADIF calls it
-const digiName = () => (tab === "digital" ? ft.mode : Object.keys(DIGI).find((name) => DIGI[name] === tab));
+const digiName = () => (tab === "digital" ? ft.mode : tab === "wspr" ? wspr.mode : Object.keys(DIGI).find((name) => DIGI[name] === tab));
 function openDigi(name) {
   store.set("digi", name);
   if (DIGI[name] === "digital" && ft.mode !== name) ftDo(tab === "digital" ? "mode" : "kind", name); // opening the page tunes the radio
+  if (DIGI[name] === "wspr" && wspr.mode !== name) command({ dev: "wspr", cmd: "set", value: { mode: name }, log: logNow().id });
   if (tab !== DIGI[name]) open(DIGI[name]);
 }
 /** The tab itself opens the mode of a spot that has just been taken, otherwise what this user had there last. */
@@ -744,7 +747,7 @@ function draw() {
   camWindow();
   if (tab === "webcam" && !webcam.cams.length && !only) tab = "station"; // unplugged
   if (me.desk && !DESK.includes(tab) && tab !== "guide") tab = "log";
-  const pages = { station: stationPage, cw: morsePage, digital: digitalPage, js8: js8Tab, psk: pskTab, rtty: rttyTab, sstv: sstvTab, freedv: voicePage, cluster: clusterPage, log: logPage, awards: awardsTab, webcam: () => [h("main", null, rigPanel(), webcamPage({ h, t }, webcam.cams)), side()], weather: weatherPage, xota: xotaPage, winlink: mailPage, settings: settingsPage, about: aboutPage, guide: assistant };
+  const pages = { station: stationPage, cw: morsePage, digital: digitalPage, js8: js8Tab, wspr: wsprTab, psk: pskTab, rtty: rttyTab, sstv: sstvTab, freedv: voicePage, cluster: clusterPage, log: logPage, awards: awardsTab, webcam: () => [h("main", null, rigPanel(), webcamPage({ h, t }, webcam.cams)), side()], weather: weatherPage, xota: xotaPage, winlink: mailPage, settings: settingsPage, about: aboutPage, guide: assistant };
   const status = h("span");
   live.push(() => {
     const busy = rig.power?.busy;
@@ -1437,7 +1440,7 @@ function vuMeter(small) {
 }
 
 /** These pages have their own buttons for stopping and their own place for the reason of a stop. */
-const OWN_STOP = { digital: () => ft.sending || ft.tune, js8: () => js8.sending, psk: () => psk.sending, rtty: () => rtty.sending, sstv: () => sstv.sending, cw: () => /^CW/.test(rig.mode) };
+const OWN_STOP = { digital: () => ft.sending || ft.tune, js8: () => js8.sending, wspr: () => wspr.sending, psk: () => psk.sending, rtty: () => rtty.sending, sstv: () => sstv.sending, cw: () => /^CW/.test(rig.mode) };
 /** The PTT, only on the page for telephony. Elsewhere, while something transmits: stop and the remaining time; and after a stop the reason, which has to be confirmed. */
 function transmitPanel() {
   const phone = talks(), reason = h("p"), alarm = h("div.alarm", { role: "alert" }, reason, h("button.b.main", { type: "button", onclick: () => command({ dev: "tx", cmd: "ack" }) }, t("txAck")));
@@ -1612,7 +1615,7 @@ const volumeKnob = (look) => knob({ name: "volume", look, label: t("vol"), min: 
   read: () => receiver.volume, local: (v) => { receiver.setVolume(v); store.set("volume", String(v)); } });
 
 /** What EasyRIG sends in the digital modes, heard here while it sends. It does not come from the radio. */
-const TONES = ["digital", "js8", "psk", "rtty", "sstv"];
+const TONES = ["digital", "js8", "wspr", "psk", "rtty", "sstv"];
 const echoKnob = (look) => knob({ name: "echo", look, label: t("cwTone"), min: 0, max: 1, step: 0.01, usable: () => true, text: (v) => Math.round(v * 100) + " %",
   read: () => receiver.echo.volume, local: (volume) => { receiver.setEcho({ volume }); store.set("echoby", String(volume)); },
   flip: { read: () => receiver.echo.on, write: (on) => { receiver.setEcho({ on }); store.set("echo", on ? "1" : "0"); update(); } } });
@@ -2721,8 +2724,8 @@ function takeSpot(s, more, note) {
 }
 function tuneTo(s) {
   spotAt = Math.round(s.khz * 1000);
-  spotPage = s.mode === "CW" ? "cw" : ["PHONE", "SSB", "AM", "FM"].includes(s.mode) ? "station" : s.mode === "RTTY" ? "rtty" : /^FT/.test(s.mode) || DIGI[s.mode] === "digital" ? "digital" : s.mode === "JS8" ? "js8" : /PSK/.test(s.mode) ? "psk" : s.mode === "SSTV" ? "sstv" : "";
-  spotDigi = { digital: DIGI[s.mode] ? s.mode : "FT8", js8: "JS8", psk: "PSK", rtty: "RTTY" }[spotPage] || "";
+  spotPage = s.mode === "CW" ? "cw" : ["PHONE", "SSB", "AM", "FM"].includes(s.mode) ? "station" : s.mode === "RTTY" ? "rtty" : /^FT/.test(s.mode) || DIGI[s.mode] === "digital" ? "digital" : s.mode === "JS8" ? "js8" : DIGI[s.mode] === "wspr" ? "wspr" : /PSK/.test(s.mode) ? "psk" : s.mode === "SSTV" ? "sstv" : "";
+  spotDigi = { digital: DIGI[s.mode] ? s.mode : "FT8", js8: "JS8", wspr: s.mode, psk: "PSK", rtty: "RTTY" }[spotPage] || "";
   command({ cmd: "freq", value: spotAt });
   const mode = spotMode(s);
   if (mode && mode !== rig.mode) command({ cmd: "mode", value: mode, stay: true });
@@ -3058,7 +3061,7 @@ const DEEP = -40, WINDOW = 12; // dB: the lowest level for sending, and how much
 let tooStrong = false; // the ALC of the radio moves although hardly anything is sent
 /** Both levels, below the UltraBeam: for FT8 and RTTY. */
 function levelPanel(listening, sending, kind) {
-  const soft = ["psk", "sstv", "freedv", "js8"].includes(kind);
+  const soft = ["psk", "sstv", "freedv", "js8", "wspr"].includes(kind);
   const heard = h("div"), alc = h("div"), alcText = h("strong"), rxText = h("strong");
   // The level for sending goes in decibels: every step then moves the ALC by the same amount, also far down where it matters.
   const decibel = (gain) => Math.max(DEEP, 20 * Math.log10(gain || 1e-9)), dbText = h("span.quiet"), figure = () => { dbText.textContent = `${Number(volume.value).toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} dB`; };
@@ -3428,6 +3431,19 @@ const trashIcon = () => g("svg", { viewBox: "0 0 24 24", width: 15, height: 15, 
 const sstvTab = () => talkTab("sstv", sstv, sstvPage, { onRows: (f) => { sstvRows = f; }, cams: () => webcam.cams, bin: () => trashIcon(), log: () => logNow().id });
 const pskTab = () => talkTab("psk", psk, pskPage, { onText: (f) => { pskText = f; }, onNews: (f) => { pskNews = f; } });
 
+/** A beacon with WSPR or FST4W, and whoever has been heard. */
+function wsprTab() {
+  if (wspr.possible === false) return [h("main", null, rigPanel(placeBand("wspr")), h("section.panel", null, h("div", null, digiPick()), h("h1", null, "WSPR"), h("p", null, t("e_ws_none")))), side()];
+  const home = coordinates(me.station.locator || ""), miles = me.station.units === "mi", aside = side(), say = (km) => `${Math.round(miles ? km / 1.609344 : km).toLocaleString(lang)} ${miles ? "mi" : "km"}`;
+  if (tx.enabled) aside.append(levelPanel(() => wspr.on, () => wspr.sending, "wspr"));
+  const way = (grid) => {
+    const there = grid && home && coordinates(grid), found = there && path(home, there);
+    return found && { heading: found.heading, km: found.km, far: say(found.km) };
+  };
+  way.say = say;
+  return [h("main", null, rigPanel(placeBand("wspr")), wsprPage({ digi: digiPick, h, t, api, fail, rig, tx, wspr, me, command, receiver, options, field, way, lang: () => lang, logId: () => logNow().id, live: (f) => live.push(f), here: () => tab === "wspr" && me.login, note: () => (messageOf === "wspr" ? message : "") })), aside];
+}
+
 /** Messages with JS8. */
 function js8Tab() {
   if (js8.possible === false) return [h("main", null, rigPanel(placeBand("js8")), h("section.panel", null, h("div", null, digiPick()), h("h1", null, "JS8call"), h("p", null, t("e_js8_none"))), logPanels()), side()];
@@ -3684,7 +3700,7 @@ function settingsPage() {
         ["rotor", "Rotor", () => (rotor.enabled ? rotor.name || t("st_unset") : t("none")), h("div.stack", null, rotorCard(s), targetsCard())],
         ["ant", t("antenna"), () => (antenna.enabled ? antenna.name : t("none")), antennaCard(s)],
         ["snd", t("tSnd"), () => [me.sim ? t("sim") : (s.sounds.find((d) => d.id === s.audio.device) || {}).name || t("st_unset"), sdr.enabled && (sdr.source === "dx" ? "DX-Cluster" : sdr.name)].filter(Boolean).join(", "), h("div.stack", null, soundCard(s), sdrCard(s))],
-        ["modems", "Modems", () => [s.modems.telnet.enabled && "Telnet", s.modems.pactor.enabled && "PACTOR", s.modems.varahf.enabled && "VARA HF", s.modems.varafm.enabled && "VARA FM", s.modems.packet.enabled && "Packet"].filter(Boolean).join(", ") || t("none"), h("div.stack", null, modemCards(kit, s), formsCard(kit))],
+        ["modems", "Modems", () => [s.modems.telnet.enabled && "Telnet", s.modems.pactor.enabled && "PACTOR", s.modems.varahf.enabled && "VARA HF", s.modems.varafm.enabled && "VARA FM", s.modems.ardop.enabled && "ARDOP", s.modems.packet.enabled && "Packet"].filter(Boolean).join(", ") || t("none"), h("div.stack", null, modemCards(kit, s), formsCard(kit))],
         ["dx", "DX-Cluster", () => (s.cluster.enabled ? s.cluster.host : cluster.enabled ? t("sim") : t("none")), clusterCard(s)],
         ["club", t("users"), () => (s.club.on ? String(s.club.users.length + 1 + loneClub(s.club).length) : t("none")), clubCards(s)]]],
       [["sys", "SYSTEM", () => s.system.name, systemCards(s)], [

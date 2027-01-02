@@ -16,8 +16,8 @@ const LIMIT = 120000;
 
 /** A file as base64. */
 const coded = (file) => new Promise((done, bad) => { const r = new FileReader(); r.onload = () => done(r.result.slice(r.result.indexOf(",") + 1)); r.onerror = () => bad(new Error("other")); r.readAsDataURL(file); });
-const RADIO = ["varahf", "varafm", "pactor", "packet"]; // these transmit
-const CENTRE = "Center Freq. kHz", DIAL = "Dial Freq. kHz", dialOf = (modem, khz) => (["varahf", "pactor"].includes(modem) ? Math.round(khz * 1000 - 1500) / 1000 : 0); // the middle of the tones, see pactor.py and vara.py
+const RADIO = ["varahf", "varafm", "ardop", "pactor", "packet"]; // these transmit
+const CENTRE = "Center Freq. kHz", DIAL = "Dial Freq. kHz", dialOf = (modem, khz) => (["varahf", "ardop", "pactor"].includes(modem) ? Math.round(khz * 1000 - 1500) / 1000 : 0); // the middle of the tones, see pactor.py and vara.py
 
 export function winlinkPage(ctx) {
   const { h, g, t, api, fail, field, options, press, store, winlink, live, slim, side, openSettings, tx, rig, rotor, command } = ctx, lang = ctx.lang();
@@ -418,25 +418,25 @@ export function winlinkPage(ctx) {
 
   /** Whom to call: an own frequency, one of the stations of Winlink as a list or a map, or typed in. */
   function stations() {
-    const kind = modem.value, packet = kind === "packet", vara = kind.startsWith("vara"), fm = kind === "varafm", now = chosen() || { call: "", khz: "" }, point = lang === "en" ? "." : ",";
+    const kind = modem.value, packet = kind === "packet", ardop = kind === "ardop", broad = ardop || kind.startsWith("vara"), fm = kind === "varafm", now = chosen() || { call: "", khz: "" }, point = lang === "en" ? "." : ",";
     const call = h("input.i", { value: now.call, maxlength: 12, autocapitalize: "characters", spellcheck: "false", required: true }), khz = h("input.i", { type: "text", inputmode: "decimal", value: String(now.khz).replace(".", point), required: true });
     const title = h("input.i", { maxlength: 40 }), grid = h("input.i", { maxlength: 8, spellcheck: "false", placeholder: "JN87" });
     const note = h("p", { role: "status" }, t("wlLoading")), hint = h("p.quiet"), body = h("tbody"), mine = h("div"), error = h("p.error.note", { role: "alert" }), find = h("input.i", { type: "search", placeholder: t("wlStation"), "aria-label": t("wlStation"), oninput: () => show() });
     const band = h("select.i", { "aria-label": t("band"), onchange: () => { store.set("wlband", band.value); show(); } });
     const order = h("select.i", { "aria-label": t("wlRel"), hidden: true, onchange: () => sortBy(order.value ? "km" : "rel", !order.value) }, options([["", t("wlSortRel")], ["far", t("wlSortFar")]], ""));
     const via = h("input.i", { value: now.via || "", maxlength: 80, autocapitalize: "characters", spellcheck: "false" }), shift = h("input.i", { type: "text", inputmode: "decimal", value: now.shift ? String(now.shift) : "", placeholder: "0" }), number = (text) => Number(text.replace(",", ".").replace("\u2212", "-"));
-    const widths = fm ? [["narrow", "Narrow"], ["wide", "Wide"]] : [[500, "500 Hz"], [2300, "2300 Hz"], [2750, "2750 Hz"]], width = h("select.i", null, options(widths, now.width || (fm ? "narrow" : 2300)));
-    const widthOf = (modes) => (fm ? (modes.includes("WIDE") ? "wide" : "narrow") : Number(modes.match(/\d+/)?.[0] || 2300));
+    const widths = fm ? [["narrow", "Narrow"], ["wide", "Wide"]] : ardop ? [200, 500, 1000, 2000].map((w) => [w, `${w} Hz`]) : [[500, "500 Hz"], [2300, "2300 Hz"], [2750, "2750 Hz"]], width = h("select.i", null, options(widths, now.width || (fm ? "narrow" : ardop ? 500 : 2300)));
+    const widthOf = (modes) => (fm ? (modes.includes("WIDE") ? "wide" : "narrow") : Number(modes.match(/\d+/)?.[0] || (ardop ? 500 : 2300)));
     let rows = [], own = [], hidden = 0, rated = false, map = null, open = "";
     const bandOf = (k) => [["160 m", 1800, 2000], ["80 m", 3500, 4000], ["60 m", 5250, 5450], ["40 m", 7000, 7300], ["30 m", 10100, 10150], ["20 m", 14000, 14350], ["17 m", 18068, 18168], ["15 m", 21000, 21450], ["12 m", 24890, 24990], ["10 m", 28000, 29700],
       ["6 m", 50000, 54000], ["4 m", 70000, 70500], ["2 m", 144000, 148000], ["1.25 m", 220000, 225000], ["70 cm", 420000, 450000], ["23 cm", 1240000, 1300000]].find(([, a, b]) => k >= a && k <= b)?.[0];
     const take = async (to) => {
       try { const { tune } = await send("station", { modem: kind, station: to }); if (tune) tell({ message: tune }); info.stations = { ...info.stations, [kind]: to }; box.close(); ctx.update(); } catch (err) { error.textContent = fail(err.message); }
     };
-    const typed = () => ({ call: call.value.trim().toUpperCase(), khz: number(khz.value) || 0, ...(vara && { width: fm ? width.value : Number(width.value) }), ...(packet && { via: via.value }), ...((packet || fm) && { shift: number(shift.value || "0") }) });
-    const of = (r) => r.station || { call: r.call, khz: r.khz, ...(vara && { width: widthOf(r.modes) }), ...(packet && now.call === r.call && { via: now.via }), ...((packet || fm) && now.call === r.call && now.khz === r.khz && { shift: now.shift }) };
+    const typed = () => ({ call: call.value.trim().toUpperCase(), khz: number(khz.value) || 0, ...(broad && { width: fm ? width.value : Number(width.value) }), ...(packet && { via: via.value }), ...((packet || fm) && { shift: number(shift.value || "0") }) });
+    const of = (r) => r.station || { call: r.call, khz: r.khz, ...(broad && { width: widthOf(r.modes) }), ...(packet && now.call === r.call && { via: now.via }), ...((packet || fm) && now.call === r.call && now.khz === r.khz && { shift: now.shift }) };
     // -- own frequencies
-    const same = (r) => own.find((o) => o.call === r.call && o.khz === r.khz && (!vara || o.station.width === of(r).width));
+    const same = (r) => own.find((o) => o.call === r.call && o.khz === r.khz && (!broad || o.station.width === of(r).width));
     const keep = async (action, data) => {
       try { error.textContent = ""; await send(action, { modem: kind, ...data }); own = (await api("GET", `gateways/${kind}/own`)).rows; show(); return true; } catch (err) { error.textContent = fail(err.message); return false; }
     };
@@ -462,9 +462,9 @@ export function winlinkPage(ctx) {
     };
     const far = (r) => (r.km === null ? "" : ctx.km(r.km)), kHz = (r) => r.khz.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 3 });
     const turn = (r) => (r.deg === null ? "" : rotor.enabled ? h("button.link", { type: "button", title: t("turn"), onclick: () => command({ dev: "rotor", cmd: "turn", value: r.deg }) }, r.deg + "°") : r.deg + "°");
-    const kindOf = (r) => (vara ? widths.find(([w]) => w === of(r).width)?.[1] || "" : (r.modes || "").replace(/pactor |packet /i, ""));
+    const kindOf = (r) => (broad ? widths.find(([w]) => w === of(r).width)?.[1] || "" : (r.modes || "").replace(/pactor |packet /i, ""));
     const line = (r) => h("tr", null, h("td", null, star(r)), h("td", null, h("button.link", { type: "button", title: t("wlTake"), onclick: () => take(of(r)) }, r.call), r.name ? h("div.quiet", null, r.name) : ""), h("td", null, kHz(r)), dialOf(kind, r.khz) ? h("td", null, kHz({ khz: dialOf(kind, r.khz) })) : null, rated && h("td", null, chance(r)), h("td", null, r.grid), h("td", null, far(r)), h("td", null, turn(r)), h("td", null, kindOf(r)));
-    const head = () => h("thead", null, h("tr", null, h("th"), [[t("callsign"), "call"], [dialOf(kind, 9999) ? CENTRE : "kHz", "khz"], ...(dialOf(kind, 9999) ? [[DIAL]] : []), ...(rated ? [[t("wlRel"), "rel"]] : []), ["Locator"], [t("wlFar"), "km"], [t("wlDeg")], [packet ? "Bd" : vara ? t("wlWidth") : "PACTOR"]].map(([x, key]) => {
+    const head = () => h("thead", null, h("tr", null, h("th"), [[t("callsign"), "call"], [dialOf(kind, 9999) ? CENTRE : "kHz", "khz"], ...(dialOf(kind, 9999) ? [[DIAL]] : []), ...(rated ? [[t("wlRel"), "rel"]] : []), ["Locator"], [t("wlFar"), "km"], [t("wlDeg")], [packet ? "Bd" : broad ? t("wlWidth") : "PACTOR"]].map(([x, key]) => {
       const { key: by, down } = sortNow(), here = key && by === key;
       return h("th", { scope: "col", "aria-sort": here ? (down ? "descending" : "ascending") : null }, key ? h("button.sorts", { type: "button", "data-sort": key, onclick: () => { sortBy(key, here ? !down : key === "rel"); table.querySelector(`[data-sort=${key}]`)?.focus({ preventScroll: true }); } }, x, h("i", { "aria-hidden": "true" }, here ? (down ? "▼" : "▲") : "")) : x);
     })));
@@ -564,7 +564,7 @@ export function winlinkPage(ctx) {
     };
     const gate = h("div.scroll.wlgate", null, table);
     const box = h("dialog.panel.wlwrite.wlwide", { "aria-label": t("wlStation"), oncancel: (e) => { if (open && !place.hidden) { e.preventDefault(); toggle(open); } }, onclose: () => box.remove() }, h("form.stack.close", { onsubmit: (e) => { e.preventDefault(); take(typed()); } },
-      h("div.row.apart", null, h("h2", null, t("wlStation")), h("button.icon", { type: "button", title: t("wlClose"), "aria-label": t("wlClose"), onclick: () => box.close() }, "✕")), h("p", null, t("wlStationN")), h("div.row.wlto", null, field(t("callsign"), call), field(t(packet || fm ? "wlKhz" : "wlFreq"), khz), vara && field(t("wlWidth"), width), (packet || fm) && field(t("wlShift"), shift), packet && field(t("wlVia"), via), h("button.b.main.low", { type: "submit" }, t("wlTake")), h("button.b.low", { type: "button", onclick: () => box.close() }, t("cancel"))), (packet || fm) && h("p", null, t("wlShiftN")),
+      h("div.row.apart", null, h("h2", null, t("wlStation")), h("button.icon", { type: "button", title: t("wlClose"), "aria-label": t("wlClose"), onclick: () => box.close() }, "✕")), h("p", null, t("wlStationN")), h("div.row.wlto", null, field(t("callsign"), call), field(t(packet || fm ? "wlKhz" : "wlFreq"), khz), broad && field(t("wlWidth"), width), (packet || fm) && field(t("wlShift"), shift), packet && field(t("wlVia"), via), h("button.b.main.low", { type: "submit" }, t("wlTake")), h("button.b.low", { type: "button", onclick: () => box.close() }, t("cancel"))), (packet || fm) && h("p", null, t("wlShiftN")),
       h("div.row.wlto", null, field(t("wlName"), title), field("Locator", grid), h("button.b.low", { type: "button", onclick: store_ }, t("wlOwnKeep"))), error, mine,
       h("div.row.apart", null, h("div.row.wlseek", null, h("div.row.two", null, views), find, band, order), h("button.b.small", { type: "button", onclick: () => get(true) }, t("wlFresh"))), note,
       gate, place, hint));
@@ -780,12 +780,13 @@ export function modemCards({ h, t, api, card, me, field, options, fail, portPick
     window.open(`/terminal#${document.documentElement.lang.slice(0, 2)}?${new URLSearchParams({ port: where(), baud: baud.value || p.baud })}`, "_blank", "noopener");
   } }, t("ptTerm"));
   const k = s.modems.packet, packet = tick(k.enabled), speed = h("select.i", null, options([[1200, t("pk1200")], [300, t("pk300")]], k.speed)), loud = h("input.i", { type: "number", min: 1, max: 100, value: k.level, required: true }), delay = h("input.i", { type: "number", min: 100, max: 1000, step: 10, value: k.delay, required: true });
-  const a = s.modems.varahf, b = s.modems.varafm, hf = tick(a.enabled), fm = tick(b.enabled), licence = tick(a.licence || b.licence), decibel = (value) => h("input.i", { type: "number", min: -30, max: 0, value, required: true }), loudHf = decibel(a.drive), loudFm = decibel(b.drive);
+  const a = s.modems.varahf, b = s.modems.varafm, hf = tick(a.enabled), fm = tick(b.enabled), licence = tick(a.licence || b.licence), decibel = (value) => h("input.i", { type: "number", min: -30, max: 0, value, required: true }), loudHf = decibel(a.drive), loudFm = decibel(b.drive), c = s.modems.ardop, ardop = tick(c.enabled), loudArdop = decibel(c.drive);
   const part = (name, on, ...rest) => h("fieldset.modem", null, h("div.row.apart", null, h("label.row", null, on || h("input", { type: "checkbox", disabled: true }), h("strong", null, name)), h("span.quiet", null, on ? "" : t("soon"))), rest);
-  return card("Modems", t("save"), async () => { s.modems = await api("PUT", "modems", { telnet: { enabled: telnet.checked }, pactor: values(), varahf: { enabled: hf.checked, drive: Number(loudHf.value), licence: licence.checked }, varafm: { enabled: fm.checked, drive: Number(loudFm.value), licence: licence.checked }, packet: { enabled: packet.checked, speed: Number(speed.value), level: Number(loud.value), delay: Number(delay.value) } }); },
+  return card("Modems", t("save"), async () => { s.modems = await api("PUT", "modems", { telnet: { enabled: telnet.checked }, pactor: values(), varahf: { enabled: hf.checked, drive: Number(loudHf.value), licence: licence.checked }, varafm: { enabled: fm.checked, drive: Number(loudFm.value), licence: licence.checked }, ardop: { enabled: ardop.checked, drive: Number(loudArdop.value) }, packet: { enabled: packet.checked, speed: Number(speed.value), level: Number(loud.value), delay: Number(delay.value) } }); },
     h("p", null, t("moN")), part(t("mo_telnet"), telnet, h("p", null, t("moTel")), me.sim && h("p", null, t("moSim"))),
     part("VARA HF", hf, h("div.fields", null, field(t("vaDrive"), loudHf)), h("p", null, t("vaN")), h("p", null, t("ptLvlN")), h("label.row", null, licence, t("vaLic")), h("p", null, t("vaLicN")), me.sim && h("p", null, t("vaSim"))),
     part("VARA FM", fm, h("div.fields", null, field(t("vaDrive"), loudFm))),
+    part("ARDOP", ardop, h("div.fields", null, field(t("vaDrive"), loudArdop)), !me.sim && !s.ardop && h("p.warn", null, fail("md_noardop")), h("p", null, t("adN")), h("p", null, t("ptLvlN")), me.sim && h("p", null, t("adSim"))),
     part("PACTOR", pactor, h("div.fields", null, field(t("model"), model), field(t("port"), kind)), usb, link.netBox, link.btBox, far, h("div.fields", null, field(t("ptLevel"), level), field(t("ptPsk"), psk), field(t("ptFsk"), fsk)), h("div.row", null, check, terminal), found,
       h("p", null, t("ptN")), h("p", null, t("ptLvlN")), h("label.row", null, jack, t("ptJack")), h("p", null, t("ptRear")), me.sim && h("p", null, t("ptSim"))),
     part(t("mo_packet"), packet, h("div.fields", null, field(t("pkSpeed"), speed), field(t("pkLevel"), loud), field(t("pkDelay"), delay)), !me.sim && !s.direwolf && h("p.warn", null, t("pkMissing")),

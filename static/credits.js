@@ -1,13 +1,14 @@
 // Where everything comes from: name, what EasyRIG uses it for, by whom, licence, address.
 export const PROGRAMS = [
   ["Hamlib", "CAT, Rotor", "Frank Singleton VK3FCS, Stephane Fillod F8CFE, The Hamlib Group", "LGPL 2.1 / GPL 2", "https://github.com/Hamlib/Hamlib"],
-  ["WSJT-X", "FT8, FT4, FT2, SuperFox", "Joe Taylor K1JT, Steve Franke K9AN, Nico Palermo IV3NWV, WSJT Development Group", "GPL 3", "https://wsjt.sourceforge.io/"],
+  ["WSJT-X", "FT8, FT4, FT2, JT9, JT65, FST4, Q65, WSPR, SuperFox", "Joe Taylor K1JT, Steve Franke K9AN, Nico Palermo IV3NWV, WSJT Development Group", "GPL 3", "https://wsjt.sourceforge.io/"],
   ["Pat", "Winlink", "Martin Hebnes Pedersen LA5NTA", "MIT", "https://getpat.io"],
   ["xara", "VARA HF, VARA FM", "x0rro", "MIT", "https://github.com/CowboyPilot/xara"],
   ["VOACAP, voacapl", "Winlink RMS", "NTIA/ITS, Greg Hand, Jim Watson M0DNS / HZ1JW", "Public domain, CC0", "https://github.com/jawatson/voacapl"],
   ["rade_c, freedv-backend", "FreeDV, RADE V2", "David Rowe VK5DGR, Mooneer Salem K6AQ, Peter B Marks VK3TPM, FreeDV", "BSD", "https://freedv.org/"],
   ["JS8Call", "JS8", "Jordan Sherer KN4CRD, JS8Call-improved, WSJT Development Group", "GPL 3", "https://github.com/JS8Call-improved/JS8Call-improved"],
   ["Opus", "FreeDV", "Xiph.Org Foundation, Skype, Amazon", "BSD", "https://opus-codec.org/"],
+  ["ardopcf", "ARDOP", "Rick Muething KN6KB, John Wiseman G8BPQ, Peter LaRue AI7YN", "MIT", "https://github.com/pflarue/ardop"],
   ["Dire Wolf", "Packet Radio", "John Langner WB2OSZ", "GPL 2", "https://github.com/wb2osz/direwolf"],
   ["Fldigi", "PSK (QPSK)", "Dave Freese W1HKJ", "GPL 3", "http://www.w1hkj.com/"],
   ["UltraBeam-SteppIR-App", "Ultrabeam, SteppIR", "OE4JHW", "GPL 3", "https://github.com/AlpineRadioWaves/UltraBeam-SteppIR-App"],

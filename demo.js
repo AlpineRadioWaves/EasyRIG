@@ -166,12 +166,12 @@
 
   // -- what was recorded: text, pictures and sound of each page -------------------
   const NO_FOX = { calling: 0, count: 0, rate: 0, callers: [], queue: [], work: [], done: [], texts: [] };
-  const KEYS = { ft: "ft", psk: "psk", rtty: "rtty", sstv: "sstv", cw: "cw", freedv: "freedv", js8: "js8" };
+  const KEYS = { ft: "ft", psk: "psk", rtty: "rtty", sstv: "sstv", cw: "cw", freedv: "freedv", js8: "js8", wspr: "wspr" };
   const reader = (change) => { if (page === "cw" && S.cwread) put("cwread", change); }; // the decoder on the page for telegraphy
-  const position = (seconds) => (["ft", "js8"].includes(page) ? Date.now() / 1000 : (performance.now() - opened) / 1000) % seconds;
+  const position = (seconds) => (["ft", "js8", "wspr"].includes(page) ? Date.now() / 1000 : (performance.now() - opened) / 1000) % seconds;
   async function openPage(name) {
     if (name === page) return;
-    if (KEYS[page]) put(KEYS[page], { on: false, sending: ["ft", "js8"].includes(page) ? "" : false });
+    if (KEYS[page]) put(KEYS[page], { on: false, sending: ["ft", "js8", "wspr"].includes(page) ? "" : false });
     reader({ on: false });
     page = name;
     opened = performance.now();
@@ -264,9 +264,11 @@
         put("ft", extra.ft);
         return "";
       }
-      const allowed = { psk: ["hz", "afc"], rtty: ["low", "afc", "reverse"], sstv: ["mode"], js8: ["speed", "hz", "info"] }[m.dev] || [];
+      const allowed = { psk: ["hz", "afc"], rtty: ["low", "afc", "reverse"], sstv: ["mode"], js8: ["speed", "hz", "info"], wspr: ["mode", "kind", "percent", "watts", "hz", "auto"] }[m.dev] || [];
       if (m.cmd === "set" && Object.keys(m.value).every((k) => allowed.includes(k))) {
         const v = { ...m.value };
+        if (m.dev === "wspr" && v.mode) Object.assign(v, v.mode === "WSPR" ? { kind: "120", kinds: [], slot: 120 } : { kind: "120", kinds: ["120", "300"], slot: 120 });
+        if (m.dev === "wspr" && v.kind) v.slot = Number(v.kind);
         if (m.dev === "rtty" && v.low) Object.assign(v, { space: v.low, mark: v.low + S.rtty.shift });
         extra[m.dev] = { ...(extra[m.dev] || {}), ...v };
         put(m.dev, v);
@@ -548,6 +550,10 @@
       if (path === "weather") return weather();
       if (path === "sstv") return { ...A.answers.sstv, rows: pictureRows };
       if (path === "js8") return talks;
+      if (path === "wspr") { // as if heard in the last period that is complete
+        const rows = A.answers.wspr, last = Math.floor((Date.now() / 1000 - 115) / 120) * 120, newest = Math.max(...rows.map((x) => x.time));
+        return rows.map((x) => ({ ...x, time: x.time - newest + last, band: S.rig.band, mode: S.wspr.mode || "WSPR", dial: S.rig.freq, freq: x.freq - x.dial + S.rig.freq }));
+      }
       if (path === "network") return { can: true, host: "easyrig", port: 443, state: {}, addresses: ["192.168.1.50"], rows: [{ id: "1", device: "eth0", kind: "lan", name: "LAN", mac: "02:00:00:00:00:01", auto: true, now: "192.168.1.50", prefix: 24, gateway: "192.168.1.1", servers: ["192.168.1.1"], dns: [], address: "", fixed: 24 }] };
       if (path.startsWith("js8/box")) {
         const now = Math.floor(Date.now() / 1000);

@@ -1408,6 +1408,17 @@ section.grow table :is(th, td) { padding-left: 6px; padding-right: 6px; }
 .w-feel .wbig { font-size: 21px; }
 @media (max-width: 560px) { .wnow { font-size: 44px; } .whead { white-space: pre-wrap; } }
 
+/* WSPR */
+.wspr { display: contents; }
+.wsfall, .wsfall canvas { height: 130px; }
+.wsown { display: flex; flex-direction: column; gap: 10px; }
+.wsset { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; }
+.wsset > :not(.row) { flex: 0 1 130px; }
+.wsset .row { min-height: 34px; }
+.wslist { max-height: 420px; min-height: 120px; overflow: auto; }
+.wslist tbody tr { cursor: default; }
+.wslist tr.cut td { border-top: 1px solid var(--quiet); }
+
 /* JS8 */
 .js8 .jsfall, .js8 .jsfall canvas { height: 110px; }
 .jsmark { position: absolute; top: 0; bottom: 0; min-width: 4px; box-sizing: border-box; border: solid #6fd08c; border-width: 0 1px; background: rgba(111, 208, 140, .1); pointer-events: none; }
