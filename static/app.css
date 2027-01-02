@@ -584,6 +584,12 @@ fieldset.sources legend { padding: 0 0 6px; color: var(--quiet); }
 dialog.leavebox { width: min(460px, calc(100vw - 24px)); }
 .leavebox[open] { display: grid; gap: 14px; }
 .leaving { display: grid; gap: 10px; }
+.closingsteps { display: grid; gap: 8px; color: var(--quiet); }
+.closingsteps > div { display: flex; gap: 10px; }
+.closingsteps span { width: 1em; text-align: center; }
+.closingsteps .run { color: var(--accent); font-weight: 700; }
+.closingsteps .done { color: var(--good); }
+.closingsteps .failed { color: var(--bad-text); font-weight: 700; }
 .b.theme.off { color: var(--bad-text); }
 /* WEBCAM */
 .cams { display: grid; gap: var(--gap, 16px); }
