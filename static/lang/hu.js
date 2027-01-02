@@ -1171,6 +1171,7 @@ export default {
   lg_tune: "Adóvevő beállítása:",
   lg_loud: "FIGYELEM: A modem nem válaszol. Ellenőrizd, nem ad-e még!",
   ptLevel: "Legmagasabb szint",
+  ptSpeed: "sebességfokozat: {n} / {m}",
   ptPsk: "PSK szint (mV)",
   ptFsk: "FSK szint (mV)",
   ptCheck: "Modem ellenőrzése",

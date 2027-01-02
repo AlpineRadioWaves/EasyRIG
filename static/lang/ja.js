@@ -1171,6 +1171,7 @@ export default {
   lg_tune: "トランシーバーを設定：",
   lg_loud: "注意：モデムが応答しません。まだ送信していないか確認してください！",
   ptLevel: "最高レベル",
+  ptSpeed: "速度レベル {n}/{m}",
   ptPsk: "PSK レベル (mV)",
   ptFsk: "FSK レベル (mV)",
   ptCheck: "モデムを確認",

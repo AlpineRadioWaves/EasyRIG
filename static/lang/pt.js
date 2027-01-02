@@ -1171,6 +1171,7 @@ export default {
   lg_tune: "A sintonizar o transcetor:",
   lg_loud: "ATENÇÃO: o modem não responde. Verifique se ainda está a emitir!",
   ptLevel: "Nível máximo",
+  ptSpeed: "nível de velocidade {n} de {m}",
   ptPsk: "Nível PSK (mV)",
   ptFsk: "Nível FSK (mV)",
   ptCheck: "Verificar modem",

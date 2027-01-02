@@ -1171,6 +1171,7 @@ export default {
   lg_tune: "Réglage de l’émetteur-récepteur :",
   lg_loud: "ATTENTION : le modem ne répond pas. Vérifiez s’il émet encore !",
   ptLevel: "Niveau maximal",
+  ptSpeed: "niveau de vitesse {n} sur {m}",
   ptPsk: "Niveau PSK (mV)",
   ptFsk: "Niveau FSK (mV)",
   ptCheck: "Vérifier le modem",

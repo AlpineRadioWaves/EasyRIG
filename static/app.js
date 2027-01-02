@@ -25,6 +25,7 @@ import { wsprPage } from "./wspr.js";
 import { PROGRAMS as USED, SOURCES as DATA } from "./credits.js";
 import { read, sideband, showList, syncAll, getConfirmations, konami } from "./commands.js";
 import { winlinkPage, winlinkCard, modemCards, formsCard } from "./winlink.js";
+import "./drop.js";
 
 // -- helpers ---------------------------------------------------------------
 
@@ -940,7 +941,7 @@ function trendPanel(w) {
 }
 
 function mailPage() {
-  return winlinkPage({ pageId, unfinished: () => { const found = mailDraft; mailDraft = null; return found; }, rig, rotor, tx, command, km: (n) => `${Math.round(me.station.units === "mi" ? n / 1.609344 : n).toLocaleString(lang)} ${me.station.units === "mi" ? "mi" : "km"}`, h, g, t, api, fail, field, options, press, store, winlink, coordinates, admin: me.admin, update, side, lang: () => lang, live: (f) => live.push(f), slim: rigPanel(null, "wlfold"),
+  return winlinkPage({ pageId, unfinished: () => { const found = mailDraft; mailDraft = null; return found; }, rig, rotor, tx, command, km: (n) => `${Math.round(me.station.units === "mi" ? n / 1.609344 : n).toLocaleString(lang)} ${me.station.units === "mi" ? "mi" : "km"}`, h, g, t, api, fail, field, options, press, store, winlink, coordinates, admin: me.admin, update, side, rearKnob, lang: () => lang, live: (f) => live.push(f), slim: rigPanel(null, "wlfold"),
     openSettings: () => { tab = "settings"; setting = ["wl_loc"].includes(winlink.error) && me.admin ? "stn" : ["wl_loc"].includes(winlink.error) ? "me" : "wl"; draw(); } });
 }
 
@@ -3059,6 +3060,14 @@ const txLevel = (kind) => (autoPossible(kind) && ft.level_auto ? ft.levels?.[`${
 
 const DEEP = -40, WINDOW = 12; // dB: the lowest level for sending, and how much of it the slider shows at once
 let tooStrong = false; // the ALC of the radio moves although hardly anything is sent
+/** How strongly the radio itself amplifies the sound from USB. Too much of it cannot be made good here. */
+function rearKnob() {
+  const data = () => !!rig.rear && !!rig.mode?.startsWith("PKT"), rearHold = hold("rear"), rearText = h("strong");
+  const rear = h("input", { type: "range", min: 0, max: 100, step: 1, "aria-label": "RPORT GAIN", oninput: () => { tooStrong = false; rearText.textContent = rear.value; rearHold.send(() => ({ cmd: "rear", value: Number(rear.value) })); } });
+  const row = h("div.knob", null, h("div", null, h("span", null, "RPORT GAIN ", h("span.quiet", null, "(Transceiver)")), rearText), rear);
+  live.push(() => { row.hidden = !data(); if (data() && !rearHold.active()) { rear.value = rig.rear.gain; rearText.textContent = rig.rear.gain; } });
+  return row;
+}
 /** Both levels, below the UltraBeam: for FT8 and RTTY. */
 function levelPanel(listening, sending, kind) {
   const soft = ["psk", "sstv", "freedv", "js8", "wspr"].includes(kind);
@@ -3101,11 +3110,7 @@ function levelPanel(listening, sending, kind) {
   const note = h("p.hint", { role: "status" });
   const auto = h("input", { type: "checkbox", onchange: () => { if (!auto.checked) ftDo("gain", txLevel(kind)); ftDo("level_auto", auto.checked); } }), autoRow = h("label.row.autolevel", null, auto, "Auto-Level");
   live.push(() => { autoRow.hidden = !autoPossible(kind); auto.checked = !!ft.level_auto; });
-  // How strongly the radio itself amplifies the sound from USB. Too much of it cannot be made good here.
-  const data = () => !!rig.rear && !!rig.mode?.startsWith("PKT"), rearHold = hold("rear"), rearText = h("strong");
-  const rear = h("input", { type: "range", min: 0, max: 100, step: 1, "aria-label": "RPORT GAIN", oninput: () => { tooStrong = false; rearText.textContent = rear.value; rearHold.send(() => ({ cmd: "rear", value: Number(rear.value) })); } });
-  const rearRow = h("div.knob", null, h("div", null, h("span", null, "RPORT GAIN ", h("span.quiet", null, "(Transceiver)")), rearText), rear);
-  live.push(() => { rearRow.hidden = !data(); if (data() && !rearHold.active()) { rear.value = rig.rear.gain; rearText.textContent = rig.rear.gain; } });
+  const data = () => !!rig.rear && !!rig.mode?.startsWith("PKT"), rearRow = rearKnob();
   live.push(() => {
     const loud = soft && sending() && rig.meters?.ALC > 0.1;
     if (sending() && rig.meters?.ALC !== undefined) {

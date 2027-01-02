@@ -20,7 +20,7 @@ const RADIO = ["varahf", "varafm", "ardop", "pactor", "packet"]; // these transm
 const CENTRE = "Center Freq. kHz", DIAL = "Dial Freq. kHz", dialOf = (modem, khz) => (["varahf", "ardop", "pactor"].includes(modem) ? Math.round(khz * 1000 - 1500) / 1000 : 0); // the middle of the tones, see pactor.py and vara.py
 
 export function winlinkPage(ctx) {
-  const { h, g, t, api, fail, field, options, press, store, winlink, live, slim, side, openSettings, tx, rig, rotor, command } = ctx, lang = ctx.lang();
+  const { h, g, t, api, fail, field, options, press, store, winlink, live, slim, side, rearKnob, openSettings, tx, rig, rotor, command } = ctx, lang = ctx.lang();
   const open = winlinkPage.open ||= { box: "in", mid: "", search: "" };
   const draw = (kind, size = 18) => g("svg", { viewBox: "0 0 24 24", width: size, height: size, fill: "none", stroke: "currentColor", "stroke-width": 1.8, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, g("path", { d: DRAW[kind] }));
   const tool = (kind, label, onclick) => h("button.b.small.tool", { type: "button", title: label, "aria-label": label, onclick }, draw(kind));
@@ -358,6 +358,40 @@ export function winlinkPage(ctx) {
     station.textContent = chosen() ? `${chosen().call}, ${chosen().khz.toLocaleString(lang)} kHz${dialOf(modem.value, chosen().khz) ? ` (Dial ${dialOf(modem.value, chosen().khz).toLocaleString(lang)})` : ""}` : t("wlNoStation");
   });
 
+  /** The level for the sound of VARA and ARDOP, and what the radio makes of it. The same place as for FT8. */
+  function drivePanel() {
+    const kind = () => (running() ? winlink.modem : modem.value), now = () => winlink.drives?.[kind()];
+    const text = h("span.quiet"), alcText = h("strong"), alc = h("div"), note = h("p.hint", { role: "status" });
+    let until = 0, timer = 0, peaks = [];
+    const show = () => { text.textContent = `${slider.value} dB`.replace("-", "−"); };
+    const set = () => {
+      until = Date.now() + 1500; // the server tells the same a little later
+      show();
+      clearTimeout(timer);
+      timer = setTimeout(() => api("POST", "winlink/drive", { modem: kind(), value: Number(slider.value) }).catch((err) => { until = 0; note.className = "hint warn"; note.textContent = fail(err.message); }), 150);
+    };
+    const slider = h("input", { type: "range", min: -30, max: 0, step: 1, "aria-label": t("ftTxL"), oninput: set });
+    const nudge = (by) => h("button.b.small", { type: "button", title: `${by > 0 ? "+" : "−"}1 dB`, "aria-label": `${by > 0 ? "+" : "−"}1 dB`, onclick: () => { slider.value = Number(slider.value) + by; set(); } }, by > 0 ? "+" : "−");
+    const box = h("section.panel.tight", null, h("h2", null, `${t("ftLevels")} `, h("span.quiet")), h("div.knob", null, h("div", null, h("span", null, t("ftTxL"), " ", text), alcText),
+      h("div.finely", null, nudge(-1), h("div.fineslide", null, slider, h("div.scale", { "aria-hidden": true }, h("span", null, "−30 dB"), h("span", null, "0 dB"))), nudge(1)), h("div.track", null, alc)), rearKnob(), note);
+    live(() => {
+      box.hidden = now() === undefined || !tx.enabled;
+      if (box.hidden) return;
+      box.querySelector("h2 span").textContent = t("mo_" + kind());
+      if (Date.now() > until) { slider.value = now(); show(); note.className = "hint"; note.textContent = t("ftLvlN"); }
+      // A modem sends in short pieces: the highest value of the last seconds, so that it can be read.
+      const at = Date.now(), value = rig.ptt ? rig.meters?.ALC : undefined;
+      peaks = peaks.filter(([time]) => at - time < 6000 && running());
+      if (value !== undefined && running()) peaks.push([at, value * 100]);
+      const most = Math.max(0, ...peaks.map(([, v]) => v));
+      alc.style.width = Math.min(100, most) + "%";
+      alc.style.background = most > 10 ? "var(--bad)" : "var(--good)";
+      alcText.textContent = peaks.length ? `ALC ${Math.round(most)} %` : "";
+      if (peaks.length && most > 10) { note.className = "hint warn"; note.textContent = t("tkAlc"); }
+    });
+    return box;
+  }
+
   const stopped = () => t("stop_" + tx.stop.why) + (tx.stop.swr ? ` SWR ${tx.stop.swr.toLocaleString(lang, { maximumFractionDigits: 1 })}` : "");
   /** The levels of the PACTOR modem, with a test signal and what the radio makes of it. */
   function levels() {
@@ -574,7 +608,7 @@ export function winlinkPage(ctx) {
     get(false);
   }
 
-  const state = h("strong.wlstate"), since = h("span.quiet"), direction = h("div"), bar = h("i"), track = h("div.wlbar", null, bar), sums = h("div.wlsums"), log = h("div.wllog", { role: "log" }), ask = h("div.alarm", { role: "alert" }), setup = h("div.row");
+  const state = h("strong.wlstate"), since = h("span.quiet"), direction = h("div"), bar = h("i"), track = h("div.wlbar", null, bar), sums = h("div.wlsums"), rate = h("strong.wlrate"), log = h("div.wllog", { role: "log" }), ask = h("div.alarm", { role: "alert" }), setup = h("div.row");
   const lockedWhy = h("p"), locked = h("div.alarm", { role: "alert" }, lockedWhy, h("button.b.main", { type: "button", onclick: () => command({ dev: "tx", cmd: "ack" }) }, t("txAck")));
   let lines = 0, asked = "";
   live(() => {
@@ -589,7 +623,9 @@ export function winlinkPage(ctx) {
     direction.replaceChildren(now ? h("span", null, t(now.kind === "sent" ? "wlOut" : "wlIn") + " ") : "", now ? h("strong", null, `${now.subject} ${now.percent} %`) : "");
     direction.hidden = track.hidden = !now;
     bar.style.width = (now?.percent || 0) + "%";
-    sums.textContent = p === "idle" ? "" : [`${t("wlSentN")} ${winlink.sent}, ${t("wlRcvdN")} ${winlink.received}`, link.bps && `${link.bps.toLocaleString(lang)} bit/s`, link.sn !== undefined && `S/N ${link.sn.toLocaleString(lang)} dB`].filter(Boolean).join(", ");
+    sums.textContent = p === "idle" ? "" : [`${t("wlSentN")} ${winlink.sent}, ${t("wlRcvdN")} ${winlink.received}`, link.bps && !link.pactor && `${link.bps.toLocaleString(lang)} bit/s`, link.sn !== undefined && `S/N ${link.sn.toLocaleString(lang)} dB`].filter(Boolean).join(", ");
+    rate.hidden = !link.pactor || !running();
+    rate.textContent = link.pactor ? `PACTOR-${link.pactor}, ${t("ptSpeed").replace("{n}", link.speed).replace("{m}", link.steps)}, ${link.bps.toLocaleString(lang)} bit/s` : "";
     setup.hidden = !["wl_login", "wl_call", "wl_loc"].includes(winlink.error);
     const notes = winlink.log || [];
     if (notes.length !== lines || !log.childElementCount) {
@@ -618,13 +654,15 @@ export function winlinkPage(ctx) {
   showBoxes();
   showMessage();
   if (open.mid) setTimeout(() => load().then(() => { const r = rows.find((x) => x.mid === open.mid); if (r) pick(r); else open.mid = ""; }));
+  const beside = side();
+  beside.append(drivePanel());
   return [h("main", null, slim,
     h("section.panel.tight.wl", { "aria-label": "Winlink" }, profiles,
       h("div.wltools", null, h("button.b.small.main", { type: "button", onclick: () => compose() }, draw("write", 15), t("wlNew")), h("div", null, reply, replyAll, forward), h("div", null, archive, trash, unread), target,
         h("div", null, h("button.b.small", { type: "button", onclick: () => act(pickForm) }, draw("form"), t("foT")), tool("pos", t("wlPos"), position), tool("book", t("wlBook"), () => book())), h("div.wlgo", null, modem, station, shell, loudness, go)), note,
       h("div.wlgrid", null, boxes, h("div.wlmid", null, h("div.wlfind", null, search), list), read)),
     h("section.panel.tight", { "aria-label": "Modem" }, h("div.row.apart.wlhead", null, h("div.row.slimrow", null, h("h2", null, "Modem"), state), h("div.row.slimrow", null, since, halt)), locked, ask,
-      h("div.wlses", null, h("div.stack.close", null, direction, track, sums, setup), log))), side()];
+      h("div.wlses", null, h("div.stack.close", null, rate, direction, track, sums, setup), log))), beside];
 }
 
 /** The profiles of a user, in the settings: a callsign with its password and its own mailbox. */

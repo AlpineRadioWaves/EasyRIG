@@ -1171,6 +1171,7 @@ export default {
   lg_tune: "트랜시버 설정:",
   lg_loud: "주의: 모뎀이 응답하지 않습니다. 아직 송신 중인지 확인하세요!",
   ptLevel: "최고 단계",
+  ptSpeed: "속도 단계 {n}/{m}",
   ptPsk: "PSK 레벨 (mV)",
   ptFsk: "FSK 레벨 (mV)",
   ptCheck: "모뎀 확인",

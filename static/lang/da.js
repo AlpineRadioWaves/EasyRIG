@@ -1171,6 +1171,7 @@ export default {
   lg_tune: "Indstiller transceiveren:",
   lg_loud: "ADVARSEL: Modemet svarer ikke. Kontrollér, om det stadig sender!",
   ptLevel: "Højeste niveau",
+  ptSpeed: "hastighedstrin {n} af {m}",
   ptPsk: "Niveau PSK (mV)",
   ptFsk: "Niveau FSK (mV)",
   ptCheck: "Kontrollér modem",

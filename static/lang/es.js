@@ -1171,6 +1171,7 @@ export default {
   lg_tune: "Ajustando el transceptor:",
   lg_loud: "ATENCIÓN: el módem no responde. ¡Comprueba si sigue transmitiendo!",
   ptLevel: "Nivel máximo",
+  ptSpeed: "nivel de velocidad {n} de {m}",
   ptPsk: "Nivel PSK (mV)",
   ptFsk: "Nivel FSK (mV)",
   ptCheck: "Comprobar módem",

@@ -1171,6 +1171,7 @@ export default {
   lg_tune: "Tuning the transceiver:",
   lg_loud: "ATTENTION: The modem does not answer. Please check whether it is still transmitting!",
   ptLevel: "Highest level",
+  ptSpeed: "speed level {n} of {m}",
   ptPsk: "PSK level (mV)",
   ptFsk: "FSK level (mV)",
   ptCheck: "Check modem",
