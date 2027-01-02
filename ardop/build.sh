@@ -10,7 +10,8 @@ cd "$work/ardopcf"
 file=src/common/TCPHostInterface.c
 sed -i 's/s_addr = INADDR_ANY;/s_addr = htonl(INADDR_LOOPBACK);/' "$file"
 [ "$(grep -c 'htonl(INADDR_LOOPBACK)' "$file")" = 2 ] && ! grep -q INADDR_ANY "$file"
-make -s ardopcf
+# Newer compilers (from gcc 14, Debian 13) refuse a few old-fashioned lines in the part for USB-HID, which EasyRIG does not use.
+make -s ardopcf CFLAGS="-g -MMD -std=gnu17 -Wno-error=int-conversion -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration"
 strip ardopcf
 install -m 755 ardopcf "$out/ardopcf"
 cp LICENSE "$out/LICENSE"

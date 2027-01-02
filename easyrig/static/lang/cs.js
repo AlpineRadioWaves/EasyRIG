@@ -1170,6 +1170,7 @@ export default {
   lg_tune: "Ladím transceiver:",
   lg_loud: "POZOR: Modem neodpovídá. Zkontrolujte, zda ještě nevysílá!",
   ptLevel: "Nejvyšší stupeň",
+  ptSpeed: "rychlostní stupeň {n} z {m}",
   ptPsk: "Úroveň PSK (mV)",
   ptFsk: "Úroveň FSK (mV)",
   ptCheck: "Zkontrolovat modem",

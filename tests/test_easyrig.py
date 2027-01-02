@@ -3182,6 +3182,103 @@ class BeaconTest(unittest.IsolatedAsyncioTestCase):
                 self.assertAlmostEqual(f["dt"], 0, delta=0.3)
 
 
+class PactorSpeedTest(unittest.IsolatedAsyncioTestCase):
+    """EasyRIG asks for the speed in between, and Pat must not notice."""
+
+    async def asyncSetUp(self):
+        self.modem = FakeModem()
+        self.addCleanup(self.modem.close)
+        self.news, self.lost = [], []
+        self.line = pactor.open_line(self.modem.port, 57600)
+        self.addCleanup(self.line.close)
+        self.bridge = pactor.Bridge(self.line, lambda: self.lost.append(1), lambda **news: self.news.append(news))
+        self.fd = os.open(self.bridge.path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+        self.addCleanup(os.close, self.fd)
+        self.bit = 0
+
+    async def read(self, whole=True):
+        got = b""
+        for _ in range(300):
+            await asyncio.sleep(0.01)
+            try:
+                got += os.read(self.fd, 4096)
+            except BlockingIOError:
+                pass
+            if pactor.unframe(got) if whole else b"cmd:" in got:
+                return pactor.unframe(got)
+        self.fail(got)
+
+    async def ask(self, channel, text, command=True):
+        self.bit ^= 0x80
+        os.write(self.fd, pactor.frame(channel, self.bit | command, text))
+        answer = await self.read()
+        self.assertEqual(answer[0], channel)
+        return answer[1:]
+
+    async def start(self):
+        os.write(self.fd, b"\r")
+        await self.read(False)
+        os.write(self.fd, b"JHOST4\r")
+        await asyncio.sleep(0.1)
+
+    async def test_between_the_questions(self):
+        with mock.patch.object(pactor, "EVERY", 0), mock.patch.object(pactor, "PATIENCE", 0.1):
+            await self.start()
+            await self.ask(31, b"L")
+            self.assertEqual(self.modem.asked, 0)  # nothing before the call
+            heard = []
+            self.modem.remote = lambda deliver, gone: (deliver(b"\xaa\x00\xaaabc"), heard.append)[1]
+            await self.ask(31, b"C OE3XEC")
+            await asyncio.sleep(1.3)
+            for n in range(20):
+                self.assertEqual(await self.ask(31, b"L"), b"\x010 0 0 0 0 4\0")
+                self.assertEqual(await self.ask(31, b"block %d" % n, False), b"\0")
+            self.assertEqual(await self.ask(31, b"G"), b"\x07\x05\xaa\x00\xaaabc")
+            self.assertEqual(heard, [b"block %d" % n for n in range(20)])  # every one once
+            self.assertEqual(self.modem.repeated, 0)
+            self.assertGreater(self.modem.asked, 40)
+            self.assertEqual(self.news[-1], {"pactor": 3, "speed": 4, "steps": 6, "bps": 1186, "way": "tx"})
+            # Pat has not understood a block and wants it once more, with questions of ours in between.
+            self.modem.waiting = b"only once"
+            asked = self.modem.asked
+            block = await self.ask(31, b"G")
+            await asyncio.sleep(0.1)
+            self.assertEqual(self.modem.asked, asked + 2)
+            for _ in range(2):
+                self.bit ^= 0x80
+                self.assertEqual(await self.ask(31, b"G"), block)
+            self.assertEqual(block[2:], b"only once")
+            # An answer that gets lost: asked again with the same bit, and Pat waits so long.
+            self.modem.deaf_for = 2
+            self.assertEqual(await self.ask(31, b"last", False), b"\0")
+            self.assertEqual(await self.ask(31, b"L"), b"\x010 0 0 0 0 4\0")
+            self.assertEqual((heard[-1], self.modem.repeated, self.lost), (b"last", 2, []))
+            self.assertEqual(await self.ask(31, b"D"), b"\0")
+            await asyncio.sleep(0.1)
+            asked = self.modem.asked
+            await self.ask(31, b"L")
+            self.assertEqual(self.modem.asked, asked)
+            self.bridge.stop()
+
+    async def test_old_firmware(self):
+        self.modem.status = None
+        with mock.patch.object(pactor, "EVERY", 0):
+            await self.start()
+            await self.ask(31, b"C OE3XEC")
+            for _ in range(5):
+                await self.ask(31, b"L")
+            self.assertEqual((self.news, self.modem.asked, self.modem.repeated), ([], 2, 0))
+            self.bridge.stop()
+
+    def test_told(self):
+        self.assertIsNone(pactor.told(b"\x08\0\0\0"))  # not connected
+        self.assertIsNone(pactor.told(b"\x08"))
+        self.assertEqual(pactor.told(b"\0\1\1\0"), {"pactor": 1, "speed": 2, "steps": 2, "bps": 128, "way": "rx"})
+        self.assertEqual(pactor.told(b"\0\4\x09\0")["bps"], 5512)
+        self.assertEqual(pactor.told(b"\0\4\x0a\0", True)["speed"], 10)
+        self.assertEqual(pactor.told(b"\0\2\x63\0")["speed"], 4)
+
+
 class FakeRig:
     """As much of a transceiver as a modem needs."""
 
@@ -3929,7 +4026,7 @@ class WinlinkTest(unittest.IsolatedAsyncioTestCase):
         async def never():
             far.dead = True
             self.wl.cut("stopped")
-        with mock.patch.object(pactor.FarModem, "TRIES", 1), mock.patch.dict("os.environ", {"FAKE_PAT": "silent"}):
+        with mock.patch.object(pactor.LineModem, "TRIES", 1), mock.patch.dict("os.environ", {"FAKE_PAT": "silent"}):
             modem.host = modem.linked = False
             self.wl.connect("pactor", "de", {"call": "oe3xec", "khz": "3608.5"})
             while self.wl.state["phase"] != "dial":
@@ -5715,6 +5812,18 @@ class UpdateTest(unittest.TestCase):
             for text, wanted in (("60 88\n", [60, 88]), ("", [0, 3]), ("x y", [0, 3]), ("50 400", [50, 100]), ("70 20", [70, 70])):
                 (folder / "progress").write_text(text)
                 self.assertEqual(one.progress(), wanted)
+            # Killed: what it left behind must not block the next update.
+            gone = subprocess.Popen(["true"])
+            gone.wait()
+            for number, word, wanted in ((os.getpid(), "start", "start"), (gone.pid, "start", ""), (gone.pid, "hamlib", "failed"), (os.getpid(), "hamlib", "hamlib")):
+                (folder / "pid").write_text("%d\n" % number)
+                (folder / "state").write_text(word + "\n")
+                self.assertEqual(one.state(), wanted if Path("/proc").exists() else one.state())
+            (folder / "pid").unlink()
+            (folder / "state").write_text("start\n")
+            self.assertEqual(one.state(), "start")
+            os.utime(folder / "state", (1e9, 1e9))
+            self.assertEqual(one.state(), "")
             (folder / "state").write_text("failed\n")
             (folder / "reason").write_text("Geht nicht.\nDoes not work.\nno space left\n")
             self.assertEqual((one.progress(), one.reason()), (None, ["Geht nicht.", "Does not work.", "no space left"]))
@@ -5722,6 +5831,17 @@ class UpdateTest(unittest.TestCase):
         marks = [tuple(map(int, m)) for m in re.findall(r"^ +at (\d+) (\d+)$", script, re.M)]
         self.assertGreater(len(marks), 8)
         self.assertTrue(all(a[1] == b[0] for a, b in zip(marks, marks[1:])), marks)  # one step ends where the next begins
+
+    def test_installer_checks_every_modem(self):
+        """Whatever is missing after the installation is tried again and named, so each of them needs a check."""
+        script = (Path(easyrig.__file__).parent.parent / "install.sh").read_text("utf-8")
+        names = [entry.split("|")[0] for entry in re.findall(r'"([^"]+)"', re.search(r"^MODEMS=\((.*)\)$", script, re.M).group(1))]
+        self.assertEqual(set(names), {"wsjtx", "js8", "freedv", "superfox", "pat", "xara", "ardop", "direwolf"})
+        check = script[script.index("\nthere() {"):script.index("\nretry_modems() {")]
+        for name in names:
+            self.assertIn("\ninstall_%s() {" % name, script)
+            self.assertRegex(check, r"\n    (\w+ \| )?%s( \| \w+)?\)" % name)
+        self.assertLess(script.rindex("\n  install_js8\n"), script.rindex("\n  retry_modems\n"))
 
     def test_credits(self):
         """What the installer fetches and what lies in the program has to be named."""
@@ -9498,7 +9618,22 @@ class HamlibTest(unittest.IsolatedAsyncioTestCase):
                 radio.state["ptt"] = False
                 radio.locked = lambda: True
                 self.assertEqual(await radio.command({"cmd": "power", "value": False}), "tx_lent")
+                # While a modem transmits only the power can be set, and not if it has to stay quiet.
+                radio.state["ptt"] = True
+                self.assertEqual(await radio.command({"cmd": "level", "name": "RFPOWER", "value": 0.4}), "")
+                self.assertAlmostEqual(radio.state["levels"]["RFPOWER"], 0.4)
+                radio.state["ptt"] = True  # it may have been read from the radio meanwhile
+                self.assertEqual(await radio.command({"cmd": "level", "name": "RF", "value": 0.4}), "transmitting")
+                self.assertEqual(await radio.command({"cmd": "freq", "value": 7074000}), "transmitting")
+                radio.max_power = lambda: 0.3
+                await radio.command({"cmd": "level", "name": "RFPOWER", "value": 0.9})
+                self.assertLessEqual(radio.state["levels"]["RFPOWER"], 0.3)
+                radio._loud = 0.4
+                self.assertEqual(await radio.command({"cmd": "level", "name": "RFPOWER", "value": 0.4}), "tx_lent")
+                radio._loud = None
+                radio.state["ptt"] = False
                 radio.locked = lambda: False
+                self.assertEqual(await radio.command({"cmd": "level", "name": "RFPOWER", "value": 0.2}), "")
                 self.assertEqual(await radio.command({"cmd": "power", "value": False}), "")
                 self.assertEqual((fake.asleep, radio.state["power"]["busy"]), (True, "off"))
                 self.assertEqual(await radio.command({"cmd": "power", "value": True}), "busy_power")

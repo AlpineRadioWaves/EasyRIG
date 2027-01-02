@@ -1,6 +1,7 @@
 // The terminal in its own browser tab, so that it stays open while somebody works in EasyRIG.
 import { Terminal } from "/static/xterm/xterm.js";
 import { FitAddon } from "/static/xterm/fit.js";
+import "/static/drop.js";
 
 // #de: the terminal of the computer. #de?port=...&baud=...: the one of the PACTOR modem.
 const [lang, query] = location.hash.slice(1).split("?"), modem = query ? new URLSearchParams(query) : null;

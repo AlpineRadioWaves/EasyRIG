@@ -669,6 +669,15 @@ html { scroll-padding-bottom: calc(var(--send, 0px) + 12px); }
 .langs li { padding: 8px 14px; border-radius: 5px; color: var(--text); white-space: nowrap; cursor: pointer; }
 .langs li.at { background: var(--raised); }
 .langs li[aria-selected=true] { color: var(--accent); font-weight: 700; }
+.droplist { position: fixed; z-index: 1000; inset: auto; box-sizing: border-box; margin: 0; padding: 4px; overflow-y: auto; overscroll-behavior: contain; background: var(--panel); color: var(--text); border: 1px solid var(--field-line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .5); line-height: 1.3; }
+.dropitem { padding: 7px 14px; border-radius: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; font-weight: 400; }
+.dropitem.inside { padding-left: 24px; }
+.dropitem.at { background: var(--raised); }
+.dropitem[aria-selected=true] { color: var(--accent); font-weight: 700; }
+.dropitem[aria-disabled=true] { opacity: .45; cursor: default; }
+.drophead { padding: 7px 14px 3px; color: var(--quiet); }
+.droplist hr { margin: 4px 8px; border: 0; border-top: 1px solid var(--line); }
+@media (pointer: coarse) { .dropitem { padding-block: 11px; } }
 .dx { width: 100%; }
 .dx td, .dx th { padding: 5px 8px; white-space: nowrap; }
 .dx td.remark { white-space: normal; width: 45%; }
@@ -1142,7 +1151,7 @@ html.light {
 .light .rank.have { color: #4d565e; }
 .light .spotline { border-color: #d3d9de; }
 .light .wlrow:hover { background: #eef1f3; }
-.light .langs ul, .light .spotcard { box-shadow: 0 8px 24px rgba(20, 30, 40, .25); }
+.light .langs ul, .light .droplist, .light .spotcard { box-shadow: 0 8px 24px rgba(20, 30, 40, .25); }
 
 /* Progress of an update */
 .progress { display: grid; grid-template-columns: 1fr 48px; gap: 12px; align-items: center; }

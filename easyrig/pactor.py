@@ -38,6 +38,11 @@ WIDTH = {1: 500, 2: 500, 3: 2400, 4: 2400}  # Hz on the air
 AIR = "bt:"  # in front of the address of a Bluetooth device
 NET = 3000  # the TCP port of the DR-9400, it cannot be changed there
 DEAF = 8  # seconds without an answer over the network or Bluetooth: the line is gone
+# What the modem carries at each speed level of PACTOR-1 to -4, in bit/s: what is left for the user, without compression
+RATES = ((51.2, 128), (76.8, 162.1, 332.8, 588.8), (76.8, 247.5, 588.8, 1186.1, 2039.5, 2722.1), (46.9, 85.3, 147.2, 300.8, 433.1, 1096.5, 2199.5, 3304.5, 4407.5, 5512.5))
+STATUS = 254  # channel of the hostmode where the modem tells about the connection; "G3" asks for everything it knows
+EVERY, PATIENCE = 1.5, 0.7  # seconds from one question to the next, and for an answer
+AGAIN = b"\xaa\xaa\xaa\x55"  # the modem has not understood it
 NAMES = re.compile(rb"PTC-?\s?(?:III|II)\w*|P[4X]\s?dragon[^\r\n]{0,20}|DR-?\d{4}|SCS[^\r\n]{0,30}", re.I)
 
 
@@ -112,18 +117,19 @@ class Modem:
         return quiet
 
 
-class FarModem(Modem):
-    """The same over the network or Bluetooth.
+class LineModem(Modem):
+    """The same with EasyRIG in between, at a cable, over the network or Bluetooth.
 
     One line stays open from the beginning to the end, because the modem has only one to give. Pat gets a virtual
-    serial port. If the line breaks the modem goes on by itself: then gone is set and cut() is called, and whoever
+    serial port, and between its questions EasyRIG asks for level and speed of the connection. If the line breaks the modem goes on by itself: then gone is set and cut() is called, and whoever
     has lent the radio has to keep it quiet until the modem answers again.
     """
 
     TRIES = 15  # after the line has broken, 2 seconds apart
 
-    def __init__(self, conf, folder, cut):
+    def __init__(self, conf, folder, cut, status=lambda **news: None):
         super().__init__(conf, folder)
+        self._status = status
         self.gone, self._cut, self._line, self._bridge = False, cut, None, None
 
     async def check(self):
@@ -148,7 +154,7 @@ class FarModem(Modem):
             line.close()
 
     def pat(self, work):
-        self._bridge = Bridge(self._line, self._lost)
+        self._bridge = Bridge(self._line, self._lost, self._status)
         return {"pactor": {**super().pat(work)["pactor"], "path": self._bridge.path, "baudrate": 115200}}
 
     def _lost(self):
@@ -180,6 +186,27 @@ def frame(channel, code, text):
     data = bytes([channel, code, len(text) - 1]) + text
     data += struct.pack("<H", _crc(data))
     return b"\xaa\xaa" + data.replace(b"\xaa", b"\xaa\x00")
+
+
+def unframe(data):
+    """Channel, code and the rest of one whole frame, without the checksum. None: it is not whole, or something else."""
+    if len(data) < 6 or data[:2] != b"\xaa\xaa":
+        return None
+    body = data[2:].replace(b"\xaa\x00", b"\xaa")
+    return body[:-2] if len(body) > 3 and _crc(body[:-2]) == int.from_bytes(body[-2:], "little") else None
+
+
+def told(text, top=False):
+    """What the modem says about the connection, for the page; None as long as there is none.
+
+    The speed levels count from 0, as the manual of the PTC-II says. It does not know PACTOR-4 yet; top: there this modem counts from 1.
+    """
+    if len(text) < 3 or not 1 <= text[1] & 7 <= len(RATES):
+        return None
+    level = text[1] & 7
+    rates = RATES[level - 1]
+    speed = min(len(rates), text[2] + (0 if top and level == 4 else 1))
+    return {"pactor": level, "speed": speed, "steps": len(rates), "bps": round(rates[speed - 1]), "way": "tx" if text[0] & 8 else "rx"}
 
 
 def _crc(data):
@@ -378,10 +405,19 @@ def open_line(port, baud):
 
 
 class Bridge:
-    """A virtual serial port for Pat, at the other end the line to a modem far away."""
+    """A virtual serial port for Pat, at the other end the line to the modem.
 
-    def __init__(self, line, lost):
+    Each question in the CRC hostmode carries a bit that changes with every new one; with the same bit as before the modem
+    repeats its last answer. So EasyRIG always puts two questions of its own between those of Pat, and Pat notices nothing.
+    If Pat then wants its last answer once more, which it often does, the modem does not have it any more, and it comes from here.
+    """
+
+    def __init__(self, line, lost, status=lambda **news: None):
         self.line, self._lost, self._asked = line, lost, None
+        self._status, self._question, self._answer, self._bit = status, b"", b"", 0  # of Pat, and what has come back
+        # _mine: our own questions are under way; _later: what Pat wants meanwhile
+        self._calling, self._mine, self._later, self._next, self._top = False, None, b"", 0.0, False
+        self._last, self._between = b"", False  # the last answer to Pat, and whether we have asked something since
         self._pty, self._held = os.openpty()  # held until Pat has opened it, without anybody it would count as gone
         tty.setraw(self._held)
         os.set_blocking(self._pty, False)
@@ -422,8 +458,67 @@ class Bridge:
         if self._held is not None:
             os.close(self._held)
             self._held = None
+        if self._mine:
+            self._later += data
+        else:
+            self._pass(data)
+
+    def _pass(self, data):
+        if not b"\xaa\xaa".startswith(self._question[:2]) or unframe(self._question):
+            self._question = b""  # plain text, or the same once more
+        self._question, self._answer = self._question + data, b""
+        whole = unframe(self._question)
+        if whole:
+            bit, word = whole[1] & 0x80, whole[3:]
+            if bit == self._bit and self._between:
+                self._send(self._pty, self._last)
+                return
+            self._bit, self._between = bit, False
+            if whole[0] == CHANNEL and whole[1] & 1 and word.startswith(b"C "):
+                self._calling = True
+            elif whole[1] & 1 and word in (b"D", b"DD", b"JHOST0"):
+                self._calling = False
         self._asked = self._asked or time.monotonic()
         self._send(self.line.fd, self.line.coded(data))
+
+    def _ask(self):
+        """Our own question, the first and the second one; the same again if there was no answer."""
+        turn, tries, _, _ = self._mine
+        if tries > 2:  # Pat will find out what is wrong
+            log.warning("the modem does not tell the speed")
+            self._calling = False
+            self._done()
+            return
+        self._mine = [turn, tries + 1, b"", self._loop.call_later(PATIENCE, self._ask)]
+        self._send(self.line.fd, self.line.coded(frame(STATUS, 1 | self._bit ^ (0 if turn else 0x80), b"G3")))
+
+    def _answered(self, data):
+        self._mine[2] += data
+        whole = unframe(self._mine[2])
+        if not whole and self._mine[2] != AGAIN:
+            return
+        self._mine[3].cancel()
+        if not whole:
+            self._ask()
+            return
+        if whole[:2] == bytes([STATUS, 7]):
+            text = whole[3:]
+            self._top = self._top or len(text) > 2 and text[1] & 7 == 4 and text[2] > 9
+            news = told(text, self._top)
+            if news:
+                self._status(**news)
+        else:  # an old firmware that does not know this question
+            self._calling = False
+        if self._mine[0]:
+            self._done()
+        else:
+            self._mine = [1, 0, b"", None]
+            self._ask()
+
+    def _done(self):
+        self._mine, self._next, later, self._later, self._between = None, time.monotonic() + EVERY, self._later, b"", True
+        if later:
+            self._pass(later)
 
     def _from_modem(self):
         try:
@@ -433,9 +528,21 @@ class Bridge:
         except NoDevice:
             self._broken()
             return
+        if self._mine:
+            if data:
+                self._answered(data)
+            return
         self._asked = None
         if data:
             self._send(self._pty, data)
+            self._answer += data
+            if self._answer == AGAIN:
+                self._question = self._answer = b""
+            elif unframe(self._answer):
+                self._last, self._question, self._answer = self._answer, b"", b""
+                if self._calling and time.monotonic() > self._next:
+                    self._mine = [0, 0, b"", None]
+                    self._ask()
 
     async def _watch(self):
         """The modem answers everything at once. If it does not, nobody can stop it any more."""
@@ -455,6 +562,8 @@ class Bridge:
         if not self.line:
             return
         self._clock.cancel()
+        if self._mine and self._mine[3]:
+            self._mine[3].cancel()
         for fd in (self.line.fd, self._pty):
             self._loop.remove_reader(fd)
             self._loop.remove_writer(fd)

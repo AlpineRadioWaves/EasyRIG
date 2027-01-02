@@ -25,6 +25,7 @@ import { wsprPage } from "/static/wspr.js";
 import { PROGRAMS as USED, SOURCES as DATA } from "/static/credits.js";
 import { read, sideband, showList, syncAll, getConfirmations, konami } from "/static/commands.js";
 import { winlinkPage, winlinkCard, modemCards, formsCard } from "/static/winlink.js";
+import "/static/drop.js";
 
 // -- helpers ---------------------------------------------------------------
 

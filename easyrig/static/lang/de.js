@@ -1170,6 +1170,7 @@ export default {
   lg_tune: "Stelle Transceiver ein:",
   lg_loud: "ACHTUNG: Das Modem antwortet nicht. Bitte prüfen, ob es noch sendet!",
   ptLevel: "Höchste Stufe",
+  ptSpeed: "Geschwindigkeitsstufe {n} von {m}",
   ptPsk: "Pegel PSK (mV)",
   ptFsk: "Pegel FSK (mV)",
   ptCheck: "Modem prüfen",

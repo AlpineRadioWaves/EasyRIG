@@ -99,7 +99,20 @@ class Updater:
             word = STATE.read_text().strip()
         except OSError:
             return ""
+        if word in RUNNING and not self._alive(word):
+            return "" if word == "start" else "failed"  # at the last step the new version is in its place already
         return word if word in RUNNING or word == "failed" else ""
+
+    @staticmethod
+    def _alive(word):
+        """Whether the installer still runs. If it was killed, its last word stays behind and would block every other update."""
+        try:
+            return Path("/proc/%d" % int((STATE.parent / "pid").read_text())).exists()
+        except (OSError, ValueError):  # before 0.86.1 it did not tell its number
+            try:
+                return word != "start" or time.time() - STATE.stat().st_mtime < 600
+            except OSError:
+                return False
 
     def progress(self):
         """[percent reached, percent at the end of this step] while an update runs."""

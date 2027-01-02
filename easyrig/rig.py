@@ -980,7 +980,10 @@ class Rig(Device):
             return await self._switch(msg.get("value") is True)
         if self.state["status"] != "online" or not self._link:
             return "offline"
-        if self.state["ptt"] and not (self.keyed and msg["cmd"] == "level" and msg.get("name") in ("MICGAIN", "COMP", "RFPOWER")) and not (self.keyed and msg["cmd"] == "rear") and not (self.keyed and msg["cmd"] == "func" and msg.get("name") == "MICEQ"):
+        power_of_modem = self.locked() and msg["cmd"] == "level" and msg.get("name") == "RFPOWER"
+        if power_of_modem and self._loud is not None:
+            return "tx_lent"  # the modem cannot be reached and may still be sending: it has to stay quiet
+        if self.state["ptt"] and not power_of_modem and not (self.keyed and msg["cmd"] == "level" and msg.get("name") in ("MICGAIN", "COMP", "RFPOWER")) and not (self.keyed and msg["cmd"] == "rear") and not (self.keyed and msg["cmd"] == "func" and msg.get("name") == "MICEQ"):
             return "transmitting"
         if self.locked() and msg["cmd"] not in ("level", "func", "notch", "front"):
             return "tx_lent"

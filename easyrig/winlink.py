@@ -467,7 +467,7 @@ class Winlink:
         if modem == "ardop":
             return ardop.Modem(conf, station["width"], self.call, Path(self.main.dir) / "ardop", desk.audio, desk.tx, desk.rig, self._status, self.cut)
         if modem == "pactor":
-            return pactor.FarModem(conf, Path(self.main.dir), self.cut) if pactor.remote(conf["port"]) else pactor.Modem(conf, Path(self.main.dir))
+            return pactor.LineModem(conf, Path(self.main.dir), self.cut, self._status)
         return packet.Modem(conf, self.call, self.home / "direwolf", desk.audio, desk.tx, desk.rig, lambda call, level: self._note("l_heard", "%s, %d" % (call, level)), self.cut)
 
     async def _tune(self, rig, dial, shift, modes, width):
@@ -836,6 +836,8 @@ class Winlink:
             if mid in known:
                 continue
             for percent in range(0, 100, 20):
+                if modem == "pactor":
+                    self._status(**pactor.told(bytes([0, 3, percent // 20]) + b"\0"))
                 self.state["now"] = {"kind": "received", "subject": subject, "percent": percent}
                 self.changed.set()
                 await asyncio.sleep(0.2)

@@ -1170,6 +1170,7 @@ export default {
   lg_tune: "Podešavam primopredajnik:",
   lg_loud: "POZOR: Modem ne odgovara. Provjeri odašilje li još!",
   ptLevel: "Najviša razina",
+  ptSpeed: "stupanj brzine {n} od {m}",
   ptPsk: "Razina PSK (mV)",
   ptFsk: "Razina FSK (mV)",
   ptCheck: "Provjeri modem",

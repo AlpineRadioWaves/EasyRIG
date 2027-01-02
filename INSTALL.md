@@ -29,7 +29,9 @@ One line on the Pi is enough:
 curl -fsSL https://raw.githubusercontent.com/AlpineRadioWaves/EasyRIG/main/install.sh | sudo bash
 ```
 
-The first installation takes several minutes, because Hamlib is built. At the end the script shows the address and a **six-digit code**.
+The first installation takes several minutes, because Hamlib and some modems are built. At the end the script shows the address and a **six-digit code**.
+
+All modems and programs for the digital modes are installed at once: FT8 and its relatives, WSPR, JS8call, FreeDV, SuperFox, Pat, VARA, ARDOP and packet radio. The script checks each of them, tries twice more if one is missing, and lists them all at the end. If something is still missing there, for example because the internet was down, run `sudo bash /opt/easyrig/install.sh` again; it only makes up for what is missing.
 
 ### 3. First login
 
@@ -282,7 +284,7 @@ For the modems of SCS: PTC-II, IIe, IIex, IIpro, IIusb, IIIusb, DR-7400, DR-7800
 5. On the page **WINLINK** choose PACTOR and the station to call. The list comes from Winlink; the frequency is the centre of the channel. Listen whether it is free, then **Connect**. EasyRIG tunes the radio 1.5 kHz lower in DATA-U as soon as the station is chosen, and leaves it there after the connection.
 6. Set the levels: **Modem levels** next to **Connect** shows the values of the modem. **FSK-Tune** and **PSK-Tune** transmit for at most 10 seconds on the frequency of the radio, best into a dummy load. The ALC should only just begin to move. **Save** keeps the values.
 
-During the connection the radio cannot be changed from the web page. EasyRIG silences the modem at once if the SWR is too high, somebody turns the dial, the transmitter stays on for more than 12 seconds or nobody has the page open for 60 seconds. If the page says that the modem does not answer, switch it off by hand.
+During the connection the page shows what the modem reports: the PACTOR level in use, the speed level and the speed, for example *PACTOR-3, speed level 4 of 6, 1,186 bit/s*. The speed is what this level carries without compression. The transmit power can be changed at any time, everything else of the radio cannot be changed from the web page. EasyRIG silences the modem at once if the SWR is too high, somebody turns the dial, the transmitter stays on for more than 12 seconds or nobody has the page open for 60 seconds. If the page says that the modem does not answer, switch it off by hand.
 
 #### Packet radio
 
@@ -409,7 +411,9 @@ Am Pi genügt eine Zeile:
 curl -fsSL https://raw.githubusercontent.com/AlpineRadioWaves/EasyRIG/main/install.sh | sudo bash
 ```
 
-Die erste Installation dauert einige Minuten, weil Hamlib gebaut wird. Am Ende zeigt das Script die Adresse und einen **sechsstelligen Code**.
+Die erste Installation dauert einige Minuten, weil Hamlib und einige Modems gebaut werden. Am Ende zeigt das Script die Adresse und einen **sechsstelligen Code**.
+
+Alle Modems und Programme für die digitalen Betriebsarten werden gleich mit installiert: FT8 und seine Verwandten, WSPR, JS8call, FreeDV, SuperFox, Pat, VARA, ARDOP und Packet Radio. Das Script prüft jedes, versucht Fehlendes noch zweimal und zeigt am Ende eine Liste. Fehlt dort noch etwas, etwa weil das Internet weg war, hilft noch einmal `sudo bash /opt/easyrig/install.sh`; das holt nur das Fehlende nach.
 
 ### 3. Erste Anmeldung
 
@@ -662,7 +666,7 @@ Für die Modems von SCS: PTC-II, IIe, IIex, IIpro, IIusb, IIIusb, DR-7400, DR-78
 5. Auf der Seite **WINLINK** PACTOR und die Gegenstation wählen. Die Liste kommt von Winlink, die Frequenz ist die Mitte des Kanals. Hören, ob er frei ist, dann **Verbinden**. EasyRIG stellt das Gerät 1,5 kHz tiefer auf DATA-U, sobald die Station gewählt ist, und lässt es nach der Verbindung dort.
 6. Die Pegel einstellen: **Modempegel** neben **Verbinden** zeigt die Werte des Modems. **FSK-Tune** und **PSK-Tune** senden höchstens 10 Sekunden auf der Frequenz des Transceivers, am besten an einer Dummyload. Die ALC soll gerade erst anfangen auszuschlagen. **Speichern** behält die Werte.
 
-Während der Verbindung lässt sich der Transceiver auf der Webseite nicht verstellen. EasyRIG bringt das Modem sofort zum Schweigen, wenn das SWR zu hoch ist, jemand am Gerät dreht, der Sender länger als 12 Sekunden ansteht oder 60 Sekunden lang niemand die Seite offen hat. Meldet die Seite, dass das Modem nicht antwortet, das Modem bitte von Hand ausschalten.
+Während der Verbindung zeigt die Seite, was das Modem meldet: den verwendeten PACTOR-Level, die Geschwindigkeitsstufe und die Geschwindigkeit, zum Beispiel *PACTOR-3, Geschwindigkeitsstufe 4 von 6, 1.186 bit/s*. Die Geschwindigkeit ist das, was diese Stufe ohne Komprimierung überträgt. Die Sendeleistung lässt sich jederzeit ändern, alles andere am Transceiver auf der Webseite nicht. EasyRIG bringt das Modem sofort zum Schweigen, wenn das SWR zu hoch ist, jemand am Gerät dreht, der Sender länger als 12 Sekunden ansteht oder 60 Sekunden lang niemand die Seite offen hat. Meldet die Seite, dass das Modem nicht antwortet, das Modem bitte von Hand ausschalten.
 
 #### Packet Radio
 

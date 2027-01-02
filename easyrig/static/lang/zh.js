@@ -1170,6 +1170,7 @@ export default {
   lg_tune: "调整收发信机：",
   lg_loud: "注意：调制解调器没有应答，请检查它是否仍在发射！",
   ptLevel: "最高级别",
+  ptSpeed: "速度等级 {n}/{m}",
   ptPsk: "PSK 电平 (mV)",
   ptFsk: "FSK 电平 (mV)",
   ptCheck: "检查调制解调器",

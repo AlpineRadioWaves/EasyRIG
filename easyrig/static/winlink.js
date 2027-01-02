@@ -574,7 +574,7 @@ export function winlinkPage(ctx) {
     get(false);
   }
 
-  const state = h("strong.wlstate"), since = h("span.quiet"), direction = h("div"), bar = h("i"), track = h("div.wlbar", null, bar), sums = h("div.wlsums"), log = h("div.wllog", { role: "log" }), ask = h("div.alarm", { role: "alert" }), setup = h("div.row");
+  const state = h("strong.wlstate"), since = h("span.quiet"), direction = h("div"), bar = h("i"), track = h("div.wlbar", null, bar), sums = h("div.wlsums"), rate = h("strong.wlrate"), log = h("div.wllog", { role: "log" }), ask = h("div.alarm", { role: "alert" }), setup = h("div.row");
   const lockedWhy = h("p"), locked = h("div.alarm", { role: "alert" }, lockedWhy, h("button.b.main", { type: "button", onclick: () => command({ dev: "tx", cmd: "ack" }) }, t("txAck")));
   let lines = 0, asked = "";
   live(() => {
@@ -589,7 +589,9 @@ export function winlinkPage(ctx) {
     direction.replaceChildren(now ? h("span", null, t(now.kind === "sent" ? "wlOut" : "wlIn") + " ") : "", now ? h("strong", null, `${now.subject} ${now.percent} %`) : "");
     direction.hidden = track.hidden = !now;
     bar.style.width = (now?.percent || 0) + "%";
-    sums.textContent = p === "idle" ? "" : [`${t("wlSentN")} ${winlink.sent}, ${t("wlRcvdN")} ${winlink.received}`, link.bps && `${link.bps.toLocaleString(lang)} bit/s`, link.sn !== undefined && `S/N ${link.sn.toLocaleString(lang)} dB`].filter(Boolean).join(", ");
+    sums.textContent = p === "idle" ? "" : [`${t("wlSentN")} ${winlink.sent}, ${t("wlRcvdN")} ${winlink.received}`, link.bps && !link.pactor && `${link.bps.toLocaleString(lang)} bit/s`, link.sn !== undefined && `S/N ${link.sn.toLocaleString(lang)} dB`].filter(Boolean).join(", ");
+    rate.hidden = !link.pactor || !running();
+    rate.textContent = link.pactor ? `PACTOR-${link.pactor}, ${t("ptSpeed").replace("{n}", link.speed).replace("{m}", link.steps)}, ${link.bps.toLocaleString(lang)} bit/s` : "";
     setup.hidden = !["wl_login", "wl_call", "wl_loc"].includes(winlink.error);
     const notes = winlink.log || [];
     if (notes.length !== lines || !log.childElementCount) {
@@ -624,7 +626,7 @@ export function winlinkPage(ctx) {
         h("div", null, h("button.b.small", { type: "button", onclick: () => act(pickForm) }, draw("form"), t("foT")), tool("pos", t("wlPos"), position), tool("book", t("wlBook"), () => book())), h("div.wlgo", null, modem, station, shell, loudness, go)), note,
       h("div.wlgrid", null, boxes, h("div.wlmid", null, h("div.wlfind", null, search), list), read)),
     h("section.panel.tight", { "aria-label": "Modem" }, h("div.row.apart.wlhead", null, h("div.row.slimrow", null, h("h2", null, "Modem"), state), h("div.row.slimrow", null, since, halt)), locked, ask,
-      h("div.wlses", null, h("div.stack.close", null, direction, track, sums, setup), log))), side()];
+      h("div.wlses", null, h("div.stack.close", null, rate, direction, track, sums, setup), log))), side()];
 }
 
 /** The profiles of a user, in the settings: a callsign with its password and its own mailbox. */

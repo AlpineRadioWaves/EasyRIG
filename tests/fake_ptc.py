@@ -22,6 +22,7 @@ class FakeModem(Line):
         self.fresh, self.deaf = fresh, False  # fresh: just switched on, the first character tells the baud rate
         self.host, self.buffer, self.commands, self.linked, self.waiting = False, b"", [], False, b""
         self.remote, self.peer, self.dd, self.last, self.reply, self.echo = remote, None, 0, None, b"", True
+        self.status, self.asked, self.repeated, self.deaf_for = bytes([8, 3, 3, 0]), 0, 0, 0  # status: for G3, None: an old firmware; deaf_for: so many questions without an answer
         self.level, self.key, self.sent = {"FSKA": 60, "PSKA": 140}, lambda on: None, ""  # sent: the test signal, "1" or "3"
         super().__init__()
 
@@ -108,7 +109,14 @@ class FakeModem(Line):
             self.say(b"\xaa\xaa\xaa\x55")
             return True
         channel, code, text = body[0], body[1], body[3:-2]
-        self._answer(self._do(channel, code & 1, text) if (channel, code, text) else b"")
+        if code & 0x80 == self.last:  # the same question again: the last answer, and nothing is done
+            self.repeated += 1
+        else:
+            self.last, self.reply = code & 0x80, self._do(channel, code & 1, text)
+        if channel == 254 and self.deaf_for:
+            self.deaf_for -= 1
+        else:
+            self._answer(self.reply)
         return True
 
     def _answer(self, data):
@@ -124,6 +132,9 @@ class FakeModem(Line):
                 self.peer(text)
             return done
         word = text.decode("latin-1")
+        if channel == 254 and word == "G3":
+            self.asked += 1
+            return bytes([254, 2]) + b"INVALID COMMAND\0" if self.status is None else bytes([254, 7, len(self.status) - 1]) + self.status
         if word not in ("G", "L"):
             self.commands.append(word)
         if word == "JHOST0":

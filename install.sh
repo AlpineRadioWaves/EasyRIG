@@ -351,6 +351,55 @@ install_js8() {
   mv $BASE/js8.new $BASE/js8
 }
 
+# The modems and the programs for the digital modes: the part of install_..., what it is for.
+MODEMS=("wsjtx|FT8, FT4, JT9, JT65, FST4, Q65, WSPR" "js8|JS8call" "freedv|FreeDV" "superfox|SuperFox" "pat|Winlink (Pat)" "xara|VARA HF, VARA FM" "ardop|ARDOP" "direwolf|Packet Radio (Direwolf)")
+MISSING=()
+
+# there name: is this one installed, and does it start? Asks the programs themselves, because a file alone says little.
+there() {
+  local name lib
+  case $1 in
+    wsjtx) for name in jt9 ft8code ft4code jt9code jt65code q65code wsprd wsprcode fst4sim; do command -v $name >/dev/null || return 1; done ;;
+    direwolf) command -v direwolf >/dev/null ;;
+    pat) "$(echo $BASE/pat/pat-*)" version >/dev/null 2>&1 </dev/null ;;
+    xara) "$(echo $BASE/xara/xara-*)" --version >/dev/null 2>&1 </dev/null ;;
+    ardop) [ -x $BASE/ardop/ardopcf ] && [[ $(ldd $BASE/ardop/ardopcf) != *"not found"* ]] ;;
+    superfox) [ -x $BASE/superfox/sfrx ] && [[ $(ldd $BASE/superfox/sfrx) != *"not found"* ]] ;;
+    js8 | freedv)
+      for lib in $BASE/"$1"/*.so; do /usr/bin/python3 -c 'import ctypes, sys; ctypes.CDLL(sys.argv[1])' "$lib" 2>/dev/null || return 1; done ;;
+  esac
+}
+
+# What did not work the first time, mostly because of the network, is tried twice more. What is still missing then is named at the end.
+retry_modems() {
+  local entry round
+  for round in 1 2 3; do
+    MISSING=()
+    for entry in "${MODEMS[@]}"; do there "${entry%%|*}" || MISSING+=("$entry"); done
+    if [ ${#MISSING[@]} = 0 ] || [ $round = 3 ]; then return 0; fi
+    printf '\n'
+    say "Es fehlt noch: $(names). Neuer Versuch in $((round * 20)) Sekunden." "Still missing: $(names). Trying again in $((round * 20)) seconds."
+    sleep $((round * 20))
+    apt-get -o DPkg::Lock::Timeout=600 update >/dev/null 2>&1 </dev/null || true
+    for entry in "${MISSING[@]}"; do "install_${entry%%|*}"; done
+  done
+}
+names() { printf '%s\n' "${MISSING[@]#*|}" | paste -sd ';' | sed 's/;/; /g'; }
+
+show_modems() {
+  local entry
+  printf '\n'
+  say " Modems und Programme für die digitalen Betriebsarten:" " Modems and programs for the digital modes:"
+  for entry in "${MODEMS[@]}"; do
+    if [[ " ${MISSING[*]} " == *"$entry"* ]]; then say "   FEHLT        ${entry#*|}" "   MISSING      ${entry#*|}"; else say "   installiert  ${entry#*|}" "   installed    ${entry#*|}"; fi
+  done
+  if [ ${#MISSING[@]} != 0 ]; then
+    printf '\n'
+    say " Der Grund steht weiter oben. Das Fehlende nachholen mit:" " The reason is shown further up. To install what is missing:"
+    printf '   sudo bash %s/install.sh\n' $BASE
+  fi
+}
+
 install_app() {
   step install "EasyRIG installieren" "Installing EasyRIG"
   local here=$HERE
@@ -684,6 +733,7 @@ show_result() {
  mit der die Warnung verschwindet." " The browser warns on the first visit because EasyRIG issued the
  certificate itself. The settings page offers the file that
  makes the warning go away."
+  show_modems
   printf '============================================================\n'
   if command -v ufw >/dev/null && [[ $(LC_ALL=C ufw status 2>/dev/null) == "Status: active"* ]]; then
     say "Die Firewall ist aktiv. Zugriff erlauben mit: sudo ufw allow $(port)/tcp" \
@@ -782,6 +832,10 @@ main() {
   TMP=$(mktemp -d)
   ACTION=$action
   trap 'finish $?' EXIT
+  # The web page looks whether this process still runs; whatever else is in $STATE may be left over.
+  mkdir -p $STATE
+  echo $$ >$STATE/pid
+  if [ $action = install ]; then carry_on; fi
   rm -f $STATE/reason
   if [ $action = sdrplay ]; then install_sdrplay; state "done"; return; fi
   local mine installed
@@ -831,6 +885,7 @@ main() {
   install_superfox
   install_freedv
   install_js8
+  retry_modems
   at 64 88
   install_hamlib
   at 88 92
@@ -842,8 +897,21 @@ main() {
   show_result
 }
 
+# The terminal may be that of the web page, and it closes when EasyRIG starts again. The installation has to end all the same.
+carry_on() {
+  trap '' HUP PIPE
+  if [ -t 1 ]; then
+    exec > >(while IFS= read -r line || [ -n "$line" ]; do printf '%s\n' "$line" 2>/dev/null || true; done)
+    RELAY=$!
+  fi
+}
+
 finish() {
   rm -rf "$TMP"
+  if [ -n "${RELAY:-}" ]; then
+    exec >&- # the last lines come before the prompt
+    wait "$RELAY" 2>/dev/null || true
+  fi
   if [ "$1" != 0 ]; then
     # Only an update is shown on the web page.
     if [ "$ACTION" = sdrplay ]; then state "done"; else state failed; fi
