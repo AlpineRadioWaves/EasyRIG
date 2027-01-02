@@ -8,6 +8,7 @@ import time
 COOKIE = "easyrig_session"
 SESSION_SECONDS = 24 * 3600
 REMEMBER_SECONDS = 365 * 24 * 3600
+PROVED_SECONDS = 7 * 24 * 3600  # with the second step: then the code is asked for again
 ADMIN = "admin"
 ITERATIONS = 310_000
 MIN_LENGTH = 10
@@ -35,6 +36,9 @@ class Sessions:
 
     def __init__(self, config):
         self.config, self._live = config, {}
+        for kept in config["remembered"].values():
+            if kept.get("proved"):  # an earlier version gave them a month
+                kept["until"] = min(kept["until"], int(time.time() + PROVED_SECONDS))
 
     @staticmethod
     def _key(token):
@@ -62,7 +66,8 @@ class Sessions:
     def prove(self, token):
         key = self._key(token)
         if key in self.config["remembered"]:
-            self.config["remembered"][key]["proved"] = True
+            kept = self.config["remembered"][key]
+            kept.update(proved=True, until=min(kept["until"], int(time.time() + PROVED_SECONDS)))
         elif key in self._live:
             self._live[key][2] = True
 

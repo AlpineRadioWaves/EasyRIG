@@ -16,7 +16,6 @@ from urllib.parse import quote
 
 STEP, SPARE = 30, 10  # seconds that a code lasts, and the number of spare codes
 TICKET = 7 * 86400  # so long somebody has time to use the code of the administrator
-REMEMBER = 30 * 86400  # so long a browser from outside stays logged in
 LETTERS = "abcdefghjkmnpqrstuvwxyz23456789"  # nothing that looks like something else
 
 

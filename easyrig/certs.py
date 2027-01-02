@@ -154,14 +154,23 @@ def check_upload(files, password=""):
     return "\n".join(chain) + "\n", key
 
 
+def _outer(name):
+    """Is that an address, and one in the internet (True) or at home (False)? None: a name."""
+    try:
+        return ipaddress.ip_address(name).is_global
+    except ValueError:
+        return None
+
+
 class Certificates:
     def __init__(self, data_dir):
         self.dir = Path(data_dir) / "tls"
         self.dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.ca_key, self.ca = self.dir / "ca.key", self.dir / "ca.crt"
         self.key, self.cert = self.dir / "server.key", self.dir / "server.crt"
-        self.own_key, self.own_cert = self.dir / "own.key", self.dir / "own.crt"  # uploaded by the administrator
-        self._own = None  # (names, context)
+        self.own_key, self.own_cert = self.dir / "own.key", self.dir / "own.crt"  # uploaded by the administrator, or from Let's Encrypt
+        self._more = {}  # "own", and "ip" for the public address -> (names, context)
+        self.proofs, self._mains = {}, []  # what Let's Encrypt wants to see, by name; and the contexts of the web server
 
     def names(self):
         host = host_label()
@@ -188,21 +197,38 @@ class Certificates:
     def context(self):
         """For the web server. Whoever asks for a name of the uploaded certificate gets that one. All others, and with that the local
         names and addresses, get the one of EasyRIG: so nobody is shut out by a wrong certificate."""
-        main = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        main.minimum_version = ssl.TLSVersion.TLSv1_2
-        main.load_cert_chain(self.cert, self.key)
+        self._mains = [self._main(False), self._main(True)]
+        for slot in ("own", "ip"):
+            try:
+                self._load(slot)
+            except (OSError, ssl.SSLError, RuntimeError):
+                self._more.pop(slot, None)  # the one of EasyRIG still works
+        return self._mains[0]
+
+    def outside(self):
+        """The same for connections from the internet: there the public address counts, at home the local ones."""
+        return self._mains[1]
+
+    def reload(self):
+        """After the one of EasyRIG has been renewed."""
+        for main in self._mains:
+            main.load_cert_chain(self.cert, self.key)
+
+    def _main(self, outside):
+        main = self._own_context(self.cert, self.key)
 
         def choose(connection, name, _):
-            own = self._own
-            # An address instead of a name is not told here.
-            if own and (covers(own[0], name) if name else any(re.fullmatch(r"[\d.]+|[\da-f:]*:[\da-f:]*", n) for n in own[0])):
-                connection.context = own[1]
+            proof = self.proofs.get((name or "").lower())
+            if proof:
+                connection.context = proof
+                return
+            for names, context in list(self._more.values()):
+                # Whoever comes by an address instead of a name does not say so.
+                if covers(names, name) if name else any(_outer(n) is outside for n in names):
+                    connection.context = context
+                    return
 
         main.sni_callback = choose
-        try:
-            self.load_own()
-        except (OSError, ssl.SSLError, RuntimeError):
-            self._own = None  # the own one still works
         return main
 
     def _own_context(self, cert, key):
@@ -211,44 +237,65 @@ class Certificates:
         context.load_cert_chain(cert, key)
         return context
 
-    def load_own(self):
-        self._own = (names_of(self.own_cert.read_text()), self._own_context(self.own_cert, self.own_key)) if self.own_cert.exists() and self.own_key.exists() else None
+    def _paths(self, slot):
+        return self.dir / (slot + ".crt"), self.dir / (slot + ".key")
+
+    def _load(self, slot):
+        cert, key = self._paths(slot)
+        if cert.exists() and key.exists():
+            self._more[slot] = names_of(cert.read_text()), self._own_context(cert, key)
+        else:
+            self._more.pop(slot, None)
 
     def upload(self, files, password=""):
-        cert, key = check_upload(files, password)
+        self._keep("own", *check_upload(files, password))
+
+    def store(self, slot, certs, key):
+        """From Let's Encrypt"""
+        self._keep(slot, *check_upload([certs.encode(), key.encode()]))
+
+    def _keep(self, slot, cert, key):
+        paths = self._paths(slot)
         new = self.dir / "new.crt", self.dir / "new.key"
         try:
             _write_private(new[0], cert)
             _write_private(new[1], key)
             self._own_context(*new)  # does the web server take it?
-            os.replace(new[1], self.own_key)
-            os.replace(new[0], self.own_cert)
+            os.replace(new[1], paths[1])
+            os.replace(new[0], paths[0])
         except ssl.SSLError:
             raise CertError("tls_bad") from None
         finally:
             for path in new:
                 path.unlink(missing_ok=True)
-        self.load_own()
+        self._load(slot)
 
-    def drop(self):
-        self._own = None
-        self.own_cert.unlink(missing_ok=True)
-        self.own_key.unlink(missing_ok=True)
+    def drop(self, slot="own"):
+        self._more.pop(slot, None)
+        for path in self._paths(slot):
+            path.unlink(missing_ok=True)
 
-    def own_info(self):
+    def fresh(self, slot, names):
+        """Is it for these names, and is more than a third of its time left? That suits all lengths, they get shorter over the years."""
+        if slot not in self._more or set(self._more[slot][0]) != set(names):
+            return False
+        begun, until = self._dates(self._paths(slot)[0].read_text())
+        return until - self._now() > (until - begun) / 3
+
+    def own_info(self, slot="own"):
         """None, or what the page shows of it. alone: what lies between it and a known authority may be missing."""
-        if not self._own:
+        if slot not in self._more:
             return None
-        text = self.own_cert.read_text()
+        text = self._paths(slot)[0].read_text()
         subject, issuer = _facts(CERT.search(text)[0])
         by = dict(part.split("=", 1) for part in re.split(r"(?<!\\),", issuer) if "=" in part)
         until = self._dates(text)[1]
-        return {"names": self._own[0], "until": until.date().isoformat(), "days": (until - self._now()).days, "by": ", ".join(filter(None, (by.get("O"), by.get("CN")))) or issuer,
+        return {"names": self._more[slot][0], "until": until.date().isoformat(), "days": (until - self._now()).days, "by": ", ".join(filter(None, (by.get("O"), by.get("CN")))) or issuer,
                 "alone": len(CERT.findall(text)) < 2 and subject != issuer}
 
     def own_days(self):
         """Days that the uploaded one is still good for, or None."""
-        return (self._dates(self.own_cert.read_text())[1] - self._now()).days if self._own else None
+        return (self._dates(self.own_cert.read_text())[1] - self._now()).days if "own" in self._more else None
 
     # -- details ----------------------------------------------------------
 

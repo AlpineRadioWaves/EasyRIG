@@ -4701,23 +4701,71 @@ function secondRule(s) {
 /** For a user: only what he needs so that his browser trusts EasyRIG. */
 const certificateCard = () => h("section.panel", null, h("h2", null, t("access")), h("p", null, t("tlsNote")), h("div", null, h("a.b", { href: "/api/easyrig-ca.crt", download: "easyrig-ca.crt" }, t("tlsGet"))));
 
+/** Certificates from Let's Encrypt: switched on once, after that EasyRIG gets and renews them itself. */
+function certificateKeeper(s, changed) {
+  const a = s.tls.acme, on = h("input", { type: "checkbox", checked: a.on }), ip = h("input", { type: "checkbox", checked: a.ip }), agreed = h("input", { type: "checkbox", checked: a.agreed });
+  const outside = (() => { try { return new URL(s.remote.url).hostname; } catch { return ""; } })();
+  const names = h("input.i", { type: "text", maxlength: 800, autocomplete: "off", autocapitalize: "none", spellcheck: "false", placeholder: "station.example.org", value: a.names.join(", ") || (/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(outside) ? outside : "") });
+  const state = h("div.stack.close"), rest = h("div.stack.close");
+  const line = (own, slot) => (own && a.on && (slot === "ip" ? s.tls.acme.ip : s.tls.acme.names.length) ? [h("p.good", null, `${own.names.join(", ")}: ${t("tlsUntil")} ${dayOf(own.until)}. ${t("leNext")}`)] : []);
+  const show = () => {
+    const now = s.tls.acme;
+    a.on = now.on;
+    rest.hidden = !on.checked;
+    state.replaceChildren(...(now.busy ? [h("p", null, t("leBusy"))] : []), ...line(s.tls.own, "own"), ...line(s.tls.ip, "ip"),
+      ...(now.busy ? [] : Object.values(now.trouble).map((x) => h("p.warn", null, fail(x.error), x.detail ? ` (${x.detail})` : ""))));
+  };
+  const follow = async () => { // the first one takes some seconds
+    while (s.tls.acme.busy && state.isConnected) {
+      await new Promise((done) => setTimeout(done, 2000));
+      try { s.tls = await api("GET", "certificate"); } catch { continue; }
+      show();
+      changed();
+    }
+  };
+  on.addEventListener("change", show);
+  show();
+  setTimeout(follow);
+  return card(h("h2", null, t("leT")), t("save"), async () => {
+    s.tls = await api("PUT", "certificate", { on: on.checked, names: names.value, ip: ip.checked, agreed: agreed.checked });
+    show();
+    changed();
+    follow();
+  }, h("p", null, t("leN")), h("label.row", null, on, t("leOn")), (() => {
+    rest.append(field(t("leNames"), names), h("label.row", null, ip, t("leIp")), h("p", null, t("lePort").replace("{https}", s.tls.acme.ports[0]).replace("{http}", s.tls.acme.ports[1] || "–")), h("p.quiet", null, t("leLocal")),
+      h("label.row", null, agreed, h("span", null, `${t("leAgree")} `, h("a", { href: "https://letsencrypt.org/repository/", target: "_blank", rel: "noopener noreferrer" }, "letsencrypt.org"))));
+    return rest;
+  })(), state);
+}
+
 /** A certificate of his own, for the address from outside. */
-function certificateUpload(s) {
+function certificateUpload(s, changed) {
   const now = h("div.stack.close"), files = h("input", { type: "file", multiple: true, accept: ".pem,.crt,.cer,.key,.pfx,.p12,.der", hidden: true, onchange: () => { chosen.textContent = [...files.files].map((f) => f.name).join(", "); } });
   const chosen = h("span.quiet"), word = h("input.i", { type: "password", autocomplete: "off", maxlength: 200 });
   const show = () => {
     const own = s.tls.own;
     now.replaceChildren(...(own ? [h("p" + (own.days <= 21 ? ".warn" : ".good"), null, own.days <= 21 ? soonOver(own) : `${t("tlsUntil")} ${dayOf(own.until)}`), h("p", null, `${t("valid")}: ${own.names.join(", ")}`), h("p", null, `${t("tlsBy")}: ${own.by}`), own.alone && h("p.warn", null, t("tlsChain")),
-      h("div", null, h("button.b", { type: "button", onclick: async () => { if (!confirm(t("tlsDropQ"))) return; try { s.tls = await api("DELETE", "certificate"); show(); } catch (err) { alert(fail(err.message)); } } }, t("del")))].filter(Boolean) : []));
+      h("div", null, h("button.b", { type: "button", onclick: async () => { if (!confirm(t("tlsDropQ"))) return; try { s.tls = await api("DELETE", "certificate"); show(); changed(); } catch (err) { alert(fail(err.message)); } } }, t("del")))].filter(Boolean) : []));
   };
   show();
+  shown.push(show);
   const read = (file) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = no; r.readAsDataURL(file); });
   return card(h("h2", null, t("tlsOwnT")), t("tlsUp"), async () => {
     if (!files.files.length) throw new Error("tls_cert");
     s.tls = await api("POST", "certificate", { files: await Promise.all([...files.files].map(read)), password: word.value });
     files.value = word.value = chosen.textContent = "";
     show();
+    changed();
   }, h("p", null, t("tlsOwnN")), now, h("p", null, t("tlsPickN")), h("div.row", null, h("button.b", { type: "button", onclick: () => files.click() }, t("tlsPick")), files, chosen), h("div.fields.slim", null, field(t("tlsPass"), visible(word))));
+}
+
+let shown = []; // the two cards draw the same certificate
+function certificates(s) {
+  shown = [];
+  const box = h("div.stack"), again = () => shown.forEach((draw) => draw()), keeper = () => certificateKeeper(s, again);
+  const upload = certificateUpload(s, () => { const old = box.firstChild, now = keeper(); old.replaceWith(now); });
+  box.append(keeper(), upload);
+  return box;
 }
 
 function accessCard(s) {
@@ -4725,7 +4773,7 @@ function accessCard(s) {
   return h("div.stack", null, h("section.panel", null, h("h1", null, t("access")), h("p.good", null, t("tlsOn")), h("p", null, `${t("tlsUntil")} ${until}`),
     h("p", null, `${t("valid")}: ${s.tls.names.filter((n) => !["localhost", "127.0.0.1", "::1"].includes(n)).join(", ")}`),
     h("p", null, t("tlsNote")), h("div.row", null, h("a.b.main", { href: "/api/easyrig-ca.crt", download: "easyrig-ca.crt" }, t("tlsGet"))),
-    h("div", null, h("div.quiet", null, t("finger")), h("div.finger", null, s.tls.fingerprint))), certificateUpload(s));
+    h("div", null, h("div.quiet", null, t("finger")), h("div.finger", null, s.tls.fingerprint))), certificates(s));
 }
 
 /** How far an update is. The server knows the steps; within a step the bar creeps towards its end and never goes back. */

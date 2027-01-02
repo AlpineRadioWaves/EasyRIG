@@ -6,7 +6,7 @@ import time
 from . import __version__
 from .club import UserConfig, folder
 
-NEVER = ("guided", "remembered", "setup_code", "owner", "set", "rescued", "samevpn", "mfa")  # who has them could log in
+NEVER = ("guided", "remembered", "setup_code", "owner", "set", "rescued", "samevpn", "mfa", "acme")  # who has them could log in
 ACCOUNT = ("salt", "iterations", "hash")
 HERE = ("mfa", "ticket", "offer")  # the second step of a login never leaves this computer
 SECRET = ("password", "key", "token")

@@ -28,13 +28,14 @@ from .certs import Certificates, CertError, host_label, local_addresses
 from .config import DEFAULTS, Config
 from .countries import country
 from .device import NoDevice
+from .door import Door
 from .lookup import SERVICES, Lookup
 from .lotw import LotwError
 from .origin import Origins
 from .localweather import LocalWeather
 from .logbook import Logbook, LogError
 from .mailbox import MailError
-from . import ardop, atlas, awards, backup, beacon, bluetooth, camera, closing, diary, club, cluster, cw, cwread, drafts, eq, export, files, filters, finder, forms, freedv, js8, js8text, logins, mfa, net, network, places, prefs, qr, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, ptlevel, rotor, sculan, sdr, sets, tx, ultrabeam, vara, winlink
+from . import acme, ardop, atlas, awards, backup, beacon, bluetooth, camera, closing, diary, club, cluster, cw, cwread, drafts, eq, export, files, filters, finder, forms, freedv, js8, js8text, logins, mfa, net, network, places, prefs, qr, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, ptlevel, rotor, sculan, sdr, sets, tx, ultrabeam, vara, winlink
 from .rig import FTDX10, Rig, check_connectors, check_settings
 from .tasks import end, gone, within
 from .system import System, characters, memory, size
@@ -129,6 +130,7 @@ class Server:
         self.config, self.sim = Config(data_dir), sim
         self.https_port, self.http_port = https_port, http_port
         self.log, self.certs = Logbook(data_dir), Certificates(data_dir)
+        self.acme, self._fetching = acme.Keeper(self.config, self.certs, lambda: None), None
         self._hunt = 0  # where we were as a Hound before another page
         self._rescued("", self.config, self.log)
         self._copying, self._copy_error = asyncio.Lock(), ""
@@ -294,7 +296,9 @@ class Server:
         r.add_get("/api/awards/{id}", self.get_award)
         r.add_get("/api/awards/{id}/qsos", self.get_award_qsos)
         r.add_get("/api/easyrig-ca.crt", self.get_ca)
+        r.add_get("/api/certificate", self.get_certificate)
         r.add_post("/api/certificate", self.post_certificate)
+        r.add_put("/api/certificate", self.put_acme)
         r.add_delete("/api/certificate", self.delete_certificate)
         r.add_get("/api/update", self.get_update)
         r.add_post("/api/update/check", self.check_update)
@@ -340,10 +344,13 @@ class Server:
         self.ssl = await loop.run_in_executor(None, self.certs.context)
         runner = web.AppRunner(self.app(), access_log=None)
         await runner.setup()
-        await web.TCPSite(runner, port=self.https_port, ssl_context=self.ssl).start()
+        await self.origins.refresh()  # the first visitor already has to be known as one from home
+        door = Door(runner.server, self.https_port, lambda address: self.certs.outside() if self.origins.where(address) == "net" else self.ssl)
+        door.open()
         redirect = None
         if self.http_port:
             plain = web.Application()
+            plain.router.add_get(r"/.well-known/acme-challenge/{token:[\w-]{1,200}}", self.answer_acme)
             plain.router.add_route("*", "/{path:.*}", self.to_https)
             redirect = web.AppRunner(plain, access_log=None)
             await redirect.setup()
@@ -389,7 +396,7 @@ class Server:
         self._members_lock = asyncio.Lock()
         await self._sync_members()
         await self.origins.refresh()
-        self._tasks = [asyncio.ensure_future(self._steady(work)) for work in (self._watch_networks, self._broadcast, self._housekeeping, self._announce, self.uploader.run, self._night, self._clock, self._backups, self.cameras.watch,
+        self._tasks = [asyncio.ensure_future(self._steady(work)) for work in (self._watch_networks, self._broadcast, self._housekeeping, self._announce, self.uploader.run, self._night, self.acme.watch, self._clock, self._backups, self.cameras.watch,
                                                                               diary.Watch(self._note).beat)]
         try:
             await self.done.wait()
@@ -417,6 +424,7 @@ class Server:
             await self.cluster.stop()
             for device in (self.antenna, self.rotor, self.rig):
                 await device.stop()
+            door.close()
             await runner.cleanup()
             self.logins.close()
             if redirect:
@@ -689,7 +697,7 @@ class Server:
                 self.rig.save_memory()
             try:
                 if await asyncio.get_running_loop().run_in_executor(None, self.certs.ensure):
-                    self.ssl.load_cert_chain(self.certs.cert, self.certs.key)
+                    self.certs.reload()
                     log.info("certificate renewed")
             except (RuntimeError, OSError, ssl.SSLError) as err:
                 log.error("certificate: %s", err)
@@ -1271,7 +1279,7 @@ class Server:
                 answer["samevpn"] = self._told_same_way()
             if admin and self.config["rescued"]:
                 answer["rescued"] = self.config["rescued"]
-            if admin and self.certs._own and (await self._hash(self.certs.own_days)) <= 14:
+            if admin and (await self._hash(self.certs.own_days) or 99) <= 14:
                 answer["certificate"] = await self._hash(self.certs.own_info)
             if admin and self.system.requests:  # can be switched off from here
                 answer["leave"] = self.config["leave"]
@@ -1286,8 +1294,8 @@ class Server:
         return web.json_response(answer)
 
     def _let_in(self, user, remember, proved=False):
-        """Without "remember" the browser forgets the cookie when it is closed. With the second step it is asked again after a month."""
-        response, seconds = web.json_response({"ok": True}), mfa.REMEMBER if proved else auth.REMEMBER_SECONDS
+        """Without "remember" the browser forgets the cookie when it is closed. With the second step it is asked again after a week."""
+        response, seconds = web.json_response({"ok": True}), auth.PROVED_SECONDS if proved else auth.REMEMBER_SECONDS
         token = self.sessions.create(user, remember, proved, seconds)
         self._seat_of(user).take(token, user)
         response.set_cookie(auth.COOKIE, token, max_age=seconds if remember else None, path="/",
@@ -2247,7 +2255,42 @@ class Server:
         return web.json_response({"baud": caps["baud"]})
 
     async def _tls_info(self):
-        return {**await self._hash(self.certs.info), "own": await self._hash(self.certs.own_info)}
+        return {**await self._hash(self.certs.info), "own": await self._hash(self.certs.own_info), "ip": await self._hash(self.certs.own_info, "ip"), "acme": {**self.acme.info(), "ports": [self.https_port, self.http_port]}}
+
+    async def get_certificate(self, request):
+        return web.json_response(await self._tls_info())
+
+    async def put_acme(self, request):
+        """Certificates from Let's Encrypt, from now on by themselves. The first one is fetched at once, the page asks how it goes."""
+        try:
+            conf = acme.check_settings(await request.json())
+        except ValueError as err:
+            return problem(str(err) if str(err).startswith("acme_") else "invalid")
+        was, self.config["acme"] = self.config["acme"], conf
+        self.config.save()
+        self.acme.state.clear()
+        if was["on"] and not conf["on"]:
+            await self._hash(self.certs.drop)
+        if not (conf["on"] and conf["ip"]):
+            await self._hash(self.certs.drop, "ip")
+        if conf["on"]:
+            log.info("%s wants certificates of Let\'s Encrypt for %s", called(self.config, request["user"]), ", ".join([*conf["names"], *(["the public address"] if conf["ip"] else [])]))
+            self._fetching = asyncio.ensure_future(self.acme.look(True))
+            await asyncio.sleep(0)
+        return web.json_response(await self._tls_info())
+
+    async def answer_acme(self, request):
+        """Let's Encrypt asks at port 80 whether this name really leads to here."""
+        answer = self.acme.tokens.get(request.match_info["token"])
+        return web.Response(text=answer) if answer else web.Response(status=404)
+
+    async def _by_hand(self):
+        """An uploaded certificate, or none: then nothing is fetched any more."""
+        if self.config["acme"]["on"]:
+            self.config["acme"] = {**self.config["acme"], "on": False}
+            self.config.save()
+            self.acme.state.clear()
+            await self._hash(self.certs.drop, "ip")
 
     async def post_certificate(self, request):
         """A certificate of the administrator, for the names in it. It counts at once, for every new connection."""
@@ -2265,9 +2308,11 @@ class Server:
             log.warning("certificate: %s", err)
             return problem("tls_bad")
         log.info("%s has uploaded a certificate for %s", called(self.config, request["user"]), ", ".join(self.certs.own_info()["names"]))
+        await self._by_hand()
         return web.json_response(await self._tls_info())
 
     async def delete_certificate(self, request):
+        await self._by_hand()
         await self._hash(self.certs.drop)
         log.info("%s has removed the uploaded certificate", called(self.config, request["user"]))
         return web.json_response(await self._tls_info())

@@ -46,7 +46,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import ardop, audio, auth, backup, bands, beacon, bluetooth, camera, camera_worker, diary, civ, club, cluster, cw, device, drafts, export, files, filters, finder, cwread, forms, fox, closing, freedv, freedv_worker, ft, ftx, hamlib, js8, js8_worker, js8box, js8text, network, keyer, level, localweather, logins, lookup, mfa, morse, mail, mailbox, origin, packet, pactor, pat, places, power, prefs, ptlevel, reach, scopeusb, restore, psk, psk_worker, qr, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
+from easyrig import acme, ardop, audio, auth, backup, bands, beacon, bluetooth, camera, camera_worker, diary, civ, club, cluster, cw, device, drafts, export, files, filters, finder, cwread, forms, fox, closing, freedv, freedv_worker, ft, ftx, hamlib, js8, js8_worker, js8box, js8text, network, keyer, level, localweather, logins, lookup, mfa, morse, mail, mailbox, origin, packet, pactor, pat, places, power, prefs, ptlevel, reach, scopeusb, restore, psk, psk_worker, qr, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import awards, lotw, tqsl_worker
 from easyrig import app as server
 from easyrig.app import Server, called
@@ -58,6 +58,7 @@ from easyrig.device import NoDevice
 from easyrig.mailbox import MailError
 from easyrig.logbook import LogError, Logbook, clean
 from easyrig.tasks import end, gone, over, within
+from fake_acme import FakeAcme
 from fake_air import Air, Station
 from fake_noaa import FakeNoaa
 from fake_xota import FakeSpots
@@ -7523,7 +7524,8 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.dir = Path(tempfile.mkdtemp())
         self.port = device.free_port()
-        self.server = Server(str(self.dir), True, self.port, 0)
+        self.web = device.free_port() if getattr(self, "WEB", False) else 0
+        self.server = Server(str(self.dir), True, self.port, self.web)
         self.code = self.server.config["setup_code"]
         self.task = asyncio.ensure_future(self.server.run())
         for _ in range(100):
@@ -9089,6 +9091,24 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
             admin = (await login("OE4JHW"))[0]
             await ask(admin, "DELETE", "/api/users?name=OE5ADM")
 
+            # A browser that is remembered: the code again after a week, whether it came with the login or later.
+            week = lambda kept: round((kept["until"] - time.time()) / 86400)
+            await login("OE4JHW", remember=True)
+            self.assertEqual([week(k) for k in config["remembered"].values()], [365])  # over the VPN without a code
+            self.server.sessions.prove("none")
+            key_, kept = next(iter(config["remembered"].items()))
+            with mock.patch.object(self.server.sessions, "_key", lambda _: key_):
+                self.server.sessions.prove("x")
+            self.assertEqual((kept["proved"], week(kept)), (True, 7))
+            where[0], now[0] = "net", now[0] + 30
+            await login("OE4JHW", remember=True, second=code(key))
+            self.assertEqual([week(k) for k in config["remembered"].values() if k.get("proved")], [7])
+            next(k for k in config["remembered"].values() if k.get("proved"))["until"] += 23 * 86400
+            auth.Sessions(config)  # one from an earlier version
+            self.assertEqual([week(k) for k in config["remembered"].values() if k.get("proved")], [7])
+            where[0] = "vpn"
+            admin = (await login("OE4JHW"))[0]
+
             # Logged in at home or over the VPN without it, and then with the same browser from the internet.
             where[0] = "net"
             self.assertEqual(await ask(admin, "GET", "/api/settings"), (401, {"error": "mfa_again"}))
@@ -10594,6 +10614,114 @@ class HamlibTest(unittest.IsolatedAsyncioTestCase):
         caps = rig.web_caps(await hamlib.model_caps(1042))
         self.assertIn("20 m", caps["bands"])
         self.assertIn("SWR", caps["meters"])
+
+
+class AcmeTest(unittest.IsolatedAsyncioTestCase):
+    """Certificates from Let's Encrypt, here from a small authority that looks at everything just as closely."""
+
+    WEB = True
+    asyncSetUp, post, login = ServerTest.asyncSetUp, ServerTest.post, ServerTest.login
+
+    async def asyncTearDown(self):
+        for thing in getattr(self, "fakes", []):
+            thing.close()
+        await ServerTest.asyncTearDown(self)
+
+    def authority(self, tls=True, web=True):
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        self.read = chain(folder)
+        fake = FakeAcme(folder, self.port if tls else device.free_port(), self.web if web else device.free_port())
+        self.fakes = [*getattr(self, "fakes", []), fake]
+        return fake
+
+    async def ask(self, method, data=None, path="/api/certificate"):
+        async with self.http.request(method, self.base + path, json=data, headers=self.own) as r:
+            return r.status, await r.json()
+
+    async def done(self):
+        for _ in range(300):
+            info = (await self.ask("GET"))[1]
+            if not info["acme"]["busy"]:
+                return info
+            await asyncio.sleep(0.1)
+        self.fail("took too long")
+
+    def issuer(self, name):
+        """Whose certificate does a browser see that asks for this name, or for an address (None)?"""
+        context = ssl.create_default_context()
+        context.check_hostname, context.verify_mode = False, ssl.CERT_NONE
+        with socket.create_connection(("127.0.0.1", self.port), 5) as plain, context.wrap_socket(plain, server_hostname=name) as s:
+            text = subprocess.run(["openssl", "x509", "-inform", "DER", "-noout", "-issuer"], input=s.getpeercert(True), capture_output=True).stdout.decode()
+        return "theirs" if "middle" in text else "ours"
+
+    async def test_names_and_address(self):
+        await self.login()
+        fake, look = self.authority(), lambda name: asyncio.get_running_loop().run_in_executor(None, self.issuer, name)
+        wanted = {"on": True, "names": "Station.example.org, www.example.org", "ip": True, "agreed": True}
+        for bad, word in (({**wanted, "agreed": False}, "acme_agree"), ({**wanted, "names": "easyrig.local"}, "acme_local"), ({**wanted, "names": "192.168.1.5"}, "acme_local"),
+                          ({**wanted, "names": "", "ip": False}, "acme_name"), ({**wanted, "names": ",".join("a%d.example.org" % i for i in range(6))}, "acme_name")):
+            self.assertEqual(await self.ask("PUT", bad), (400, {"error": word}))
+        with mock.patch.dict(os.environ, {"EASYRIG_ACME": fake.url + "/dir"}), mock.patch.object(acme, "public_address", lambda names: "93.184.216.34"):
+            self.assertTrue((await self.ask("PUT", wanted))[1]["acme"]["busy"])
+            info = await self.done()
+            self.assertEqual((info["acme"]["trouble"], info["own"]["names"], info["ip"]["names"]), ({}, ["station.example.org", "www.example.org"], ["93.184.216.34"]))
+            self.assertEqual({s[0] for s in fake.seen}, {"tls-alpn-01"})  # port 443 is enough
+            self.assertEqual([o["profile"] for o in fake.orders.values()], [None, "shortlived"])  # an address only gets a short one
+            self.assertEqual([await look(n) for n in ("station.example.org", "easyrig.local", None)], ["theirs", "ours", "ours"])
+            with mock.patch.object(self.server.origins, "where", lambda *_: "net"):
+                self.assertEqual([await look(n) for n in ("station.example.org", "easyrig.local", None)], ["theirs", "ours", "theirs"])
+            self.assertEqual(self.server.certs.proofs, {})
+            await self.server.acme.look()
+            self.assertEqual(len(fake.orders), 2)  # nothing is due
+            with mock.patch.object(acme, "public_address", lambda names: "93.184.216.35"):
+                await self.server.acme.look()
+            self.assertEqual((len(fake.orders), (await self.done())["ip"]["names"]), (3, ["93.184.216.35"]))  # the provider has given another address
+            for days, good in ((40, True), (44, False)):  # new ones with a third of the time left
+                with mock.patch.object(Certificates, "_now", staticmethod(lambda days=days: datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) + datetime.timedelta(days=days))):
+                    self.assertEqual(self.server.certs.fresh("own", ["station.example.org", "www.example.org"]), good)
+            await self.ask("DELETE")
+            self.assertEqual((self.server.config["acme"]["on"], await look("station.example.org")), (False, "ours"))
+
+    async def test_port_80_and_trouble(self):
+        await self.login()
+        fake = self.authority(tls=False)
+        with mock.patch.dict(os.environ, {"EASYRIG_ACME": fake.url + "/dir"}), mock.patch.object(acme, "PATIENCE", 5):
+            await self.ask("PUT", {"on": True, "names": "station.example.org", "agreed": True})
+            info = await self.done()
+            self.assertEqual((info["acme"]["trouble"], info["own"]["names"]), ({}, ["station.example.org"]))
+            self.assertEqual([(k, ok) for k, _, ok in fake.seen], [("tls-alpn-01", False), ("http-01", True)])
+            async with self.http.get("http://127.0.0.1:%d/.well-known/acme-challenge/token1-0" % self.web) as r:
+                self.assertEqual(r.status, 404)  # only as long as it is needed
+            async with self.http.get("http://127.0.0.1:%d/x" % self.web, allow_redirects=False) as r:
+                self.assertEqual((r.status, r.headers["Location"]), (307, "https://127.0.0.1:%d/" % self.port))
+        fake = self.authority(tls=False, web=False)
+        with mock.patch.dict(os.environ, {"EASYRIG_ACME": fake.url + "/dir"}), mock.patch.object(acme, "PATIENCE", 5):
+            await self.ask("PUT", {"on": True, "names": "other.example.org", "agreed": True})
+            info = await self.done()
+            self.assertEqual((info["acme"]["trouble"]["own"], info["own"]["names"]), ({"error": "acme_reach", "detail": "refused"}, ["station.example.org"]))  # the old one stays
+            count = len(fake.orders)
+            await self.server.acme.look()  # not again at once
+            self.assertEqual(len(fake.orders), count)
+            fake.refuse = "rateLimited"
+            await self.server.acme.look(True)
+            self.assertEqual(self.server.acme.info()["trouble"]["own"], {"error": "acme_limit", "detail": "not now"})
+        with mock.patch.dict(os.environ, {"EASYRIG_ACME": "http://127.0.0.1:%d/dir" % device.free_port()}):
+            await self.server.acme.look(True)
+            self.assertEqual(self.server.acme.info()["trouble"]["own"]["error"], "acme_net")
+        # An uploaded one ends it.
+        pack = lambda *parts: base64.b64encode(self.read(*parts)).decode()
+        self.assertEqual((await self.ask("POST", {"files": [pack("leaf.crt"), pack("leaf.key")]}))[1]["acme"]["on"], False)
+
+    def test_public_address(self):
+        found = lambda *places: lambda *_: [(socket.AF_INET, 1, 6, "", (p, 443)) for p in places]
+        says = lambda text: lambda *_, **__: contextlib.closing(io.BytesIO(text))
+        with mock.patch.object(acme.socket, "getaddrinfo", found("192.168.1.5", "93.184.216.34")):
+            self.assertEqual(acme.public_address(["a.example.org"]), "93.184.216.34")
+        with mock.patch.object(acme.socket, "getaddrinfo", found("192.168.1.5")), mock.patch.object(acme.urllib.request, "urlopen", says(b"93.184.216.35\n")):
+            self.assertEqual(acme.public_address(["a.example.org"]), "93.184.216.35")  # the router answers with the address at home
+        with mock.patch.object(acme.urllib.request, "urlopen", says(b"<html>")), self.assertRaises(acme.AcmeError):
+            acme.public_address([])
 
 
 if __name__ == "__main__":
