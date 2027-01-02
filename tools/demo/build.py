@@ -46,7 +46,7 @@ PAGES = ("phone", "cw", "ft", "psk", "rtty", "sstv", "freedv", "js8", "wspr")
 
 def paths(text):
     """GitHub shows the page below /EasyRIG/, so no path may begin with a slash."""
-    text = re.sub(r'((?:from |import\()["`])/static/', r"\1./", text)
+    text = re.sub(r'((?:from |import |import\()["`])/static/', r"\1./", text)
     text = re.sub(r'"/api/sstv/picture/" \+ (\w+\.id)', r'"demo/sstv-" + \1 + ".jpg"', text)
     text = re.sub(r'"/api/album/" \+ (\w+\.id)', r'"demo/album-" + \1 + ".jpg"', text)
     text = text.replace("`/api/local/rain/${i}?${rain.time}`", "`demo/rain-${i % 4}.svg`").replace('"Weather data by Open-Meteo.com"', '"DEMO: invented weather. In EasyRIG by Open-Meteo.com"').replace('"Radar by RainViewer"', '"RainViewer"')
