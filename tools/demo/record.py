@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT))
 from easyrig import awards, bands, places  # noqa: E402
 from easyrig.device import free_port  # noqa: E402
 
-PAGES = {"phone": 30, "cw": 45, "ft": 60, "psk": 45, "rtty": 45, "sstv": 128, "freedv": 45, "js8": 120}  # seconds; ft, js8: whole periods
+PAGES = {"phone": 30, "cw": 45, "ft": 60, "psk": 45, "rtty": 45, "sstv": 128, "freedv": 45, "js8": 120, "wspr": 120}  # seconds; ft, js8, wspr: whole periods
 MINE = ("rig", "rotor", "antenna", "sdr", "webcam", "turn", "spots", "winlink", "cluster", "tx")  # demo.js does these itself or needs them only once
 
 
@@ -91,6 +91,8 @@ class Recorder:
         async with self.http.ws_connect(url + "/ws", max_msg_size=0) as ws, self.http.ws_connect(url + "/ws/audio", max_msg_size=0) as audio:
             await ws.send_json({"dev": "page", "cmd": page})
             await ws.send_json({"dev": "place", "cmd": page})
+            if page == "wspr":
+                await ws.send_json({"dev": "wspr", "cmd": "awake"})
             state, sound, said = {}, bytearray(), []
 
             def learn(data):
@@ -101,7 +103,7 @@ class Recorder:
                         state[key] = value
 
             settle = time.time() + 4
-            if page in ("ft", "js8"):
+            if page in ("ft", "js8", "wspr"):
                 step = 60 if page == "ft" else seconds
                 settle = (int(settle / step) + 1) * step
             begin = None
@@ -171,7 +173,7 @@ async def main(folder):
             await asyncio.sleep(20)  # spots come in
             await r.keep("models/%d" % radio["id"])
             r.answers["bands"] = [list(b) for b in bands.BANDS]
-            r.answers["places"] = {page: {b[0]: places.place(page, b[0], 1, mode) for b in bands.BANDS} for page, mode in (("phone", ""), ("cw", ""), ("ft", "FT8"), ("psk", "BPSK31"), ("rtty", ""), ("sstv", ""), ("freedv", ""), ("js8", ""))}
+            r.answers["places"] = {page: {b[0]: places.place(page, b[0], 1, mode) for b in bands.BANDS} for page, mode in (("phone", ""), ("cw", ""), ("ft", "FT8"), ("psk", "BPSK31"), ("rtty", ""), ("sstv", ""), ("freedv", ""), ("js8", ""), ("wspr", "WSPR"))}
             for path in ("me settings models about spots xota weather busy leave draft filters eq cw rtty psk system update sets backup webcam sdr winlink?since=0 album forms worked lotw lines".split()):
                 await r.keep(path)
             for kind in ("pactor", "packet", "varahf", "varafm"):
@@ -190,6 +192,7 @@ async def main(folder):
             for page, seconds in PAGES.items():
                 r.answers["state_" + page] = await r.page(page, seconds)
             await r.keep("sstv")
+            await r.keep("wspr")
             await r.keep("lines")
             pictures = (r.answers["sstv"] or {}).get("pictures", [])
             for p in pictures:

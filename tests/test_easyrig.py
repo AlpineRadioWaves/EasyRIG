@@ -46,7 +46,7 @@ from aiohttp import web
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 
 import easyrig
-from easyrig import audio, auth, backup, bands, bluetooth, camera, camera_worker, diary, civ, club, cluster, cw, device, drafts, export, files, filters, finder, cwread, forms, fox, freedv, freedv_worker, ft, ftx, hamlib, js8, js8_worker, js8box, js8text, network, keyer, level, localweather, logins, lookup, morse, mail, mailbox, origin, packet, pactor, pat, places, power, prefs, ptlevel, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
+from easyrig import audio, auth, backup, bands, beacon, bluetooth, camera, camera_worker, diary, civ, club, cluster, cw, device, drafts, export, files, filters, finder, cwread, forms, fox, freedv, freedv_worker, ft, ftx, hamlib, js8, js8_worker, js8box, js8text, network, keyer, level, localweather, logins, lookup, morse, mail, mailbox, origin, packet, pactor, pat, places, power, prefs, ptlevel, reach, restore, psk, psk_worker, pskcode, psktext, rig, rotor, rtty, baudot, sculan as lan, sdr, sdr_worker, sets, sstv, sstvcode, steppir, stick, textmode, tx, ultrabeam, update, upload, vara, weather, winlink, xota
 from easyrig import awards, lotw, tqsl_worker
 from easyrig import app as server
 from easyrig.app import Server, called
@@ -2985,6 +2985,201 @@ class Js8Test(unittest.IsolatedAsyncioTestCase):
         self.assertAlmostEqual(self.js8.state["next"], time.time() + 900, delta=5)
         self.assertEqual(await self.do("beacon", False), "")
         self.assertEqual(self.js8.state["next"], 0)
+
+
+class BeaconTest(unittest.IsolatedAsyncioTestCase):
+    """WSPR and FST4W."""
+
+    async def asyncSetUp(self):
+        test = self
+        self.on, self.air, self.word, self.seen, self.least = {"on": False}, [], "", True, 0
+        self.rig = types.SimpleNamespace(state={"freq": 14095600, "band": "20 m", "mode": "PKTUSB", "status": "online", "ptt": False, "watts": 100, "levels": {"RFPOWER": 0.8}},
+                                         caps={"levels": {"RFPOWER": {"min": 0.05, "max": 1.0}}}, main_ear=lambda: 0)
+        self.set = []
+
+        async def command(msg):
+            self.set.append(msg["value"])
+            self.rig.state["levels"]["RFPOWER"] = msg["value"]
+            return ""
+        self.rig.command = command
+
+        class Sound:
+            scene = None
+
+            def listen(self):
+                return asyncio.Queue()
+
+            async def leave(self, queue):
+                pass
+
+        class Sender:
+            state, testing = self.on, set()
+
+            def refusal(self, data):
+                return test.word
+
+            async def press(self, who, user, data, least):
+                test.on["on"], test.least = True, least
+                return test.word
+
+            def audio(self, who, data):
+                test.air.append((data, test.rig.state["levels"]["RFPOWER"]))
+
+            async def release(self, who=None):
+                test.on["on"] = False
+
+        class Config(dict):
+            def save(self):
+                pass
+        quick = {"WSPR": {"120": ftx.Mode("WSPR", 4.0, 0.01, 162, 0, 0.3, 3.0, 1, "", "120", kinds=4)}, "FST4W": beacon.MODES["FST4W"]}
+        patch = mock.patch.object(beacon, "MODES", quick)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.config = Config(wspr={}, tx={"seconds": 180, "power": 100})
+        self.b = beacon.Beacon(self.config, True, self.rig, Sound(), Sender(), asyncio.Event(), lambda user: self.seen, lambda: 0.5, mock.AsyncMock())
+        await self.b.receive(True)
+
+    async def asyncTearDown(self):
+        await self.b.stop()
+
+    async def do(self, cmd, value=None, call="OE4JHW", grid="JN87dq"):
+        return await self.b.command("me", {"cmd": cmd, "value": value}, call, grid)
+
+    async def until(self, what, seconds=12):
+        end = time.monotonic() + seconds
+        while not what():
+            self.assertLess(time.monotonic(), end)
+            await asyncio.sleep(0.02)
+
+    def test_messages(self):
+        self.assertEqual(beacon.read("OE4JHW JN87 37"), {"call": "OE4JHW", "grid": "JN87", "dbm": 37})
+        self.assertEqual(beacon.read("PJ4/K1ABC 37"), {"call": "PJ4/K1ABC", "grid": "", "dbm": 37})
+        self.assertEqual(beacon.read("<PJ4/K1ABC> FK52UD 37"), {"call": "PJ4/K1ABC", "grid": "FK52ud", "dbm": 37})
+        self.assertEqual(beacon.read("<...> FK52UD"), {"call": "", "grid": "FK52ud", "dbm": None})
+        for wrong in ("CQ OE4JHW JN87", "HELLO 37", "", "OE4JHW ZZ99 37"):
+            self.assertIsNone(beacon.read(wrong), wrong)
+        self.assertEqual([beacon.nearest(w) for w in (0.2, 1, 2, 5, 10, 20, 50, 100)], [23, 30, 33, 37, 40, 43, 47, 50])
+        self.assertEqual(beacon.message("WSPR", "OE4JHW", "JN87dq", 37, 1), "OE4JHW JN87 37")
+        self.assertEqual([beacon.message(m, "OE4JHW/P", "JN87dq", 37, n) for m, n in (("WSPR", 0), ("WSPR", 1), ("FST4W", 1))], ["OE4JHW/P 37", "<OE4JHW/P> JN87DQ 37", "<OE4JHW/P> JN87DQ"])
+        self.assertEqual(beacon.message("WSPR", "OE4JHW/P", "JN87", 37, 1), "OE4JHW/P 37")  # the locator is too short for the other form
+        self.assertEqual(beacon.parse_wsprd("0002 -20  0.1  14.097100  -1  OE4JHW JN87 37", 14095600), {"db": -20, "dt": 0.1, "freq": 14097100, "drift": -1, "call": "OE4JHW", "grid": "JN87", "dbm": 37})
+        for band, khz in beacon.DIAL.items():  # the whole 200 Hz are inside the band of region 1
+            if band not in ("4 m", "60 m"):
+                self.assertEqual(band_of(int(khz * 1000) + 1400), band)
+        self.assertEqual(places.place("wspr", "160 m", 1, "FST4W")[0], 1836800)
+
+    async def test_sends(self):
+        """It sends with the power that the message tells, sets the radio back, and then listens."""
+        self.assertEqual(await self.do("beacon", True), "")
+        self.assertGreater(self.b.state["next"], time.time() + 3)
+        await self.until(lambda: self.b.state["sending"])
+        self.assertEqual(self.b.state["sending"], "OE4JHW JN87 37")
+        await self.until(lambda: not self.b.state["sending"])
+        self.assertEqual({p for _, p in self.air}, {0.05})
+        self.assertEqual(self.rig.state["levels"]["RFPOWER"], 0.8)
+        self.assertEqual(self.least, 5)
+        self.assertAlmostEqual(sum(len(d) for d, _ in self.air) / 2 / ftx.RATE, 1.92, delta=0.3)
+        self.assertTrue(self.b.state["beacon"])
+        self.assertGreater(self.b.state["next"], time.time() + 3)  # at least one period in which it listens
+        self.assertFalse([r for r in self.b.rows if r["time"] == self.b._mine])
+
+    async def test_share(self):
+        with mock.patch.object(beacon.time, "time", lambda: 1000.0):
+            for percent in beacon.PERCENT:
+                gaps = [(self.b._coming(percent) - 1000) / 4 for _ in range(3000)]
+                self.assertAlmostEqual(100 / (sum(gaps) / len(gaps) + 1), percent, delta=percent * 0.12)
+                self.assertGreaterEqual(min(gaps), 1)
+
+    async def test_refused(self):
+        self.assertEqual(await self.do("beacon", True, call=""), "ft_call")
+        self.assertEqual(await self.do("beacon", True, grid=""), "ws_grid")
+        self.word = "tx_band"
+        self.assertEqual(await self.do("beacon", True), "tx_band")
+        self.word = ""
+        await self.do("set", {"mode": "FST4W", "kind": "300"})
+        self.assertEqual(await self.do("beacon", True), "ft_long")
+        self.assertFalse(self.b.state["beacon"])
+        for wrong in ({"mode": "FT8"}, {"percent": 100}, {"watts": 1000}, {"hz": "x"}, 5):
+            self.assertEqual(await self.do("set", wrong), "invalid", wrong)
+        self.assertEqual(self.config["wspr"]["mode"], "FST4W")
+
+    async def test_ends(self):
+        """Nobody looks, nobody has touched anything, or the radio is elsewhere: the beacon is off, also in the middle of a transmission."""
+        for why, change in (("ws_alone", lambda: setattr(self, "seen", False)), ("js8_watch", lambda: setattr(self.b, "_touched", time.time() - 3601)), ("ft_moved", lambda: self.rig.state.update(freq=14074000))):
+            self.seen = True
+            self.rig.state["freq"] = 14095600
+            self.assertEqual(await self.do("beacon", True), "")
+            self.b._there -= 20
+            change()
+            await self.until(lambda: not self.b.state["beacon"])
+            self.assertEqual((self.b.state["note"], self.b.state["next"]), (why, 0))
+        self.rig.state["freq"] = 14095600
+        await self.do("beacon", True)
+        await self.until(lambda: self.b.state["sending"])
+        await self.do("halt")
+        await self.until(lambda: not self.b.state["sending"], 1)
+        self.assertFalse(self.on["on"])
+        self.assertFalse(self.b.state["beacon"])
+
+    async def test_reports(self):
+        """What goes to WSPRnet: the same form as from WSJT-X. Never from the simulation, and nothing is lost while it cannot be reached."""
+        got, fine = [], [False]
+
+        async def post(request):
+            if not fine[0]:
+                return web.Response(status=503)
+            got.append(dict(await request.post()))
+            return web.Response(text="<html>1 out of 1 spot(s) added</html>")
+        app = web.Application()
+        app.router.add_post("/post/", post)
+        runner = web.AppRunner(app)
+        await runner.setup()
+        site = web.TCPSite(runner, "127.0.0.1", 0)
+        await site.start()
+        self.addAsyncCleanup(runner.cleanup)
+        url = "http://127.0.0.1:%d/post/" % site._server.sockets[0].getsockname()[1]
+        row = {"call": "DL1QUV", "grid": "JO31", "dbm": 23, "db": -21, "dt": 0.3, "freq": 14097123, "drift": -1}
+        with mock.patch.object(beacon.Net, "URL", url):
+            await self.do("set", {"report": True})
+            self.b._heard(self.b.mode, 1767268800, 14095600, [dict(row)])
+            self.assertFalse(self.b.net.waiting)  # this is the simulation
+            self.b.sim = False
+            self.b.sender.testing.add("me")
+            self.b._heard(self.b.mode, 1767268800, 14095600, [dict(row)])
+            self.assertFalse(self.b.net.waiting)  # and this the test mode
+            self.b.sender.testing.clear()
+            self.b._heard(self.b.mode, 1767268800, 14095600, [dict(row), {**row, "call": "OE4JHW/P"}, {**row, "call": ""}])
+            await self.b.net._task
+            self.assertEqual((self.b.state["told"]["word"], self.b.state["told"]["waiting"], got), ("ws_net", 1, []))
+            fine[0] = True
+            self.b._heard(beacon.MODES["FST4W"]["120"], 1767268920, 14095600, [])
+            await self.b.net._task
+            self.b.sim = True
+        self.assertEqual((self.b.state["told"]["word"], self.b.state["told"]["count"], self.b.state["told"]["waiting"]), ("", 1, 0))
+        self.assertEqual(got[0], {"function": "wspr", "date": "260101", "time": "1200", "sig": "-21", "dt": "0.3", "drift": "-1", "tqrg": "14.097123", "tcall": "DL1QUV", "tgrid": "JO31", "dbm": "23",
+                                  "version": "EasyRIG " + beacon.__version__, "rcall": "OE4JHW", "rgrid": "JN87dq", "rqrg": "14.095600", "mode": "2"})
+        self.assertEqual((got[1]["function"], got[1]["mode"], got[1]["tpct"]), ("wsprstat", "3", "0"))
+
+    @unittest.skipUnless(beacon.available(), "needs WSJT-X")
+    async def test_real_programs(self):
+        """What we send is read by the programs of WSJT-X."""
+        mode = ftx.Mode("WSPR", 120.0, 8192 / 12000, 162, 0, 1.0, 114.5, 1, "", "120", kinds=4)
+        for mode in (mode, beacon.MODES["FST4W"]["120"]):
+            rnd, noise = random.Random(4), None
+            noise = [rnd.gauss(0, 900) for _ in range(int(mode.listen * ftx.WORK))]
+            for text, hz in (("OE4JHW JN87 37", 1440), ("DL1QUV/P 23", 1540)):
+                wave = ftx.sound(await beacon.tones_of(text, mode), mode, hz - 1.5 * mode.spacing, ftx.WORK)
+                for i, v in enumerate(wave):
+                    noise[ftx.WORK + i] += v * 0.005
+            folder = tempfile.mkdtemp()
+            try:
+                found = await beacon.decode(folder, array.array("h", map(int, noise)), mode, 1767268800, 14095600)
+            finally:
+                shutil.rmtree(folder)
+            self.assertEqual([(f["call"], f["grid"], f["dbm"]) for f in found], [("OE4JHW", "JN87", 37), ("DL1QUV/P", "", 23)])
+            for f, hz in zip(found, (1440, 1540)):
+                self.assertAlmostEqual(f["freq"], 14095600 + hz, delta=3)
+                self.assertAlmostEqual(f["dt"], 0, delta=0.3)
 
 
 class FakeRig:

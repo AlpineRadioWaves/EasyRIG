@@ -34,7 +34,7 @@ from .origin import Origins
 from .localweather import LocalWeather
 from .logbook import Logbook, LogError
 from .mailbox import MailError
-from . import atlas, awards, backup, bluetooth, camera, diary, club, cluster, cw, cwread, drafts, eq, export, files, filters, finder, forms, freedv, js8, js8text, logins, net, network, places, prefs, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, ptlevel, rotor, sculan, sdr, sets, tx, ultrabeam, vara, winlink
+from . import atlas, awards, backup, beacon, bluetooth, camera, diary, club, cluster, cw, cwread, drafts, eq, export, files, filters, finder, forms, freedv, js8, js8text, logins, net, network, places, prefs, reach, restore, psk, rtty, sstv, mail, packet, pactor, pat, ptlevel, rotor, sculan, sdr, sets, tx, ultrabeam, vara, winlink
 from .rig import FTDX10, Rig, check_connectors, check_settings
 from .tasks import end, gone, within
 from .system import System, characters, memory, size
@@ -48,7 +48,7 @@ log = logging.getLogger("easyrig")
 STATIC = Path(__file__).parent / "static"
 OPEN = {"/api/me", "/api/login", "/api/setup", "/api/logout", "/api/forgot", "/api/reset", "/api/busy"}
 # All that the users of a club station may do, everything else is for the administrator.
-FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/camera|/ws/mic|/api/(spots|lines|worked(/(grids|calls))?|weather|local(/rain(/\d)?)?|sun/\w+(/film)?|xota|settings|js8(/box)?|rtty|psk|sstv|sstv/picture/\d+|album(/\d+)?|lotw|awards(/\w+(/qsos)?)?|log|log/atlas|log/mail|log/sync|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|prefs|draft|net|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
+FOR_USERS = re.compile(r"GET (/api/about|/ws|/ws/audio|/ws/spectrum|/ws/camera|/ws/mic|/api/(spots|lines|worked(/(grids|calls))?|weather|local(/rain(/\d)?)?|sun/\w+(/film)?|xota|settings|js8(/box)?|wspr|rtty|psk|sstv|sstv/picture/\d+|album(/\d+)?|lotw|awards(/\w+(/qsos)?)?|log|log/atlas|log/mail|log/sync|log/export\.\w+|call|lookup|update|easyrig-ca\.crt|cw|eq|filters|prefs|draft|net|gateways/\w+(/own)?|forms(/page|/ask)?|winlink(/\w+(/[\w-]+(/\d+)?)?)?))"
                        r"|POST /api/(guided|album|lotw/\w+|spot|test|js8/length|psk/sound|sstv/picture|log|log/import|log/mail|log/send|log/sync|log/\d+/send|net/\w+|password|winlink/\w+)|PUT /api/(operator|services|lotw|cw|eq|prefs|filters/(dx|ota)|draft/(qso|mail)|rtty|psk|sstv/picture/\d+|log/\d+)|DELETE /api/(log|album)/\d+")
 # The station itself is not for a QSL manager who may not transmit; what comes over the live connection is refused there.
 NOT_AT_DESK = re.compile(r"GET /ws/(mic|audio|spectrum)|POST /api/(js8/length|psk/sound|sstv/picture|net/\w+|test|winlink/connect)")
@@ -232,6 +232,7 @@ class Server:
         r.add_delete(r"/api/album/{id:\d+}", self.delete_own_picture)
         r.add_put("/api/rtty", self.put_rtty)
         r.add_get("/api/js8", self.get_js8)
+        r.add_get("/api/wspr", self.get_wspr)
         r.add_get("/api/js8/box", self.get_js8_box)
         r.add_post("/api/js8/length", self.js8_length)
         r.add_get("/api/psk", self.get_psk)
@@ -363,6 +364,8 @@ class Server:
         self.ft.level.testing = lambda: self.tx.state["test"]
         self.js8 = js8.Js8(*shared[:6], lambda user: any(who == user for _, who in self.people.values()), *shared[7:])
         self.js8.level = self.ft.level
+        self.wspr = beacon.Beacon(*shared[:6], lambda user: any(who == user and ws.get("page") == "wspr" for ws, (_, who) in self.people.items()), *shared[7:])
+        self.wspr.level = self.ft.level
         self.cwread = cwread.CwReader(self.config, self.sim, self.rig, self.audio, self.tx, self.rig.changed)
         self.freedv = freedv.FreeDV(self.sim, self.rig, self.audio, self.tx, self.rig.changed, self.ft.level, lambda: self.ft.state["gain"], lambda: self.config["tx"].get("freedv", 50))
         self._receiving = asyncio.Lock()
@@ -386,6 +389,7 @@ class Server:
             await self.rtty.stop()
             await self.psk.stop()
             await self.js8.stop()
+            await self.wspr.stop()
             await self.sstv.stop()
             await self.freedv.stop()
             await self.cwread.stop()
@@ -621,7 +625,7 @@ class Server:
             if rows:  # only where they are looked at, they need some bandwidth
                 await self._tell({"sstv_rows": rows, "sstv": {"rx": self.sstv.state["rx"]}}, "sstv", True)
             r, p = self.rtty.state, self.psk.state
-            self.tx.look(self.ft.span() if self.ft.state.get("on") else self.js8.span() if self.js8.state["on"] else (r["low"] - 50, r["shift"] + 100) if r["on"] else (p["hz"] - 100, 200) if p["on"] else (1100, 1300) if self.sstv.state["on"] else (1050, 900) if self.freedv.state["on"] else None)
+            self.tx.look(self.ft.span() if self.ft.state.get("on") else self.js8.span() if self.js8.state["on"] else self.wspr.span() if self.wspr.state["on"] else (r["low"] - 50, r["shift"] + 100) if r["on"] else (p["hz"] - 100, 200) if p["on"] else (1100, 1300) if self.sstv.state["on"] else (1050, 900) if self.freedv.state["on"] else None)
             for ws, last in list(self.sockets.items()):
                 self._push(ws, last)
             await asyncio.sleep(0.1)
@@ -637,7 +641,7 @@ class Server:
             radio = types.SimpleNamespace(state={**self.rig.state, "ptt": True, "meters": self.tx.meters}) if mine else self.rig
             sender = self.tx if mine else types.SimpleNamespace(state={**self.tx.state, "on": False, "user": ""})
         mine = self.winlink if user == auth.ADMIN else getattr(self.members.get(user), "winlink", None)
-        for name, device in (("book", types.SimpleNamespace(state=self.books.get(user, {}))), *([("winlink", mine)] if mine else []), *([("webcam", self.cameras)] if self._may_look(user) else []), ("rig", radio), ("test", types.SimpleNamespace(state={"on": user in self.tests})), ("rotor", self.rotor), ("antenna", self.antenna), ("sdr", self.sdr), ("tx", sender), ("cluster", self.cluster), ("ft", self.ft), ("rtty", self.rtty), ("psk", self.psk), ("js8", self.js8), ("sstv", self.sstv), ("freedv", self.freedv), ("cwread", self.cwread), ("cw", self.cw)):
+        for name, device in (("book", types.SimpleNamespace(state=self.books.get(user, {}))), *([("winlink", mine)] if mine else []), *([("webcam", self.cameras)] if self._may_look(user) else []), ("rig", radio), ("test", types.SimpleNamespace(state={"on": user in self.tests})), ("rotor", self.rotor), ("antenna", self.antenna), ("sdr", self.sdr), ("tx", sender), ("cluster", self.cluster), ("ft", self.ft), ("rtty", self.rtty), ("psk", self.psk), ("js8", self.js8), ("wspr", self.wspr), ("sstv", self.sstv), ("freedv", self.freedv), ("cwread", self.cwread), ("cw", self.cw)):
             seen = last.setdefault(name, {})
             changed = {k: v for k, v in device.state.items() if k not in seen or seen[k] != v}
             if changed:
@@ -1463,11 +1467,11 @@ class Server:
     async def _receive(self, page):
         """The pages for FT8, PSK and RTTY always receive. What belongs to no open page ends when the radio goes to another one."""
         async with self._receiving:
-            decoders = {"ft": self.ft, "js8": self.js8, "psk": self.psk, "rtty": self.rtty, "sstv": self.sstv, "freedv": self.freedv, "cw": self.cwread}
+            decoders = {"ft": self.ft, "js8": self.js8, "wspr": self.wspr, "psk": self.psk, "rtty": self.rtty, "sstv": self.sstv, "freedv": self.freedv, "cw": self.cwread}
             shown = {ws.get("page") for ws in self.sockets}
             for name, decoder in decoders.items():
                 on = decoder.state["on"]
-                if on and name not in shown and decoder is self.sstv and self.sstv.waiting() and not shown & {"ft", "js8", "psk", "rtty", "freedv"}:
+                if on and name not in shown and decoder is self.sstv and self.sstv.waiting() and not shown & {"ft", "js8", "wspr", "psk", "rtty", "freedv"}:
                     continue
                 if name == page and not on and decoder.state.get("possible", True):
                     await within(decoder.receive(True), 10, "starting to receive " + name)
@@ -1482,7 +1486,7 @@ class Server:
             s, shown = self.sstv, {ws.get("page") for ws in self.sockets}
             if "sstv" in shown or self.tx.state["on"]:
                 continue
-            wanted = s.waiting() and not shown & {"ft", "js8", "psk", "rtty", "freedv"}
+            wanted = s.waiting() and not shown & {"ft", "js8", "wspr", "psk", "rtty", "freedv"}
             if wanted != s.state["on"] and (wanted or not self.sockets):
                 async with self._receiving:
                     await within(s.receive(wanted), 25, "receiving pictures")
@@ -1490,7 +1494,7 @@ class Server:
     async def _place(self, data):
         """Somebody opened a page or chose a band there: to the frequency and the mode that belong to it."""
         page, band = str(data.get("cmd")), str(data.get("band") or "")
-        if page not in ("phone", "cw", "ft", "js8", "psk", "rtty", "sstv", "freedv") or band and band not in (self.rig.caps or {}).get("bands", []):
+        if page not in ("phone", "cw", "ft", "js8", "wspr", "psk", "rtty", "sstv", "freedv") or band and band not in (self.rig.caps or {}).get("bands", []):
             return "invalid"
         if self.rig.state["status"] != "online":
             return ""
@@ -1510,11 +1514,11 @@ class Server:
                 return word
         if page == "rtty" and stay and self.rig.state["mode"] in ("RTTY", "RTTYR"):
             return await self.rtty.command(None, "", {"cmd": "mode"})  # keeps the signal at its place
-        mode = self.ft.state["mode"] if page == "ft" else self.psk.state["mode"]
+        mode = self.ft.state["mode"] if page == "ft" else self.wspr.state["mode"] if page == "wspr" else self.psk.state["mode"]
         word = await places.suit(self.rig, page, self.config["station"].get("iaru") or 1, mode, band, stay)
-        if page in ("ft", "js8", "psk", "rtty", "sstv", "freedv"):
+        if page in ("ft", "js8", "wspr", "psk", "rtty", "sstv", "freedv"):
             await self.rig.usb_sound()
-        if not word and page in ("ft", "js8", "psk", "sstv", "freedv") and self.rig.state["mode"] not in sstv.FM:
+        if not word and page in ("ft", "js8", "wspr", "psk", "sstv", "freedv") and self.rig.state["mode"] not in sstv.FM:
             await self.rig.wide()
         return word
 
@@ -2931,8 +2935,9 @@ class Server:
         """Everything that this user has on the air or that would send by itself for him."""
         if self.ft.state["user"] == user:
             await self.ft.silence(forget)
-        if self.js8.state["user"] == user:
-            self.js8.cut()
+        for one in (self.js8, self.wspr):
+            if one.state["user"] == user:
+                one.cut()
         if self.tx.state["on"] and self.tx.state["user"] == user:
             await self.tx.release()
 
@@ -3208,6 +3213,9 @@ class Server:
         call, grid = self._on_air(user, data.get("log"))
         return await self.js8.command(ws, user, {**data, "call": call, "admin": club.is_admin(self.config, user)}, call, grid)
 
+    async def get_wspr(self, request):
+        return web.json_response(self.wspr.rows)
+
     async def get_lines(self, request):
         return web.json_response(self.ft.lines)
 
@@ -3247,6 +3255,12 @@ class Server:
                 error = await self.rtty.command(ws, request["user"], data)
             elif data.get("dev") == "js8":
                 error = await self._js8(ws, request["user"], data)
+            elif data.get("dev") == "wspr":
+                before = self.wspr.state["mode"]
+                locator = (self.config["station"]["locator"] or "")[:6]
+                error = await self.wspr.command(request["user"], data, self._on_air(request["user"], data.get("log"))[0], locator[:4].upper() + locator[4:].lower())
+                if not error and ws.get("page") == "wspr" and self.wspr.state["mode"] != before and self.rig.state["band"] == "160 m":
+                    error = await self._place({"cmd": "wspr"})  # only there each has a place of its own
             elif data.get("dev") == "psk":
                 before = self.psk.state["mode"]
                 error = await self.psk.command(ws, request["user"], data)
@@ -3285,7 +3299,7 @@ class Server:
                 if isinstance(data, dict) and isinstance(data.get("cmd"), str):
                     if data.get("dev") == "here":
                         self._touch(request["token"])
-                    elif data.get("dev") == "antenna" or data.get("dev") in ("cw", "cwread", "rtty", "psk", "js8", "sstv") and data["cmd"] != "beat":  # its controller may take seconds, and STOP must not wait for that
+                    elif data.get("dev") == "antenna" or data.get("dev") in ("cw", "cwread", "rtty", "psk", "js8", "wspr", "sstv") and data["cmd"] != "beat":  # its controller may take seconds, and STOP must not wait for that
                         slow.add(asyncio.ensure_future(run(data)))
                         slow = {task for task in slow if not task.done()}
                     elif data.get("dev") == "page":  # the receivers are the same for all users: what is done for one of them must not stop the others
@@ -3456,7 +3470,7 @@ class Server:
 
     async def _let_go(self, ws):
         """The button on that page is not pressed any more, whatever the page thinks."""
-        if ws in (self.ft, self.rtty, self.psk, self.js8, self.sstv):
+        if ws in (self.ft, self.rtty, self.psk, self.js8, self.wspr, self.sstv):
             ws.cut()
             return
         await self.freedv.cut(ws)

@@ -98,7 +98,7 @@ def shoot(browser, lang, locale):
         page.wait_for_timeout(wait)
         part(name, height)
         if name == "ft8":
-            for mode, pause, high in (("JS8", 20000, 620), ("PSK", 16000, 760), ("RTTY", 16000, 620)):
+            for mode, pause, high in (("JS8", 20000, 620), ("PSK", 16000, 760), ("RTTY", 16000, 620), ("WSPR", 45000, 1000)):
                 page.locator(".digimode").select_option(mode)
                 page.wait_for_timeout(pause)
                 part(mode.lower(), high)

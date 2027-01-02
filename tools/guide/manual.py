@@ -127,7 +127,7 @@ def german():
         "Mit <b>Tasten ← →</b> gibst du von Hand, als Paddle (Iambic A oder B) oder als Handtaste. Den Mithörton hörst du sofort, das Funkgerät folgt etwas später.",
         "Bei eingeschaltetem <b>Üben</b> hörst du alles, aber es wird nicht gesendet.")}"""),
         ("DIGI-MODES: FT8, FT4, FT2", f"""
-<p>Der Tab <b>DIGI-MODES</b> fasst FT8, FT4, FT2, JT9, JT65, FST4, Q65, JS8call, PSK und RTTY zusammen. Die Betriebsart wählst du in der Liste links unter dem Transceiver-Feld. Frequenz und DATA stellt EasyRIG ein, der Empfang beginnt von selbst. Der Tab öffnet beim nächsten Mal die zuletzt verwendete Betriebsart. Während des Sendens ist die Auswahl gesperrt.</p>
+<p>Der Tab <b>DIGI-MODES</b> fasst FT8, FT4, FT2, JT9, JT65, FST4, Q65, JS8call, PSK, RTTY, WSPR und FST4W zusammen. Die Betriebsart wählst du in der Liste links unter dem Transceiver-Feld. Frequenz und DATA stellt EasyRIG ein, der Empfang beginnt von selbst. Der Tab öffnet beim nächsten Mal die zuletzt verwendete Betriebsart. Während des Sendens ist die Auswahl gesperrt.</p>
 {pic("ft8")}
 {points("An der Dummyload zwei- oder dreimal auf <b>Abstimmen</b> drücken. <b>Auto-Level</b> findet den Pegel, bei dem die ALC unter 5 % bleibt, und merkt ihn sich für jedes Band.",
         "<b>Doppelklick</b> auf eine Station startet das QSO. Der Ablauf geht von selbst weiter. Ein Klick in den Wasserfall setzt die Frequenz für Empfang und Senden, mit der Umschalttaste nur die zum Senden.",
@@ -160,6 +160,12 @@ def german():
 {points("Im Wasserfall auf ein Signal klicken. Passt es, zeigt das Kreuz rechts zwei Linien im rechten Winkel.",
         "Kommt nur Unsinn, zuerst <b>Reverse</b> versuchen, dann eine andere Shift.",
         "Bedient wird das Senden wie bei PSK. RTTY sendet ununterbrochen mit voller Leistung, 50 % sind für die meisten Geräte genug.")}"""),
+        ("DIGI-MODES: WSPR und FST4W", f"""
+<p><b>WSPR und FST4W:</b> Das sind Baken, keine QSOs. Mit wenig Leistung sendet die Station Rufzeichen, Locator und Leistung, dazwischen zeigt sie, wer zu hören war. Im Tab <b>DIGI-MODES</b> in der Liste <b>WSPR</b> oder <b>FST4W</b> wählen.</p>
+{pic("wspr", "", 84)}
+{points("Leistung und Anteil der Aussendungen wählen (üblich sind 20 %), dann <b>Bake senden</b> einschalten. EasyRIG stellt das Funkgerät für die Aussendung auf diese Leistung und danach wieder zurück. Die Leistung steht in der Meldung und muss daher stimmen; eine Endstufe hinter dem Gerät wird nicht berücksichtigt. Eine WSPR-Aussendung dauert 111 Sekunden, FST4W mit 5 Minuten braucht 287 Sekunden und dafür eine längere längste Sendezeit in den Einstellungen.",
+        "Die Bake arbeitet nur, solange derjenige, der sie eingeschaltet hat, diese Seite offen hat. Sie endet, wenn eine Stunde lang niemand etwas auf der Seite bewegt hat und wenn die Frequenz verstellt wird.",
+        "<b>An WSPRnet melden</b> ist anfangs aus. Eingeschaltet schickt EasyRIG jede gehörte Bake zusammen mit deinem Rufzeichen und dem Locator der Station an wsprnet.org, wo es jeder sehen kann. <b>Wer hat mich gehört?</b> öffnet die Suche dort. Was sich nicht zustellen lässt, wird eine Stunde lang noch einmal versucht.")}"""),
         ("SSTV und FreeDV", f"""
 <h2>SSTV: Bilder über Funk</h2>
 {pic("sstv", "", 48)}
@@ -362,7 +368,7 @@ def english():
         "With <b>Keys ← →</b> you send by hand, as a paddle (iambic A or B) or a straight key. You hear the sidetone at once, the radio follows a little later.",
         "With <b>Practice</b> switched on you hear everything, but nothing is transmitted.")}"""),
         ("DIGI-MODES: FT8, FT4, FT2", f"""
-<p>The tab <b>DIGI-MODES</b> holds FT8, FT4, FT2, JT9, JT65, FST4, Q65, JS8call, PSK and RTTY. Choose the mode in the list on the left below the transceiver panel. EasyRIG sets the frequency and DATA, and receiving begins by itself. Next time the tab opens the mode you used last. The list is locked while transmitting.</p>
+<p>The tab <b>DIGI-MODES</b> holds FT8, FT4, FT2, JT9, JT65, FST4, Q65, JS8call, PSK, RTTY, WSPR and FST4W. Choose the mode in the list on the left below the transceiver panel. EasyRIG sets the frequency and DATA, and receiving begins by itself. Next time the tab opens the mode you used last. The list is locked while transmitting.</p>
 {pic("ft8")}
 {points("With a dummy load press <b>Tune</b> two or three times. <b>Auto-Level</b> finds the level that keeps the ALC below 5 % and remembers it for each band.",
         "A <b>double click</b> on a station starts the QSO. The sequence goes on by itself. A click in the waterfall sets the frequency for receiving and transmitting, with the Shift key only the one for transmitting.",
@@ -395,6 +401,12 @@ def english():
 {points("Click a signal in the waterfall. When it fits, the cross on the right shows two lines at right angles.",
         "If you only get nonsense, try <b>Reverse</b> first, then another shift.",
         "Sending works as with PSK. RTTY transmits full power without a pause, 50 % is enough for most radios.")}"""),
+        ("DIGI-MODES: WSPR and FST4W", f"""
+<p><b>WSPR and FST4W:</b> these are beacons, not QSOs. With little power the station sends callsign, locator and power, and in between it shows whoever has been heard. Choose <b>WSPR</b> or <b>FST4W</b> in the list on the page <b>DIGI-MODES</b>.</p>
+{pic("wspr", "", 84)}
+{points("Choose the power and the share of sending (20 % is usual), then switch on <b>Send beacon</b>. EasyRIG sets the radio to this power for the transmission and back afterwards. The message tells the power, so it has to be right; an amplifier behind the radio is not taken into account. A WSPR transmission lasts 111 seconds, FST4W with 5 minutes needs 287 seconds and with it a longer longest transmission time in the settings.",
+        "The beacon only works while whoever has switched it on has this page open. It ends when nobody has touched the page for an hour and when the frequency is changed.",
+        "<b>Report to WSPRnet</b> is off at first. Switched on, EasyRIG sends every beacon heard to wsprnet.org together with your callsign and the locator of the station, where everybody can see it. <b>Who heard me?</b> opens the search there. What cannot be delivered is tried again for an hour.")}"""),
         ("SSTV and FreeDV", f"""
 <h2>SSTV: pictures by radio</h2>
 {pic("sstv", "", 48)}

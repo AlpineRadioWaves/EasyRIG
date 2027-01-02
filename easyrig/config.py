@@ -41,6 +41,7 @@ DEFAULTS = {
     "rtty_texts": {"texts": []},  # each user has his own
     "psk": {"mode": "BPSK31", "hz": 1000, "afc": True},
     "psk_texts": {"texts": []},
+    "wspr": {"mode": "WSPR", "kind": "120", "percent": 20, "watts": 5, "hz": 1500, "auto": True, "report": False},
     "js8": {"speed": 0, "hz": 1500, "info": ""},  # speed: 0 normal, 1 fast, 2 turbo, 4 slow, 8 ultra
     "sstv": {"mode": "Martin M1", "always": False},  # always: receive pictures even if no page is open
     "ft": {"gain": 0.2, "level_auto": True, "found": {}, "hold": False, "auto": True, "first": False, "autolog": False},

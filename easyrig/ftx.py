@@ -183,7 +183,12 @@ def sound(tones, mode, hertz, rate=RATE):
 def _soft(steps, n):
     """From the steps of the phase to the sound, n samples for each symbol."""
     phase = itertools.accumulate(steps)
-    out = array.array("h", [int(32000 * math.sin(p)) for p in phase])
+    out = array.array("h")
+    while True:  # in pieces, because five minutes of sound would need a lot of memory otherwise
+        piece = [int(32000 * math.sin(p)) for p in itertools.islice(phase, 1 << 16)]
+        if not piece:
+            break
+        out.extend(piece)
     ramp = n // 8
     for i in range(ramp):  # no clicks
         soft = (1 - math.cos(math.pi * i / ramp)) / 2

@@ -125,11 +125,11 @@ install_sdr() {
 
 # FT8 and its relatives: only the decoder and the coder of WSJT-X are used, its window is never opened.
 install_wsjtx() {
-  step packages "Programme für FT8, FT4, JT9, JT65, FST4 und Q65 installieren" "Installing the programs for FT8, FT4, JT9, JT65, FST4 and Q65"
+  step packages "Programme für FT8, FT4, JT9, JT65, FST4, Q65 und WSPR installieren" "Installing the programs for FT8, FT4, JT9, JT65, FST4, Q65 and WSPR"
   if apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends wsjtx >"$TMP/output" 2>&1 </dev/null && command -v jt9 >/dev/null; then return 0; fi
   tail -n 5 "$TMP/output"
-  say "WSJT-X ließ sich nicht installieren, FT8, FT4, FT2, JT9, JT65, FST4 und Q65 fehlen daher. Alles andere funktioniert trotzdem." \
-    "WSJT-X could not be installed, so FT8, FT4, FT2, JT9, JT65, FST4 and Q65 are missing. Everything else works anyway."
+  say "WSJT-X ließ sich nicht installieren, FT8, FT4, FT2, JT9, JT65, FST4, Q65 und WSPR fehlen daher. Alles andere funktioniert trotzdem." \
+    "WSJT-X could not be installed, so FT8, FT4, FT2, JT9, JT65, FST4, Q65 and WSPR are missing. Everything else works anyway."
 }
 
 # Signs QSOs for LoTW. Only the library is used, the window of TQSL is never opened.
