@@ -51,7 +51,7 @@ from easyrig import awards, lotw, tqsl_worker
 from easyrig import app as server
 from easyrig.app import Server, called
 from easyrig.bands import band_of
-from easyrig.certs import Certificates
+from easyrig.certs import CertError, Certificates, check_upload, covers
 from easyrig.config import DEFAULTS, Config
 from easyrig.countries import country
 from easyrig.device import NoDevice
@@ -228,6 +228,90 @@ END-OF-LOG:"""
         log.add(self.entry(name='=HYPERLINK("http://x")'))
         self.assertNotIn(',=HYP', log.csv())
         self.assertNotIn(',"=HYP', log.csv())
+
+
+
+def chain(folder, names="DNS:station.example.org,DNS:*.oe4xba.example", days=90):
+    """An authority, one below it, and a certificate: as the public ones are made."""
+    run = lambda *args: subprocess.run(["openssl", *args], check=True, capture_output=True, cwd=folder)
+    for name, above, more in (("root", "", "basicConstraints=critical,CA:TRUE"), ("middle", "root", "basicConstraints=critical,CA:TRUE"), ("leaf", "middle", "subjectAltName=" + names)):
+        run("ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", name + ".key")
+        (folder / "ext").write_text(more + "\n")
+        run("req", "-new", "-key", name + ".key", "-out", "csr", "-subj", "/O=Example Trust/CN=" + name)
+        run("x509", "-req", "-in", "csr", "-days", str(days), "-extfile", "ext", "-out", name + ".crt", *(("-CA", above + ".crt", "-CAkey", above + ".key", "-CAcreateserial") if above else ("-signkey", name + ".key")))
+    return lambda *parts: b"".join((folder / p).read_bytes() for p in parts)
+
+
+class UploadedCertificateTest(Folder):
+    def refused(self, *files, password=""):
+        with self.assertRaises(CertError) as caught:
+            check_upload(list(files), password)
+        return str(caught.exception)
+
+    def test_kinds_of_files(self):
+        read, run = chain(self.dir), lambda *args: subprocess.run(["openssl", *args], check=True, capture_output=True, cwd=self.dir)
+        cert, key = check_upload([read("leaf.key"), read("root.crt", "middle.crt", "leaf.crt")])  # whatever the order
+        wanted = [read(n).decode().split() for n in ("leaf.crt", "middle.crt")]
+        self.assertEqual([c.split() for c in re.findall(r"-----BEGIN.*?END CERTIFICATE-----", cert, re.S)], wanted)
+        self.assertEqual(check_upload([read("leaf.crt", "middle.crt", "leaf.key")]), (cert, key))
+        run("x509", "-in", "leaf.crt", "-outform", "DER", "-out", "leaf.der")
+        run("pkey", "-in", "leaf.key", "-aes256", "-passout", "pass:geheim", "-out", "locked.key")
+        self.assertEqual(len(check_upload([read("leaf.der"), read("locked.key")], "geheim")[0].split("BEGIN")), 2)
+        self.assertEqual(self.refused(read("leaf.crt"), read("locked.key")), "tls_pass")
+        for more in ((), ("-legacy",)):  # old Windows versions
+            run("pkcs12", "-export", *more, "-in", "leaf.crt", "-certfile", "middle.crt", "-inkey", "leaf.key", "-passout", "pass:geheim", "-out", "all.pfx")
+            self.assertEqual(check_upload([read("all.pfx")], "geheim")[0].split(), cert.split())
+            self.assertEqual(self.refused(read("all.pfx"), password="falsch"), "tls_pass")
+        self.assertEqual([self.refused(read("leaf.key")), self.refused(read("leaf.crt")), self.refused(read("leaf.crt"), read("root.key")), self.refused(b"hello")], ["tls_cert", "tls_key", "tls_pair", "tls_cert"])
+        self.assertEqual(self.refused(read("root.crt"), read("root.key")), "tls_names")
+
+    def test_old(self):
+        read = chain(self.dir)
+        with mock.patch.object(Certificates, "_now", lambda *_: datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) + datetime.timedelta(days=91)):
+            self.assertEqual(self.refused(read("leaf.crt"), read("leaf.key")), "tls_old")
+
+    def test_names(self):
+        names = ["station.example.org", "*.oe4xba.example"]
+        self.assertEqual([covers(names, n) for n in ("Station.example.org", "a.oe4xba.example", "a.b.oe4xba.example", "oe4xba.example", "easyrig.local", "localhost")], [True, True, False, False, False, False])
+
+    def test_each_name_gets_its_own(self):
+        """Whoever comes by the address from outside sees the uploaded one, at home everything stays as it was."""
+        (self.dir / "made").mkdir()
+        read, certs = chain(self.dir / "made"), Certificates(self.dir)
+        certs.ensure()
+        server = certs.context()
+
+        def shown(name):
+            one, two = (ssl.MemoryBIO() for _ in range(2)), (ssl.MemoryBIO() for _ in range(2))
+            (a, b), _ = one, two
+            client = ssl.create_default_context()
+            client.check_hostname, client.verify_mode = False, ssl.CERT_NONE
+            c, s = client.wrap_bio(a, b, server_hostname=name), server.wrap_bio(b, a, server_side=True)
+            for _ in range(6):
+                for side in (c, s):
+                    try:
+                        side.do_handshake()
+                    except ssl.SSLWantReadError:
+                        pass
+            return ssl.DER_cert_to_PEM_cert(c.getpeercert(True)).split()
+
+        ours, theirs = certs.cert.read_text().split(), read("leaf.crt").decode().split()
+        self.assertEqual(shown("station.example.org"), ours)
+        certs.upload([read("leaf.crt", "middle.crt"), read("leaf.key")])
+        self.assertEqual([shown(n) for n in ("station.example.org", "x.oe4xba.example", "easyrig.local", "192.168.1.5", None)], [theirs, theirs, ours, ours, ours])
+        info = certs.own_info()
+        self.assertEqual((info["names"], info["by"], info["alone"], 88 <= info["days"] <= 90), (["station.example.org", "*.oe4xba.example"], "Example Trust, middle", False, True))
+        self.assertEqual(oct(certs.own_key.stat().st_mode)[-3:], "600")
+        with self.assertRaises(CertError):  # the one in use stays
+            certs.upload([read("leaf.crt"), read("root.key")])
+        again = Certificates(self.dir)
+        again.context()
+        self.assertEqual(again.own_info(), info)  # after a restart
+        certs.own_key.write_text("broken")
+        again.context()
+        self.assertIsNone(again.own_info())
+        certs.drop()
+        self.assertEqual((shown("station.example.org"), certs.own_info()), (ours, None))
 
 
 class SmallTest(Folder):
@@ -8906,6 +8990,27 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
                     self.assertLess(time.monotonic(), until)
                     await page.receive(timeout=5)
 
+    async def test_certificate(self):
+        await self.login()
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        read = chain(folder, days=10)
+        pack = lambda *parts: base64.b64encode(read(*parts)).decode()
+
+        async def ask(method, path, data=None):
+            async with self.http.request(method, self.base + path, json=data, headers=self.own) as r:
+                return r.status, await r.json()
+
+        for bad, word in (({}, "tls_cert"), ({"files": ["?"]}, "tls_cert"), ({"files": [pack("leaf.crt")]}, "tls_key")):
+            self.assertEqual(await ask("POST", "/api/certificate", bad), (400, {"error": word}))
+        self.assertNotIn("certificate", (await ask("GET", "/api/me"))[1])
+        status, info = await ask("POST", "/api/certificate", {"files": [pack("leaf.crt"), pack("leaf.key")]})
+        self.assertEqual((status, info["own"]["alone"], info["own"]["names"][0]), (200, True, "station.example.org"))
+        self.assertEqual((await ask("GET", "/api/me"))[1]["certificate"]["until"], info["own"]["until"])  # soon over
+        self.assertEqual((await ask("GET", "/api/settings"))[1]["tls"], info)
+        self.assertEqual((await ask("DELETE", "/api/certificate"))[1]["own"], None)
+        self.assertNotIn("certificate", (await ask("GET", "/api/me"))[1])
+
     async def test_second_step(self):
         """From the internet only with a code from the app, if the administrator wants it; at home never."""
         await self.login()
@@ -8945,6 +9050,17 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
             for secrets in (True, False):
                 text = json.dumps(export.collect(config, secrets))
                 self.assertFalse(key in text or '"mfa"' in text)
+
+            # Two computers have to differ in the app: by their names, or by what the administrator has chosen.
+            named = lambda: self.server._key_text(auth.ADMIN, "ABC")
+            for host in ("shack", "klub"):
+                with mock.patch.object(easyrig.app, "host_label", lambda: host):
+                    self.assertEqual(named(), "otpauth://totp/EasyRIG%%20OE4JHW%%20%s:OE4JHW?secret=ABC&issuer=EasyRIG%%20OE4JHW%%20%s" % (host, host))
+            await ask(admin, "PUT", "/api/mfa", {"on": False, "name": "Klub Süd"})
+            self.assertIn("EasyRIG%20Klub%20Sued:", named())
+            config["mfa"]["name"] = "a/" * 12
+            self.assertTrue(qr.encode(self.server._key_text("OE9/" * 5, "A" * 32)))  # the longest one still fits
+            config["mfa"]["name"] = ""
 
             # Whoever has it is asked from outside, with or without the rule. At home nobody is.
             self.assertEqual((await login("OE4JHW"))[1:], (200, ""))
@@ -9009,6 +9125,51 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
             where[0] = "net"
             self.assertEqual((await ask(user, "GET", "/api/settings"))[0], 200)  # the first code of the app was his second step
             self.assertEqual((await ask(user, "POST", "/api/mfa/off", {"password": PASSWORD, "code": ""}))[1]["error"], "mfa_self")
+            # The administrator sets it up together with him.
+            where[0] = "local"
+            admin = (await login("OE4JHW"))[0]
+            helped = lambda what, **more: ask(admin, "POST", "/api/mfa/user", {"name": "OE2REM", "what": what, **more})
+            self.assertEqual(await helped("begin"), (400, {"error": "invalid"}))  # he has one
+            await helped("reset")
+            self.assertEqual((await helped("confirm", code="123456"))[1]["error"], "mfa_late")
+            key2 = (await helped("begin"))[1]["secret"]
+            self.assertEqual((await helped("confirm", code="abc"))[1]["error"], "mfa_code")
+            self.assertEqual((len((await helped("confirm", code=code(key2)))[1]["codes"]), (await ask(admin, "GET", "/api/me"))[1]["mfa"]["set"]), (10, True))
+            where[0], now[0] = "net", now[0] + 30
+            self.assertEqual((await login("OE2REM", second=code(key2)))[1:], (200, ""))
+            # Somebody who is not here gets the QR code by mail. It counts with the first right code, and the mail alone changes nothing.
+            where[0] = "local"
+            admin = (await login("OE4JHW"))[0]
+            self.assertEqual((await helped("mail"))[1]["error"], "invalid")
+            await helped("reset")
+            self.assertEqual((await helped("mail"))[1]["error"], "mfa_mail")
+            club_user = lambda: config["club"]["users"][0]
+            club_user()["email"], config["mail"]["host"] = "max@example.org", "mail.example.org"
+            out = []
+            with mock.patch.object(mail, "send", lambda *more: out.append(more)):
+                self.assertEqual(await helped("mail", lang="de"), (200, {"to": "max@example.org"}))
+            _, to, subject, text, _, files = out[0]
+            key3 = club_user()["offer"]["secret"]
+            self.assertEqual((to, files[0][0], files[0][1][:8]), ("max@example.org", "EasyRIG-2FA.png", b"\x89PNG\r\n\x1a\n"))
+            self.assertIn(key3[:4] + " " + key3[4:8], text)
+            self.assertNotIn(PASSWORD, text)
+            self.assertNotIn(key3, json.dumps(export.collect(config, True)) + json.dumps((await ask(admin, "GET", "/api/settings"))[1]))
+            self.assertEqual((await helped("begin"))[1]["secret"], key3)  # the page shows the same one
+            where[0] = "net"
+            self.assertEqual((await login("OE2REM"))[1:], (403, "mfa"))
+            config["mfa"]["on"] = False
+            self.assertEqual((await login("OE2REM"))[1:], (200, ""))  # without the rule the mail locks nobody out
+            config["mfa"]["on"] = True
+            self.assertEqual((await login("OE2REM", second=code(key3)))[1:], (200, ""))
+            self.assertEqual((club_user()["mfa"]["secret"], "offer" in club_user()), (key3, False))
+            where[0] = "local"
+            admin = (await login("OE4JHW"))[0]
+            await helped("reset")
+            def refuse(*_):
+                raise mail.MailError("login", "no")
+            with mock.patch.object(mail, "send", refuse):
+                self.assertEqual((await helped("mail"))[1], {"error": "lg_mail", "detail": "no"})
+            self.assertNotIn("offer", club_user())
             # An old ticket is worth nothing.
             where[0] = "local"
             admin = (await login("OE4JHW"))[0]
@@ -9039,6 +9200,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([mfa.match(key, "287082", 0, t) for t in (29, 30, 59, 89, 90)], [0 if t == 90 else 1 for t in (29, 30, 59, 89, 90)])
         self.assertEqual(mfa.match(key, "287082", 1, 59), 0)
         self.assertEqual(mfa.address("ABC", "OE4/X", "OE4XBA"), "otpauth://totp/EasyRIG%20OE4XBA:OE4%2FX?secret=ABC&issuer=EasyRIG%20OE4XBA")
+        self.assertEqual([mfa.plain(x) for x in ("Klub  Süd №1", "ÖVSV/Küche: \n2", "局", "x" * 40)], ["Klub Sued No1", "OeVSV/Kueche 2", "", "x" * 24])
         # Compared with the package "qrcode", dot by dot.
         for text, size, digest in (("HELLO", 21, "32fbc389880456d5"), ("x" * 102, 41, "53056f55f78409b5"), ("y" * 200, 57, "313551c2c424adc1")):
             rows = qr.encode(text)

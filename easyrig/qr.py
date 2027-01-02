@@ -1,6 +1,9 @@
 """A QR code as rows of 0 and 1, for the key of an authenticator app. Only what is needed for it: bytes, error correction M,
 versions 1 to 10 (up to 213 characters). After ISO/IEC 18004."""
 
+import struct
+import zlib
+
 # Of each version: the error correction words of a block, and the blocks as (number, data words in each).
 BLOCKS = {1: (10, [(1, 16)]), 2: (16, [(1, 28)]), 3: (26, [(1, 44)]), 4: (18, [(2, 32)]), 5: (24, [(2, 43)]), 6: (16, [(4, 27)]), 7: (18, [(4, 31)]), 8: (22, [(2, 38), (2, 39)]), 9: (22, [(3, 36), (2, 37)]), 10: (26, [(4, 43), (1, 44)])}
 MARKS = {1: (), 2: (6, 18), 3: (6, 22), 4: (6, 26), 5: (6, 30), 6: (6, 34), 7: (6, 22, 38), 8: (6, 24, 42), 9: (6, 26, 46), 10: (6, 28, 50)}
@@ -114,3 +117,12 @@ def encode(text):
         if best is None or cost < best[0]:
             best = cost, now
     return ["".join(map(str, row)) for row in best[1]]
+
+
+def png(rows, scale=8):
+    """The same as a picture, with the white edge that it needs."""
+    wide = (len(rows) + 8) * scale
+    line = lambda dots: b"\0" + bytes(0 if d == "1" else 255 for d in "0000" + dots + "0000" for _ in range(scale))
+    body = b"".join(line(r) * scale for r in ["0" * len(rows)] * 4 + rows + ["0" * len(rows)] * 4)
+    part = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", wide, wide, 8, 0, 0, 0, 0)) + part(b"IDAT", zlib.compress(body, 9)) + part(b"IEND", b"")

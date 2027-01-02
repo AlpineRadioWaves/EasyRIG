@@ -171,7 +171,8 @@ def send(conf, to, subject, body, search=False, files=()):
     message["Date"], message["Message-ID"] = formatdate(), make_msgid(domain=conf["sender"].split("@")[1])
     message.set_content(body)
     for name, data in files:
-        message.add_attachment(data, maintype="application", subtype="zip" if name.endswith(".zip") else "octet-stream", filename=name)
+        kind, sub = ("image", "png") if name.endswith(".png") else ("application", "zip" if name.endswith(".zip") else "octet-stream")
+        message.add_attachment(data, maintype=kind, subtype=sub, filename=name)
     first = None
     for security, port in ways(conf) if search else ways(conf)[:1]:
         now = {**conf, "security": security, "port": port}

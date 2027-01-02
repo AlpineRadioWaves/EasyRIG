@@ -12,6 +12,7 @@ import os
 import re
 import secrets
 import socket
+import ssl
 import subprocess
 from pathlib import Path
 
@@ -23,8 +24,12 @@ NETS = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10",
 _NETS = [ipaddress.ip_network(n) for n in NETS]
 
 
-def _run(*args):
-    done = subprocess.run(["openssl", *args], capture_output=True, text=True)
+class CertError(Exception):
+    """The reason is a word that the page translates."""
+
+
+def _run(*args, data=None, password=""):
+    done = subprocess.run(["openssl", *args], capture_output=True, text=True, input=data, env={**os.environ, "EASYRIG_PASS": password})
     if done.returncode:
         raise RuntimeError("openssl %s: %s" % (args[0], done.stderr.strip()[-400:]))
     return done.stdout
@@ -67,12 +72,96 @@ def local_addresses():
     return result
 
 
+CERT = re.compile(r"-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----", re.S)
+KEY = re.compile(r"-----BEGIN ((?:RSA |EC |ENCRYPTED )?PRIVATE KEY)-----.+?-----END \1-----", re.S)
+
+
+def _try(*args, data, password=""):
+    """What openssl makes of these bytes, or ''."""
+    done = subprocess.run(["openssl", *args], capture_output=True, input=data, env={**os.environ, "EASYRIG_PASS": password})
+    return "" if done.returncode else done.stdout.decode("ascii", "replace")
+
+
+def _unpack(files, password):
+    """Certificates and keys as text, whatever kind of file they come in: PEM, DER or PKCS#12."""
+    certs, keys, locked = [], [], False
+    for data in files:
+        if b"-----BEGIN" in data:
+            text = data.decode("latin-1").replace("\r\n", "\n")
+        else:
+            text = _try("x509", "-inform", "DER", data=data)
+            for old in ((), ("-legacy",)):  # older programs make files that openssl 3 only reads when told so
+                text = text or _try("pkcs12", *old, "-nodes", "-passin", "env:EASYRIG_PASS", data=data, password=password)
+            text = text or _try("pkey", "-inform", "DER", "-passin", "env:EASYRIG_PASS", data=data, password=password or "-")  # last: it would only take the key out of a PKCS#12 file
+            locked = locked or not text and data[:1] == b"\x30"
+        certs += CERT.findall(text)
+        keys += [m.group(0) for m in KEY.finditer(text)]
+    plain = []
+    for key in keys:
+        open_ = _try("pkey", "-passin", "env:EASYRIG_PASS", data=key.encode(), password=password or "-")
+        locked = locked or not open_
+        plain += [open_] if open_ else []
+    if locked and not (certs and plain):
+        raise CertError("tls_pass")
+    return list(dict.fromkeys(certs)), plain
+
+
+def _facts(cert):
+    text = _run("x509", "-noout", "-subject", "-issuer", "-nameopt", "RFC2253", data=cert)
+    subject, issuer = (re.search(r"^%s=\s*(.*)$" % what, text, re.M)[1] for what in ("subject", "issuer"))
+    return subject, issuer
+
+
+def names_of(cert):
+    """The names and addresses in a certificate."""
+    try:
+        text = _run("x509", "-noout", "-ext", "subjectAltName", data=cert)
+    except RuntimeError:
+        return []
+    return [n.lower() for n in re.findall(r"(?:DNS|IP Address):([^,\s]+)", text)]
+
+
+def covers(names, host):
+    """Is this certificate good for that name? *.example.org stands for one part."""
+    host = host.lower().rstrip(".")
+    return host in names or "." in host and "*." + host.split(".", 1)[1] in names
+
+
+def check_upload(files, password=""):
+    """(certificate with what belongs to it, key), ready for the web server. Raises CertError."""
+    certs, keys = _unpack(files, password)
+    if not certs:
+        raise CertError("tls_cert")
+    if not keys:
+        raise CertError("tls_key")
+    public = {_run("x509", "-noout", "-pubkey", data=c): c for c in reversed(certs)}
+    found = next(((public[p], k) for k in keys for p in [_run("pkey", "-pubout", data=k)] if p in public), None)
+    if not found:
+        raise CertError("tls_pair")
+    leaf, key = found
+    chain, facts = [leaf], {c: _facts(c) for c in certs}
+    while facts[chain[-1]][0] != facts[chain[-1]][1]:  # up to the top, in order; the last one signs itself and is not needed
+        above = next((c for c in certs if c not in chain and facts[c][0] == facts[chain[-1]][1] != facts[c][1]), None)
+        if not above:
+            break
+        chain.append(above)
+    now = Certificates._now()
+    begun, until = Certificates._dates(leaf)
+    if not begun <= now + datetime.timedelta(days=1) or until <= now:
+        raise CertError("tls_old")
+    if not names_of(leaf):
+        raise CertError("tls_names")
+    return "\n".join(chain) + "\n", key
+
+
 class Certificates:
     def __init__(self, data_dir):
         self.dir = Path(data_dir) / "tls"
         self.dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.ca_key, self.ca = self.dir / "ca.key", self.dir / "ca.crt"
         self.key, self.cert = self.dir / "server.key", self.dir / "server.crt"
+        self.own_key, self.own_cert = self.dir / "own.key", self.dir / "own.crt"  # uploaded by the administrator
+        self._own = None  # (names, context)
 
     def names(self):
         host = host_label()
@@ -94,7 +183,79 @@ class Certificates:
         return {"until": self._until(self.cert).date().isoformat(), "names": self._cert_names(),
                 "fingerprint": self._fingerprint(self.ca)}
 
+    # -- uploaded by the administrator -------------------------------------
+
+    def context(self):
+        """For the web server. Whoever asks for a name of the uploaded certificate gets that one. All others, and with that the local
+        names and addresses, get the one of EasyRIG: so nobody is shut out by a wrong certificate."""
+        main = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        main.minimum_version = ssl.TLSVersion.TLSv1_2
+        main.load_cert_chain(self.cert, self.key)
+
+        def choose(connection, name, _):
+            own = self._own
+            # An address instead of a name is not told here.
+            if own and (covers(own[0], name) if name else any(re.fullmatch(r"[\d.]+|[\da-f:]*:[\da-f:]*", n) for n in own[0])):
+                connection.context = own[1]
+
+        main.sni_callback = choose
+        try:
+            self.load_own()
+        except (OSError, ssl.SSLError, RuntimeError):
+            self._own = None  # the own one still works
+        return main
+
+    def _own_context(self, cert, key):
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
+        context.load_cert_chain(cert, key)
+        return context
+
+    def load_own(self):
+        self._own = (names_of(self.own_cert.read_text()), self._own_context(self.own_cert, self.own_key)) if self.own_cert.exists() and self.own_key.exists() else None
+
+    def upload(self, files, password=""):
+        cert, key = check_upload(files, password)
+        new = self.dir / "new.crt", self.dir / "new.key"
+        try:
+            _write_private(new[0], cert)
+            _write_private(new[1], key)
+            self._own_context(*new)  # does the web server take it?
+            os.replace(new[1], self.own_key)
+            os.replace(new[0], self.own_cert)
+        except ssl.SSLError:
+            raise CertError("tls_bad") from None
+        finally:
+            for path in new:
+                path.unlink(missing_ok=True)
+        self.load_own()
+
+    def drop(self):
+        self._own = None
+        self.own_cert.unlink(missing_ok=True)
+        self.own_key.unlink(missing_ok=True)
+
+    def own_info(self):
+        """None, or what the page shows of it. alone: what lies between it and a known authority may be missing."""
+        if not self._own:
+            return None
+        text = self.own_cert.read_text()
+        subject, issuer = _facts(CERT.search(text)[0])
+        by = dict(part.split("=", 1) for part in re.split(r"(?<!\\),", issuer) if "=" in part)
+        until = self._dates(text)[1]
+        return {"names": self._own[0], "until": until.date().isoformat(), "days": (until - self._now()).days, "by": ", ".join(filter(None, (by.get("O"), by.get("CN")))) or issuer,
+                "alone": len(CERT.findall(text)) < 2 and subject != issuer}
+
+    def own_days(self):
+        """Days that the uploaded one is still good for, or None."""
+        return (self._dates(self.own_cert.read_text())[1] - self._now()).days if self._own else None
+
     # -- details ----------------------------------------------------------
+
+    @staticmethod
+    def _dates(cert):
+        text = _run("x509", "-noout", "-startdate", "-enddate", data=cert)
+        return [datetime.datetime.strptime(d.strip(), "%b %d %H:%M:%S %Y GMT") for d in re.findall(r"=(.*)", text)]
 
     @staticmethod
     def _until(path):

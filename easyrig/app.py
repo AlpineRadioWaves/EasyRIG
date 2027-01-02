@@ -24,7 +24,7 @@ from urllib.parse import quote, urlsplit
 from aiohttp import WSMsgType, web
 
 from . import __version__, audio, auth, ft, hamlib
-from .certs import Certificates, host_label, local_addresses
+from .certs import Certificates, CertError, host_label, local_addresses
 from .config import DEFAULTS, Config
 from .countries import country
 from .device import NoDevice
@@ -294,6 +294,8 @@ class Server:
         r.add_get("/api/awards/{id}", self.get_award)
         r.add_get("/api/awards/{id}/qsos", self.get_award_qsos)
         r.add_get("/api/easyrig-ca.crt", self.get_ca)
+        r.add_post("/api/certificate", self.post_certificate)
+        r.add_delete("/api/certificate", self.delete_certificate)
         r.add_get("/api/update", self.get_update)
         r.add_post("/api/update/check", self.check_update)
         r.add_post("/api/update/channel", self.choose_updates)
@@ -335,9 +337,7 @@ class Server:
     async def run(self):
         loop = asyncio.get_running_loop()
         await loop.run_in_executor(None, self.certs.ensure)
-        self.ssl = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        self.ssl.minimum_version = ssl.TLSVersion.TLSv1_2
-        self.ssl.load_cert_chain(self.certs.cert, self.certs.key)
+        self.ssl = await loop.run_in_executor(None, self.certs.context)
         runner = web.AppRunner(self.app(), access_log=None)
         await runner.setup()
         await web.TCPSite(runner, port=self.https_port, ssl_context=self.ssl).start()
@@ -455,7 +455,7 @@ class Server:
         rule = self.config["mfa"]
         if where == "local" or where == "vpn" and not rule["vpn"]:
             return ""
-        return "code" if (self._login_of(user) or {}).get("mfa") else "setup" if rule["on"] else ""
+        return "code" if (self._login_of(user) or {}).get("mfa") else "" if not rule["on"] else "code" if mfa.offered(self._login_of(user)) else "setup"
 
     def _unproved(self, token, user, where):
         """Logged in at home without the second step, and now from the internet: once more, please."""
@@ -1271,6 +1271,8 @@ class Server:
                 answer["samevpn"] = self._told_same_way()
             if admin and self.config["rescued"]:
                 answer["rescued"] = self.config["rescued"]
+            if admin and self.certs._own and (await self._hash(self.certs.own_days)) <= 14:
+                answer["certificate"] = await self._hash(self.certs.own_info)
             if admin and self.system.requests:  # can be switched off from here
                 answer["leave"] = self.config["leave"]
             own = answer["station"]["call"]
@@ -1460,14 +1462,43 @@ class Server:
         wrong = await self._confirmed(request, data, True)
         if wrong:
             return wrong
-        key = mfa.secret()
+        return web.json_response(self._fresh_key(user))
+
+    def _key_text(self, user, key):
+        """What the QR code says."""
+        return mfa.address(key, called(self.config, user)[:20], self._station_name())
+
+    def _station_name(self):
+        """What tells this EasyRIG from another one in the app: somebody may have several. Most have a computer name of their own, and an administrator can choose another one."""
+        return self.config["mfa"]["name"] or " ".join(filter(None, (mfa.plain(self.config["club"]["call"] or self.config["station"]["call"])[:12], host_label()[:14])))
+
+    def _fresh_key(self, user):
+        """For the app. It counts when the first code was right. Who has got one by mail sees the same again."""
+        key = mfa.offered(self._login_of(user)) or mfa.secret()
         self.fresh_keys[user] = (key, time.monotonic() + 900)
-        name, station = called(self.config, user), self.config["club"]["call"] or self.config["station"]["call"]
-        return web.json_response({"secret": key, "qr": qr.encode(mfa.address(key, name[:20], station[:20]))})
+        return {"secret": key, "qr": qr.encode(self._key_text(user, key)), "name": "EasyRIG %s (%s)" % (self._station_name(), called(self.config, user))}
+
+    async def _mail_key(self, user, lang):
+        address = user.get("email", "")
+        if not address or not self.config["mail"]["host"]:
+            return problem("mfa_mail")
+        key = mfa.offer(user)
+        self.config.save()
+        self.fresh_keys.pop(user["name"], None)
+        body = mail.text(lang, "mk_text").replace("{user}", user["name"]).replace("{key}", " ".join(re.findall(".{4}", key)))
+        try:
+            await self._hash(mail.send, dict(self.config["mail"]), address, mail.text(lang, "mk_subject"), body, False, [("EasyRIG-2FA.png", qr.png(qr.encode(self._key_text(user["name"], key))))])
+        except mail.MailError as err:
+            user.pop("offer", None)
+            self.config.save()
+            return web.json_response({"error": "lg_mail", "detail": err.detail or str(err)}, status=502)
+        return web.json_response({"to": address})
 
     async def mfa_confirm(self, request):
         """The app has the key: its first code proves that. Nothing is switched on before."""
-        data, user = await request.json(), request["user"]
+        return self._first_code(request["user"], await request.json(), request["token"])
+
+    def _first_code(self, user, data, token=""):
         key, until = self.fresh_keys.get(user, ("", 0))
         if until < time.monotonic():
             return problem("mfa_late")
@@ -1480,7 +1511,8 @@ class Server:
         self.guesses.ok(user)
         del self.fresh_keys[user]
         codes = mfa.begin(self._login_of(user), key, step)
-        self.sessions.prove(request["token"])
+        if token:
+            self.sessions.prove(token)
         self.config.save()
         log.info("%s has set up the second step", called(self.config, user))
         return web.json_response({"codes": codes})
@@ -1511,7 +1543,7 @@ class Server:
     async def put_mfa(self, request):
         """The rule for everybody. Nobody can shut himself out with it."""
         data = await request.json()
-        before, self.config["mfa"] = self.config["mfa"], {"on": data.get("on") is True, "vpn": data.get("vpn") is True}
+        before, self.config["mfa"] = self.config["mfa"], {"on": data.get("on") is True, "vpn": data.get("vpn") is True, "name": mfa.plain(str(data.get("name", self.config["mfa"]["name"]) or ""))}
         if self._unproved(request["token"], request["user"], self._where(request)):
             self.config["mfa"] = before
             return problem("mfa_self")
@@ -1521,14 +1553,20 @@ class Server:
 
     def _rule(self):
         names = [(club.owner(self.config), self.config["auth"]), *((u["name"], u) for u in self.config["club"]["users"] if self.config["club"]["on"] and u.get("hash") and u.get("access", "both") != "local")]
-        return {**self.config["mfa"], "without": [name for name, stored in names if not stored.get("mfa")]}
+        return {**self.config["mfa"], "usual": self._station_name(), "without": [name for name, stored in names if not stored.get("mfa")]}
 
     async def mfa_user(self, request):
-        """The administrator helps: a code for the first time, or the phone is lost."""
+        """The administrator helps: sets it up together with the user, gives him a code for the first time, or the phone is lost."""
         data = await request.json()
         user = club.find_user(self.config, data.get("name") or "")
         if not user:
             return problem("invalid")
+        if data.get("what") in ("begin", "confirm", "mail"):
+            if user.get("mfa") or not user.get("hash"):
+                return problem("invalid")  # has to be reset first; without a password nobody can log in
+            if data["what"] == "mail":
+                return await self._mail_key(user, str(data.get("lang") or "en"))
+            return web.json_response(self._fresh_key(user["name"])) if data["what"] == "begin" else self._first_code(user["name"], data)
         if data.get("what") == "ticket":
             code = mfa.ticket(user)
             self.config.save()
@@ -1537,6 +1575,7 @@ class Server:
             return problem("invalid")
         user.pop("mfa", None)
         user.pop("ticket", None)
+        user.pop("offer", None)
         self.config.save()
         log.info("%s has reset the second step of %s", called(self.config, request["user"]), user["name"])
         await self._send_away(user["name"])
@@ -1590,7 +1629,7 @@ class Server:
         services = {**mine.lookup.info(), **mine.uploader.info()}
         if not club.is_admin(self.config, request["user"]):
             return web.json_response({"operator": self._operator(mine, request), "services": services, "winlink": self._account(mine)})
-        info = await self._hash(self.certs.info)
+        info = await self._tls_info()
         return web.json_response({
             "operator": None if mine is self else self._operator(mine, request), "station": self.config["station"], "rig": self.config["rig"], "rotor": self.config["rotor"], "antenna": self.config["antenna"], "rotors": self.rotors, "audio": self.config["audio"], "sdr": self.config["sdr"], "sculan": self._sculan_info(), "tx": self.config["tx"], "keyer": self.config["keyer"], "cluster": self._cluster_info(), "system": self.system.info(), "remote": self._remote(request), "services": services,
             "ports": serial_ports(self.sim), "sounds": await audio.list_devices(self.sim), "tls": info, "club": self._club(), "mail": self._mail(), "modems": self.config["modems"], "pactor_models": [{"id": k, "name": n, "level": l, "baud": b} for k, (n, l, b) in pactor.MODELS.items()], "winlink": self._account(mine), "direwolf": bool(packet.program()), "ardop": bool(ardop.find(Path(self.config.dir) / "ardop")),
@@ -2206,6 +2245,32 @@ class Server:
             return web.json_response({"baud": 0})
         caps = await hamlib.model_caps(request.match_info["id"])
         return web.json_response({"baud": caps["baud"]})
+
+    async def _tls_info(self):
+        return {**await self._hash(self.certs.info), "own": await self._hash(self.certs.own_info)}
+
+    async def post_certificate(self, request):
+        """A certificate of the administrator, for the names in it. It counts at once, for every new connection."""
+        data = await request.json()
+        try:
+            files = [base64.b64decode(str(f), validate=True) for f in data.get("files") or []]
+            if not 0 < len(files) <= 10 or sum(map(len, files)) > 500_000:
+                raise CertError("tls_cert")
+            await self._hash(self.certs.upload, files, str(data.get("password") or "")[:200])
+        except (ValueError, TypeError):
+            return problem("tls_cert")
+        except CertError as err:
+            return problem(str(err))
+        except RuntimeError as err:
+            log.warning("certificate: %s", err)
+            return problem("tls_bad")
+        log.info("%s has uploaded a certificate for %s", called(self.config, request["user"]), ", ".join(self.certs.own_info()["names"]))
+        return web.json_response(await self._tls_info())
+
+    async def delete_certificate(self, request):
+        await self._hash(self.certs.drop)
+        log.info("%s has removed the uploaded certificate", called(self.config, request["user"]))
+        return web.json_response(await self._tls_info())
 
     async def get_ca(self, request):
         return web.Response(body=self.certs.ca.read_bytes(), headers={

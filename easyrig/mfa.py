@@ -11,6 +11,7 @@ import re
 import secrets
 import struct
 import time
+import unicodedata
 from urllib.parse import quote
 
 STEP, SPARE = 30, 10  # seconds that a code lasts, and the number of spare codes
@@ -45,9 +46,17 @@ def at(key, step):
     return "%06d" % ((int.from_bytes(digest[start:start + 4], "big") & 0x7FFFFFFF) % 1_000_000)
 
 
+def plain(name):
+    """For the app: short, and only what every one of them shows. An umlaut becomes a plain letter."""
+    for letter, pair in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("Ä", "Ae"), ("Ö", "Oe"), ("Ü", "Ue"), ("ß", "ss")):
+        name = name.replace(letter, pair)
+    name = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+    return " ".join(re.sub(r"[^A-Za-z0-9 ._/()-]", " ", name).split())[:24].strip()
+
+
 def address(key, user, station):
     """What the QR code says to the app."""
-    name = " ".join(filter(None, ("EasyRIG", station if station != user else "")))
+    name = "EasyRIG " + station
     return "otpauth://totp/%s:%s?secret=%s&issuer=%s" % (quote(name), quote(user, safe=""), key, quote(name))
 
 
@@ -64,6 +73,7 @@ def begin(stored, key, step):
     codes = [_word() for _ in range(SPARE)]
     stored["mfa"] = {"secret": key, "last": step, "spare": [_hash(c) for c in codes], "since": int(time.time())}
     stored.pop("ticket", None)
+    stored.pop("offer", None)
     return [show(c) for c in codes]
 
 
@@ -80,6 +90,17 @@ def ticket(stored):
     return show(code)
 
 
+def offer(stored):
+    """A key that goes out by mail. It counts when the first code is right, so a mail that gets lost locks nobody out."""
+    stored["offer"] = {"secret": secret(), "until": int(time.time() + TICKET)}
+    return stored["offer"]["secret"]
+
+
+def offered(stored):
+    mine = (stored or {}).get("offer")
+    return mine["secret"] if mine and mine["until"] > time.time() and not stored.get("mfa") else ""
+
+
 def right(stored, code):
     """Is that one of his codes? Then it is used up."""
     code, mine, pass_ = clean(code), stored.get("mfa"), stored.get("ticket")
@@ -92,6 +113,11 @@ def right(stored, code):
         if found:
             mine["spare"] = [h for h in mine["spare"] if h != found]
             return True
+    step = match(offered(stored), code) if offered(stored) else 0
+    if step:  # the first code of a key from a mail: from now on it is his; he makes the spare codes himself
+        begin(stored, stored["offer"]["secret"], step)
+        stored["mfa"]["spare"] = []
+        return True
     if pass_ and hmac.compare_digest(pass_["hash"], _hash(code)):
         del stored["ticket"]
         return pass_["until"] > time.time()
